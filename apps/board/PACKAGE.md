@@ -27,6 +27,7 @@ Soba needs a Storybook 10, Git and Node 26. How you build, and with which packag
 | `soba publish` | Uploads built Storybooks, for CI |
 | `soba texts` | Takes the published texts of the board into the code |
 | `soba check-flows` | Fails when a flow names a state that no story has |
+| `soba link` | Lets a moved repository publish to its project. A person runs it once |
 | `soba mcp` | Gives an agent its tools. The agent starts it |
 
 `soba start` keeps the newest builds in `node_modules/.cache/soba`, beside `soba.config.json`. The next start shows the
@@ -86,7 +87,8 @@ it built, so a deployment builds nothing:
 4. Make an R2 bucket: `wrangler r2 bucket create soba-stories`.
 5. Write your values into `wrangler.jsonc`: the two hostnames, the bucket and the four variables. `ACCESS_AUDIENCE` is the
    audience tag of the Access application.
-6. Put the address of the board into `soba.config.json`, as `address` in `server`.
+6. Put the address of the board into `soba.config.json`, as `address` in `server`. Add `project`, a short fixed ID such as
+   `shop`, so the server can take [a second project](#several-projects-on-one-server) later.
 7. Copy the client, and put your settings into the copy. Do it again before each deployment:
 
    ```sh
@@ -103,6 +105,45 @@ Publish only stories of people that you trust: the code of a story runs in the b
 `Board` and the binding `BOARDS`. With another name, the server starts with empty boards.
 
 Keep `server.js.map` beside `server.js`. Wrangler stops without it.
+
+## Several projects on one server
+
+Each repository names its own project in its `soba.config.json`:
+
+```json
+{
+  "name": "Press kit",
+  "project": "press-kit",
+  "server": { "address": "https://design.example.com" },
+  "storybooks": [{ "prefix": "web", "app": "." }],
+  "symbol": "newspaper"
+}
+```
+
+- The first publish of a new ID makes the project. Nobody sets anything up on the server.
+- `project` never changes: another ID is another project. `name` and `symbol` can change.
+- The languages, sizes and icons of a project come from this file, with each publish. The server needs no deployment.
+- The project in the settings of the server itself is its **default project**. Its first publish fixes that. A later change
+  of the settings of the server moves no board.
+- Another repository with the same ID is refused. When a repository moved, a person runs `soba link` in it once.
+- Every person of the server sees all its projects.
+
+### A server that has boards already
+
+Its boards and comments keep their names and belong to the default project. Do these steps in this order:
+
+1. Add `project` to the `soba.config.json` that you deploy with the server, and to the one in your repository. Until the
+   server has it, the new package refuses to publish and changes nothing.
+2. Deploy the server from the new package. The older package goes on to publish to the same boards.
+3. Update the package in the repository of the product. Its next publish lands on the same boards, with their comments.
+4. Update the package in every other place that publishes, such as CI and the computers of the team.
+5. Now add the second repository, with another `project`.
+
+To go back, deploy the server from the older package. The default project works as before. The older board lists the boards
+of the other projects, but it cannot open them. The server keeps them, and they open again with the newer package.
+
+[The guide of the board](https://github.com/reyzai/soba/tree/main/apps/board#several-projects-on-one-server) holds the
+rules, and how to change the default branch.
 
 ## Licence
 

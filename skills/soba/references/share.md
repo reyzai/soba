@@ -18,6 +18,16 @@ Storybook with the `build` of its settings, and only when its sources changed.
 
 The board of a branch is for its person alone to publish to. Everyone on the server can open it and comment on it.
 
+### When the server refuses
+
+| The command says | Next step |
+| --- | --- |
+| "Another repository publishes this project." | Stop and tell the person. Either the ID belongs to another product, and this one needs its own `project`. Or the repository moved, and the person runs `soba link` |
+| "The settings of the server name no project" | The team adds `project` to the settings of the server and deploys it |
+| "runs an older Soba, which knows no projects" | The team deploys the newest server |
+
+`soba link` lets another repository replace the pages of a project. The person runs it, and answers its question.
+
 ## Take the published texts into the code
 
 People can change the texts of the pages on the board, when `soba.config.json` has `texts`. `commands.texts` is the command

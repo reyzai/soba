@@ -1,19 +1,12 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
-import { ALICE, openRoom, sendToBoard, server } from '#test/render/board-server.ts';
+import { ACCOUNT, ALICE, openRoom, sendToBoard } from '#test/render/board-server.ts';
 import { user } from '#test/render/commands.ts';
 import { renderBoard, SCREEN } from '#test/render/render-board.tsx';
 import { TEAMMATE, toTeammatePlace } from '#test/render/teammate.ts';
 
 import { room } from './room.ts';
-
-const ACCOUNT = {
-  email: 'alice@example.com',
-  expiresAt: '2026-12-28T10:05:00.000Z',
-  name: ALICE.name,
-};
 
 async function joinInOrder([name, ...others]: readonly string[]): Promise<void> {
   if (name !== undefined) {
@@ -56,7 +49,6 @@ async function waitForFollow(name: string): Promise<void> {
 }
 
 beforeEach(async () => {
-  server.use(http.get('/api/account', () => HttpResponse.json(ACCOUNT)));
   await openRoom();
   renderBoard();
 });

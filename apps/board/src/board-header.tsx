@@ -21,6 +21,8 @@ import { BoardSwitch } from './board-switch.tsx';
 import { CommentToggle } from './comment-toggle.tsx';
 import { isDesktopApp } from './is-desktop-app.ts';
 import { PeopleFaces } from './people-faces.tsx';
+import { ProjectPathItem } from './project-path-item.tsx';
+import { useProjects } from './projects-context.ts';
 import { SidebarToggle } from './sidebar-toggle.tsx';
 import { ViewControls } from './view-controls.tsx';
 
@@ -37,6 +39,7 @@ interface BoardHeaderProps {
 export function BoardHeader(props: BoardHeaderProps): JSX.Element {
   const { boards, sideBySide, path, state, stateHref } = props;
   const { name: board } = useBoard();
+  const hasProjects = useProjects() !== null;
   const isSideBySide = sideBySide !== null && state !== null;
 
   return (
@@ -57,9 +60,13 @@ export function BoardHeader(props: BoardHeaderProps): JSX.Element {
 
         <Breadcrumb aria-label="Breadcrumb" className="min-w-0">
           <BreadcrumbList className="font-medium @3xl/header:flex-nowrap">
+            <ProjectPathItem />
+
             {board !== undefined && boards.length > 1 && (
               <>
-                <BreadcrumbItem className="min-w-0">
+                <BreadcrumbItem
+                  className={cn('min-w-0', { '@max-4xl/header:min-w-16': hasProjects })}
+                >
                   <BoardSwitch boards={boards} openBoard={board} />
                 </BreadcrumbItem>
 

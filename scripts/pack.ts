@@ -20,7 +20,7 @@ const SOBA_BRIDGE = path.join(OUTPUT, 'soba-bridge');
 
 const COMMANDS_METAFILE = path.join(OUTPUT, 'commands-metafile.json');
 const WORKER_METAFILE = path.join(OUTPUT, 'worker-metafile.json');
-// It finds its own files beside it, so it cannot be a part of a bundle.
+// It finds its own files beside it, so the build of the commands leaves it out.
 const BROWSER_DRIVER = 'playwright-core';
 const BRIDGE_NAME = '@reyzai/soba-bridge';
 const INDENT = 2;
@@ -118,11 +118,8 @@ async function buildSoba(): Promise<void> {
   await run(
     BOARD,
     'bun',
-    'build',
-    'share/soba.ts',
-    '--target=node',
-    `--external=${BROWSER_DRIVER}`,
-    '--splitting',
+    'run',
+    'build:commands',
     `--outdir=${path.join(SOBA, 'commands')}`,
     `--metafile=${COMMANDS_METAFILE}`,
   );

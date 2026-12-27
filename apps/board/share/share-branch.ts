@@ -1,7 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import pRetry from 'p-retry';
 
 import type { StorybookApp } from './storybook-builds.ts';
 
@@ -11,17 +10,13 @@ import { findGitBranch } from './git-branch.ts';
 import { findGitRepository } from './git-repository.ts';
 import { openLiveBoard } from './open-board.ts';
 import { publishStories } from './publish-stories.ts';
-import { printFailure } from './run-command.ts';
+import { retryUnavailable } from './retry-unavailable.ts';
 import { signIn } from './sign-in.ts';
 import { StorybookBuilds } from './storybook-builds.ts';
-import { UnavailableError } from './unavailable-error.ts';
-
-// The waits double, so with the first one of 5 seconds the last try comes after about 2.5 minutes.
-const RETRIES = 5;
 
 interface ShareOptions {
   readonly address: string;
-  // How long the command waits before it publishes again to a server that gives no answer.
+  // The first wait before the command publishes again to a server that gives no answer. Each next one doubles.
   readonly firstRetryMs: number;
   // How long the files rest before a build.
   readonly restMs: number;
@@ -60,18 +55,7 @@ class BranchShare {
 
     await signIn(this.#address);
 
-    await pRetry(async () => this.#publish(branch), {
-      minTimeout: this.#firstRetryMs,
-      onFailedAttempt: ({ error, retriesLeft }) => {
-        if (retriesLeft > 0) {
-          printFailure(error);
-          process.stderr.write('Trying again.\n');
-        }
-      },
-      retries: RETRIES,
-      shouldRetry: ({ error }) => error instanceof UnavailableError,
-    });
-
+    await retryUnavailable(async () => this.#publish(branch), this.#firstRetryMs);
     this.#published = state;
   }
 

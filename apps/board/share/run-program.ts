@@ -3,10 +3,13 @@ import type { Readable, Writable } from 'node:stream';
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { env } from 'node:process';
 import { text } from 'node:stream/consumers';
 
 interface RunOptions {
   readonly cwd: string;
+  // Beside the variables of this command. Nothing in place of a value takes the variable away.
+  readonly env?: NodeJS.ProcessEnv;
   // What the program reads on its standard input.
   readonly input?: string;
   readonly signal?: AbortSignal;
@@ -42,10 +45,11 @@ export async function hasProgram(program: string): Promise<boolean> {
 export async function runProgram(
   program: string,
   args: readonly string[],
-  { cwd, input = '', signal }: RunOptions,
+  { cwd, env: variables, input = '', signal }: RunOptions,
 ): Promise<string> {
   const child = spawn(program, args, {
     cwd,
+    env: { ...env, ...variables },
     ...(signal && { signal }),
     stdio: ['pipe', 'pipe', 'inherit'],
   });

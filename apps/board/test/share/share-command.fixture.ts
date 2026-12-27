@@ -77,6 +77,19 @@ export interface WatchingCommand {
   readonly stop: () => Promise<void>;
 }
 
+// Waits for the end of a command.
+export async function readCommandResult(
+  child: ChildProcessByStdio<null, Readable, Readable>,
+): Promise<CommandResult> {
+  const [stdout, stderr] = await Promise.all([
+    text(child.stdout),
+    text(child.stderr),
+    once(child, 'close'),
+  ]);
+
+  return { code: child.exitCode, output: `${stdout}${stderr}` };
+}
+
 // A git repo with the builds of two Storybooks, and with a `cloudflared` of the person's computer.
 export class Workspace {
   readonly #processes: ChildProcess[] = [];
@@ -237,15 +250,7 @@ export class Workspace {
     args: readonly string[],
     variables: Readonly<Record<string, string>> = {},
   ): Promise<CommandResult> {
-    const child = this.#spawn(args, variables);
-
-    const [stdout, stderr] = await Promise.all([
-      text(child.stdout),
-      text(child.stderr),
-      once(child, 'close'),
-    ]);
-
-    return { code: child.exitCode, output: `${stdout}${stderr}` };
+    return readCommandResult(this.#spawn(args, variables));
   }
 
   public watch(args: readonly string[]): WatchingCommand {

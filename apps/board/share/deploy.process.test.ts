@@ -1,0 +1,168 @@
+import { describe, expect } from 'vitest';
+
+import type { CloudflareAccount } from '#test/share/cloudflare-account.fixture.ts';
+
+import { API_TOKEN } from '#test/share/cloudflare-account.fixture.ts';
+import { HOST, it, NAME, PAGES_HOST, SETUP } from '#test/share/setup-scene.fixture.ts';
+
+const ADDRESS = `https://${HOST}`;
+
+const SETTINGS = JSON.stringify({
+  server: { address: ADDRESS },
+  storybooks: [{ app: '.', prefix: 'web' }],
+});
+
+const POLICY = {
+  decision: 'allow',
+  id: 'b8a1c0de-0000-4000-8000-000000000001',
+  include: [{ email_domain: { domain: 'example.com' } }],
+  name: 'Team',
+};
+
+// A team made these by hand, so each one has a name of its own.
+function addServerMadeByHand(account: CloudflareAccount): void {
+  account.applications.push({
+    aud: 'audience-of-the-team',
+    destinations: [{ uri: HOST }, { uri: PAGES_HOST }],
+    id: 'b8a1c0de-0000-4000-8000-000000000002',
+    name: 'Boards',
+    policies: [POLICY],
+  });
+
+  account.buckets.set('pages', { files: ['web/index.html'], isPublic: false, name: 'pages' });
+
+  account.scripts.set('boards', {
+    annotations: {},
+    bindings: [
+      { name: 'BOARD_ORIGIN', text: ADDRESS, type: 'plain_text' },
+      { bucket_name: 'pages', name: 'STORIES', type: 'r2_bucket' },
+    ],
+    hasOwnAddress: false,
+  });
+
+  account.attachHost(HOST, 'boards');
+  account.attachHost(PAGES_HOST, 'boards');
+}
+
+// It changes the package, so no other test runs beside it.
+describe('soba deploy', () => {
+  it('brings a new version to the server, with a token of fewer rights', async ({
+    account,
+    project,
+    soba,
+  }) => {
+    await project.run(SETUP);
+    account.writes.length = 0;
+
+    account.rights = new Set([
+      'Access: Apps and Policies Read',
+      'Access: Organizations, Identity Providers, and Groups Read',
+      'Workers R2 Storage Read',
+      'Workers Scripts Write',
+      'Zone Read',
+    ]);
+
+    await soba.changeClient(account.teamDomain);
+
+    const { code, output } = await project.run(['deploy']);
+
+    expect(output).toContain(`The server is ready: ${ADDRESS}`);
+    expect(output).not.toContain(API_TOKEN);
+    expect(code).toBe(0);
+    expect(account.faults).toStrictEqual([]);
+    expect(account.openHosts).toStrictEqual([]);
+
+    expect(account.writes).toStrictEqual([
+      `POST workers/scripts/${NAME}/assets-upload-session`,
+      'POST workers/assets/upload',
+      `PUT workers/scripts/${NAME}`,
+      `POST workers/scripts/${NAME}/subdomain`,
+    ]);
+  });
+});
+
+describe.concurrent('soba deploy without a new version', () => {
+  it('changes nothing after soba setup', async ({ account, project }) => {
+    await project.run(SETUP);
+    account.writes.length = 0;
+
+    const { code, output } = await project.run(['deploy']);
+
+    expect(output).toContain('has this version and your settings already');
+    expect(code).toBe(0);
+    expect(account.writes).toStrictEqual([]);
+  });
+
+  it('attaches a host that is missing', async ({ account, project }) => {
+    await project.run(SETUP);
+    account.domains.length = 0;
+    account.dnsRecords.length = 0;
+    account.writes.length = 0;
+
+    const { code } = await project.run(['deploy']);
+
+    expect(code).toBe(0);
+    expect(account.writes).toStrictEqual(['PUT workers/domains', 'PUT workers/domains']);
+    expect(account.openHosts).toStrictEqual([]);
+  });
+
+  it('leaves the hosts closed when nothing guards them', async ({ account, project }) => {
+    await project.run(SETUP);
+    account.applications = [];
+    account.domains.length = 0;
+    account.writes.length = 0;
+
+    const { code, output } = await project.run(['deploy']);
+
+    expect(output).toContain(`No Access application guards ${HOST}`);
+    expect(code).toBe(1);
+    expect(account.writes).toStrictEqual([]);
+  });
+});
+
+describe.concurrent('a host that everybody could open', () => {
+  it('stays closed', async ({ account, project }) => {
+    await project.run(SETUP);
+    account.applications[0]?.policies.push({ ...POLICY, include: [{ everyone: {} }] });
+    account.domains.length = 0;
+    account.dnsRecords.length = 0;
+    account.writes.length = 0;
+
+    const { code, output } = await project.run(['deploy']);
+
+    expect(output).toContain('lets everybody in');
+    expect(code).toBe(1);
+    expect(account.writes).toStrictEqual([]);
+  });
+});
+
+describe.concurrent('a server that a team made by hand', () => {
+  it('keeps its names', async ({ account, project }) => {
+    addServerMadeByHand(account);
+    await project.writeSettings(SETTINGS);
+
+    const { code } = await project.run(['deploy']);
+
+    expect(code).toBe(0);
+    expect(account.faults).toStrictEqual([]);
+    expect([...account.scripts.keys()]).toStrictEqual(['boards']);
+
+    expect(account.scripts.get('boards')?.bindings).toStrictEqual(
+      expect.arrayContaining([
+        { name: 'ACCESS_AUDIENCE', text: 'audience-of-the-team', type: 'plain_text' },
+        { bucket_name: 'pages', name: 'STORIES', type: 'r2_bucket' },
+      ]),
+    );
+  });
+
+  it('belongs to soba deploy, and not to soba setup', async ({ account, project }) => {
+    addServerMadeByHand(account);
+
+    const { code, output } = await project.run(SETUP);
+
+    expect(output).toContain('is a server of Soba already, in the Worker "boards"');
+    expect(output).toContain('soba deploy');
+    expect(code).toBe(1);
+    expect(account.writes).toStrictEqual([]);
+  });
+});

@@ -8,7 +8,6 @@ import { toBranchBoard } from '#server/branch-board.ts';
 import { toLiveBoard } from '#server/live-board.ts';
 import { BoardClient } from '#share/board-client.ts';
 import { readConfigFile } from '#share/config-file.ts';
-import { listStorybooks } from '#share/configured-storybooks.ts';
 import { findGitCommit } from '#share/git-commit.ts';
 import { publishStories } from '#share/publish-stories.ts';
 import { waitForStop } from '#share/wait-for-stop.ts';
@@ -16,12 +15,13 @@ import { watchBuilds } from '#share/watch-builds.ts';
 
 import type { LocalServer } from './local-server.ts';
 
+import { listBuiltStorybooks } from './built-storybooks.ts';
 import { startLocalServer } from './local-server.ts';
 import { PEOPLE } from './people.ts';
 
 const PACKAGE = path.resolve(import.meta.dirname, '..');
 const SETTINGS_FILE = await readConfigFile();
-const STORYBOOKS = listStorybooks(SETTINGS_FILE);
+const STORYBOOKS = listBuiltStorybooks(SETTINGS_FILE);
 const [OWNER] = PEOPLE;
 
 const OWNERS_BRANCH = 'feat/new-charts';
@@ -71,7 +71,7 @@ const { values } = parseArgs({ options: { port: { default: '6020', type: 'string
 const port = z.coerce.number().int().positive().parse(values.port);
 
 const localServer = await startLocalServer({
-  client: path.join(PACKAGE, 'dist'),
+  client: path.join(PACKAGE, 'dist/client'),
   port,
   store: path.join(PACKAGE, '.wrangler/state'),
 });

@@ -24,7 +24,8 @@ So you change a board by a change of the code. The tools find, show and answer. 
    Done when you have the ID of each state that the task touches.
 2. **See it before.** `take_screenshot` of the state, in the theme, language and size that the task names.
 3. **Change the code.** Edit the page or its story with the tools and rules of the project.
-4. **Build.** The board shows a build, not a file. Build the Storybook again, with the build of the project.
+4. **Build.** The board shows a build, not a file. The command of the board builds again 3 seconds after the last save.
+   Done when it prints `The board shows the build of <prefix>.` An error stands in its output too.
 5. **See it after.** Take the same screenshot again. Then take one in each other theme and language of
    `soba.config.json` that the change can break. Done when each picture is right and has no `error` and no `pressError`.
 6. **Answer.** Tell the person what changed, with the link of `show_on_board`. For a comment, follow

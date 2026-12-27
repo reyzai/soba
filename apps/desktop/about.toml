@@ -1,0 +1,21 @@
+# cargo-about reads the licences of the crates in the Mac app with this file. `scripts/read-crate-notices.ts`
+# runs it, and adds the accepted licences of `@soba/notices`.
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# Our own crate has the licence of Soba.
+private = { ignore = true }
+
+# cargo-about does not know the names of these two files. The checksum stops the build when one changes.
+[dpi.clarify]
+license = "Apache-2.0 AND MIT"
+
+[[dpi.clarify.files]]
+path = "LICENSE"
+license = "Apache-2.0"
+checksum = "6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a"
+
+[[dpi.clarify.files]]
+path = "LICENSE-LIBM-MIT"
+license = "MIT"
+checksum = "9eff396a99bafd208e7126602420d6864f6066c08b84485a5b032320a9c01997"

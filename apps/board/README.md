@@ -3,8 +3,18 @@
 One board that shows every state of every page, live, from the built Storybooks that `soba.config.json`
 names. A new story shows on the board with no other step.
 
-Run `bun run start` from the root of the repo. It builds the stories of the example, starts the board and
-prints its address. After a new build of the stories, the board loads the screens of that app again by itself.
+Run `bun run start` from the root of the repo. It builds the client and the stories of the example, starts the
+board and prints its address. In your own project the command is `soba start`. After a change of the sources it
+builds that Storybook again, and an open board shows the new screens by itself.
+
+- One small Node server serves the files. It holds none of them, so it needs about 35 MB and no processor time at
+  rest. Vite needs about 380 MB for the same board.
+- The newest builds stay in `node_modules/.cache/soba`, beside `soba.config.json`. The next start shows the last one
+  at once. When the sources changed since then, the terminal says so, and the new build shows when it is ready.
+- A Storybook that does not build keeps its last build on the board, and the others still build.
+- A build waits until the files rest for 3 seconds, and runs at the lowest priority.
+- To work on the code of the board itself, run `bun run dev`. Vite then loads each change of the client by itself. It
+  shows the `storybook-static` that `bun run example` builds.
 
 The states of a page stand on a canvas, as in Figma:
 
@@ -435,15 +445,15 @@ A Storybook has these fields. Every path starts at `app`:
 | --- | --- | --- |
 | `prefix` | The first part of the path of its pages | Required |
 | `app` | The folder that has the `.storybook` | Required |
-| `folder` | The built Storybook, which the board on your computer shows | `storybook-static` |
-| `build` | The program and its arguments that build it, for `soba share` | `["storybook", "build"]` |
+| `build` | The program and its arguments that build it, for `soba start` and `soba share` | `["storybook", "build"]` |
 | `sources` | What a build reads, as path patterns of Git | Each file of the repository |
 
 - `build` can be a script of your package manager or a task runner. It runs in `app`, and finds the programs in the
-  `node_modules/.bin` there and above. `soba share` sets `SBCONFIG_OUTPUT_DIR` to the folder for the result.
-  Storybook reads this variable itself, so your command needs no change. A task runner that hides variables from its
-  tasks must let this one through.
-- `soba share` builds a Storybook only when its sources have another content. In a repository with several apps,
+  `node_modules/.bin` there and above. Soba sets `SBCONFIG_OUTPUT_DIR` to the folder for the result.
+  Storybook reads this variable itself, so your command needs no change. A build that writes nothing there fails. A task
+  runner can hide the variable from its tasks. In Turborepo, add it to `env` of the task, and not to `passThroughEnv`:
+  a task from the cache writes nothing.
+- Soba builds a Storybook only when its sources have another content. In a repository with several apps,
   name the sources, so that a change of one app does not build the others:
   `"sources": [".", "../../packages", ":!*.md"]`.
 
@@ -465,7 +475,8 @@ Each other field has a default or turns a part of Soba on:
 - An editor shows each field and its values. `$schema` names the JSON Schema of
   [`@soba/config`](../../packages/config), which also holds the check and the defaults.
 - A wrong field stops the build, the board and the commands, and the message names the field.
-- The dev server starts again when you save the file.
+- `soba start` reads the file again after each save, also a corrected `build` and a new Storybook. The board shows them
+  after a reload. `soba share` reads the Storybooks again too.
 - `vite build` puts the file beside the built client, which names no team. The Worker writes into the page what the
   board shows, so the first paint has it. It serves neither the file nor the server, the folders and the install
   command in it. The commands and the build of the Mac app read the same file.

@@ -100,9 +100,8 @@ const STORYBOOK = z
     }),
     build: z.tuple([TEXT], TEXT).default(['storybook', 'build']).meta({
       description:
-        'The program and its arguments that build the Storybook, for `soba share`. It runs in `app`, and gets the folder of the result in `SBCONFIG_OUTPUT_DIR`, which Storybook reads itself.',
+        'The program and its arguments that build the Storybook. It runs in `app`, and gets the folder of the result in `SBCONFIG_OUTPUT_DIR`, which Storybook reads itself.',
     }),
-    folder: TEXT.default('storybook-static').meta({ description: 'The built Storybook.' }),
     prefix: z
       .string()
       .regex(/^[a-z][\da-z-]*$/u, 'Use small letters, digits and hyphens.')

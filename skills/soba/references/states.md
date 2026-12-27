@@ -20,7 +20,7 @@ A page is complete when a reviewer sees on the board everything that its user ca
 5. Write each state as a story in the file that `search_board` names, in the way of the stories beside it: the same
    helpers, the same mocked data, the same way to mock the network. Storybook has its own instructions for agents,
    in the version of the project: run its `storybook` program with `skills write-story`.
-6. Build the Storybook and take a screenshot of each new state. Done when each one shows its state and has no error.
+6. Wait for the build, and take a screenshot of each new state. Done when each one shows its state and has no error.
 
 Two facts of the board:
 

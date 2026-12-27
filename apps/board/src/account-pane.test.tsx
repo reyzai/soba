@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PublishedBoard } from '#server/published-board.ts';
 
-import { ALICE, BOARD, openRoom, server } from '#test/render/board-server.ts';
+import { ACCOUNT, ALICE, BOARD, openRoom, server } from '#test/render/board-server.ts';
 import { user } from '#test/render/commands.ts';
 import { watchApp } from '#test/render/mac-app.ts';
 import { openSettings } from '#test/render/open-settings.ts';
@@ -15,12 +15,6 @@ const root = document.documentElement;
 // The word between the date and the time comes from the operating system.
 const SIGN_IN_END = /^Dec 28, 2026\D+13:05$/u;
 const PUBLISH_TIME = /^Dec 27, 2026\D+11:30$/u;
-
-const ACCOUNT = {
-  email: 'alice@example.com',
-  expiresAt: '2026-12-28T10:05:00.000Z',
-  name: ALICE.name,
-};
 
 const PUBLISHED_BOARD: PublishedBoard = {
   ...toBoard(BOARD),
@@ -46,7 +40,6 @@ function findValue(pane: HTMLElement, label: string): string | null {
 
 beforeEach(async () => {
   vi.stubEnv('TZ', 'Europe/Istanbul');
-  server.use(http.get('/api/account', () => HttpResponse.json(ACCOUNT)));
   answerBoards(PUBLISHED_BOARD);
   await openRoom();
 });

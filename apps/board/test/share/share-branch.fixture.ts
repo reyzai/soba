@@ -16,7 +16,7 @@ const isDone = await runAndPrintFailure(async () =>
     address,
     firstRetryMs: FIRST_RETRY_MS,
     restMs: REST_MS,
-    storybooks: listStorybooks(await readConfigFile()),
+    readApps: async () => listStorybooks(await readConfigFile()),
   }),
 );
 

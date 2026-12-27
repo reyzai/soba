@@ -252,13 +252,13 @@ all processes of the window together.
 
 | Case | Memory |
 | --- | --- |
-| Ten live pages, before the board had pictures | 2.7 to 3.0 GB, with a peak of 4.0 GB |
+| Ten live pages, before the board had pictures | 2.7 to 3.0 GB, with a peak of 3.9 to 4.7 GB |
 | The first visit, while the pages load and draw | a peak of 2.8 GB |
-| Pictures only, right after the first visit | 0.6 to 1.4 GB |
+| Pictures only, right after the first visit | 0.6 to 1.6 GB |
 | Pictures only, in the next visit | 0.4 GB |
 | One live page, two, and three | 0.9 to 1.1 GB, 1.4 GB, and 1.6 GB |
 
-The first visit takes about 23 seconds for ten large pages, and the next one 0.3 seconds. Three or four loads at the
+The first visit takes 23 to 31 seconds for ten large pages, and the next one 0.3 seconds. Three or four loads at the
 same time are not faster, because all pages share one thread in WebKit.
 
 A known limit: WebKit does not give the memory of a page back when the page goes. Of ten pages that the board had

@@ -113,6 +113,17 @@ async function sendPicture(
   });
 }
 
+// Answers the first request and the second chance with no picture.
+async function refusePictures(page: StoryPage): Promise<void> {
+  await sendPicture(page, null);
+
+  await waitFor(() => {
+    expect(countRequests(page)).toBe(2);
+  });
+
+  await sendPicture(page, null);
+}
+
 function findPicture(state: string): HTMLElement {
   const picture = findCard(state).querySelector('img');
 
@@ -196,13 +207,7 @@ describe('A page that gave its picture', () => {
 
     const page = await startPage('Full');
 
-    await sendPicture(page, null);
-
-    await waitFor(() => {
-      expect(countRequests(page)).toBe(2);
-    });
-
-    await sendPicture(page, null);
+    await refusePictures(page);
     await page.send({ type: 'rest' });
 
     expect(countRequests(page)).toBe(2);
@@ -344,13 +349,7 @@ describe('A card after a new build', () => {
 
     const page = await startPage('Full');
 
-    await sendPicture(page, null);
-
-    await waitFor(() => {
-      expect(countRequests(page)).toBe(2);
-    });
-
-    await sendPicture(page, null);
+    await refusePictures(page);
 
     await waitFor(() => {
       expect(findCard('Full').querySelector('img')).toBeNull();

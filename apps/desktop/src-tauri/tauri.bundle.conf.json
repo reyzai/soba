@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "build": {
-    "beforeBuildCommand": "bun run build && bun run fetch:cloudflared \"$TAURI_ENV_TARGET_TRIPLE\""
+    "beforeBuildCommand": "bun run fetch:cloudflared \"$TAURI_ENV_TARGET_TRIPLE\" && bun run write:notices"
   },
   "bundle": {
     "externalBin": ["binaries/cloudflared"],
     "resources": {
-      "binaries/cloudflared-licenses.txt": "cloudflared-licenses.txt",
+      "binaries/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
       "Credits.html": "Credits.html"
     }
   }

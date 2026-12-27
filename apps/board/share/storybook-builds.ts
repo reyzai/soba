@@ -120,7 +120,7 @@ export class StorybookBuilds {
   ): Promise<void> {
     await this.#waitAfterStop();
 
-    const unfinished = `${folder}-unfinished`;
+    const unfinished = path.join(path.dirname(folder), 'unfinished');
 
     await rm(unfinished, { force: true, recursive: true });
     await mkdir(unfinished, { recursive: true });

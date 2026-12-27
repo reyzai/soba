@@ -1,6 +1,7 @@
 import type { HotUpdateOptions, Rolldown, ViteDevServer } from 'vite';
 
 import { CONFIG_FILE, LOCAL_PORT } from '@soba/config';
+import { writeMetafile } from '@soba/notices/metafile';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { watchFile } from 'node:fs';
@@ -68,8 +69,7 @@ async function writeConfig(this: Rolldown.PluginContext): Promise<void> {
 export default defineConfig({
   // A missing file answers 404, never the page of the board.
   appType: 'mpa',
-  // A list of the packages in the client and their licences, for the notices of a release.
-  build: { license: { fileName: 'licenses.json' }, outDir: 'dist/client' },
+  build: { outDir: 'dist/client' },
   plugins: [
     tailwindcss(),
     react({ compiler: { reportDiagnostics: true } }),
@@ -87,6 +87,7 @@ export default defineConfig({
       // The page as it is after every other step of the build.
       transformIndexHtml: { handler: requireConfigPlaceholder, order: 'post' },
     },
+    writeMetafile('dist/client-metafile.json'),
   ],
   // Another branch's board can hold the port. Vite then takes the next one, so two run side by side.
   server: { port: LOCAL_PORT },

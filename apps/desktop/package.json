@@ -15,14 +15,15 @@
     "./shell": "./src/shell.gen.ts"
   },
   "scripts": {
-    "start": "bun run fetch:cloudflared && bun run write:config && tauri dev --config src-tauri/tauri.bundle.conf.json --config src-tauri/gen/team.conf.json",
+    "start": "bun run fetch:cloudflared && (test -f src-tauri/binaries/THIRD-PARTY-NOTICES.txt || bun run write:notices) && bun run write:config && tauri dev --config src-tauri/tauri.bundle.conf.json --config src-tauri/gen/team.conf.json",
     "dev:window": "vite",
     "build": "vite build",
     "bundle:debug": "bun run write:config && tauri build --debug --bundles app --config src-tauri/tauri.bundle.conf.json --config src-tauri/gen/team.conf.json",
     "fetch:cloudflared": "node scripts/fetch-cloudflared.ts",
     "icons": "xcrun actool \"$PWD/src-tauri/icons/AppIcon.icon\" --compile \"$PWD/src-tauri/icons\" --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon --output-partial-info-plist \"$TMPDIR/app-icon.plist\"",
     "test": "bun test --parallel",
-    "write:config": "node scripts/write-app-config.ts ../../soba.config.json"
+    "write:config": "node scripts/write-app-config.ts ../../soba.config.json",
+    "write:notices": "vite build && node scripts/write-notices.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.5",
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@soba/config": "workspace:*",
+    "@soba/notices": "workspace:*",
     "@soba/test-config": "workspace:*",
     "@soba/theme": "workspace:*",
     "@tailwindcss/vite": "catalog:",
@@ -44,6 +46,7 @@
     "happy-dom": "catalog:",
     "tailwindcss": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "zod": "catalog:"
   }
 }

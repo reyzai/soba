@@ -2,7 +2,15 @@
 
 > They upload built Storybooks to a board, take the new texts of a board into the code, and give an agent its tools.
 
-Node runs it as TypeScript. It needs no build step.
+Node runs it as TypeScript. In the package `@reyzai/soba` they are built, and `soba.ts` starts each one: `soba start`,
+`soba share`, `soba publish`, `soba texts`, `soba check-flows` and `soba mcp`.
+
+## The board on this computer
+
+`bun run start`, at the root of the repo, runs `start.ts`. It serves the built client from `dist/client` and builds the
+Storybooks of `soba.config.json`, now and after each change. The stream at `/builds` tells an open board about a
+build. The server answers this computer alone, and only for `localhost` and `pages.localhost`. A page of somebody
+else can point its own name at this computer, and gets a 403.
 
 ## Share a branch
 
@@ -52,6 +60,8 @@ it ends with the agent:
   }
 }
 ```
+
+In a project with the package, the command is `node_modules/.bin/soba`, and its one argument is `mcp`.
 
 | Tool | What it does |
 | --- | --- |

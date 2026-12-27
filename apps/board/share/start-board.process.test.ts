@@ -87,15 +87,18 @@ it('builds again after a change, and tells the open board', async () => {
   const command = await workspace.startBoard(['web']);
   const port = await readPort(command);
 
-  await waitForPage(port, 'web, first');
+  // The lines of the first build.
+  await command.readLines('The board shows');
 
   const builds = await request(port, '/builds');
 
   await workspace.savePage('web', 'web, second');
 
   const message = await text(builds.take(1));
+  const lines = await command.readLines('The board shows');
 
   expect(message).toBe('data: web\n\n');
+  expect(lines).toBe('Building web.\nThe board shows the build of web.');
   expect(await readPage(port, '/web/page.js')).toBe('web, second');
 });
 

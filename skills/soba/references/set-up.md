@@ -7,25 +7,27 @@ builds the Storybook, how it mocks the network, and how it holds its texts. Use 
 
 ## What is true today
 
-Soba has no release. No package of it is published, and no `soba` command is installed. It runs from a clone of its
-repository. So a project outside that clone cannot install `@soba/bridge` yet. When the person wants Soba in such a
-project, say this first, and ask how to go on. A Storybook inside the clone, such as `examples/shop`, works today.
+Soba has no release, and no registry has its packages. In a clone of its repository, `bun run pack` builds two tarballs:
+`@reyzai/soba` with the command `soba`, and `@reyzai/soba-bridge`. A project outside the clone installs both. When it has
+neither of them, say this first, and ask how to go on. A Storybook inside the clone, such as `examples/shop`, has
+`@soba/bridge` in place of the second one, and needs no tarball.
 
 ## Steps
 
 1. **Storybook.** Find `.storybook/main.*`. Soba needs Storybook 10. When the project has no Storybook, stop and ask:
    it is a choice of the team, and `storybook skills setup` holds the way.
-2. **Addon.** Add `'@soba/bridge'` to `addons` in `.storybook/main.*`. It takes no option.
+2. **Addon.** Add `'@reyzai/soba-bridge'` to `addons` in `.storybook/main.*`. It takes no option.
 3. **Theme and language.** The stories read the globals `theme` (`light` or `dark`) and `locale` in the preview. When the
    project calls them by other names, map these two to them.
 4. **Settings.** Write `soba.config.json` at the root of the project. Its `$schema` names the JSON Schema with each field,
-   its meaning and its default: `packages/config/config.schema.json` of the Soba repository. Read that file now, because
-   the fields can change. Only `storybooks` is necessary. Write a field only when its default is wrong for the project.
+   its meaning and its default: `./node_modules/@reyzai/soba/config.schema.json`, or `packages/config/config.schema.json`
+   in the clone. Read that file now, because the fields can change. Only `storybooks` is necessary. Write a field only when its default is wrong for the project.
    `app` is the folder with the `.storybook`, and `folder` the place of its build from there.
-5. **Commands.** `commands` says what the board and the tools tell a person to run. Its defaults start with `soba`, and no
-   such command is installed yet. So name the commands that work in this project.
-6. **Start.** Build the Storybook into its `folder` with the build that the project has. Then run the command in
-   `commands.start` in the background. It prints its address.
+5. **Commands.** `commands` says what the board and the tools tell a person to run. Its defaults start with `soba`, such as
+   `soba start`. A project runs the command of an installed package in a way of its own, such as `pnpm exec soba start`.
+   So name the commands that work in this project.
+6. **Start.** Run the command in `commands.start` in the background, and leave it open. It prints its address, and
+   builds each Storybook with the `build` of its settings, now and after each change of its sources.
 7. **Check.** Done when `search_board` without a query lists each page of the Storybook, and `take_screenshot` of one
    state has no error.
 
@@ -37,7 +39,7 @@ Then tell the person what the board does not have yet: missing states ([states.m
 | You see | Cause and next step |
 | --- | --- |
 | "No board of … runs" | The tools look at the ports 6013 to 6022 for the board of this folder. Another worktree has its own board, so start one here. When the board runs at another port, the person starts the agent with `SOBA_PORT=<port>` |
-| `missingStorybooks` in an answer | These Storybooks have no build. Build them. Until then their states are not on the board, and they are not gone |
+| `missingStorybooks` in an answer | These Storybooks have no build. The first one still runs, or it failed: read the output of the board. Until then their states are not on the board, and they are not gone |
 | A state with no picture after 20 seconds | The addon is not in this Storybook, or the board shows an old build. Build again |
 | A picture with an error about the network | The mock of the story did not start. A service worker of a mock must load from the folder of the Storybook, not from the root of the address |
 | `soba.config.json has a wrong setting` | The message names the field. Compare it with the schema |

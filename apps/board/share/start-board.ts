@@ -41,6 +41,7 @@ export async function startBoard({ client, port, restMs }: StartOptions): Promis
   const builds = new StorybookBuilds(listStorybooks(configFile), {
     onBuild: (storybook): void => {
       stories.show(storybook);
+      process.stderr.write(`The board shows the build of ${storybook.prefix}.\n`);
     },
     outputFolder: path.join(configFile.folder, CACHE),
   });

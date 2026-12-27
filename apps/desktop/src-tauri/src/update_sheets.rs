@@ -13,8 +13,8 @@ pub fn describe_ready(version: &str, own: &PackageInfo) -> Sheet {
     Sheet {
         title: format!("{name} {version} is ready"),
         text: format!(
-            "You have {name} {old}. {name} opens again with your last board. Send any comment that you started \
-            first."
+            "You have {name} {old}. {name} opens again with your last board. First send any comment \
+            that you started."
         ),
         confirm: "Restart Now",
         cancel: Some("Later"),
@@ -37,7 +37,7 @@ pub fn describe_error(error: &UpdateError, own: &PackageInfo) -> Sheet {
         UpdateError::BadSignature => tell(
             "The update is not safe to install".to_owned(),
             format!(
-                "Its signature is not the one of {name}, so somebody can have changed the file. You keep {name} \
+                "Its signature is not the one of {name}, so somebody could have changed the file. You keep {name} \
                 {version}."
             ),
         ),

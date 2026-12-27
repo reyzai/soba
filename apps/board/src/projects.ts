@@ -7,7 +7,7 @@ import { PROJECT_LIST } from '#server/project.ts';
 
 import type { RequestFailure } from './board-requests.ts';
 
-import { sendBoardRequest } from './board-requests.ts';
+import { NO_ANSWER, sendBoardRequest } from './board-requests.ts';
 import { findBoardToOpen, readBoardInAddress, toBoardSearch } from './boards.ts';
 import { config } from './config.ts';
 import { readProjectVisit } from './project-visits.ts';
@@ -15,6 +15,7 @@ import { readProjectVisit } from './project-visits.ts';
 const PROJECT_KEY = 'project';
 
 const REMOVAL_ERRORS = new Map([
+  [NO_ANSWER, 'The server did not answer. Try again.'],
   ['PROJECT_HAS_BOARDS', 'Somebody published a board of it meanwhile. Load the page again.'],
   ['UNKNOWN_PROJECT', 'Somebody removed it already. Load the page again.'],
 ]);

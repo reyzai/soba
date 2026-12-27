@@ -343,6 +343,15 @@ describe('A project without boards', () => {
     expect(await screen.findByText(/Somebody published a board/u)).toBeTruthy();
     expect(openAddress).not.toHaveBeenCalled();
   });
+
+  it('stays when the server does not answer', async () => {
+    server.use(http.delete('/api/projects/press-kit', () => HttpResponse.error()));
+
+    await user.click(await screen.findByRole('button', { name: 'Remove project' }));
+
+    expect(await screen.findByText('The server did not answer. Try again.')).toBeTruthy();
+    expect(openAddress).not.toHaveBeenCalled();
+  });
 });
 
 describe('The address of the server alone', () => {

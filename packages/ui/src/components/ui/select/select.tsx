@@ -61,7 +61,7 @@ export function SelectTrigger({
       {children}
 
       {!hasOwnLook && (
-        <SelectPrimitive.Icon>
+        <SelectPrimitive.Icon className="flex" data-slot="select-icon">
           <BoardIcon
             className="pointer-events-none size-4 text-muted-foreground"
             symbol="chevron.down"

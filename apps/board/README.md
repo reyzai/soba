@@ -340,16 +340,14 @@ audience.
 
 ## A server for a team
 
-`wrangler.jsonc` holds only the values of the tests. A deployment brings its own.
+`soba setup` makes the server in the Cloudflare account of a team, and `soba deploy` brings a new version to it.
+[The guide of the package](PACKAGE.md#a-server-for-a-team) says what a team needs, what it costs and how to remove a server.
+[`share/README.md`](share/README.md#the-server-of-a-team) says how the commands work. They deploy the built Worker, which
+only the package holds. So in this repo, run `bun run pack` first, and then `node dist/soba/commands/soba.js deploy`.
 
-1. Give the Worker two hostnames: one for the board, and `pages.` plus that one for the stories.
-2. Put both hostnames in one Cloudflare Access application.
-3. Turn `HttpOnly` on in the cookie settings of that application. It is off by default. Without it,
-   the code of a story can read the token of the person who looks at it.
-4. Write the audience tag, the team domain, the hostname of the board, the R2 bucket and the board of
-   the main branch in the config of the deployment.
+`wrangler.jsonc` holds only the values of the tests, and `wrangler.example.jsonc` those of a deployment.
 
-It has these limits:
+The server has these limits:
 
 - A story can set a cookie for the parent domain of the two hostnames. Publish only stories of
   people that you trust.

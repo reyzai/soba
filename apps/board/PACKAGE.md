@@ -28,6 +28,10 @@ Soba needs a Storybook 10, Git and Node 26. How you build, and with which packag
 | `soba texts` | Takes the published texts of the board into the code |
 | `soba check-flows` | Fails when a flow names a state that no story has |
 | `soba mcp` | Gives an agent its tools. The agent starts it |
+| `soba setup` | Makes the server of the team in your Cloudflare account |
+| `soba deploy` | Brings this version of Soba and your settings to the server of the team |
+
+`soba <command> --help` shows the options of a command.
 
 `soba start` keeps the newest builds in `node_modules/.cache/soba`, beside `soba.config.json`. The next start shows the
 last one at once. When the sources changed since then, the terminal says so, and the new build shows when it is ready.
@@ -73,36 +77,109 @@ the skill tells the agent to ask you before it acts on one that is not yours. No
 
 ## A server for a team
 
-The server is one Cloudflare Worker with a Durable Object and an R2 bucket, behind Cloudflare Access. The package holds
-it built, so a deployment builds nothing:
+The server is one Cloudflare Worker with a Durable Object and an R2 bucket, behind Cloudflare Access. One person of the
+team makes it once, with one command. It stands in your own Cloudflare account, and no part of it is at Soba.
 
-1. Install [Wrangler](https://developers.cloudflare.com/workers/wrangler/). Copy
-   `node_modules/@reyzai/soba/wrangler.example.jsonc` to `wrangler.jsonc`, in the root of your project.
-2. Choose the hostname of your board. The Worker needs two: that one, such as `design.example.com`, and
-   `pages.design.example.com` for the stories.
-3. Make one self-hosted application in Cloudflare Access with both hostnames, and say who may enter. Turn `HttpOnly` on
-   in its cookie settings. It is off by default, and without it the code of a story can read the token of the person who
-   looks at it.
-4. Make an R2 bucket: `wrangler r2 bucket create soba-stories`.
-5. Write your values into `wrangler.jsonc`: the two hostnames, the bucket and the four variables. `ACCESS_AUDIENCE` is the
-   audience tag of the Access application.
-6. Put the address of the board into `soba.config.json`, as `address` in `server`.
-7. Copy the client, and put your settings into the copy. Do it again before each deployment:
+### What you do by hand first
+
+| What | Where |
+| --- | --- |
+| A Cloudflare account with a payment method. R2 and Zero Trust ask for one, also when you pay nothing | [Billing](https://developers.cloudflare.com/billing/) |
+| Your domain as an active zone in this account | [Add a site](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/) |
+| A Zero Trust organization, with a team name and the Free plan | [Set up Zero Trust](https://developers.cloudflare.com/cloudflare-one/setup/) |
+| R2, turned on for the account | "R2 Object Storage" in the dashboard |
+
+The command says so when one of them is missing, and changes nothing then.
+
+### Make the server
+
+1. Choose a hostname on your domain, such as `design.example.com`. The server takes a second one for the stories:
+   `pages.design.example.com`. Everybody can read both names in the public certificate logs, so put no secret into them.
+2. Run this command in your project, with the email domain of your team:
 
    ```sh
-   rm -rf soba-client
-   cp -R node_modules/@reyzai/soba/dist/client soba-client
-   cp soba.config.json soba-client/
+   soba setup --server https://design.example.com --allow example.com
    ```
 
-8. Run `wrangler deploy --no-bundle`. Then open the board, and sign in.
+3. Open the link that it prints, and create the API token. The link selects the rights. Paste the token into the terminal.
+4. Read the plan, and answer `y`.
+5. Commit `soba.config.json`, and send the address to your team.
+
+- `--allow` takes an email domain or one address. Give it again for more. The next run with `--allow` replaces the list.
+  A public mail domain such as `gmail.com` is refused, because everybody can get an address there.
+- A person signs in with a code from an email of Cloudflare. You can add Google, Okta or another login in the Zero Trust
+  dashboard.
+- The command can stop at any time. Run it again, and it goes on where it stopped. A run with nothing to do changes nothing.
+- Until Cloudflare Access guards both hostnames, neither of them exists. Access stands in front of the server, and the
+  Worker checks each sign-in again.
+- The command deletes nothing. It stops at a Worker, a bucket, a hostname or an Access application with the same name that
+  is not its own.
+- The API token stays in the memory of the command. Delete it at Cloudflare when the server is ready.
 
 Publish only stories of people that you trust: the code of a story runs in the browser of each person who opens it.
 
+### Publish from CI
+
+`soba setup` makes a service token for CI. When you are signed in to GitHub with `gh`, its two values go into the secrets
+of your repository. With `--print-secret` the command prints them once in place of that, for another CI. The token ends
+after one year. This step of GitHub Actions publishes a built Storybook:
+
+```yaml
+- run: npx soba publish --server https://design.example.com --board "branch:$GITHUB_REF_NAME" web=storybook-static
+  env:
+    CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+    CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+```
+
+### Bring a new version to the server
+
+Install the new version of `@reyzai/soba`, and run `soba deploy`. Run it too after a change of `soba.config.json`, because
+the server shows the sizes, the languages and the name in it. It changes only the Worker, and asks nothing but the API
+token. In CI, put a token into the variable `CLOUDFLARE_API_TOKEN`. `soba deploy` prints a link with its rights when the
+variable is missing. They are fewer than those of `soba setup`.
+
+### What it costs
+
+Soba costs nothing. Cloudflare has free amounts, and these are its prices from 28 December 2026:
+
+| Part | Free | Above it |
+| --- | --- | --- |
+| [Zero Trust](https://developers.cloudflare.com/cloudflare-one/setup/) | 50 people, on the Free plan | A paid plan for each person |
+| [Workers](https://developers.cloudflare.com/workers/platform/pricing/) | 100,000 requests a day, with 10 ms of processor time each | The Paid plan, from $5 a month, with 10 million requests |
+| [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/) | 100,000 requests a day, 13,000 GB-s a day and 5 GB | On the Paid plan: 1 million requests, 400,000 GB-s and 5 GB are included |
+| [R2](https://developers.cloudflare.com/r2/pricing/) | 10 GB, 1 million writes and 10 million reads a month | $0.015 for a GB and month, and $0.0185 from January 2027 |
+
+On the Free plan of Workers, the server stops at the limit of a day, and answers again on the next one.
+
+### Remove the server
+
+This deletes every board and comment. Keep the order, so no part ever stands open:
+
+1. **Hostnames.** In "Workers & Pages", open the Worker, then "Settings", then "Domains & Routes". Remove both hostnames.
+2. **Worker.** Delete it at the foot of the same page. The boards and the comments go with it.
+3. **Bucket.** [Empty the bucket and delete it](https://developers.cloudflare.com/r2/buckets/delete-buckets/).
+4. **Access.** In the Zero Trust dashboard, delete the application, then its two policies, then its service token.
+5. **The rest.** Delete the two certificates under "SSL/TLS", "Edge Certificates". Delete the two secrets of your CI, the
+   API token, and `server` in `soba.config.json`.
+
+Everything of the server has its hostname in its name: `soba-design-example-com` or `Soba design.example.com`.
+
+### Without `soba setup`
+
+You can make each part by hand, and give it a name of your own. `soba deploy` then finds the Worker by its hostname:
+
+1. Make one self-hosted application in Cloudflare Access with both hostnames, and say who may enter. Turn `HttpOnly` on
+   in its cookie settings. It is off by default, and without it the code of a story can read the token of the person who
+   looks at it.
+2. Make an R2 bucket without a public address.
+3. Copy `node_modules/@reyzai/soba/wrangler.example.jsonc` to `wrangler.jsonc`, and write your values into it.
+   `ACCESS_AUDIENCE` is the audience tag of the Access application.
+4. Put the address of the board into `soba.config.json`, as `address` in `server`.
+5. Copy `node_modules/@reyzai/soba/dist/client` to `soba-client`, and `soba.config.json` into that copy.
+6. Run `wrangler deploy --no-bundle`. From then on, `soba deploy` is enough.
+
 **Keep the names after the first deployment.** The comments and the boards belong to the name of the Worker, the class
 `Board` and the binding `BOARDS`. With another name, the server starts with empty boards.
-
-Keep `server.js.map` beside `server.js`. Wrangler stops without it.
 
 ## Licence
 

@@ -3,7 +3,9 @@
 > They upload built Storybooks to a board, take the new texts of a board into the code, and give an agent its tools.
 
 Node runs it as TypeScript. In the package `@reyzai/soba` they are built, and `soba.ts` starts each one: `soba start`,
-`soba share`, `soba publish`, `soba texts`, `soba check-flows` and `soba mcp`.
+`soba share`, `soba publish`, `soba texts`, `soba check-flows`, `soba mcp`, `soba setup` and `soba deploy`.
+`commands.ts` holds the options of each one, and its help comes from there. An unknown option stops a command before it
+does anything.
 
 ## The board on this computer
 
@@ -47,6 +49,41 @@ The command tells the board what happened to each text. The board links a text t
 shows why the command left it out. A text ends on the board when a new version holds it. When a review
 corrected it, the new version has a text that nobody published on the board. Both then stay on the list until
 a person drops the one of the board.
+
+## The server of a team
+
+`soba setup` makes these objects, in this order. Each one has the hostname in its name. `cloudflare/` holds one file for
+each kind.
+
+| # | Object | What a stranger reaches when the command stops here |
+| --- | --- | --- |
+| 1 | The login method One-time PIN, when the account has none for a person | Nothing |
+| 2 | The Access policy with the people | Nothing |
+| 3 | The Access application for both hostnames | Nothing. The hostnames do not exist |
+| 4 | The R2 bucket, with no public address | Nothing |
+| 5 | The Worker, with no address | Nothing |
+| 6 | The hostnames, `pages.` first | The login page. The application is there before them |
+| 7 | The service token for CI, and its policy | The login page |
+| 8 | `server` in `soba.config.json` | The login page |
+
+- The command first looks each object up, and the plan holds only what is missing. So there is no file with the state of
+  an earlier run. Each step looks again before it writes.
+- An object with the same name that does not fit stops the command before the first change. It deletes nothing.
+- A Worker is of this server when its variable `BOARD_ORIGIN` holds the address. Its version has a hash of the client, the
+  Worker and the settings as its tag. With the same hash, there is nothing to deploy.
+- The policy of the service token comes last. An application without it says that the secret was lost on the way, and the
+  next run makes a new secret.
+- `npx` starts the Wrangler that this version of Soba was tested with. The package does not depend on it, because only the
+  person who deploys needs it. Wrangler gets no hostname, because without a terminal it takes one away from its owner.
+- At the end, the command asks both hostnames as a stranger. Access must answer for the right application, and send the
+  request to the login page of the team.
+- `soba deploy` is the look-up of the server and the steps 5 and 6. It takes the Worker that has the hostname, by any name.
+- The API token comes from `CLOUDFLARE_API_TOKEN` or from a hidden question, in `cloudflare/read-api-token.ts` alone. No
+  output, file or argument of a program holds it.
+
+The tests run the built command against a stand-in of the Cloudflare API. It checks each request, each of its own answers
+and the rights of the token against the schema that Cloudflare publishes. `bun run --filter @soba/board
+codegen:cloudflare-api` takes the used part of that schema again.
 
 ## Tools for an agent
 

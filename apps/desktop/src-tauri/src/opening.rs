@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -6,9 +7,9 @@ use tauri::{AppHandle, Manager, Runtime, Url};
 
 use crate::credentials::{self, SessionToken};
 use crate::keychain_item::KeychainItem;
-use crate::navigation::{BoardPage, OngoingNavigation};
+use crate::navigation::{BoardPages, OngoingNavigation};
 use crate::open_error::OpenError;
-use crate::server::{Server, Servers};
+use crate::server::Server;
 use crate::server_check::{ServerState, check};
 use crate::start_page::{self, Start};
 use crate::{last_view, window};
@@ -26,19 +27,21 @@ pub enum BoardChoice {
 /// A page can navigate to the sign-in page without end, and each check sends requests and reads the Keychain.
 const CHECK_PAUSE: Duration = Duration::from_secs(10);
 
-/// The start of the last check of an open board.
+/// The start of the last check of each server.
 #[derive(Default)]
-pub struct SignInCheck(Mutex<Option<Instant>>);
+pub struct SignInChecks(Mutex<HashMap<Url, Instant>>);
 
-impl SignInCheck {
+impl SignInChecks {
     /// Answers with `false` for a pause after each start.
-    fn start(&self, now: Instant) -> bool {
-        let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+    fn start(&self, server: &Server, now: Instant) -> bool {
+        let mut checks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
 
-        let may_start = last.is_none_or(|last| now.duration_since(last) >= CHECK_PAUSE);
+        let may_start = checks
+            .get(&server.address)
+            .is_none_or(|last| now.duration_since(*last) >= CHECK_PAUSE);
 
         if may_start {
-            *last = Some(now);
+            checks.insert(server.address.clone(), now);
         }
 
         may_start
@@ -63,7 +66,8 @@ pub async fn check_with_token<R: Runtime>(
     (check(server, Some(&saved.token)).await, Some(saved))
 }
 
-/// Loads a board of the server behind the start page, or says why it cannot.
+/// Loads a board of the server behind the start page, or says why it cannot. A board that is open already
+/// comes to the front as it is.
 pub async fn open<R: Runtime>(
     app: &AppHandle<R>,
     server: &Server,
@@ -71,6 +75,10 @@ pub async fn open<R: Runtime>(
 ) -> Result<(), OpenError> {
     let ongoing = app.state::<OngoingNavigation>();
     let navigation = ongoing.start();
+
+    if window::return_to_board(app, server).map_err(|error| report_failed_load(&error))? {
+        return Ok(());
+    }
 
     let (state, saved) = check_with_token(app, server).await;
 
@@ -95,6 +103,8 @@ pub async fn open<R: Runtime>(
         return Ok(());
     }
 
+    let board = window::open_board(app, server).map_err(|error| report_failed_load(&error))?;
+
     if let Some(saved) = saved {
         credentials::set_cookies(app, server, &saved).await?;
     }
@@ -105,90 +115,81 @@ pub async fn open<R: Runtime>(
 
     last_view::save(app, &server.address, url.clone());
 
-    window::load_board(app, url).map_err(|error| {
-        log::error!("The app did not load the board: {error}");
-
-        OpenError::Unreachable
-    })
+    board
+        .navigate(url)
+        .map_err(|error| report_failed_load(&error))
 }
 
-/// Loads the page of the open window again, or shows the start page with the reason why it cannot.
-pub async fn reload<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    if let Some(start) = window::find_start(app) {
-        return start.reload();
-    }
+fn report_failed_load(error: &tauri::Error) -> OpenError {
+    log::error!("The app did not load the board: {error}");
 
-    let Some(window) = window::find_board(app) else {
+    OpenError::Unreachable
+}
+
+/// Loads the open board of a server again, or shows the start page with the reason why it cannot.
+pub async fn reload<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<()> {
+    let Some(board) = window::find_board(app, server) else {
         return Ok(());
     };
 
-    let url = window.url()?;
+    let url = board.url()?;
 
-    let Some(server) = app.state::<Servers>().find_by_board(&url).cloned() else {
-        return window.reload();
-    };
+    if !server.serves_board(&url) {
+        return board.reload();
+    }
 
+    // The person can go on to another server meanwhile. The board still loads again, but its problem shows
+    // no start page over that server.
     let ongoing = app.state::<OngoingNavigation>();
-    let navigation = ongoing.start();
+    let navigation = ongoing.id();
 
-    let (state, saved) = check_with_token(app, &server).await;
+    let (state, saved) = check_with_token(app, server).await;
 
-    if ongoing.id() != navigation {
-        return Ok(());
-    }
-
-    let ServerState::Ready { boards } = state else {
-        return start_page::show(app, Start::Server(server.address)).await;
+    let start = match state {
+        ServerState::Ready { boards } => find_deleted(&url, boards)
+            .map(|board| Start::Error(server.address.clone(), OpenError::BoardDeleted { board })),
+        _ => Some(Start::Server(server.address.clone())),
     };
 
-    if let Some(board) = find_deleted(&url, boards) {
-        let error = OpenError::BoardDeleted { board };
-
-        return start_page::show(app, Start::Error(server.address, error)).await;
+    if let Some(start) = start {
+        return if ongoing.id() == navigation {
+            start_page::show(app, start).await
+        } else {
+            Ok(())
+        };
     }
 
     if let Some(saved) = saved {
-        match credentials::set_cookies(app, &server, &saved).await {
+        match credentials::set_cookies(app, server, &saved).await {
             Ok(()) => {}
             // The sign-out shows its own page.
             Err(OpenError::SignedOut) => return Ok(()),
             Err(error) => {
-                return start_page::show(app, Start::Error(server.address, error)).await;
+                return start_page::show(app, Start::Error(server.address.clone(), error)).await;
             }
         }
     }
 
-    if ongoing.id() != navigation {
-        return Ok(());
-    }
-
-    window.reload()
+    board.reload()
 }
 
-/// Answers a navigation to the sign-in page of Access. Before the page of the board is there, only the
-/// board itself navigates, and it did not open. After that a page in a frame can navigate too, and an open
-/// board stays, because it can hold a comment that nobody sent.
-pub async fn check_sign_in<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let servers = app.state::<Servers>();
+/// Answers a navigation to the sign-in page of Access in the window of a server. Before the page of the board
+/// is there, only the board itself navigates, and it did not open. After that a page in a frame can navigate
+/// too, and an open board stays, because it can hold a comment that nobody sent.
+pub async fn check_sign_in<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<()> {
     let navigation = app.state::<OngoingNavigation>().id();
-    let is_board_open = app.state::<BoardPage>().is_committed();
-    let last = last_view::read_server(app).and_then(|address| servers.find(&address));
 
-    let Some(server) = last.filter(|server| server.access().is_some()) else {
+    let Some(board) = window::find_board(app, server).filter(|_| server.access().is_some()) else {
         return Ok(());
     };
 
-    if is_board_open && !app.state::<SignInCheck>().start(Instant::now()) {
-        return Ok(());
-    }
-
     let check = async { check_with_token(app, server).await.0 };
 
-    let has_left = || app.state::<OngoingNavigation>().id() != navigation;
+    if app.state::<BoardPages>().is_committed(board.label()) {
+        let may_check = app.state::<SignInChecks>().start(server, Instant::now());
 
-    if is_board_open {
-        return if has_session_ended(app, server, check).await && !has_left() {
-            window::tell_session_end(app)
+        return if may_check && has_session_ended(app, server, check).await {
+            window::tell_session_end(app, server)
         } else {
             Ok(())
         };
@@ -196,7 +197,7 @@ pub async fn check_sign_in<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> 
 
     let state = check.await;
 
-    if has_left() {
+    if app.state::<OngoingNavigation>().id() != navigation {
         return Ok(());
     }
 
@@ -243,17 +244,16 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use serde_json::json;
-    use tauri::{AppHandle, Runtime, Url};
+    use tauri::Url;
 
     use super::{
-        BoardChoice, SignInCheck, check_sign_in, find_start_after_sign_in_page, has_session_ended,
+        BoardChoice, SignInChecks, check_sign_in, find_start_after_sign_in_page, has_session_ended,
         open, reload,
     };
     use crate::access_token::tests::{AUDIENCE, protect, write_token};
     use crate::keychain_item::tests::TestItem;
     use crate::last_view;
     use crate::open_error::OpenError;
-    use crate::server::Server;
     use crate::server_check::ServerState;
     use crate::stand_in::{StandIn, write_answer};
     use crate::start_page::{self, Start};
@@ -284,13 +284,13 @@ mod tests {
         last_view::save(app.handle(), &server.address, cards.clone());
 
         assert_eq!(open(app.handle(), &server, BoardChoice::Last).await, Ok(()));
-        assert_eq!(app.board_url(), Some(cards));
+        assert_eq!(app.find_url(&server), Some(cards));
 
         assert_eq!(
             open(app.handle(), &server, BoardChoice::First).await,
             Ok(())
         );
-        assert_eq!(app.board_url(), Some(server.address.clone()));
+        assert_eq!(app.find_url(&server), Some(server.address.clone()));
         assert_eq!(last_view::read_server(app.handle()), Some(server.address));
     }
 
@@ -312,7 +312,7 @@ mod tests {
                 board: "checkout".to_owned()
             })
         );
-        assert_eq!(app.board_url(), None);
+        assert_eq!(app.find_url(&server), None);
     }
 
     #[tokio::test]
@@ -328,7 +328,7 @@ mod tests {
             open(app.handle(), &StandIn::name_server(1), BoardChoice::Last).await,
             Err(OpenError::Unreachable)
         );
-        assert_eq!(app.board_url(), None);
+        assert_eq!(app.find_url(&failing.server()), None);
     }
 
     #[tokio::test]
@@ -350,7 +350,8 @@ mod tests {
         slow.answer();
         late.await.expect("ends").expect("ends with no error");
 
-        assert_eq!(app.board_url(), Some(quick.server().address));
+        assert_eq!(app.find_url(&quick.server()), Some(quick.server().address));
+        assert_eq!(app.find_url(&slow.server()), None);
         assert_eq!(
             last_view::read_server(app.handle()),
             Some(quick.server().address)
@@ -358,14 +359,106 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn opens_two_servers_side_by_side() {
+        let stand_ins = [serve_two_boards().await, serve_two_boards().await];
+        let [first, second] = stand_ins.each_ref().map(StandIn::server);
+        let app = TestApp::start(&[&first, &second]);
+        let cards = name_board(&stand_ins[0], "cards");
+
+        app.show_board(&first, cards.clone());
+        start_page::show(app.handle(), Start::Servers)
+            .await
+            .expect("shows the servers");
+        open(app.handle(), &second, BoardChoice::Last)
+            .await
+            .expect("opens the second server");
+        app.finish_load(&second);
+
+        assert_eq!(app.find_url(&first), Some(cards.clone()));
+        assert_eq!(app.find_url(&second), Some(second.address.clone()));
+        assert_eq!(
+            last_view::read(app.handle(), &first.address),
+            Some(cards.clone())
+        );
+
+        let requests = stand_ins[0].requests().len();
+
+        // It comes to the front as it is, so it keeps a comment that nobody sent.
+        open(app.handle(), &first, BoardChoice::Last)
+            .await
+            .expect("goes back to the first server");
+
+        assert_eq!(app.find_url(&first), Some(cards));
+        assert_eq!(stand_ins[0].requests().len(), requests);
+    }
+
+    #[tokio::test]
+    async fn leaves_no_hidden_board_when_the_person_goes_back_to_an_open_one() {
+        let stand_ins = [serve_two_boards().await, serve_two_boards().await];
+        let [first, second] = stand_ins.each_ref().map(StandIn::server);
+        let app = TestApp::start(&[&first, &second]);
+
+        app.show_board(&first, first.address.clone());
+        window::open_start(app.handle()).expect("opens the start page");
+
+        for server in [&second, &first] {
+            open(app.handle(), server, BoardChoice::Last)
+                .await
+                .expect("opens the server");
+        }
+
+        assert_eq!(app.find_url(&first), Some(first.address.clone()));
+        assert_eq!(app.find_url(&second), None);
+    }
+
+    #[tokio::test]
+    async fn closes_only_the_board_that_has_the_problem() {
+        let [good, bad] = [
+            serve_two_boards().await,
+            StandIn::start(|_| write_answer("502 Bad Gateway", "")).await,
+        ];
+        let app = TestApp::start(&[&good.server(), &bad.server()]);
+
+        app.show_board(&good.server(), good.server().address);
+        app.show_board(&bad.server(), bad.server().address);
+        reload(app.handle(), &bad.server()).await.expect("reloads");
+
+        assert_eq!(app.read_start().await, Start::Server(bad.server().address));
+        assert_eq!(app.find_url(&bad.server()), None);
+        assert_eq!(app.find_url(&good.server()), Some(good.server().address));
+    }
+
+    #[tokio::test]
+    async fn leaves_no_hidden_board_when_the_person_goes_on_to_another_server() {
+        let stand_ins = [serve_two_boards().await, serve_two_boards().await];
+        let [first, second] = stand_ins.each_ref().map(StandIn::server);
+        let app = TestApp::start(&[&first, &second]);
+
+        for server in [&first, &second] {
+            open(app.handle(), server, BoardChoice::Last)
+                .await
+                .expect("opens the server");
+        }
+
+        assert_eq!(app.find_url(&first), None);
+
+        start_page::show(app.handle(), Start::Servers)
+            .await
+            .expect("shows the servers");
+
+        assert_eq!(app.find_url(&second), None);
+    }
+
+    #[tokio::test]
     async fn stays_on_the_last_choice_when_a_reload_ends_late() {
         let slow = StandIn::start_slow(|_| write_answer("502 Bad Gateway", "")).await;
         let app = TestApp::start(&[&slow.server()]);
 
-        app.open_board(slow.server().address);
+        app.open_board(&slow.server(), slow.server().address);
 
         let handle = app.handle().clone();
-        let late = tokio::spawn(async move { reload(&handle).await });
+        let server = slow.server();
+        let late = tokio::spawn(async move { reload(&handle, &server).await });
 
         slow.wait_for_request().await;
         start_page::show(app.handle(), Start::Servers)
@@ -382,8 +475,10 @@ mod tests {
         let stand_in = serve_two_boards().await;
         let app = TestApp::start(&[&stand_in.server()]);
 
-        app.open_board(name_board(&stand_in, "checkout"));
-        reload(app.handle()).await.expect("reloads");
+        app.open_board(&stand_in.server(), name_board(&stand_in, "checkout"));
+        reload(app.handle(), &stand_in.server())
+            .await
+            .expect("reloads");
 
         assert_eq!(
             app.read_start().await,
@@ -402,16 +497,13 @@ mod tests {
         let app = TestApp::start(&[&stand_in.server()]);
         let board = name_board(&stand_in, "main");
 
-        app.open_board(board.clone());
-        check_sign_in(app.handle()).await.expect("checks");
+        app.open_board(&stand_in.server(), board.clone());
+        check_sign_in(app.handle(), &stand_in.server())
+            .await
+            .expect("checks");
 
-        assert_eq!(app.board_url(), Some(board));
+        assert_eq!(app.find_url(&stand_in.server()), Some(board));
         assert_eq!(stand_in.requests(), Vec::<String>::new());
-    }
-
-    async fn ask_for_sign_in<R: Runtime>(app: &AppHandle<R>, server: &Server) {
-        last_view::save(app, &server.address, server.address.clone());
-        check_sign_in(app).await.expect("checks");
     }
 
     #[tokio::test]
@@ -419,8 +511,8 @@ mod tests {
         let server = protect("https://localhost:1");
         let app = TestApp::start(&[&server]);
 
-        app.open_board(server.address.clone());
-        ask_for_sign_in(app.handle(), &server).await;
+        app.open_board(&server, server.address.clone());
+        check_sign_in(app.handle(), &server).await.expect("checks");
 
         assert!(window::find_start(app.handle()).is_none());
     }
@@ -450,13 +542,15 @@ mod tests {
 
     #[test]
     fn checks_a_page_that_keeps_navigating_only_after_a_pause() {
-        let check = SignInCheck::default();
+        let checks = SignInChecks::default();
         let start = Instant::now();
+        let [first, second] = [1, 2].map(StandIn::name_server);
 
-        let may_start =
-            [0, 1, 9, 10, 11, 20].map(|second| check.start(start + Duration::from_secs(second)));
+        let may_start = [0, 1, 9, 10, 11, 20]
+            .map(|second| checks.start(&first, start + Duration::from_secs(second)));
 
         assert_eq!(may_start, [true, false, false, true, false, true]);
+        assert!(checks.start(&second, start + Duration::from_secs(21)));
     }
 
     #[tokio::test]
@@ -465,8 +559,8 @@ mod tests {
         let app = TestApp::start(&[&server]);
 
         window::open_start(app.handle()).expect("opens the start page");
-        app.open_board(server.address.clone());
-        ask_for_sign_in(app.handle(), &server).await;
+        app.open_board(&server, server.address.clone());
+        check_sign_in(app.handle(), &server).await.expect("checks");
 
         assert_eq!(app.read_start().await, Start::Servers);
     }
@@ -476,8 +570,8 @@ mod tests {
         let server = protect("https://localhost:1");
         let app = TestApp::start(&[&server]);
 
-        window::load_board(app.handle(), server.address.clone()).expect("loads the board");
-        ask_for_sign_in(app.handle(), &server).await;
+        window::open_board(app.handle(), &server).expect("opens the window");
+        check_sign_in(app.handle(), &server).await.expect("checks");
 
         assert_eq!(app.read_start().await, Start::Server(server.address));
     }

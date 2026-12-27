@@ -2,10 +2,9 @@
 
 use std::collections::HashMap;
 
-use tauri::{AppHandle, Manager, Runtime, Url};
+use tauri::{AppHandle, Runtime, Url};
 use tauri_plugin_store::StoreExt;
 
-use crate::server::Servers;
 use crate::window;
 
 const FILE: &str = "boards.json";
@@ -24,32 +23,48 @@ pub fn read<R: Runtime>(app: &AppHandle<R>, server: &Url) -> Option<Url> {
 }
 
 pub fn save<R: Runtime>(app: &AppHandle<R>, server: &Url, view: Url) {
-    if let Err(error) = write(app, server, view) {
+    let mut views = read_all(app);
+
+    views.insert(server.to_string(), view);
+
+    if let Err(error) = write(app, Some(server), &views) {
         log::warn!("The app did not save the last view: {error}");
     }
 }
 
-/// Saves the view of the open board.
-pub fn save_shown<R: Runtime>(app: &AppHandle<R>) {
-    let Some(url) = window::find_board(app).and_then(|board| board.url().ok()) else {
-        return;
-    };
+/// Saves the view of each open board. The last server stays the same.
+pub fn save_open<R: Runtime>(app: &AppHandle<R>) {
+    let mut views = read_all(app);
 
-    if let Some(server) = app.state::<Servers>().find_by_board(&url) {
-        save(app, &server.address, url);
+    for (server, board) in window::find_boards(app) {
+        if let Some(url) = board.url().ok().filter(|url| server.serves_board(url)) {
+            views.insert(server.address.to_string(), url);
+        }
+    }
+
+    if let Err(error) = write(app, None, &views) {
+        log::warn!("The app did not save the open views: {error}");
+    }
+}
+
+/// Saves the server whose window the person uses now.
+pub fn save_server<R: Runtime>(app: &AppHandle<R>, server: &Url) {
+    if let Err(error) = write(app, Some(server), &read_all(app)) {
+        log::warn!("The app did not save the last server: {error}");
     }
 }
 
 fn write<R: Runtime>(
     app: &AppHandle<R>,
-    server: &Url,
-    view: Url,
+    server: Option<&Url>,
+    views: &HashMap<String, Url>,
 ) -> tauri_plugin_store::Result<()> {
     let store = app.store(FILE)?;
-    let mut views = read_all(app);
 
-    views.insert(server.to_string(), view);
-    store.set(LAST_SERVER, server.as_str());
+    if let Some(server) = server {
+        store.set(LAST_SERVER, server.as_str());
+    }
+
     store.set(VIEWS, serde_json::to_value(views)?);
 
     store.save()

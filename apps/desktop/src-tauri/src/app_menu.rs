@@ -5,11 +5,10 @@ use tauri::menu::{
     AboutMetadata, CheckMenuItem, CheckMenuItemBuilder, Menu, MenuBuilder, MenuEvent, MenuItem,
     MenuItemBuilder, PredefinedMenuItem, Submenu, SubmenuBuilder, WINDOW_SUBMENU_ID,
 };
-use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindow, Wry};
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow, Wry};
 
 use crate::appearance::{self, Appearance};
 use crate::page_zoom::{ZoomStep, zoom};
-use crate::server::Servers;
 use crate::start_page::{self, Start};
 use crate::{board_menu, default_browser, opening, window};
 
@@ -177,10 +176,8 @@ pub fn mark_appearance<R: Runtime>(app: &AppHandle<R>, current: Appearance) -> t
         .try_for_each(|(appearance, item)| item.set_checked(*appearance == current))
 }
 
-/// Turns the items that need a board on or off, by the page that the app shows.
-pub fn show_board_items<R: Runtime>(app: &AppHandle<R>, url: &Url) {
-    let is_board = app.state::<Servers>().find_by_board(url).is_some();
-
+/// Turns the items that need a board on or off, by the window that has the focus.
+pub fn enable_board_items<R: Runtime>(app: &AppHandle<R>, is_board: bool) {
     let Some(items) = app.try_state::<BoardItems<R>>() else {
         return;
     };
@@ -207,7 +204,7 @@ pub fn run_item(app: &AppHandle<Wry>, event: &MenuEvent) {
         }
         RELOAD => {
             tauri::async_runtime::spawn(async move {
-                if let Err(error) = opening::reload(&app).await {
+                if let Err(error) = reload(&app).await {
                     log::error!("The page did not load again: {error}");
                 }
             });
@@ -217,12 +214,22 @@ pub fn run_item(app: &AppHandle<Wry>, event: &MenuEvent) {
         SYSTEM_APPEARANCE => change_appearance(&app, Appearance::System),
         LIGHT_APPEARANCE => change_appearance(&app, Appearance::Light),
         DARK_APPEARANCE => change_appearance(&app, Appearance::Dark),
-        id => window::find_board(&app).map_or(Ok(()), |board| run_board_item(&board, id)),
+        id => {
+            window::find_focused_board(&app).map_or(Ok(()), |(_, board)| run_board_item(&board, id))
+        }
     };
 
     if let Err(error) = ran {
         log::error!("The menu item {} failed: {error}", event.id().as_ref());
     }
+}
+
+async fn reload(app: &AppHandle<Wry>) -> tauri::Result<()> {
+    if let Some((server, _)) = window::find_focused_board(app) {
+        return opening::reload(app, &server).await;
+    }
+
+    window::find_start(app).map_or(Ok(()), |start| start.reload())
 }
 
 fn run_board_item(board: &WebviewWindow, id: &str) -> tauri::Result<()> {
@@ -260,7 +267,7 @@ fn change_zoom(window: &WebviewWindow, step: &ZoomStep) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Gives the whole app another look: the window, each page in it, the menu and the settings of the board.
+/// Gives the whole app another look: the windows, each page in them, the menu and the settings of the boards.
 pub fn change_appearance<R: Runtime>(
     app: &AppHandle<R>,
     appearance: Appearance,
@@ -268,7 +275,7 @@ pub fn change_appearance<R: Runtime>(
     appearance::apply(app, appearance);
     appearance::save(app, appearance);
 
-    if let Some(board) = window::find_board(app) {
+    for (_, board) in window::find_boards(app) {
         window::update_appearance(&board, appearance);
     }
 

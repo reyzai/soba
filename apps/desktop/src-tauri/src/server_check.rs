@@ -7,6 +7,9 @@ use serde::Deserialize;
 use crate::access_token::AccessToken;
 use crate::server::Server;
 
+/// The app holds an answer in memory. A list of boards and the keys of a team are far smaller.
+const MAX_BODY_BYTES: usize = 1024 * 1024;
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum ServerState {
     AccountRefused,
@@ -31,17 +34,20 @@ struct Board {
     name: String,
 }
 
+/// Builds the client of each request to a server. It follows no redirect, so no other host gets an answer or a token.
+pub fn build_client() -> reqwest::Result<Client> {
+    Client::builder()
+        .redirect(Policy::none())
+        // A server on another continent answers in well under a second.
+        .timeout(Duration::from_secs(8))
+        .build()
+}
+
 /// Asks the server for its boards. The web view reports no failed load, so the app asks first.
 pub async fn check(server: &Server, token: Option<&AccessToken>) -> ServerState {
     let token = token.and_then(|token| token.expose(server));
 
-    // A server on another continent answers in well under a second.
-    let client = Client::builder()
-        .redirect(Policy::none())
-        .timeout(Duration::from_secs(8))
-        .build();
-
-    let Ok(client) = client else {
+    let Ok(client) = build_client() else {
         return ServerState::Unreachable;
     };
 
@@ -91,8 +97,23 @@ fn read_refusal(server: &Server, token: Option<&str>, status: StatusCode) -> Opt
     })
 }
 
+/// Reads the body of an answer, or nothing when it breaks off or is too large.
+pub async fn read_body(mut answer: Response) -> Option<Vec<u8>> {
+    let mut body = Vec::new();
+
+    while let Some(chunk) = answer.chunk().await.ok()? {
+        if body.len() + chunk.len() > MAX_BODY_BYTES {
+            return None;
+        }
+
+        body.extend_from_slice(&chunk);
+    }
+
+    Some(body)
+}
+
 async fn read_boards(answer: Response) -> Option<Vec<String>> {
-    let body = answer.bytes().await.ok()?;
+    let body = read_body(answer).await?;
     let list: BoardList = serde_json::from_slice(&body).ok()?;
 
     Some(list.boards.into_iter().map(|board| board.name).collect())
@@ -104,7 +125,7 @@ mod tests {
     use serde_json::json;
     use tokio::net::TcpListener;
 
-    use super::{ServerState, build_request, check, read_refusal};
+    use super::{MAX_BODY_BYTES, ServerState, build_request, check, read_refusal};
     use crate::access_token::AccessToken;
     use crate::access_token::tests::{AUDIENCE, protect, write_token};
     use crate::stand_in::{StandIn, write_answer};
@@ -139,6 +160,26 @@ mod tests {
             check(&stand_in.server(), None).await,
             ServerState::Ready { boards: None }
         );
+    }
+
+    #[tokio::test]
+    async fn reads_no_answer_without_end() {
+        let write_list = |size: usize| {
+            let start = r#"{"boards":[],"more":""#;
+            let rest = "a".repeat(size - start.len() - 2);
+
+            format!("{start}{rest}\"}}")
+        };
+
+        for (size, boards) in [(MAX_BODY_BYTES, Some(vec![])), (MAX_BODY_BYTES + 1, None)] {
+            let list = write_list(size);
+            let stand_in = StandIn::start(move |_| write_answer("200 OK", &list)).await;
+
+            assert_eq!(
+                check(&stand_in.server(), None).await,
+                ServerState::Ready { boards }
+            );
+        }
     }
 
     #[tokio::test]

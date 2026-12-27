@@ -1,4 +1,5 @@
 mod access_cookies;
+mod access_metadata;
 mod access_token;
 mod app_menu;
 mod appearance;
@@ -13,8 +14,10 @@ mod navigation;
 mod open_error;
 mod opening;
 mod page_zoom;
+mod renewal_question;
 mod server;
 mod server_check;
+mod server_ids;
 mod session;
 mod sign_in;
 #[cfg(test)]
@@ -28,17 +31,18 @@ mod window_frame;
 
 use tauri::webview::PageLoadEvent;
 use tauri::{
-    AppHandle, Builder, Context, Manager, RunEvent, Runtime, Url, Webview, WebviewWindow,
-    WindowEvent,
+    AppHandle, Builder, Context, Manager, RunEvent, Runtime, Url, Webview, Window, WindowEvent,
 };
 use tauri_plugin_log::log::LevelFilter;
 use tauri_plugin_window_state::StateFlags;
 
 use crate::credentials::SignOuts;
-use crate::navigation::{BoardPage, OngoingNavigation};
-use crate::opening::SignInCheck;
+use crate::navigation::{BoardPages, OngoingNavigation};
+use crate::opening::SignInChecks;
 use crate::page_zoom::PageZoom;
+use crate::renewal_question::RenewalQuestions;
 use crate::server::Servers;
+use crate::server_ids::ServerIds;
 use crate::sign_in::RunningSignIn;
 use crate::start_page::CurrentStart;
 
@@ -64,29 +68,9 @@ fn main() -> tauri::Result<()> {
         .plugin(window::set_up_new_windows())
         .menu(app_menu::build)
         .on_menu_event(|app, event| app_menu::run_item(app, &event))
-        .on_window_event(|window, event| {
-            let app = window.app_handle();
-            let is_closing = matches!(event, WindowEvent::CloseRequested { .. });
-
-            if is_closing || matches!(event, WindowEvent::Focused(false)) {
-                last_view::save_shown(app);
-            }
-
-            let Some(board) = window::find_board(app) else {
-                return;
-            };
-
-            if matches!(event, WindowEvent::Resized(_)) {
-                window::update_title_bar_area(&board);
-            }
-
-            // Without the start page, the board that still loads would keep the app open and hidden.
-            if is_closing && window.label() == window::START_LABEL {
-                close(&board);
-            }
-        })
+        .on_window_event(follow_window)
         .on_page_load(|webview, load| match load.event() {
-            PageLoadEvent::Started => commit_load(webview),
+            PageLoadEvent::Started => commit_load(webview, load.url()),
             PageLoadEvent::Finished => finish_load(webview, load.url()),
         })
         .setup(|app| {
@@ -107,9 +91,9 @@ fn main() -> tauri::Result<()> {
         .build(read_context())?;
 
     app.run(|app, event| match event {
-        RunEvent::ExitRequested { .. } => last_view::save_shown(app),
+        RunEvent::ExitRequested { .. } => last_view::save_open(app),
         RunEvent::Exit => {
-            tauri::async_runtime::block_on(app.state::<RunningSignIn>().cancel());
+            tauri::async_runtime::block_on(app.state::<RunningSignIn>().cancel_any());
         }
         _ => {}
     });
@@ -138,35 +122,89 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         ])
         .manage(CurrentStart::default())
         .manage(SignOuts::default())
-        .manage(BoardPage::default())
+        .manage(BoardPages::default())
         .manage(OngoingNavigation::default())
         .manage(PageZoom::default())
+        .manage(RenewalQuestions::default())
         .manage(RunningSignIn::default())
-        .manage(SignInCheck::default())
+        .manage(SignInChecks::default())
 }
 
 /// Reads the servers of the config, and gives each board its rights.
 fn prepare<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error>> {
-    app.manage(Servers::read(app)?);
-    window::grant_board_permissions(app)?;
+    let servers = Servers::read(app)?;
+
+    app.manage(ServerIds::read(app, &servers)?);
+
+    for server in servers.list() {
+        window::grant_board_permissions(app, server)?;
+    }
+
+    app.manage(servers);
 
     Ok(())
 }
 
-fn commit_load<R: Runtime>(webview: &Webview<R>) {
-    let app = webview.app_handle();
+fn follow_window<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    let app = window.app_handle();
+    let board = window::find_labelled_board(app, window.label());
 
-    if window::find_board(app).is_some_and(|board| board.label() == webview.label()) {
-        app.state::<BoardPage>().commit();
+    match event {
+        WindowEvent::CloseRequested { .. } => {
+            last_view::save_open(app);
+
+            if window.label() == window::START_LABEL {
+                app.state::<OngoingNavigation>().start();
+                window::close_loading_boards(app);
+            }
+        }
+        WindowEvent::Destroyed => {
+            let window = window.clone();
+
+            app.state::<BoardPages>().close(window.label());
+            app.state::<RenewalQuestions>().forget(window.label());
+
+            // A sign-in that goes on would save a token for a person who no longer waits for it.
+            tauri::async_runtime::spawn(async move {
+                window.state::<RunningSignIn>().cancel(window.label()).await;
+            });
+        }
+        WindowEvent::Focused(is_focused) => {
+            last_view::save_open(app);
+
+            if *is_focused {
+                app_menu::enable_board_items(app, board.is_some());
+            }
+
+            if let Some((server, _)) = board.filter(|_| *is_focused) {
+                last_view::save_server(app, &server.address);
+            }
+        }
+        WindowEvent::Resized(_) => {
+            if let Some((_, board)) = board {
+                window::update_title_bar_area(&board);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The window of a board opens with an empty page, and gets its cookies there.
+fn is_empty_page(url: &Url) -> bool {
+    url.scheme() == "about"
+}
+
+fn commit_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
+    if !is_empty_page(url) {
+        webview.state::<BoardPages>().commit(webview.label());
     }
 }
 
 fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
     let app = webview.app_handle();
 
-    app_menu::show_board_items(app, url);
-
-    let Some(board) = window::find_board(app).filter(|board| board.label() == webview.label())
+    let Some((_, board)) =
+        window::find_labelled_board(app, webview.label()).filter(|_| !is_empty_page(url))
     else {
         return;
     };
@@ -174,28 +212,29 @@ fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
     window::update_title_bar_area(&board);
     window::update_appearance(&board, appearance::read(app));
 
-    if let Err(error) = window::show_board(app) {
+    if let Err(error) = window::show_loaded_board(&board) {
         log::error!("The board did not show: {error}");
-    }
-}
-
-fn close<R: Runtime>(window: &WebviewWindow<R>) {
-    if let Err(error) = window.destroy() {
-        log::error!("A window did not close: {error}");
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::future::ready;
+
     use serde_json::{Value, json};
     use tauri::ipc::{CallbackFn, InvokeBody};
     use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response};
     use tauri::webview::InvokeRequest;
-    use tauri::{App, WebviewWindow};
+    use tauri::{App, Manager, WebviewWindow, WindowEvent};
     use tempfile::TempDir;
 
-    use super::window;
-    use crate::test_app::build_app;
+    use super::{follow_window, window};
+    use crate::cloudflared::tests::{WAIT_FOR_BROWSER, install, wait_for_file};
+    use crate::navigation::BoardPages;
+    use crate::open_error::OpenError;
+    use crate::server::Servers;
+    use crate::sign_in::RunningSignIn;
+    use crate::test_app::{build_app, end_soon};
 
     const APP_COMMANDS: [&str; 5] = [
         "cancel_sign_in",
@@ -214,11 +253,15 @@ mod tests {
         "sign_out",
     ];
 
+    const TEAM: &str = "https://design.example.com/";
+    const THIS_MAC: &str = "http://localhost:6013/";
+
     struct TestWindows {
         app: App<MockRuntime>,
-        board: WebviewWindow<MockRuntime>,
         _folder: TempDir,
         start: WebviewWindow<MockRuntime>,
+        team: WebviewWindow<MockRuntime>,
+        this_mac: WebviewWindow<MockRuntime>,
     }
 
     fn open_windows() -> TestWindows {
@@ -227,25 +270,29 @@ mod tests {
         let app = build_app(
             folder.path(),
             &json!([
-                { "name": "Team", "address": "https://design.example.com" },
-                { "name": "This Mac", "address": "http://localhost:6013" },
+                { "name": "Team", "address": TEAM },
+                { "name": "This Mac", "address": THIS_MAC },
             ]),
-        );
+        )
+        .expect("starts the app");
 
         let start = window::open_start(app.handle()).expect("opens the start page");
-        let address = "https://design.example.com/"
-            .parse()
-            .expect("parses the URL");
+        let servers = app.state::<Servers>().list().to_vec();
 
-        window::load_board(app.handle(), address).expect("loads a board");
+        let [team, this_mac] = [0, 1].map(|index| {
+            let board = window::open_board(app.handle(), &servers[index]).expect("opens a board");
 
-        let board = window::find_board(app.handle()).expect("finds the board");
+            app.state::<BoardPages>().show(board.label());
+
+            board
+        });
 
         TestWindows {
             app,
-            board,
             _folder: folder,
             start,
+            team,
+            this_mac,
         }
     }
 
@@ -274,7 +321,11 @@ mod tests {
     fn lets_only_the_start_page_call_the_app() {
         let windows = open_windows();
         let TestWindows {
-            app, board, start, ..
+            app,
+            start,
+            team,
+            this_mac,
+            ..
         } = &windows;
         let start_page = super::start_page::find_address(app.handle());
 
@@ -288,18 +339,20 @@ mod tests {
             "https://example.com/",
         ] {
             for command in APP_COMMANDS {
-                for window in [board, start] {
+                for window in [start, team, this_mac] {
                     assert!(!may_call(window, url, command), "{url} calls {command}");
                 }
             }
         }
 
         for command in APP_COMMANDS {
-            assert!(!may_call(board, start_page.as_str(), command), "{command}");
+            for board in [team, this_mac] {
+                assert!(!may_call(board, start_page.as_str(), command), "{command}");
+            }
         }
 
         for command in &BOARD_COMMANDS[2..] {
-            for window in [board, start] {
+            for window in [start, team, this_mac] {
                 assert!(!may_call(window, start_page.as_str(), command), "{command}");
             }
         }
@@ -308,12 +361,8 @@ mod tests {
     #[test]
     fn lets_a_board_use_its_own_commands_alone() {
         let windows = open_windows();
-        let board = &windows.board;
 
-        for url in [
-            "https://design.example.com/?board=main",
-            "http://localhost:6013/",
-        ] {
+        for (board, url) in [(&windows.team, TEAM), (&windows.this_mac, THIS_MAC)] {
             for command in BOARD_COMMANDS {
                 assert!(may_call(board, url, command), "{url} calls {command}");
             }
@@ -333,9 +382,24 @@ mod tests {
     }
 
     #[test]
+    fn gives_a_server_no_right_in_the_window_of_another_one() {
+        let windows = open_windows();
+
+        for (window, url) in [
+            (&windows.team, THIS_MAC),
+            (&windows.this_mac, TEAM),
+            (&windows.start, TEAM),
+            (&windows.start, THIS_MAC),
+        ] {
+            for command in BOARD_COMMANDS {
+                assert!(!may_call(window, url, command), "{url} calls {command}");
+            }
+        }
+    }
+
+    #[test]
     fn gives_the_pages_in_the_frames_no_right() {
         let windows = open_windows();
-        let board = &windows.board;
 
         for url in [
             "https://pages.design.example.com/app/iframe.html",
@@ -345,8 +409,44 @@ mod tests {
             "https://design.example.com.evil.test/",
         ] {
             for command in BOARD_COMMANDS {
-                assert!(!may_call(board, url, command), "{url} calls {command}");
+                for board in [&windows.team, &windows.this_mac] {
+                    assert!(!may_call(board, url, command), "{url} calls {command}");
+                }
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn ends_a_sign_in_with_the_window_that_asked_for_it() {
+        let windows = open_windows();
+        let running = windows.app.state::<RunningSignIn>();
+        let folder = TempDir::new().expect("makes a folder");
+        let started = folder.path().join("home/started");
+        let cloudflared = install(&folder, WAIT_FOR_BROWSER);
+        let run = running.start(windows.start.label()).await;
+
+        let close_windows = async {
+            wait_for_file(&started).await;
+
+            for window in [&windows.team, &windows.start] {
+                follow_window(&window.as_ref().window(), &WindowEvent::Destroyed);
+            }
+        };
+
+        let both = async { tokio::join!(run.finish(ready(Ok(())), &cloudflared), close_windows) };
+
+        let (end, ()) = end_soon(both).await;
+
+        assert_eq!(end.err(), Some(OpenError::SignedOut));
+    }
+
+    #[test]
+    fn starts_with_no_server_whose_address_is_a_pattern() {
+        for address in ["https://*.example.com", "http://*.localhost:6013"] {
+            let folder = TempDir::new().expect("makes a folder");
+            let servers = json!([{ "name": "Every host", "address": address }]);
+
+            assert!(build_app(folder.path(), &servers).is_err(), "{address}");
         }
     }
 }

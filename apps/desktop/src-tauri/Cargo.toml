@@ -39,9 +39,12 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = [
   "WKWebViewConfiguration",
   "objc2-app-kit",
 ] }
+# The pure Rust backend. Its known timing fault is in work with a private key, and the app has only public ones.
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto"] }
 png = "0.18.1"
 # native-tls trusts the certificates of the macOS keychain, as the web view does.
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls"] }
+rfd = { version = "0.18.0", default-features = false }
 security-framework = "3.7.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json.workspace = true
@@ -52,6 +55,7 @@ tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-store = "2.5.1"
 tauri-plugin-window-state = "2.5.0"
 tokio = { version = "1.54.1", features = ["io-util", "macros", "process", "sync", "time"] }
+uuid = { version = "1.29.3", features = ["serde", "v4"] }
 
 [dev-dependencies]
 tauri = { version = "2.12.5", features = ["test"] }

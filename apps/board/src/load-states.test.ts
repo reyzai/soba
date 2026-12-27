@@ -17,7 +17,14 @@ const LONG_COVER_MS = 60_000;
 
 type LoadEnd = Extract<PageMessage, { type: 'load-end' }>;
 
-const LOAD_END: LoadEnd = { error: null, hasMarks: true, pressError: null, type: 'load-end' };
+const LOAD_END: LoadEnd = {
+  canTakePicture: false,
+  error: null,
+  hasMarks: true,
+  pressError: null,
+  type: 'load-end',
+};
+
 const FAILED_PRESS: LoadEnd = { ...LOAD_END, pressError: 'Unable to find the menu' };
 
 const PAGE_LIMIT = 10;

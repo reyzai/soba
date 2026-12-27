@@ -54,6 +54,10 @@ export class PageMirror {
     this.#fitReplay();
   };
 
+  public get isShown(): boolean {
+    return this.#cover !== undefined;
+  }
+
   // The point and the size of the page that the person sees here: the mirror, or the page itself.
   public readPoint(point: Point): PagePoint {
     const { scale, x, y } = this.#fit;

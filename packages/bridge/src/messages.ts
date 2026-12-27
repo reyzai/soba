@@ -93,6 +93,22 @@ const FOUND_TEXT = MESSAGE_ADDRESS.extend({
 // A text of a message on a page, and where it stands.
 export type FoundText = z.infer<typeof FOUND_TEXT>;
 
+// The board keeps the pictures, so this bounds what a page can fill. One of a high page has about 2 MB.
+export const MAX_PICTURE_BYTES = 8_388_608;
+
+const MAX_MESSAGES = 10_000;
+
+const PAGE_PICTURE = z.object({
+  bytes: z.instanceof(ArrayBuffer).refine(({ byteLength }) => byteLength <= MAX_PICTURE_BYTES),
+  // The messages of the texts that it shows. A new text of any other message changes nothing in it.
+  messages: z.array(MESSAGE_ADDRESS).max(MAX_MESSAGES),
+  page: PAGE_SIZE,
+  type: z.enum(['image/jpeg', 'image/png']),
+});
+
+// What a page showed once its story was ready.
+export type PagePicture = z.infer<typeof PAGE_PICTURE>;
+
 const MESSAGE_EDIT = MESSAGE_ADDRESS.extend({ texts: z.array(TEXT_REPLACEMENT) });
 
 const IDS = z.array(z.string());
@@ -116,10 +132,14 @@ export const BOARD_MESSAGE = z.discriminatedUnion('type', [
   z.object({ events: MIRROR_EVENTS, type: z.literal('mirror') }),
   z.object({ type: z.literal('mirror-end') }),
   z.object({ hasComments: z.boolean(), mode: PAGE_MODE, type: z.literal('mode') }),
+  // A press on the picture of the page, while the page still loaded.
+  z.object({ point: POINT, type: z.literal('press') }),
   // A turn of the wheel while the board covers the page.
   z.object({ by: POINT, point: POINT, type: z.literal('scroll') }),
   // Scrolls an anchor into view.
   z.object({ name: z.string(), type: z.literal('show-anchor') }),
+  // Asks for a picture of the page. The answer has the same ID.
+  z.object({ id: z.string(), type: z.literal('take-picture') }),
 ]);
 
 export type BoardMessage = z.infer<typeof BOARD_MESSAGE>;
@@ -135,6 +155,8 @@ export const PAGE_MESSAGE = z.discriminatedUnion('type', [
   z.object({ event: MIRROR_EVENT, type: z.literal('mirror') }),
   // The first one comes before `load-end`. A Storybook that was built before this message sends none.
   PAGE_HEIGHT.extend({ type: z.literal('page-height') }),
+  // The answer to `take-picture`. Null for a page that a person used, or that no picture shows as it is.
+  z.object({ id: z.string(), picture: z.nullable(PAGE_PICTURE), type: z.literal('picture') }),
   // Where the person points in the page, in the pixels of the page. A pointer that left has no point.
   z.object({ at: z.nullable(PAGE_POINT), type: z.literal('pointer') }),
   // The answer to `find-text`. It comes again after `edits`, because a new text has another size.

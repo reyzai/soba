@@ -42,7 +42,7 @@
     "start": "bun run example && bun run --filter @soba/board start",
     "start:worker": "bun run example && bun run build && bun run --filter @soba/board start:worker",
     "test": "bun run --sequential --workspaces --if-present test",
-    "test:browser": "bun run --filter @soba/board test:browser",
+    "test:browser": "bun run --sequential --workspaces --if-present test:browser",
     "test:process": "bun run --filter @soba/board test:process",
     "test:worker": "bun run --filter @soba/board test:worker",
     "texts": "bun run --filter @soba/board publish:texts",

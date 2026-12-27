@@ -69,6 +69,21 @@ origin that they trust, with no setting.
 15. The page sends `page-height`: its size, and how much higher it must be to show everything with nothing
     to scroll. The first one comes before `load-end`, and the next ones after a change of the size or the
     content. An app often has a fixed frame, so the page also looks at the scrolled part in its middle.
+16. The board sends `take-picture` with an ID to a page whose `load-end` had `canTakePicture`. The page waits
+    until it rests: no change, no running animation, and its fonts and pictures there. Then it draws itself
+    with [`@zumer/snapdom`](https://github.com/zumerlab/snapdom) and answers with `picture`: a JPEG or a PNG,
+    its size, and the messages of its texts. A JavaScript heap and the layers of a page need about 200 MB in
+    WebKit, and a picture needs 6 MB, so the board keeps few pages and shows the pictures of the others.
+17. The board sends `press` with the point of a press on such a picture, once the page is there.
+
+A wrong picture is worse than the memory of a page. So `picture` is `null`, and the page stays, in each of
+these cases:
+
+- The page does not come to rest in 8 seconds, or a person used it.
+- The library warns that it left something out, such as a picture of another origin without CORS headers.
+- The picture has one colour only.
+- The page shows something that the library draws wrong with no warning: a native field for a date or a time, a
+  video, an empty canvas, or an element with a closed shadow root.
 
 A page only names a message. The board takes the message from `texts.json`, and only the board talks to the
 server.

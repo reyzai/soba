@@ -1,39 +1,64 @@
 import type { CanvasKeyOptions } from './canvas-action.ts';
-import type { MarkedTexts } from './marked-texts.ts';
 import type { MessageEdit } from './marks.ts';
-import type { BoardMessage, PageMessage } from './messages.ts';
+import type { BoardMessage } from './messages.ts';
 import type { PageAnchors } from './page-anchors.ts';
-import type { PageMirror } from './page-mirror.ts';
 import type { PageRecorder } from './page-recorder.ts';
 import type { PageTexts } from './page-texts.ts';
+import type { PictureSource } from './send-picture.ts';
+import type { TaskQueue } from './task-queue.ts';
 
 import { findAnchor } from './page-anchors.ts';
+import { pressPage } from './press-page.ts';
 import { scrollPage } from './scroll-page.ts';
+import { sendPicture } from './send-picture.ts';
 
-interface PageParts {
+interface PageParts extends PictureSource {
   readonly anchors: PageAnchors;
   readonly changeMode: (options: CanvasKeyOptions) => Promise<void>;
-  readonly markedTexts: MarkedTexts;
-  readonly mirror: PageMirror;
+  readonly pictureTasks: TaskQueue;
   readonly recorder: PageRecorder;
-  readonly sendMessage: (message: PageMessage) => void;
   readonly texts: PageTexts;
 }
 
-type Question = Extract<BoardMessage, { type: 'find-anchor' | 'find-text' }>;
+type PointMessage = Extract<
+  BoardMessage,
+  { type: 'find-anchor' | 'find-text' | 'press' | 'scroll' }
+>;
 
-function answerQuestion(question: Question, texts: PageTexts): PageMessage {
-  if (question.type === 'find-anchor') {
-    const { point } = question;
-
-    return { anchor: findAnchor(point), point, type: 'anchor' };
-  }
-
-  return { text: texts.findText(question.point), type: 'text' };
+function isAtPoint(message: BoardMessage): message is PointMessage {
+  return ['find-anchor', 'find-text', 'press', 'scroll'].includes(message.type);
 }
 
-function isQuestion(message: BoardMessage): message is Question {
-  return ['find-anchor', 'find-text'].includes(message.type);
+function runAtPoint(message: PointMessage, { sendMessage, texts }: PageParts): void {
+  const { point } = message;
+
+  switch (message.type) {
+    case 'find-anchor': {
+      sendMessage({ anchor: findAnchor(point), point, type: 'anchor' });
+
+      break;
+    }
+
+    case 'find-text': {
+      sendMessage({ text: texts.findText(point), type: 'text' });
+
+      break;
+    }
+
+    case 'press': {
+      pressPage(point);
+
+      break;
+    }
+
+    case 'scroll': {
+      scrollPage(message.by, point);
+
+      break;
+    }
+
+    // No default
+  }
 }
 
 // A new text has another size, so the board gets its box again.
@@ -47,8 +72,8 @@ function showEdits(
 
 // Runs a message of the board in this page.
 export async function runBoardMessage(message: BoardMessage, parts: PageParts): Promise<void> {
-  if (isQuestion(message)) {
-    parts.sendMessage(answerQuestion(message, parts.texts));
+  if (isAtPoint(message)) {
+    runAtPoint(message, parts);
 
     return;
   }
@@ -90,14 +115,16 @@ export async function runBoardMessage(message: BoardMessage, parts: PageParts): 
       break;
     }
 
-    case 'scroll': {
-      scrollPage(message.by, message.point);
+    case 'show-anchor': {
+      parts.anchors.show(message.name);
 
       break;
     }
 
-    case 'show-anchor': {
-      parts.anchors.show(message.name);
+    case 'take-picture': {
+      parts.pictureTasks.add(async () => {
+        await sendPicture(message.id, parts);
+      });
 
       break;
     }

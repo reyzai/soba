@@ -12,7 +12,6 @@ const PAGE_LIMIT = 10;
 
 const LOADS_AT_ONCE = 4;
 const LONGEST_LOAD_MS = 20_000;
-const LATE_ERROR = 'It did not load in 20 seconds.';
 const CHECK_EVERY_MS = 60;
 const TYPING_PAUSE_MS = 1000;
 const LATE_FOCUS_MS = 500;
@@ -41,6 +40,13 @@ export interface LoadResult {
 }
 
 type LoadEnd = Omit<Extract<PageMessage, { type: 'load-end' }>, 'type'>;
+
+const LATE_END: LoadEnd = {
+  canTakePicture: false,
+  error: 'It did not load in 20 seconds.',
+  hasMarks: false,
+  pressError: null,
+};
 
 export interface LoadOptions {
   // Undefined until the canvas has mounted the frame.
@@ -269,7 +275,7 @@ class StateLoader implements StateLoads {
 
     for (const load of this.#running) {
       if (performance.now() - load.startedAt > LONGEST_LOAD_MS) {
-        this.#endLoad(load, { error: LATE_ERROR, hasMarks: false, pressError: null });
+        this.#endLoad(load, LATE_END);
 
         if (this.#loaded.has(load.state.name)) {
           this.#lateNames.add(load.state.name);

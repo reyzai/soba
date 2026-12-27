@@ -24,6 +24,9 @@ import { watchStory } from './watch-story.ts';
 
 const markedTexts = new MarkedTexts();
 
+// A picture waits for the page to rest, and a press or a new text does not wait for that.
+const pictureTasks = new TaskQueue();
+
 function connectToBoard(boardOrigin: string): void {
   const { port1: port, port2: boardPort } = new MessageChannel();
   let keyOptions: CanvasKeyOptions = { hasComments: false, mode: 'hand' };
@@ -99,8 +102,10 @@ function connectToBoard(boardOrigin: string): void {
         await runBoardMessage(message, {
           anchors,
           changeMode,
+          isUsed: () => untilUse.signal.aborted,
           markedTexts,
           mirror,
+          pictureTasks,
           recorder,
           sendMessage,
           texts,
@@ -113,7 +118,12 @@ function connectToBoard(boardOrigin: string): void {
     watchLoops(updateLoops);
     height.start();
 
-    sendMessage({ ...storyErrors, hasMarks: hasMarkedMessages(), type: 'load-end' });
+    sendMessage({
+      ...storyErrors,
+      canTakePicture: true,
+      hasMarks: hasMarkedMessages(),
+      type: 'load-end',
+    });
   });
 }
 

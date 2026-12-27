@@ -13,6 +13,7 @@ export type {
   PageHeight,
   PageMessage,
   PageMode,
+  PagePicture,
   PagePoint,
 } from './messages.ts';
 export { ANCHOR, MIRROR_EVENT, PAGE_MESSAGE, PAGE_OPENED, PAGE_START } from './messages.ts';

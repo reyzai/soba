@@ -53,6 +53,10 @@ function findRequest({ received }: StoryPage): { id: string; size: string } | un
     : undefined;
 }
 
+function countRequests({ received }: StoryPage): number {
+  return received.filter(({ type }) => type === 'take-picture').length;
+}
+
 // Answers the last request of the board with a picture, as the page would.
 async function sendPicture(
   page: StoryPage,
@@ -159,6 +163,24 @@ describe('A page that gave its picture', () => {
     });
 
     expect(document.activeElement).toBe(page.frame);
+  });
+
+  it('gets a second chance for its picture, and no third one', async () => {
+    renderBoard();
+
+    const page = await startPage('Full');
+
+    await sendPicture(page, null);
+
+    await waitFor(() => {
+      expect(countRequests(page)).toBe(2);
+    });
+
+    await sendPicture(page, null);
+    await page.send({ type: 'rest' });
+
+    expect(countRequests(page)).toBe(2);
+    expect(findFrame('Full').src).not.toBe('');
   });
 
   it('keeps the canvas where it is while the person presses its picture', async () => {

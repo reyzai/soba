@@ -16,13 +16,17 @@ export interface PictureSource {
 // person, no longer shows the story, so it gives none.
 export async function sendPicture(id: string, source: PictureSource): Promise<void> {
   const { isUsed, markedTexts, mirror, sendMessage } = source;
-  const drawn = await takePicture();
-  const isStory = !isUsed() && !mirror.isShown;
+
+  function isStory(): boolean {
+    return !isUsed() && !mirror.isShown;
+  }
+
+  const drawn = isStory() ? await takePicture() : null;
   const messages = [...markedTexts.listAddresses()];
 
   sendMessage({
     id,
-    picture: drawn !== null && isStory ? { ...drawn, messages } : null,
+    picture: drawn !== null && isStory() ? { ...drawn, messages } : null,
     type: 'picture',
   });
 }

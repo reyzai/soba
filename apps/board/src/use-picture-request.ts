@@ -39,11 +39,22 @@ export function usePictureRequest(request: PictureRequest): void {
 
     const edits = isBaseline ? [] : toPageEdits(saved, locale);
     const untilEnd = new AbortController();
+    let hasSecondChance = true;
 
     frame.addEventListener(
       'page-message',
       ({ message }) => {
-        const answer = message.type === 'picture' && message.id === key ? message.picture : null;
+        if (message.type !== 'picture' || message.id !== key) {
+          return;
+        }
+
+        const { picture: answer } = message;
+
+        // A page can rest too late while others load beside it.
+        if (answer === null && hasSecondChance) {
+          hasSecondChance = false;
+          sendToPage(frame, { id: key, type: 'take-picture' });
+        }
 
         // The full view gives the page another size for a while.
         if (answer !== null && hasPictureSize(key, answer.page)) {

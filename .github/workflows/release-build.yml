@@ -1,0 +1,308 @@
+name: release-build
+
+# Builds every file of a release. `release.yml` calls it with `sign`. A pull request that changes the release runs it as
+# a dry run: with an ad hoc signature, no notarization, empty update signatures, and no secret. A person starts it on
+# `main` to try the secrets before a release. It publishes nothing itself.
+on:
+  workflow_call:
+    inputs:
+      notes:
+        description: The changes of this version, as Markdown.
+        required: true
+        type: string
+      sign:
+        description: Whether to sign with the Developer ID and the update key, and to notarize.
+        required: true
+        type: boolean
+    # The values come from the environment `signing` of the jobs below. GitHub gives them to a called workflow only when
+    # the caller passes each name.
+    secrets:
+      APPLE_API_PRIVATE_KEY: { required: true }
+      APPLE_CERTIFICATE: { required: true }
+      APPLE_CERTIFICATE_PASSWORD: { required: true }
+      TAURI_SIGNING_PRIVATE_KEY: { required: true }
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: { required: true }
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign and notarize, as a release does.
+        default: true
+        type: boolean
+  pull_request:
+    paths:
+      # The pull request of a release changes it.
+      - CHANGELOG.md
+      - .github/actions/**
+      - .github/workflows/release*.yml
+      - apps/desktop/mise.*
+      - apps/desktop/package.json
+      - apps/desktop/scripts/**
+      - apps/desktop/src-tauri/*.plist
+      - apps/desktop/src-tauri/tauri*.json
+      - release-please-config.json
+      - scripts/pack.ts
+
+concurrency:
+  group: release-build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions: {}
+
+# No job restores a cache, so no other run can change what a release holds.
+jobs:
+  packages:
+    name: npm packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # the job clones
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - run: bun run pack
+      - name: Check the packages as npm takes them
+        run: |
+          npm --version
+          for package in dist/*.tgz; do
+            npm publish --dry-run --access public "./$package"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-packages
+          path: dist/*.tgz
+          if-no-files-found: error
+          retention-days: 30
+
+  # The code of each crate and package runs here, and this job reaches no secret.
+  compile:
+    name: Compile (${{ matrix.triple }})
+    strategy:
+      matrix:
+        triple: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read # the job clones
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - name: Install the Rust of rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+          install: false
+          cache: false
+      - run: bun run --filter @soba/desktop compile:release --target "$TRIPLE"
+        env:
+          TRIPLE: ${{ matrix.triple }}
+      # An artifact loses the mode of a file, and a tar keeps it.
+      - name: Pack what the bundle needs
+        run: |
+          tar --create --file "$RUNNER_TEMP/compiled.tar" \
+            "target/$TRIPLE/release/soba-desktop" \
+            "apps/desktop/src-tauri/binaries/cloudflared-$TRIPLE" \
+            apps/desktop/src-tauri/binaries/THIRD-PARTY-NOTICES.txt \
+            apps/desktop/src-tauri/gen/team.conf.json
+        env:
+          TRIPLE: ${{ matrix.triple }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compiled-${{ matrix.triple }}
+          path: ${{ runner.temp }}/compiled.tar
+          if-no-files-found: error
+          retention-days: 30
+
+  bundle:
+    name: Bundle (${{ matrix.triple }})
+    needs: [compile]
+    strategy:
+      matrix:
+        include:
+          - { triple: aarch64-apple-darwin, architecture: aarch64, lipo: arm64 }
+          - { triple: x86_64-apple-darwin, architecture: x64, lipo: x86_64 }
+    runs-on: macos-26
+    # Apple answers most notarizations in minutes, and some in an hour.
+    timeout-minutes: 90
+    environment:
+      name: ${{ inputs.sign && 'signing' || '' }}
+      deployment: false
+    permissions:
+      contents: read # the job clones
+    env:
+      ARCHITECTURE: ${{ matrix.architecture }}
+      TRIPLE: ${{ matrix.triple }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: compiled-${{ matrix.triple }}
+          path: ${{ runner.temp }}
+      - run: tar --extract --file "$RUNNER_TEMP/compiled.tar"
+      - name: Bundle with an ad hoc signature
+        if: ${{ !inputs.sign }}
+        run: bun run --filter @soba/desktop bundle:release --target "$TRIPLE"
+      - name: Write the key of App Store Connect to a file
+        if: ${{ inputs.sign }}
+        run: |
+          umask 077
+          printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$RUNNER_TEMP/app-store-connect.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/app-store-connect.p8" >> "$GITHUB_ENV"
+        env:
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+      # Tauri signs cloudflared first and then the app, waits for the notarization of the app, and staples it.
+      - name: Bundle, sign and notarize
+        if: ${{ inputs.sign }}
+        run: bun run --filter @soba/desktop bundle:release --target "$TRIPLE"
+        env:
+          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ vars.APPLE_API_KEY }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: Developer ID Application
+      # Tauri signs the disk image, and does not notarize it. `notarytool` ends with 0 for a refused file too.
+      - name: Notarize the disk image
+        if: ${{ inputs.sign }}
+        run: |
+          image=$(echo "target/$TRIPLE/release/bundle/dmg/"*.dmg)
+          credentials=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
+          answer=$(xcrun notarytool submit "$image" "${credentials[@]}" --wait --output-format json)
+          echo "$answer"
+          if [ "$(jq --raw-output .status <<< "$answer")" != Accepted ]; then
+            xcrun notarytool log "$(jq --raw-output .id <<< "$answer")" "${credentials[@]}"
+            exit 1
+          fi
+          xcrun stapler staple "$image"
+        env:
+          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ vars.APPLE_API_KEY }}
+      - name: Check the app
+        run: |
+          app="target/$TRIPLE/release/bundle/macos/Soba.app"
+          version=$(jq --raw-output .version package.json)
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
+          test -s "$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+          test -s "$app/Contents/Resources/Credits.html"
+          for program in soba-desktop cloudflared; do
+            test "$(lipo -archs "$app/Contents/MacOS/$program")" = "$LIPO_ARCHITECTURE"
+            # Apple notarizes a program with the hardened runtime alone.
+            codesign --display --verbose=2 "$app/Contents/MacOS/$program" 2>&1 | grep 'flags=.*runtime'
+          done
+          codesign --verify --deep --strict --verbose=2 "$app"
+        env:
+          LIPO_ARCHITECTURE: ${{ matrix.lipo }}
+      - name: Check the app as Gatekeeper does
+        if: ${{ inputs.sign }}
+        run: |
+          bundle="target/$TRIPLE/release/bundle"
+          xcrun stapler validate "$bundle/macos/Soba.app"
+          spctl --assess --type execute --verbose=2 "$bundle/macos/Soba.app"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$bundle/dmg/"*.dmg
+      # A wrong signature or a missing right ends an app with the hardened runtime at its start.
+      - name: Start the app and the sign-in tool
+        run: |
+          programs="target/$TRIPLE/release/bundle/macos/Soba.app/Contents/MacOS"
+          "$programs/cloudflared" --version
+          "$programs/soba-desktop" &
+          app=$!
+          sleep 15
+          kill -0 "$app"
+          kill "$app"
+      # The updater takes the app from an archive. Without the variable, tar adds `._` files.
+      - name: Collect the files
+        run: |
+          bundle="target/$TRIPLE/release/bundle"
+          version=$(jq --raw-output .version package.json)
+          mkdir release
+          cp "$bundle/dmg/Soba_${version}_$ARCHITECTURE.dmg" release/
+          tar --create --gzip --no-xattrs --file "release/Soba_${version}_$ARCHITECTURE.app.tar.gz" \
+            --directory "$bundle/macos" Soba.app
+        env:
+          COPYFILE_DISABLE: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-${{ matrix.architecture }}
+          path: release
+          if-no-files-found: error
+          retention-days: 30
+
+  updates:
+    name: Update manifest
+    needs: [bundle]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: ${{ inputs.sign && 'signing' || '' }}
+      deployment: false
+    permissions:
+      contents: read # the job clones
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: app-*
+          path: release
+          merge-multiple: true
+      - run: echo "VERSION=$(jq --raw-output .version package.json)" >> "$GITHUB_ENV"
+      - name: Leave the signatures of the updates empty
+        if: ${{ !inputs.sign }}
+        run: for archive in release/*.app.tar.gz; do touch "$archive.sig"; done
+      # `requireSignedVersion` of the app needs the version in the signature.
+      - name: Sign the updates
+        if: ${{ inputs.sign }}
+        working-directory: apps/desktop
+        run: |
+          for archive in "$GITHUB_WORKSPACE"/release/*.app.tar.gz; do
+            bunx tauri signer sign --app-version "$VERSION" "$archive"
+          done
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # An app never takes an update that another key signed, and no later update could repair that.
+      - name: Check the signatures with the public key of the app
+        if: ${{ inputs.sign }}
+        run: |
+          sudo apt-get install --yes --quiet minisign
+          jq --raw-output .plugins.updater.pubkey apps/desktop/src-tauri/tauri.release.conf.json |
+            base64 --decode > "$RUNNER_TEMP/update.pub"
+          for archive in release/*.app.tar.gz; do
+            base64 --decode "$archive.sig" > "$RUNNER_TEMP/archive.minisig"
+            minisign -V -p "$RUNNER_TEMP/update.pub" -x "$RUNNER_TEMP/archive.minisig" -m "$archive"
+          done
+      - name: Write the manifest
+        run: |
+          jq --null-input \
+            --arg version "$VERSION" \
+            --arg notes "$NOTES" \
+            --arg date "$(date --utc +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg files "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION/Soba_$VERSION" \
+            --rawfile aarch64 "release/Soba_${VERSION}_aarch64.app.tar.gz.sig" \
+            --rawfile x64 "release/Soba_${VERSION}_x64.app.tar.gz.sig" \
+            '{
+              version: $version,
+              notes: $notes,
+              pub_date: $date,
+              platforms: {
+                "darwin-aarch64": { signature: $aarch64, url: "\($files)_aarch64.app.tar.gz" },
+                "darwin-x86_64": { signature: $x64, url: "\($files)_x64.app.tar.gz" }
+              }
+            }' | tee release/latest.json
+          rm release/*.sig
+        env:
+          NOTES: ${{ inputs.notes || 'A trial.' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: release
+          if-no-files-found: error
+          retention-days: 30

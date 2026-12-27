@@ -112,12 +112,23 @@ You need the certificate "Developer ID Application" of an [Apple Developer](http
    gh variable set APPLE_API_ISSUER --env signing --body <issuer ID>
    ```
 
-### 5. The public repository
+### 5. A trial with the real secrets
+
+This builds, signs and notarizes the app from `main`, and publishes nothing. A wrong secret shows here, before it uses up a
+version:
+
+```sh
+gh workflow run release-build.yml --ref main --field sign=true
+```
+
+When the run is green, load the artifact `release-files` from its page, and start the app from the disk image.
+
+### 6. The public repository
 
 Make the repository public, then run `bun run settings` again. It turns on the settings that GitHub has only for a public
 repository. An app cannot load an update from a private one, so the workflow stops there.
 
-### 6. The packages on npm
+### 7. The packages on npm
 
 npm knows a trusted publisher only for a package that exists. So a person makes both packages once, with an empty version
 `0.0.0`. The trust ends after 2 days without a release, so do this on the day of the release:
@@ -135,7 +146,8 @@ done
 After the first release, open the settings of each package on npm, and select "Require two-factor authentication and
 disallow tokens". Then only the workflow and a person with a second factor can publish.
 
-Now make [a normal release](#a-normal-release).
+Now make [a normal release](#a-normal-release). After it, take the note "Soba has no release yet" out of the root README, and
+say there how to install the app.
 
 ## A bad release
 

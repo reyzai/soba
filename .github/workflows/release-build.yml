@@ -1,7 +1,8 @@
 name: release-build
 
 # Builds every file of a release. `release.yml` calls it with `sign`. A pull request that changes the release runs it as
-# a dry run: with an ad hoc signature, no notarization, empty update signatures, and no secret.
+# a dry run: with an ad hoc signature, no notarization, empty update signatures, and no secret. A person starts it on
+# `main` to try the secrets before a release. It publishes nothing itself.
 on:
   workflow_call:
     inputs:
@@ -21,6 +22,12 @@ on:
       APPLE_CERTIFICATE_PASSWORD: { required: true }
       TAURI_SIGNING_PRIVATE_KEY: { required: true }
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: { required: true }
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign and notarize, as a release does.
+        default: true
+        type: boolean
   pull_request:
     paths:
       # The pull request of a release changes it.
@@ -292,7 +299,7 @@ jobs:
             }' | tee release/latest.json
           rm release/*.sig
         env:
-          NOTES: ${{ inputs.notes || 'A dry run.' }}
+          NOTES: ${{ inputs.notes || 'A trial.' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files

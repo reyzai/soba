@@ -15,20 +15,23 @@ it('tells the change of a source, and no change of a file that git ignores', asy
   const folder = workspace.toAppFolder('web');
 
   await workspace.addApp('web', 'first');
-  await mkdir(path.join(folder, 'reports'));
+  const changes = watchSources({ repository: workspace.toPath('.'), restMs: REST_MS }).getReader();
 
-  const changes = watchSources({ folders: [folder], restMs: REST_MS }).getReader();
-
-  // The first item comes with the start.
+  // The first item comes with the start. The system can still report the files from before it, so the
+  // next item takes those in.
+  await changes.read();
+  await workspace.savePage('web', 'second');
   await changes.read();
 
   const change = changes.read();
 
+  // The folder is new too.
+  await mkdir(path.join(folder, 'reports'));
   await writeFile(path.join(folder, 'reports', 'coverage.json'), '{}');
 
   const first = await Promise.race([change, setTimeout(LONG_AFTER_REST_MS, 'nothing')]);
 
-  await workspace.savePage('web', 'second');
+  await workspace.savePage('web', 'third');
 
   const { done } = await change;
 

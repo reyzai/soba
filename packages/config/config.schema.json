@@ -12,17 +12,17 @@
       "type": "object",
       "properties": {
         "publish": {
-          "default": "bun run share",
+          "default": "soba share",
           "type": "string",
           "minLength": 1
         },
         "start": {
-          "default": "bun run start",
+          "default": "soba start",
           "type": "string",
           "minLength": 1
         },
         "texts": {
-          "default": "bun run texts",
+          "default": "soba texts",
           "type": "string",
           "minLength": 1
         }
@@ -219,23 +219,55 @@
     "storybook": {
       "type": "object",
       "properties": {
-        "buildTask": {
+        "app": {
           "type": "string",
           "minLength": 1,
-          "description": "The task of Turborepo that builds the Storybook into `folder`, or into the folder in its variable `OUTPUT_DIR`."
+          "description": "The folder that has the Storybook, from the folder of this file. The other paths start here."
+        },
+        "build": {
+          "default": ["storybook", "build"],
+          "description": "The program and its arguments that build the Storybook, for `soba share`. It runs in `app`, and gets the folder of the result in `SBCONFIG_OUTPUT_DIR`, which Storybook reads itself.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ],
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
         },
         "folder": {
+          "default": "storybook-static",
+          "description": "The built Storybook.",
           "type": "string",
-          "minLength": 1,
-          "description": "The built Storybook, from the folder of this file."
+          "minLength": 1
         },
         "prefix": {
           "type": "string",
           "pattern": "^[a-z][\\da-z-]*$",
           "description": "The first part of the path of its pages."
+        },
+        "sources": {
+          "description": "The files that a build reads, as folders or other path patterns of Git, such as \".\" and \":!*.md\". Without it, each file of the repository.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ],
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
         }
       },
-      "required": ["buildTask", "folder", "prefix"],
+      "required": ["app", "prefix"],
       "additionalProperties": false
     },
     "viewport": {

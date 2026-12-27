@@ -9,7 +9,7 @@ interface RunOptions {
   readonly cwd: string;
   // What the program reads on its standard input.
   readonly input?: string;
-  readonly signal: AbortSignal;
+  readonly signal?: AbortSignal;
 }
 
 async function waitForOutput(
@@ -28,13 +28,28 @@ export async function readOutput(program: string, args: readonly string[]): Prom
   return child.exitCode === 0 ? output : '';
 }
 
+export async function hasProgram(program: string): Promise<boolean> {
+  try {
+    await readOutput(program, ['--version']);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Answers what the program prints. A program that fails ends the caller, and its own words say why.
 export async function runProgram(
   program: string,
   args: readonly string[],
   { cwd, input = '', signal }: RunOptions,
 ): Promise<string> {
-  const child = spawn(program, args, { cwd, signal, stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn(program, args, {
+    cwd,
+    ...(signal && { signal }),
+    stdio: ['pipe', 'pipe', 'inherit'],
+  });
+
   const command = [program, ...args.slice(0, 2)].join(' ');
 
   // A program can end before it reads its input.

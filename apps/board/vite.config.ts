@@ -17,6 +17,7 @@ import { STORIES_BUILT } from './src/stories-built.ts';
 
 const CHECK_EVERY_MS = 500;
 const NOT_FOUND = 404;
+const REST_MS = 500;
 
 // The board reads the lists of a Storybook, and only the hostname of the pages has the rest.
 const LIST_FILE_PATH = /^\/(?:flows|index)\.json(?:$|\?)/u;
@@ -29,11 +30,13 @@ async function addStories({ middlewares, ws }: ViteDevServer): Promise<void> {
   for (const { folder, prefix } of listStorybooks(await readConfigFile())) {
     const serve = sirv(folder, { dev: true });
 
-    // A build replaces the whole folder. A watcher of the folder then stays on the old one, and a
-    // check of the path does not.
+    // A build can replace the whole folder. A watcher of the folder then stays on the old one, and a
+    // check of the path does not. A build can also write in place, and the page is one of its last files.
     watchFile(path.join(folder, 'iframe.html'), { interval: CHECK_EVERY_MS }, ({ mtimeMs }) => {
       if (mtimeMs > 0) {
-        ws.send({ data: prefix, event: STORIES_BUILT, type: 'custom' });
+        setTimeout(() => {
+          ws.send({ data: prefix, event: STORIES_BUILT, type: 'custom' });
+        }, REST_MS);
       }
     });
 

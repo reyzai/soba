@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 
-import type { Storybook } from '#share/storybook.ts';
+import type { StorybookApp } from '#share/storybook-builds.ts';
 
+import { toAppEnvironment } from '#share/app-environment.ts';
 import { readConfigFile } from '#share/config-file.ts';
 import { listStorybooks } from '#share/configured-storybooks.ts';
 import { FLOWS, listFlowStates } from '#src/flow.ts';
@@ -20,17 +21,18 @@ async function readJsonFile<Schema extends z.ZodType>(
   return schema.parse(JSON.parse(await readFile(file, 'utf-8')));
 }
 
-// Storybook reads the IDs from the story files, without a build. The app has the program in its packages.
-async function listStates({ folder: buildFolder, prefix }: Storybook): Promise<string[]> {
+// The app has it in its packages.
+const STORYBOOK = 'storybook';
+
+// Storybook reads the IDs from the story files, without a build.
+async function listStates({ app, prefix }: StorybookApp): Promise<string[]> {
   await using folder = await mkdtempDisposable(path.join(tmpdir(), 'story-index-'));
   const file = path.join(folder.path, 'index.json');
 
-  const app = path.dirname(buildFolder);
-
   const storybook = spawn(
-    path.join(app, 'node_modules/.bin/storybook'),
+    STORYBOOK,
     ['index', '--disable-telemetry', '--loglevel', 'error', '-o', file],
-    { cwd: app, stdio: 'inherit' },
+    { cwd: app, env: toAppEnvironment(app), stdio: 'inherit' },
   );
 
   await once(storybook, 'close');

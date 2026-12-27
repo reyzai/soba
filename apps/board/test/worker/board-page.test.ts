@@ -11,8 +11,8 @@ import { send } from './worker-request.ts';
 const NOT_FOUND = 404;
 
 const STORYBOOK = {
-  buildTask: '@acme/shop#storybook:build',
-  folder: '../shop/storybook-static',
+  app: '../shop',
+  build: ['acme', 'build-stories'],
   prefix: 'shop',
 };
 

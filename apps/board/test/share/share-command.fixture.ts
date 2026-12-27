@@ -3,7 +3,17 @@ import type { Readable } from 'node:stream';
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { env } from 'node:process';
@@ -14,30 +24,19 @@ import { fileURLToPath } from 'node:url';
 const PUBLISH_COMMAND = path.resolve(import.meta.dirname, '../../share/publish.ts');
 const SHARE_COMMAND = fileURLToPath(import.meta.resolve('./share-branch.fixture.ts'));
 const TEXTS_COMMAND = fileURLToPath(import.meta.resolve('./text-pull-request.fixture.ts'));
-const REPO_PROGRAMS = path.resolve(import.meta.dirname, '../../../../node_modules/.bin');
 const EXECUTABLE = 0o755;
 
-// A page with the word `endless` gives a build that ends only when somebody stops it.
-const BUILD = [
-  'echo $$ > ../../build.pid',
-  '! grep -q broken page.js',
-  'if grep -q endless page.js; then tail -f /dev/null; fi',
-  'mkdir -p "$OUTPUT_DIR/storybook-next"',
-  'cp page.js "$OUTPUT_DIR/storybook-next/"',
-  'echo "<html></html>" > "$OUTPUT_DIR/storybook-next/iframe.html"',
-  'rm -rf "$OUTPUT_DIR/storybook-static"',
-  'mv "$OUTPUT_DIR/storybook-next" "$OUTPUT_DIR/storybook-static"',
-].join(' && ');
+// Stands in for Storybook. A page with the word `endless` gives a build that ends only when somebody stops
+// it, and the program that runs then is not the one that the command started.
+const STORYBOOK = [
+  '[ "$*" = "build" ] || exit 1',
+  '! grep -q broken page.js || exit 1',
+  "if grep -q endless page.js; then sh -c 'echo $$ > ../../build.pid; tail -f /dev/null'; fi",
+  'cp page.js "$SBCONFIG_OUTPUT_DIR/"',
+  'echo "<html></html>" > "$SBCONFIG_OUTPUT_DIR/iframe.html"',
+].join('\n');
 
-const APP = { scripts: { 'storybook:build': BUILD }, version: '0.0.0' };
-const REPO = { packageManager: 'npm@11.0.0', private: true, workspaces: ['apps/*'] };
-
-const TURBO = {
-  agentGuidance: false,
-  tasks: { 'storybook:build': { cache: false, passThroughEnv: ['OUTPUT_DIR'] } },
-};
-
-const IGNORED_FILES = '.turbo\nbin\nbuild.pid\nreports\nstorybook-*\ntmp\n';
+const IGNORED_FILES = 'bin\nbuild.pid\nnode_modules\nreports\ntmp\n';
 
 export interface CommandResult {
   readonly code: number | null;
@@ -89,10 +88,15 @@ export class Workspace {
 
   // Checks out a commit in place of the branch.
   public async leaveBranch(): Promise<void> {
+    await this.saveCommit();
+    await this.runGit('switch', '--detach');
+  }
+
+  public async saveCommit(): Promise<void> {
     const author = ['-c', 'user.name=Alice', '-c', 'user.email=alice@example.com'];
 
+    await this.runGit('add', '.');
     await this.runGit(...author, 'commit', '--no-gpg-sign', '--allow-empty', '--message', 'Start');
-    await this.runGit('switch', '--detach');
   }
 
   // Builds aside and renames, so a complete folder appears at once.
@@ -181,8 +185,22 @@ export class Workspace {
   }
 
   // Opens the pull request for the published texts of a board.
-  public async runTexts({ address, board, install }: TextsCommand): Promise<CommandResult> {
-    return this.#runCommand([TEXTS_COMMAND, address, board, ...install]);
+  public async runTexts(
+    { address, board, install }: TextsCommand,
+    variables: Readonly<Record<string, string>> = {},
+  ): Promise<CommandResult> {
+    return this.#runCommand([TEXTS_COMMAND, address, board, ...install], variables);
+  }
+
+  // The variables for a computer that has `cloudflared` and git, and no other program.
+  public async leaveOnlyGit(): Promise<Readonly<Record<string, string>>> {
+    const git = await this.runGit('--exec-path');
+
+    await mkdir(this.toPath('bin/only'));
+    await symlink(path.join(git.trim(), 'git'), this.toPath('bin/only/git'));
+    await symlink(this.toPath('bin/cloudflared'), this.toPath('bin/only/cloudflared'));
+
+    return { PATH: this.toPath('bin/only') };
   }
 
   public startTexts({ address, board, install }: TextsCommand): WatchingCommand {
@@ -213,14 +231,9 @@ export class Workspace {
     const folder = path.join(this.#root, 'apps', name);
 
     await mkdir(folder, { recursive: true });
-
-    await Promise.all([
-      this.savePage(name, page),
-      writeFile(path.join(folder, 'package.json'), JSON.stringify({ ...APP, name })),
-      writeFile(path.join(this.#root, '.gitignore'), IGNORED_FILES),
-      writeFile(path.join(this.#root, 'package.json'), JSON.stringify(REPO)),
-      writeFile(path.join(this.#root, 'turbo.json'), JSON.stringify(TURBO)),
-    ]);
+    await this.savePage(name, page);
+    await this.writeFiles({ '.gitignore': IGNORED_FILES });
+    await this.writeProgram('node_modules/.bin/storybook', STORYBOOK);
   }
 
   public async savePage(name: string, page: string): Promise<void> {
@@ -243,8 +256,17 @@ export class Workspace {
     return names.filter((name) => name.startsWith('soba-'));
   }
 
-  public startSharing(address: string, ...apps: readonly string[]): WatchingCommand {
-    return this.#watchLines([SHARE_COMMAND, address, ...apps]);
+  // A build reads the whole repository, or the sources.
+  public async startSharing(
+    address: string,
+    apps: readonly string[],
+    sources?: readonly string[],
+  ): Promise<WatchingCommand> {
+    const storybooks = apps.map((app) => ({ app: `apps/${app}`, prefix: app, sources }));
+
+    await this.writeFiles({ 'soba.config.json': JSON.stringify({ storybooks }) });
+
+    return this.#watchLines([SHARE_COMMAND, address]);
   }
 
   #watchLines(args: readonly string[]): WatchingCommand {
@@ -297,7 +319,7 @@ export class Workspace {
     const child = spawn(process.execPath, args, {
       cwd: this.#root,
       env: {
-        PATH: [path.join(this.#root, 'bin'), REPO_PROGRAMS, env['PATH']].join(':'),
+        PATH: [path.join(this.#root, 'bin'), env['PATH']].join(':'),
         TMPDIR: path.join(this.#root, 'tmp'),
         ...variables,
       },

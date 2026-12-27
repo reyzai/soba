@@ -99,17 +99,16 @@ export class Workspace {
     return output;
   }
 
-  // Checks out a commit in place of the branch.
+  // Checks out a commit in place of the branch. The commit is empty, because git removes each file of a
+  // commit on the way to an orphan branch.
   public async leaveBranch(): Promise<void> {
-    await this.saveCommit();
+    await this.#createCommit();
     await this.runGit('switch', '--detach');
   }
 
   public async saveCommit(): Promise<void> {
-    const author = ['-c', 'user.name=Alice', '-c', 'user.email=alice@example.com'];
-
     await this.runGit('add', '.');
-    await this.runGit(...author, 'commit', '--no-gpg-sign', '--allow-empty', '--message', 'Start');
+    await this.#createCommit();
   }
 
   // Builds aside and renames, so a complete folder appears at once.
@@ -280,6 +279,12 @@ export class Workspace {
     await this.writeFiles({ 'soba.config.json': JSON.stringify({ storybooks }) });
 
     return this.#watchLines([SHARE_COMMAND, address]);
+  }
+
+  async #createCommit(): Promise<void> {
+    const author = ['-c', 'user.name=Alice', '-c', 'user.email=alice@example.com'];
+
+    await this.runGit(...author, 'commit', '--no-gpg-sign', '--allow-empty', '--message', 'Start');
   }
 
   #watchLines(args: readonly string[]): WatchingCommand {

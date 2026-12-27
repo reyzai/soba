@@ -84,6 +84,13 @@ it('lists each server with its state', async () => {
   ).toBeDefined();
 });
 
+it('shows the host once when the server has no name yet', () => {
+  installShell();
+  render(<StartPage start={{ ...START, servers: [{ ...TEAM, name: 'design.example.com' }] }} />);
+
+  expect(screen.getAllByText('design.example.com')).toHaveLength(1);
+});
+
 it('opens the last place of the picked server', async () => {
   const invocations = installShell();
 

@@ -33,6 +33,8 @@ export function ServerRow({
   server,
   status,
 }: ServerRowProps): JSX.Element {
+  const { host } = new URL(server.address);
+
   return (
     <button
       className="flex min-w-0 flex-1 items-center gap-3 self-stretch pl-4 text-left -outline-offset-2 outline-accent-ring focus-visible:outline-2"
@@ -51,7 +53,8 @@ export function ServerRow({
     >
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{server.name}</span>
-        <span className="truncate text-xs text-text-quiet">{new URL(server.address).host}</span>
+        {/* Until the first sign-in, the host is the name. */}
+        {server.name !== host && <span className="truncate text-xs text-text-quiet">{host}</span>}
       </span>
 
       {status !== undefined && (

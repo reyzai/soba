@@ -4,7 +4,6 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import type { AccessEdge } from '#test/share/access-edge.fixture.ts';
 import type { ServerStack } from '#test/share/server-stack.fixture.ts';
 import type { CommandResult } from '#test/share/share-command.fixture.ts';
 
@@ -18,7 +17,6 @@ import { Workspace } from '#test/share/share-command.fixture.ts';
 const BRANCH = 'feat/menu';
 const PASSWORD = 'ghp_password';
 
-let edge: AccessEdge;
 let project = 0;
 let stack: ServerStack;
 let workspace: Workspace;
@@ -28,7 +26,7 @@ async function writeSettings(id: string): Promise<void> {
     locales: ['de'],
     name: 'Press kit',
     project: id,
-    server: { address: edge.address },
+    server: { address: stack.edge.address },
     storybooks: [{ app: 'press', prefix: 'press' }],
   };
 
@@ -41,24 +39,23 @@ function toProjectId(): string {
 }
 
 async function publish(...options: readonly string[]): Promise<CommandResult> {
-  return workspace.run(['--server', edge.address, ...options, 'press=./stories']);
+  return workspace.run(['--server', stack.edge.address, ...options, 'press=./stories']);
 }
 
 async function publishAsCi(board = 'branch:main'): Promise<CommandResult> {
-  const args = ['--server', edge.address, '--board', board, 'press=./stories'];
+  const args = ['--server', stack.edge.address, '--board', board, 'press=./stories'];
 
   return workspace.run(args, SERVICE_TOKEN);
 }
 
 async function readProjects(): Promise<string> {
-  const response = await edge.sendFromPage('/api/projects');
+  const response = await stack.edge.sendFromPage('/api/projects');
 
   return response.text();
 }
 
 beforeAll(async () => {
   stack = await startServerStack();
-  ({ edge } = stack);
 });
 
 afterAll(async () => {
@@ -69,7 +66,7 @@ beforeEach(async () => {
   project += 1;
   workspace = await Workspace.create(BRANCH);
 
-  await workspace.signIn(edge.address, edge.personToken);
+  await workspace.signIn(stack.edge.address, stack.edge.personToken);
   await workspace.build('stories', { 'page.js': 'press' });
   await writeSettings(toProjectId());
   await workspace.runGit('remote', 'add', 'origin', 'https://example.com/acme/press.git');
@@ -82,14 +79,14 @@ afterEach(async () => {
 it('publishes to a board of the project, with the settings of the project', async () => {
   const { code, output } = await publish();
   const board = `${toProjectId()}:${toLiveBoard(PERSON_ID, BRANCH)}`;
-  const version = edge.published.at(-1) ?? '';
-  const settings = await edge.readStory(`${toVersionPath(board, version)}/${CONFIG_FILE}`);
+  const version = stack.edge.published.at(-1) ?? '';
+  const settings = await stack.edge.readStory(`${toVersionPath(board, version)}/${CONFIG_FILE}`);
 
   expect(code).toBe(0);
   expect(output).toContain(`to ${board}`);
   expect(JSON.parse(settings)).toMatchObject({ locales: ['de'], name: 'Press kit' });
   // The file is for the page, which shows neither the server nor a folder.
-  expect(settings).not.toContain(edge.address);
+  expect(settings).not.toContain(stack.edge.address);
 });
 
 it('publishes the default project of the server under the names from before the projects', async () => {
@@ -205,7 +202,7 @@ describe('refuses', () => {
     const server = createServer(requestListener);
     const address = `http://localhost:${await listenOnFreePort(server)}`;
 
-    await workspace.signIn(address, edge.personToken);
+    await workspace.signIn(address, stack.edge.personToken);
 
     const { code, output } = await workspace.run(['--server', address, 'press=./stories']);
 
@@ -229,7 +226,7 @@ describe('A moved repository', () => {
 
     expect(code).toBe(0);
     expect(output).toContain('example.org/acme/press-kit');
-    expect(output).toContain(`“Press kit” (${toProjectId()}) on ${edge.address}`);
+    expect(output).toContain(`“Press kit” (${toProjectId()}) on ${stack.edge.address}`);
     expect(output.indexOf('Link it?')).toBeLessThan(output.indexOf('Linked.'));
     expect(published.code).toBe(0);
   });

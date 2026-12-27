@@ -5,6 +5,7 @@ import { waitForRest } from './page-rest.ts';
 
 type DrawnPicture = Omit<PagePicture, 'messages'>;
 
+const LONGEST_WAIT_MS = 8000;
 const JPEG_QUALITY = 0.85;
 
 // The library draws these wrong, and it does not say so.
@@ -112,7 +113,7 @@ async function drawPage(): Promise<DrawnPicture | null> {
 
 // Null also for a page that does not come to rest.
 export async function takePicture(): Promise<DrawnPicture | null> {
-  if (!(await waitForRest())) {
+  if (!(await waitForRest(LONGEST_WAIT_MS))) {
     return null;
   }
 

@@ -3,7 +3,7 @@ import type { PageMessage } from '@soba/bridge';
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { StateLoads } from './load-states.ts';
+import type { PictureState, StateLoads, WakeReason } from './load-states.ts';
 
 import { loadStates } from './load-states.ts';
 
@@ -109,7 +109,11 @@ interface LoadedStory {
   readonly pressErrors: readonly (string | null)[];
 }
 
-function loadStory(hasPresses: boolean, priorityNames: readonly string[]): LoadedStory {
+function loadStory(
+  hasPresses: boolean,
+  priorityNames: readonly string[],
+  picture: PictureState = 'none',
+): LoadedStory {
   const errors: (string | null)[] = [];
   const pressErrors: (string | null)[] = [];
   const frame = document.createElement('iframe');
@@ -130,7 +134,7 @@ function loadStory(hasPresses: boolean, priorityNames: readonly string[]): Loade
     onUnload: () => {
       frame.removeAttribute('src');
     },
-    readPicture: () => 'none',
+    readPicture: () => picture,
     readPriorityNames: () => priorityNames,
     signal: untilTestEnd.signal,
   });
@@ -236,8 +240,8 @@ class Canvas {
   }
 
   // The pointer rests on the picture of a page.
-  public wake(name: string): void {
-    this.#loads.wake(name, 'point');
+  public wake(name: string, reason: WakeReason = 'point'): void {
+    this.#loads.wake(name, reason);
   }
 
   // The person presses something in a page.
@@ -274,6 +278,7 @@ class Canvas {
       this.#picturedNames.add(name);
     }
 
+    sendFromPage(frame, { type: 'rest' });
     sendFromPage(frame, { id: name, picture: null, type: 'picture' });
   }
 
@@ -824,6 +829,20 @@ describe('A canvas whose pages give a picture', () => {
   });
 });
 
+it('keeps the picture of a page until the page rests', () => {
+  const { errors, frame, loads } = loadStory(false, [], 'shown');
+
+  loads.wake('Row menu', 'point');
+  vi.advanceTimersByTime(NEXT_CHECK_MS);
+  sendFromPage(frame, { ...LOAD_END, canTakePicture: true });
+
+  expect(errors).toStrictEqual([]);
+
+  sendFromPage(frame, { type: 'rest' });
+
+  expect(errors).toStrictEqual([null]);
+});
+
 describe('A page beside its picture', () => {
   it('loads once the person points at it, and stays', () => {
     const canvas = new Canvas({ namesWithPicture: NAMES, namesWithoutPicture: [] });
@@ -840,6 +859,20 @@ describe('A page beside its picture', () => {
     canvas.wake(FIRST);
     canvas.wait(LONG_THOUGHT_MS);
     canvas.use(FIRST);
+
+    for (const name of [SECOND, THIRD, FOURTH]) {
+      canvas.wake(name);
+      canvas.wait(LONG_THOUGHT_MS);
+    }
+
+    expect(canvas.loadedNames).toStrictEqual([FIRST, THIRD, FOURTH]);
+  });
+
+  it('keeps a page that a press on its picture woke, before those that the person pointed at', () => {
+    const canvas = new Canvas({ namesWithPicture: NAMES, namesWithoutPicture: [] });
+
+    canvas.wake(FIRST, 'press');
+    canvas.wait(LONG_THOUGHT_MS);
 
     for (const name of [SECOND, THIRD, FOURTH]) {
       canvas.wake(name);
@@ -870,8 +903,10 @@ describe('A page beside its picture', () => {
 
     expect(canvas.loadedNames).toStrictEqual([FIRST, SECOND, THIRD, FOURTH]);
   });
+});
 
-  it('shows the pages nearest to the middle themselves, once the zoom needs more than a picture', () => {
+describe('The pages beside their pictures', () => {
+  it('show themselves near the middle, once the zoom needs more than a picture', () => {
     const canvas = new Canvas({
       namesWithPicture: NAMES,
       namesWithoutPicture: [],
@@ -891,7 +926,7 @@ describe('A page beside its picture', () => {
     expect(canvas.loadedNames).toStrictEqual([]);
   });
 
-  it('gives up the pages that nobody changed, once other windows cover the board for a minute', () => {
+  it('go when nobody changed them, once other windows cover the board for a minute', () => {
     const canvas = new Canvas({ namesWithPicture: NAMES, namesWithoutPicture: [] });
 
     canvas.pick(FIRST);

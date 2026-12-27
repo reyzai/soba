@@ -40,6 +40,7 @@ async function startPage(state: string): Promise<StoryPage> {
   const page = openStoryPage(findFrame(state));
 
   await page.send(LOAD_END);
+  await page.send({ type: 'rest' });
 
   return page;
 }
@@ -158,6 +159,19 @@ describe('A page that gave its picture', () => {
     });
 
     expect(document.activeElement).toBe(page.frame);
+  });
+
+  it('keeps the canvas where it is while the person presses its picture', async () => {
+    renderBoard();
+    await replacePage('Full');
+    await user.keyboard('v');
+
+    await user.pointer({
+      keys: '[MouseLeft>]',
+      target: screen.getByRole('button', { name: 'Use Full' }),
+    });
+
+    expect(document.querySelector('[data-moving]')).toBeNull();
   });
 
   it('comes back once the pointer rests on its card, and gets no press', async () => {

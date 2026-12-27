@@ -140,6 +140,8 @@ export const BOARD_MESSAGE = z.discriminatedUnion('type', [
   z.object({ name: z.string(), type: z.literal('show-anchor') }),
   // Asks for a picture of the page. The answer has the same ID.
   z.object({ id: z.string(), type: z.literal('take-picture') }),
+  // Asks the page to tell when it stops to change.
+  z.object({ type: z.literal('wait-for-rest') }),
 ]);
 
 export type BoardMessage = z.infer<typeof BOARD_MESSAGE>;
@@ -159,6 +161,8 @@ export const PAGE_MESSAGE = z.discriminatedUnion('type', [
   z.object({ id: z.string(), picture: z.nullable(PAGE_PICTURE), type: z.literal('picture') }),
   // Where the person points in the page, in the pixels of the page. A pointer that left has no point.
   z.object({ at: z.nullable(PAGE_POINT), type: z.literal('pointer') }),
+  // The answer to `wait-for-rest`. It comes after 2 seconds in any case, also from a page with a clock.
+  z.object({ type: z.literal('rest') }),
   // The answer to `find-text`. It comes again after `edits`, because a new text has another size.
   z.object({ text: z.nullable(FOUND_TEXT), type: z.literal('text') }),
   // A turn of the wheel at a point of the page.

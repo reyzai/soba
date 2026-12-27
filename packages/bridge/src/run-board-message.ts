@@ -8,9 +8,13 @@ import type { PictureSource } from './send-picture.ts';
 import type { TaskQueue } from './task-queue.ts';
 
 import { findAnchor } from './page-anchors.ts';
+import { waitForRest } from './page-rest.ts';
 import { pressPage } from './press-page.ts';
 import { scrollPage } from './scroll-page.ts';
 import { sendPicture } from './send-picture.ts';
+
+// A person waits for the page.
+const LONGEST_WAIT_MS = 2000;
 
 interface PageParts extends PictureSource {
   readonly anchors: PageAnchors;
@@ -19,6 +23,10 @@ interface PageParts extends PictureSource {
   readonly recorder: PageRecorder;
   readonly texts: PageTexts;
 }
+
+type FollowMessage = Extract<BoardMessage, { type: 'followed' | 'mirror' | 'mirror-end' }>;
+
+type PictureMessage = Extract<BoardMessage, { type: 'take-picture' | 'wait-for-rest' }>;
 
 type PointMessage = Extract<
   BoardMessage,
@@ -70,10 +78,69 @@ function showEdits(
   sendMessage({ text: texts.readFound(), type: 'text' });
 }
 
+function isFollowMessage(message: BoardMessage): message is FollowMessage {
+  return ['followed', 'mirror', 'mirror-end'].includes(message.type);
+}
+
+async function runFollowMessage(
+  message: FollowMessage,
+  { mirror, recorder }: PageParts,
+): Promise<void> {
+  switch (message.type) {
+    case 'followed': {
+      await recorder.setFollowers(message.followerIds);
+
+      break;
+    }
+
+    case 'mirror': {
+      await mirror.show(message.events);
+
+      break;
+    }
+
+    case 'mirror-end': {
+      mirror.end();
+
+      break;
+    }
+
+    // No default
+  }
+}
+
+function isPictureMessage(message: BoardMessage): message is PictureMessage {
+  return ['take-picture', 'wait-for-rest'].includes(message.type);
+}
+
+// Both wait for the page to rest, and the messages after them do not.
+function addPictureTask(message: PictureMessage, parts: PageParts): void {
+  parts.pictureTasks.add(async () => {
+    if (message.type === 'take-picture') {
+      await sendPicture(message.id, parts);
+    } else {
+      await waitForRest(LONGEST_WAIT_MS);
+      parts.sendMessage({ type: 'rest' });
+    }
+  });
+}
+
 // Runs a message of the board in this page.
 export async function runBoardMessage(message: BoardMessage, parts: PageParts): Promise<void> {
   if (isAtPoint(message)) {
     runAtPoint(message, parts);
+
+    return;
+  }
+
+  if (isFollowMessage(message)) {
+    await runFollowMessage(message, parts);
+
+    return;
+  }
+
+  if (isPictureMessage(message)) {
+    addPictureTask(message, parts);
 
     return;
   }
@@ -91,24 +158,6 @@ export async function runBoardMessage(message: BoardMessage, parts: PageParts): 
       break;
     }
 
-    case 'followed': {
-      await parts.recorder.setFollowers(message.followerIds);
-
-      break;
-    }
-
-    case 'mirror': {
-      await parts.mirror.show(message.events);
-
-      break;
-    }
-
-    case 'mirror-end': {
-      parts.mirror.end();
-
-      break;
-    }
-
     case 'mode': {
       await parts.changeMode(message);
 
@@ -117,14 +166,6 @@ export async function runBoardMessage(message: BoardMessage, parts: PageParts): 
 
     case 'show-anchor': {
       parts.anchors.show(message.name);
-
-      break;
-    }
-
-    case 'take-picture': {
-      parts.pictureTasks.add(async () => {
-        await sendPicture(message.id, parts);
-      });
 
       break;
     }

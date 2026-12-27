@@ -35,11 +35,15 @@ export function CardPicture(props: CardPictureProps): JSX.Element {
   }, [image]);
 
   return (
+    // A drag and a scroll on the picture are for the page, so they do not move the canvas.
     <button
       aria-label={`Use ${name}`}
-      className={cn('nowheel absolute inset-0 cursor-default transition-visibility duration-200', {
-        'pointer-events-none invisible': isLive,
-      })}
+      className={cn(
+        'nopan nowheel absolute inset-0 cursor-default transition-visibility duration-200',
+        {
+          'pointer-events-none invisible': isLive,
+        },
+      )}
       onClick={(event) => {
         onPress(event.detail === 0 ? null : toPagePoint(event));
       }}

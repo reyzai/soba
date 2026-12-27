@@ -74,7 +74,9 @@ origin that they trust, with no setting.
     with [`@zumer/snapdom`](https://github.com/zumerlab/snapdom) and answers with `picture`: a JPEG or a PNG,
     its size, and the messages of its texts. A JavaScript heap and the layers of a page need about 200 MB in
     WebKit, and a picture needs 6 MB, so the board keeps few pages and shows the pictures of the others.
-17. The board sends `press` with the point of a press on such a picture, once the page is there.
+17. The board sends `wait-for-rest` to a page that takes the place of its picture. The page answers with `rest` once
+    it stops to change, and after 2 seconds in any case. An app can be empty at `load-end` and draw a moment later.
+18. The board sends `press` with the point of a press on such a picture, once the page is there.
 
 A wrong picture is worse than the memory of a page. So `picture` is `null`, and the page stays, in each of
 these cases:

@@ -6,6 +6,7 @@ import type { ScreenState } from './screens.ts';
 import { closeLoadingLayer, openLoadingLayer } from './loading-layer.ts';
 import { isFullView } from './open-page.ts';
 import { PageDraws } from './page-draws.ts';
+import { sendToPage } from './page-messages.ts';
 import { findPageNeeds, PAGE_LIMIT } from './page-needs.ts';
 import { WokenPages } from './woken-pages.ts';
 
@@ -24,6 +25,8 @@ const LONG_ABSENCE_MS = 60_000;
 const REST_MS = 300;
 
 interface RunningLoad {
+  // What the page told at the end of its story, while the picture still stands in its place.
+  end: LoadEnd | null;
   readonly frame: HTMLIFrameElement;
   // The element of the card that holds the frame.
   readonly page: HTMLElement | null;
@@ -212,7 +215,9 @@ class StateLoader implements StateLoads {
         if (message.type === 'worker-lost') {
           this.#loadAgain(frame);
         } else if (load !== undefined && message.type === 'load-end') {
-          this.#endLoad(load, message);
+          this.#endStory(load, message);
+        } else if (load?.end && message.type === 'rest') {
+          this.#endLoad(load, load.end);
         } else if (message.type === 'picture') {
           this.#draws.end(this.#findName(frame));
           this.checkSoon();
@@ -346,7 +351,7 @@ class StateLoader implements StateLoads {
   #endLateLoads(): void {
     for (const load of this.#running) {
       if (performance.now() - load.startedAt > LONGEST_LOAD_MS) {
-        this.#endLoad(load, LATE_END);
+        this.#endLoad(load, load.end ?? LATE_END);
 
         if (this.#loaded.has(load.state.name)) {
           this.#lateNames.add(load.state.name);
@@ -619,7 +624,15 @@ class StateLoader implements StateLoads {
     if (frame !== undefined) {
       const page = frame.parentElement;
 
-      this.#running.add({ frame, page, startedAt: performance.now(), state, wasSuspended: false });
+      this.#running.add({
+        end: null,
+        frame,
+        page,
+        startedAt: performance.now(),
+        state,
+        wasSuspended: false,
+      });
+
       openLoadingLayer(page);
       frame.src = state.url;
     }
@@ -643,6 +656,17 @@ class StateLoader implements StateLoads {
     return true;
   }
 
+  // An app can show an empty page at the end of its story, and draw a moment later. So a picture stays until the
+  // page rests, and a press on it then finds its element.
+  #endStory(load: RunningLoad, loadEnd: LoadEnd): void {
+    if (loadEnd.canTakePicture && this.#options.readPicture(load.state.name) === 'shown') {
+      load.end = loadEnd;
+      sendToPage(load.frame, { type: 'wait-for-rest' });
+    } else {
+      this.#endLoad(load, loadEnd);
+    }
+  }
+
   #endLoad(load: RunningLoad, loadEnd: LoadEnd): void {
     const { frame, page, state } = load;
     const { error, pressError } = loadEnd;
@@ -652,6 +676,7 @@ class StateLoader implements StateLoads {
 
     if (this.#pressedName === state.name) {
       this.#pressedName = null;
+      this.#woken.touch(state.name);
     } else {
       this.#returnFocus(frame);
     }
@@ -678,7 +703,8 @@ class StateLoader implements StateLoads {
 }
 
 // Loads the pages that a person needs, and the nearest others, until the person leaves the screen. Two load
-// at once, and each one goes again once its picture stands in its place, except those that a person works with. A story with presses needs the one focus of the window. So it loads alone, and it waits while the
+// at once, and each one goes again once its picture stands in its place, except those that a person works
+// with. A story with presses needs the one focus of the window. So it loads alone, and it waits while the
 // person types, writes a comment or a text, or uses a page in the full view. The timer runs only while a page
 // has to load.
 export function loadStates(states: readonly ScreenState[], options: LoadOptions): StateLoads {

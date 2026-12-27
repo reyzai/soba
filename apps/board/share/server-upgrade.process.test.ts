@@ -1,0 +1,127 @@
+import { CONFIG_FILE } from '@soba/config';
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import type { ServerStack } from '#test/share/server-stack.fixture.ts';
+import type { CommandResult } from '#test/share/share-command.fixture.ts';
+
+import { SERVICE_TOKEN } from '#test/share/access-edge.fixture.ts';
+import { startServerStack } from '#test/share/server-stack.fixture.ts';
+import { Workspace } from '#test/share/share-command.fixture.ts';
+
+const CLIENT = path.resolve(import.meta.dirname, '../test/client');
+const BOARD = 'branch:main';
+const STORYBOOKS = [{ app: 'shop', prefix: 'shop' }];
+
+let client: string;
+let stack: ServerStack;
+let workspace: Workspace;
+
+// Deploys the server with a `soba.config.json` that has the project, or none.
+async function writeServerSettings(project?: string): Promise<void> {
+  const settings = JSON.stringify({ name: 'Shop', project, storybooks: STORYBOOKS });
+
+  await writeFile(path.join(client, CONFIG_FILE), settings);
+}
+
+// A package from before the projects reads no settings here, so a file without a project stands for it.
+async function publish(project?: string): Promise<CommandResult> {
+  const { address } = stack.edge;
+  const settings = JSON.stringify({ name: 'Shop', project, storybooks: STORYBOOKS });
+
+  await workspace.writeFiles({ [CONFIG_FILE]: settings });
+
+  return workspace.run(['--server', address, '--board', BOARD, 'shop=./stories'], SERVICE_TOKEN);
+}
+
+async function readThreads(): Promise<string> {
+  const response = await stack.edge.sendFromPage(`/api/boards/${BOARD}/threads`);
+
+  return response.text();
+}
+
+async function readBoardNames(): Promise<readonly string[]> {
+  const boards = await stack.edge.listBoards();
+
+  return [...boards.matchAll(/"name":"(?<name>[^"]+)"/gu)].map(([, name = '']) => name);
+}
+
+/*
+ * The way of a server that has boards already: set the project, deploy the server, then publish with the new
+ * package. Each step can take a day, and people publish in between.
+ */
+describe('An existing server on its way to projects', () => {
+  beforeAll(async () => {
+    client = await mkdtemp(path.join(tmpdir(), 'soba-client-'));
+    await cp(CLIENT, client, { recursive: true });
+    await writeServerSettings();
+
+    stack = await startServerStack(client);
+    workspace = await Workspace.create('main');
+
+    await workspace.build('stories', { 'page.js': 'shop' });
+    await workspace.runGit('remote', 'add', 'origin', 'https://example.com/acme/shop.git');
+  });
+
+  afterAll(async () => {
+    await workspace.remove();
+    await stack.close();
+    await rm(client, { recursive: true });
+  });
+
+  it('has a board with a comment', async () => {
+    const { code } = await publish();
+
+    const thread = await stack.edge.sendFromPage(`/api/boards/${BOARD}/threads`, {
+      body: { anchor: null, place: 'shop', point: { x: 1, y: 1 }, text: 'From before' },
+      method: 'POST',
+    });
+
+    expect(code).toBe(0);
+    expect(thread.ok).toBe(true);
+  });
+
+  it('refuses the new package while its settings name no project', async () => {
+    const { code, output } = await publish('shop');
+
+    expect(code).toBe(1);
+    expect(output).toContain('name no project');
+    expect(await readBoardNames()).toStrictEqual([BOARD]);
+  });
+
+  it('takes the old package after its settings name the project', async () => {
+    await writeServerSettings('shop');
+    await stack.deploy(client);
+
+    const { code } = await publish();
+
+    expect(code).toBe(0);
+    expect(await readBoardNames()).toStrictEqual([BOARD]);
+  });
+
+  it('takes the new package to the same board, with its comment', async () => {
+    const { code } = await publish('shop');
+
+    expect(code).toBe(0);
+    expect(await readBoardNames()).toStrictEqual([BOARD]);
+    expect(await readThreads()).toContain('From before');
+  });
+
+  it('keeps the old package on that board after the new one published', async () => {
+    const { code } = await publish();
+
+    expect(code).toBe(0);
+    expect(await readBoardNames()).toStrictEqual([BOARD]);
+  });
+
+  it('moves no board when its settings name another project later', async () => {
+    await writeServerSettings('other');
+    await stack.deploy(client);
+
+    const { output } = await publish('shop');
+
+    expect(output).toContain(`to ${BOARD}.`);
+  });
+});

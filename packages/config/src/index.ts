@@ -59,9 +59,18 @@ const LOCALE = z
   );
 
 // The name goes to the Mac app, which draws the symbol.
-const SYMBOL = z
+export const SYMBOL = z
   .string()
   .regex(/^[\da-z]+(?:\.[\da-z]+)*$/u, 'Write the name of an SF Symbol, such as cart.fill.');
+
+// The ID stands in the address and the storage of each board of the project. The name of a board without a
+// project starts with `branch` or `live`, so no project has one of them.
+export const PROJECT_ID = z
+  .string()
+  .regex(
+    /^(?!(?:branch|live)$)[a-z](?:[\da-z-]{0,38}[\da-z])?$/u,
+    'Use up to 40 small letters, digits and hyphens, such as shop. The words branch and live are taken.',
+  );
 
 const SERVER = z
   .strictObject({
@@ -157,6 +166,10 @@ export const CONFIG = z.strictObject({
     description:
       'The SF Symbol of a page, by the title of its stories, such as "Shop / Cart": "cart".',
   }),
+  project: PROJECT_ID.optional().meta({
+    description:
+      'The fixed ID of the project on the server of the team, such as shop. Another ID is another project. The `name` can change.',
+  }),
   properNames: z.array(TEXT).default([]).meta({
     description: 'The words that keep their capitals in the names of the pages and the states.',
   }),
@@ -165,6 +178,10 @@ export const CONFIG = z.strictObject({
     .tuple([STORYBOOK], STORYBOOK)
     .check(refuseRepeats(({ prefix }) => prefix, 'prefix'))
     .meta({ description: 'The Storybooks of the team, in the order of the sidebar.' }),
+  symbol: SYMBOL.optional().meta({
+    description:
+      'The SF Symbol of the project in the list of projects, such as cart. Without it, the first letter of the `name`.',
+  }),
   texts: TEXTS.optional().meta({
     description: 'Lets people change the texts of the pages, and take them into a pull request.',
   }),

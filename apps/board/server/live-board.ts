@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 
-const LIVE = 'live:';
+import { dropProjectId } from '#server/project-board.ts';
+
+export const LIVE_PREFIX = 'live:';
 const BRANCH_HASH_LENGTH = 16;
 
 // A branch can hold a secret or the name of a person, and the name of a board stands in addresses
@@ -8,18 +10,18 @@ const BRANCH_HASH_LENGTH = 16;
 export function toLiveBoard(personId: string, branch: string): string {
   const branchHash = createHash('sha256').update(`${personId}:${branch}`).digest('hex');
 
-  return `${LIVE}${personId}:${branchHash.slice(0, BRANCH_HASH_LENGTH)}`;
+  return `${LIVE_PREFIX}${personId}:${branchHash.slice(0, BRANCH_HASH_LENGTH)}`;
 }
 
 export function isLiveBoard(boardName: string): boolean {
-  return boardName.startsWith(LIVE);
+  return dropProjectId(boardName).startsWith(LIVE_PREFIX);
 }
 
 // The board of a branch belongs to nobody.
 export function findOwnerId(boardName: string): string | null {
-  return isLiveBoard(boardName) ? (boardName.split(':')[1] ?? null) : null;
+  return isLiveBoard(boardName) ? (dropProjectId(boardName).split(':')[1] ?? null) : null;
 }
 
 export function isOwnLiveBoard(personId: string, boardName: string): boolean {
-  return boardName.startsWith(`${LIVE}${personId}:`);
+  return dropProjectId(boardName).startsWith(`${LIVE_PREFIX}${personId}:`);
 }

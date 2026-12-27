@@ -1,6 +1,4 @@
-import type { Config } from '@soba/config';
-
-import { CONFIG_FILE, parseConfig } from '@soba/config';
+import { CONFIG_FILE } from '@soba/config';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { except } from 'hono/combine';
@@ -11,9 +9,11 @@ import type { Baseline } from '#server/baseline.ts';
 import type { AppEnv } from '#server/middleware.ts';
 
 import packageJson from '#package.json' with { type: 'json' };
+import { readBoardConfig } from '#server/board-config.ts';
 import { listBoards } from '#server/board-list.ts';
-import { canDelete, canPublish } from '#server/board-name.ts';
+import { canDelete, canPublish } from '#server/board-permissions.ts';
 import { addConfigToPage } from '#server/config-page.ts';
+import { readClientFile, readConfig } from '#server/deployed-config.ts';
 import { isLiveBoard } from '#server/live-board.ts';
 import {
   authenticate,
@@ -22,10 +22,12 @@ import {
   requireJson,
   selectBoard,
 } from '#server/middleware.ts';
+import { PROJECT_ERROR_STATUSES, projectApi } from '#server/project-api.ts';
+import { ProjectStore } from '#server/project-store.ts';
 import { PUBLICATION } from '#server/publication.ts';
 import { textEditApi } from '#server/text-edit-api.ts';
 import { threadApi } from '#server/thread-api.ts';
-import { MANIFEST } from '#server/version.ts';
+import { NEW_VERSION } from '#server/version.ts';
 
 const OK = 200;
 const CREATED = 201;
@@ -49,16 +51,6 @@ const MAX_FILE_BYTES = 26_214_400;
 const BAD_DIGEST = '(10037)';
 
 export const boardApp = new Hono<AppEnv>();
-
-async function readClientFile({ BOARD_ORIGIN, CLIENT }: Env, path: string): Promise<string> {
-  const file = await CLIENT.fetch(new URL(path, BOARD_ORIGIN));
-
-  return file.text();
-}
-
-async function readConfig(env: Env): Promise<Config> {
-  return parseConfig(await readClientFile(env, `/${CONFIG_FILE}`));
-}
 
 boardApp.use(
   // The answer of the socket comes from the board as it is, and nobody can add a header to it.
@@ -96,11 +88,19 @@ boardApp.get('/api/account', (context) => {
 });
 
 // The Mac app asks it after the sign-in, and takes a server without this answer for another website. So
-// each server keeps both fields.
+// each server keeps both fields. A command asks it for the default project, whose boards have no ID in their
+// names. A server from before the projects has no such field.
 boardApp.get('/api/server', async (context) => {
-  const { name, server } = await readConfig(context.env);
+  const [{ name, server }, defaultProject] = await Promise.all([
+    readConfig(context.env),
+    new ProjectStore(context.env).readDefaultId(),
+  ]);
 
-  return context.json({ name: server?.name ?? name, version: packageJson.version });
+  return context.json({
+    defaultProject,
+    name: server?.name ?? name,
+    version: packageJson.version,
+  });
 });
 
 boardApp.get('/api/boards', async (context) => {
@@ -117,6 +117,8 @@ boardApp.get('/api/boards', async (context) => {
 
   return context.json({ boards });
 });
+
+boardApp.route('/api/projects', projectApi);
 
 boardApp.use('/api/boards/:board/*', selectBoard);
 
@@ -154,20 +156,21 @@ boardApp.route('/api/boards/:board/threads', threadApi);
 // The main board has no other board to compare with, so it compares with what it showed before.
 boardApp.get('/api/boards/:board/versions/:version/baseline', async (context) => {
   const { board, boardName } = context.var;
-  const { BASELINE_BOARD, BOARDS } = context.env;
   const versionId = context.req.param('version');
 
   if (!(await board.hasVersion(versionId))) {
     return context.json({ error: 'UNKNOWN_VERSION' }, NOT_FOUND);
   }
 
+  const baselineBoard = await new ProjectStore(context.env).findBaselineBoard(boardName);
+
   const version =
-    boardName === BASELINE_BOARD
+    boardName === baselineBoard
       ? await board.findPreviousVersion(versionId)
-      : await BOARDS.getByName(BASELINE_BOARD).readCurrentVersion();
+      : await context.env.BOARDS.getByName(baselineBoard).readCurrentVersion();
 
   const baseline: Baseline | null =
-    version === undefined ? null : { board: BASELINE_BOARD, version };
+    version === undefined ? null : { board: baselineBoard, version };
 
   return context.json({ baseline });
 });
@@ -188,13 +191,21 @@ boardApp.post(
     onError: (context) => context.json({ error: 'MANIFEST_TOO_LARGE' }, CONTENT_TOO_LARGE),
   }),
   async (context) => {
-    const manifest = MANIFEST.safeParse(await context.req.json().catch(() => undefined));
+    const version = NEW_VERSION.safeParse(await context.req.json().catch(() => undefined));
 
-    if (!manifest.success) {
+    if (!version.success) {
       return context.json({ error: 'INVALID_MANIFEST' }, BAD_REQUEST);
     }
 
-    return context.json(await context.var.board.createVersion(manifest.data), CREATED);
+    const { board, boardName } = context.var;
+    const { files, ...claim } = version.data;
+    const refusal = await new ProjectStore(context.env).findRefusal(boardName, claim);
+
+    if (refusal !== null) {
+      return context.json({ error: refusal }, PROJECT_ERROR_STATUSES[refusal]);
+    }
+
+    return context.json(await board.createVersion({ files }), CREATED);
   },
 );
 
@@ -239,7 +250,7 @@ boardApp.put('/api/boards/:board/files/:hash', async (context) => {
 });
 
 boardApp.post('/api/boards/:board/versions/:version/publish', async (context) => {
-  const { board, identity } = context.var;
+  const { board, boardName, identity } = context.var;
   // A client with nothing to tell can send no body.
   const publication = PUBLICATION.safeParse(await context.req.json().catch(() => ({})));
 
@@ -247,11 +258,18 @@ boardApp.post('/api/boards/:board/versions/:version/publish', async (context) =>
     return context.json({ error: 'INVALID_PUBLICATION' }, BAD_REQUEST);
   }
 
-  const outcome = await board.publishVersion(
-    context.req.param('version'),
-    identity,
-    publication.data,
-  );
+  const { commit, title, ...claim } = publication.data;
+  const projects = new ProjectStore(context.env);
+  const refusal = await projects.claim(boardName, claim);
+
+  if (refusal !== null) {
+    return context.json({ error: refusal }, PROJECT_ERROR_STATUSES[refusal]);
+  }
+
+  const outcome = await board.publishVersion(context.req.param('version'), identity, {
+    commit,
+    title,
+  });
 
   if (outcome === 'unknown-version') {
     return context.json({ error: 'UNKNOWN_VERSION' }, NOT_FOUND);
@@ -261,13 +279,19 @@ boardApp.post('/api/boards/:board/versions/:version/publish', async (context) =>
     return context.json({ error: 'FILES_MISSING' }, CONFLICT);
   }
 
+  // Somebody can remove the project before the board stands in the list. This then makes it anew.
+  await projects.claim(boardName, claim);
+
   return context.body(null, NO_CONTENT);
 });
 
-// The client is the same for each team, so the page gets the settings here. The browser asks for the page
+// The client is the same for each team and each project, so the page gets the settings here. The browser asks for the page
 // each time, because the tag of the file does not change with the settings.
-boardApp.get('/', async ({ env, html }) => {
-  const [page, config] = await Promise.all([readClientFile(env, '/'), readConfig(env)]);
+boardApp.get('/', async ({ env, html, req }) => {
+  const [page, config] = await Promise.all([
+    readClientFile(env, '/'),
+    readBoardConfig(env, new URL(req.url)),
+  ]);
 
   return html(addConfigToPage(page, config), OK, { 'cache-control': 'no-cache' });
 });

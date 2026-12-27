@@ -24,6 +24,8 @@ import { verifyAccessToken } from '#server/identity.ts';
 import { InUseMark } from '#server/in-use-mark.ts';
 import { LastUse } from '#server/last-use.ts';
 import { migrate } from '#server/migrations.ts';
+import { OpenThreadCount } from '#server/open-thread-count.ts';
+import { saveBoardEnd } from '#server/project-store.ts';
 import { Room } from '#server/room.ts';
 import { TextEditStore } from '#server/text-edit-store.ts';
 import { ThreadStore } from '#server/thread-store.ts';
@@ -37,6 +39,9 @@ const ROOM_CHECK_MS = 60_000;
 // Somebody who loads the page again leaves the board for a moment.
 const ARRIVAL_DELAY_MS = 5000;
 
+// Several comments in a row count once.
+const COUNT_DELAY_MS = 5000;
+
 // Five minutes.
 const NEXT_TRY_MS = 300_000;
 
@@ -45,6 +50,7 @@ export class Board extends DurableObject<Env> {
   readonly #name = this.ctx.id.name ?? '';
   readonly #inUseMark = new InUseMark(this.ctx.storage, this.env.STORIES, this.#name);
   readonly #lastUse = new LastUse(this.ctx.storage, this.#name);
+  readonly #openThreadCount = new OpenThreadCount(this.ctx.storage, this.env.STORIES, this.#name);
   readonly #room: Room;
   readonly #textEdits: TextEditStore;
   readonly #threads: ThreadStore;
@@ -80,6 +86,13 @@ export class Board extends DurableObject<Env> {
 
   public findFileKey(versionId: string, path: string): string | undefined {
     return this.#versions.findFileKey(versionId, path);
+  }
+
+  // In the version that the board shows.
+  public findCurrentFileKey(path: string): string | undefined {
+    const version = this.#versions.readCurrentVersion();
+
+    return version === undefined ? undefined : this.#versions.findFileKey(version, path);
   }
 
   public async publishVersion(
@@ -147,15 +160,19 @@ export class Board extends DurableObject<Env> {
     return outcome;
   }
 
-  public setThreadStatus(threadId: number, status: ThreadStatus): ThreadOutcome {
-    return this.#announceOutcome(this.#threads.setStatus(threadId, status));
+  public async setThreadStatus(threadId: number, status: ThreadStatus): Promise<ThreadOutcome> {
+    const outcome = this.#announceOutcome(this.#threads.setStatus(threadId, status));
+
+    await this.#scheduleAlarm();
+
+    return outcome;
   }
 
   public editComment(address: CommentAddress, text: string, personId: string): ThreadOutcome {
     return this.#announceOutcome(this.#threads.editComment(address, text, personId));
   }
 
-  public deleteComment(address: CommentAddress, personId: string): DeletionOutcome {
+  public async deleteComment(address: CommentAddress, personId: string): Promise<DeletionOutcome> {
     const outcome = this.#threads.deleteComment(address, personId);
 
     if ('error' in outcome) {
@@ -164,6 +181,7 @@ export class Board extends DurableObject<Env> {
 
     if (outcome.thread === null) {
       this.#room.announce({ id: address.threadId, type: 'thread-deleted' });
+      await this.#scheduleAlarm();
 
       return outcome;
     }
@@ -210,9 +228,24 @@ export class Board extends DurableObject<Env> {
     return this.#announceTexts(this.#textEdits.dropEdit(id));
   }
 
+  // The list of projects asks a board from before the counts.
+  public async saveOpenThreadCount(): Promise<void> {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      if (this.#versions.readCurrentVersion() !== undefined) {
+        await this.#openThreadCount.save(this.#threads.countOpenThreads());
+      }
+    });
+  }
+
   public async delete(): Promise<void> {
     await this.ctx.blockConcurrencyWhile(async () => {
+      // A board that never had a version is no board of its project.
+      if (this.#versions.readCurrentVersion() !== undefined) {
+        await saveBoardEnd(this.env.STORIES, this.#name);
+      }
+
       await removeBoardFromList(this.env.STORIES, this.#name);
+      await this.#openThreadCount.delete();
       this.#versions.expireVersions();
     });
 
@@ -270,6 +303,10 @@ export class Board extends DurableObject<Env> {
     this.#room.dropExpiredTextLocks();
     this.#threads.deleteExpiredRequests();
     await this.#inUseMark.save(!this.#room.isEmpty());
+
+    if (this.#hasNewCount()) {
+      await this.saveOpenThreadCount();
+    }
 
     if ((this.#lastUse.readExpiry() ?? Infinity) <= Date.now()) {
       await this.delete();
@@ -369,9 +406,17 @@ export class Board extends DurableObject<Env> {
   #findNextAlarm(): number {
     return Math.min(
       this.#findNextRoomCheck(),
+      this.#hasNewCount() ? Date.now() + COUNT_DELAY_MS : Infinity,
       this.#lastUse.readExpiry() ?? Infinity,
       this.#threads.readNextRequestExpiry() ?? Infinity,
       this.#versions.readNextVersionExpiry() ?? Infinity,
+    );
+  }
+
+  #hasNewCount(): boolean {
+    return (
+      this.#versions.readCurrentVersion() !== undefined &&
+      this.#threads.countOpenThreads() !== this.#openThreadCount.saved
     );
   }
 

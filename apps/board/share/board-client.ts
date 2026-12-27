@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
+import type { ProjectClaim } from '#server/project.ts';
 import type { PullRequestReport, ReportedText, TextEdit } from '#server/text-edit.ts';
 import type { ReplyDraft, Thread, ThreadPage, ThreadQuery } from '#server/thread.ts';
 import type { CreatedVersion } from '#server/version.ts';
@@ -21,6 +22,8 @@ const MAX_REPORT_BYTES = MAX_TEXT_BODY_BYTES / 2;
 
 interface BoardClientOptions extends ServerClientOptions {
   readonly board: string;
+  // Only an upload needs it.
+  readonly claim?: ProjectClaim;
   // The git commit of the stories, where the caller knows it.
   readonly commit?: string | undefined;
   // What people call the board. The board of a branch needs none.
@@ -29,12 +32,14 @@ interface BoardClientOptions extends ServerClientOptions {
 
 // The API of one board.
 export class BoardClient {
+  readonly #claim: ProjectClaim | undefined;
   readonly #commit: string | undefined;
   readonly #path: string;
   readonly #server: ServerClient;
   readonly #title: string | undefined;
 
-  public constructor({ address, board, commit, headers, title }: BoardClientOptions) {
+  public constructor({ address, board, claim, commit, headers, title }: BoardClientOptions) {
+    this.#claim = claim;
     this.#commit = commit;
     this.#path = `/api/boards/${encodeURIComponent(board)}`;
     this.#server = new ServerClient({ address, headers });
@@ -42,7 +47,8 @@ export class BoardClient {
   }
 
   public async createVersion(files: Readonly<Record<string, string>>): Promise<CreatedVersion> {
-    const response = await this.#send('POST', '/versions', this.#toBody(JSON.stringify({ files })));
+    const body = this.#toBody(JSON.stringify({ ...this.#claim, files }));
+    const response = await this.#send('POST', '/versions', body);
 
     return CREATED_VERSION.parse(await response.json());
   }
@@ -52,7 +58,9 @@ export class BoardClient {
   }
 
   public async publishVersion(id: string): Promise<void> {
-    const body = this.#toBody(JSON.stringify({ commit: this.#commit, title: this.#title }));
+    const body = this.#toBody(
+      JSON.stringify({ ...this.#claim, commit: this.#commit, title: this.#title }),
+    );
 
     await this.#send('POST', `/versions/${id}/publish`, body);
   }

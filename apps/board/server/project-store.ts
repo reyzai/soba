@@ -1,0 +1,445 @@
+import { isDeepStrictEqual } from 'node:util';
+import { z } from 'zod';
+
+import type {
+  ListedProject,
+  ProjectClaim,
+  ProjectPublication,
+  ProjectRecord,
+} from '#server/project.ts';
+import type { PublishedBoard } from '#server/published-board.ts';
+
+import { listBoards } from '#server/board-list.ts';
+import { BRANCH_PREFIX, toBranchBoard } from '#server/branch-board.ts';
+import { readConfig } from '#server/deployed-config.ts';
+import { listObjects } from '#server/list-objects.ts';
+import { LIVE_PREFIX } from '#server/live-board.ts';
+import { readOpenThreadCounts } from '#server/open-thread-count.ts';
+import { findProjectId, toProjectBoard } from '#server/project-board.ts';
+import {
+  MAX_REPOSITORIES,
+  PROJECT_RECORD,
+  toProjectName,
+  toProjectRecord,
+} from '#server/project.ts';
+
+const PREFIX = 'projects/';
+const BOARD_PREFIX = 'boards/';
+const END_PREFIX = 'ended-boards/';
+const DEFAULT_PROJECT = 'default-project';
+
+// Two publishes at the same time read one record. The second one reads it again.
+const MAX_TRIES = 5;
+
+const DEFAULT_METADATA = z.object({ id: z.string() });
+
+const ENCODED_TEXT = z.string().transform(decodeURIComponent);
+
+// What the list shows of a record. R2 gives it without a request for each object.
+const METADATA = z.object({
+  branch: ENCODED_TEXT,
+  command: ENCODED_TEXT,
+  name: ENCODED_TEXT,
+  // Empty for none.
+  symbol: z.string(),
+});
+
+type ShownRecord = Omit<ProjectRecord, 'repositories'>;
+
+export type ProjectError =
+  | 'NO_DEFAULT_PROJECT'
+  | 'OTHER_REPOSITORY'
+  | 'PROJECT_HAS_BOARDS'
+  | 'PROJECT_REQUIRED'
+  | 'REPOSITORY_REQUIRED'
+  | 'TOO_MANY_REPOSITORIES'
+  | 'UNKNOWN_PROJECT'
+  | 'WRONG_PROJECT';
+
+interface ProjectList {
+  readonly projects: readonly ListedProject[];
+  // The boards from before the counts.
+  readonly uncountedBoards: readonly PublishedBoard[];
+}
+
+type ProjectChange = { readonly error: ProjectError } | { readonly record: ProjectRecord };
+
+interface StoredRecord {
+  readonly etag: string;
+  readonly record: ProjectRecord;
+}
+
+function toMetadata(record: ProjectRecord): z.input<typeof METADATA> {
+  const { defaultBranch, name, publishCommand, symbol } = record;
+
+  return {
+    branch: encodeURIComponent(defaultBranch),
+    command: encodeURIComponent(publishCommand),
+    name: encodeURIComponent(name),
+    symbol: symbol ?? '',
+  };
+}
+
+function hasRepository({ repositories }: ProjectRecord, others: readonly string[]): boolean {
+  return !new Set(repositories).isDisjointFrom(new Set(others));
+}
+
+// The key of the default project ends with the slash, because its boards have no ID in their names.
+function toEndKey(boardProjectId: string | null): string {
+  return `${END_PREFIX}${boardProjectId ?? ''}`;
+}
+
+// An empty R2 object per project. Its upload time is the end of the last board that ended.
+export async function saveBoardEnd(stories: R2Bucket, boardName: string): Promise<void> {
+  await stories.put(toEndKey(findProjectId(boardName)), null);
+}
+
+/*
+ * The projects of the server, as R2 objects. The boards from before the projects keep their names and their
+ * storage, and belong to the default project.
+ */
+export class ProjectStore {
+  readonly #env: Env;
+  readonly #stories: R2Bucket;
+
+  public constructor(env: Env) {
+    this.#env = env;
+    this.#stories = env.STORIES;
+  }
+
+  // The first publish of any project fixes it, so a later change of the settings moves no board.
+  public async readDefaultId(): Promise<string | null> {
+    const fixed = await this.#stories.head(DEFAULT_PROJECT);
+
+    if (fixed !== null) {
+      return DEFAULT_METADATA.parse(fixed.customMetadata).id;
+    }
+
+    const { project = null } = await readConfig(this.#env);
+
+    return project;
+  }
+
+  // The board that the others of its project are compared with.
+  public async findBaselineBoard(boardName: string): Promise<string> {
+    const id = findProjectId(boardName);
+
+    if (id === null) {
+      return this.#env.BASELINE_BOARD;
+    }
+
+    const stored = await this.#read(id);
+
+    return toProjectBoard(id, toBranchBoard(stored?.record.defaultBranch ?? 'main'));
+  }
+
+  public async list(): Promise<ProjectList> {
+    const [defaultId, config, records, boards, openThreadCounts, ends] = await Promise.all([
+      this.readDefaultId(),
+      readConfig(this.#env),
+      this.#listRecords(),
+      listBoards(this.#stories),
+      readOpenThreadCounts(this.#stories),
+      this.#listEnds(),
+    ]);
+
+    const boardsOfProjects = Map.groupBy(boards, ({ name }) => findProjectId(name));
+
+    // An old server has no record of its default project.
+    const defaultRecord: ShownRecord = {
+      defaultBranch: config.defaultBranch,
+      name: toProjectName(config.name),
+      publishCommand: config.commands.publish,
+      symbol: config.symbol ?? null,
+    };
+
+    // The ID in the names of its boards.
+    const ids = new Set([
+      ...boardsOfProjects.keys(),
+      ...[...records.keys()].map((id) => (id === defaultId ? null : id)),
+    ]);
+
+    const projects = [...ids].flatMap((boardProjectId) => {
+      const isDefault = boardProjectId === null;
+      const id = boardProjectId ?? defaultId;
+      const ownBoards = boardsOfProjects.get(boardProjectId) ?? [];
+      const endedAt = ends.get(toEndKey(boardProjectId)) ?? null;
+
+      // Its first publish did not end well.
+      if (ownBoards.length === 0 && endedAt === null) {
+        return [];
+      }
+
+      const record = records.get(id ?? '') ?? {
+        ...defaultRecord,
+        ...(!isDefault && { name: boardProjectId, symbol: null }),
+      };
+
+      const { defaultBranch, name, publishCommand, symbol } = record;
+
+      return [
+        {
+          endedAt,
+          firstBoard: isDefault
+            ? this.#env.BASELINE_BOARD
+            : toProjectBoard(boardProjectId, toBranchBoard(defaultBranch)),
+          id,
+          isDefault,
+          name,
+          openCommentCount: ownBoards.reduce(
+            (sum, board) => sum + (openThreadCounts.get(board.name) ?? 0),
+            0,
+          ),
+          publishCommand,
+          publishedAt:
+            ownBoards
+              .map(({ publishedAt }) => publishedAt)
+              .toSorted()
+              .at(-1) ?? null,
+          symbol,
+        },
+      ];
+    });
+
+    return {
+      projects,
+      uncountedBoards: boards.filter(({ name }) => !openThreadCounts.has(name)),
+    };
+  }
+
+  // Answers why an upload may not go to the board, or null.
+  public async findRefusal(boardName: string, claim: ProjectClaim): Promise<ProjectError | null> {
+    const boardProjectId = findProjectId(boardName);
+    const { project, repositories } = claim;
+
+    if (project === undefined && boardProjectId !== null) {
+      return 'PROJECT_REQUIRED';
+    }
+
+    const defaultId = await this.readDefaultId();
+
+    if (project !== undefined) {
+      if (defaultId === null) {
+        return 'NO_DEFAULT_PROJECT';
+      }
+
+      if (boardProjectId !== (project.id === defaultId ? null : project.id)) {
+        return 'WRONG_PROJECT';
+      }
+
+      if (repositories.length === 0) {
+        return 'REPOSITORY_REQUIRED';
+      }
+    }
+
+    const id = project?.id ?? defaultId;
+
+    // A client from before the projects names no repository. It publishes as it did.
+    if (id === null || repositories.length === 0) {
+      return null;
+    }
+
+    const stored = await this.#read(id);
+
+    return stored === null || hasRepository(stored.record, repositories)
+      ? null
+      : 'OTHER_REPOSITORY';
+  }
+
+  /*
+   * Makes the project, or takes its new name. R2 stores a first record only while there is none, so one of
+   * two repositories gets a new ID.
+   */
+  public async claim(boardName: string, claim: ProjectClaim): Promise<ProjectError | null> {
+    const refusal = await this.findRefusal(boardName, claim);
+    const { project, repositories } = claim;
+
+    if (refusal !== null || project === undefined) {
+      return refusal;
+    }
+
+    await this.#saveDefaultProject();
+
+    return this.#change(project.id, async (record) => {
+      if (record === null) {
+        return { record: toProjectRecord(project, repositories.slice(0, 1)) };
+      }
+
+      if (!hasRepository(record, repositories)) {
+        return { error: 'OTHER_REPOSITORY' };
+      }
+
+      return (await this.#isNameSource(boardName, record, project))
+        ? { record: toProjectRecord(project, record.repositories) }
+        : { record };
+    });
+  }
+
+  public async link(id: string, repository: string): Promise<ProjectError | null> {
+    return this.#change(id, (record) => {
+      if (record === null) {
+        return { error: 'UNKNOWN_PROJECT' };
+      }
+
+      if (hasRepository(record, [repository])) {
+        return { record };
+      }
+
+      return record.repositories.length < MAX_REPOSITORIES
+        ? { record: { ...record, repositories: [...record.repositories, repository] } }
+        : { error: 'TOO_MANY_REPOSITORIES' };
+    });
+  }
+
+  /*
+   * A publish claims the project again after its board stands in the list. So a board that appears during the
+   * removal is either found by the second look here, or makes its project anew.
+   */
+  public async remove(id: string): Promise<ProjectError | null> {
+    const boardProjectId = id === (await this.readDefaultId()) ? null : id;
+
+    if (await this.#hasBoards(boardProjectId)) {
+      return 'PROJECT_HAS_BOARDS';
+    }
+
+    const stored = await this.#read(id);
+
+    await this.#stories.delete(`${PREFIX}${id}`);
+
+    if (await this.#hasBoards(boardProjectId)) {
+      if (stored !== null) {
+        await this.#create(id, stored.record);
+      }
+
+      return 'PROJECT_HAS_BOARDS';
+    }
+
+    await this.#stories.delete(toEndKey(boardProjectId));
+
+    return null;
+  }
+
+  // The board of the default branch names the project. Without that board, each publish does.
+  async #isNameSource(
+    boardName: string,
+    record: ProjectRecord,
+    project: ProjectPublication,
+  ): Promise<boolean> {
+    const boardProjectId = findProjectId(boardName);
+
+    if (boardName === toProjectBoard(boardProjectId, toBranchBoard(project.defaultBranch))) {
+      return true;
+    }
+
+    const firstBoard = toProjectBoard(boardProjectId, toBranchBoard(record.defaultBranch));
+
+    return (await this.#stories.head(`${BOARD_PREFIX}${firstBoard}`)) === null;
+  }
+
+  async #hasBoards(boardProjectId: string | null): Promise<boolean> {
+    const pages = await Promise.all(
+      [BRANCH_PREFIX, LIVE_PREFIX].map(async (prefix) =>
+        this.#stories.list({
+          limit: 1,
+          prefix: `${BOARD_PREFIX}${toProjectBoard(boardProjectId, prefix)}`,
+        }),
+      ),
+    );
+
+    return pages.some(({ objects }) => objects.length > 0);
+  }
+
+  async #saveDefaultProject(): Promise<void> {
+    const id = await this.readDefaultId();
+
+    if (id !== null) {
+      await this.#stories.put(DEFAULT_PROJECT, null, {
+        customMetadata: { id },
+        onlyIf: new Headers({ 'if-none-match': '*' }),
+      });
+    }
+  }
+
+  // Writes only over the record that the change was made from.
+  async #change(
+    id: string,
+    change: (record: ProjectRecord | null) => ProjectChange | Promise<ProjectChange>,
+    tries = MAX_TRIES,
+  ): Promise<ProjectError | null> {
+    const stored = await this.#read(id);
+    const next = await change(stored?.record ?? null);
+
+    if ('error' in next) {
+      return next.error;
+    }
+
+    if (isDeepStrictEqual(next.record, stored?.record)) {
+      return null;
+    }
+
+    const isWritten =
+      stored === null
+        ? await this.#create(id, next.record)
+        : await this.#write(id, next.record, { etagMatches: stored.etag });
+
+    if (isWritten) {
+      return null;
+    }
+
+    if (tries === 1) {
+      throw new Error(`The record of the project ${id} changed all the time.`);
+    }
+
+    return this.#change(id, change, tries - 1);
+  }
+
+  async #create(id: string, record: ProjectRecord): Promise<boolean> {
+    return this.#write(id, record, new Headers({ 'if-none-match': '*' }));
+  }
+
+  // The body holds the whole record, so the tag of the object changes with each part of it.
+  async #write(
+    id: string,
+    record: ProjectRecord,
+    onlyIf: Headers | R2Conditional,
+  ): Promise<boolean> {
+    const written = await this.#stories.put(`${PREFIX}${id}`, JSON.stringify(record), {
+      customMetadata: toMetadata(record),
+      onlyIf,
+    });
+
+    return written !== null;
+  }
+
+  async #read(id: string): Promise<StoredRecord | null> {
+    const object = await this.#stories.get(`${PREFIX}${id}`);
+
+    return object === null
+      ? null
+      : { etag: object.etag, record: PROJECT_RECORD.parse(await object.json()) };
+  }
+
+  async #listRecords(): Promise<ReadonlyMap<string, ShownRecord>> {
+    const objects = await listObjects(this.#stories, {
+      include: ['customMetadata'],
+      prefix: PREFIX,
+    });
+
+    return new Map(
+      objects.map(({ customMetadata, key }) => {
+        const { branch, command, name, symbol } = METADATA.parse(customMetadata);
+
+        return [
+          key.slice(PREFIX.length),
+          { defaultBranch: branch, name, publishCommand: command, symbol: symbol || null },
+        ];
+      }),
+    );
+  }
+
+  async #listEnds(): Promise<ReadonlyMap<string, string>> {
+    const objects = await listObjects(this.#stories, { prefix: END_PREFIX });
+
+    return new Map(objects.map(({ key, uploaded }) => [key, uploaded.toISOString()]));
+  }
+}

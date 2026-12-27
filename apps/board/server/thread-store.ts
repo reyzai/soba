@@ -114,6 +114,14 @@ export class ThreadStore {
     return { next: threads.length < rows.length && last !== undefined ? last.id : null, threads };
   }
 
+  public countOpenThreads(): number {
+    const { count } = this.#sql
+      .exec<{ count: number }>("SELECT count(*) AS count FROM threads WHERE status = 'open'")
+      .one();
+
+    return count;
+  }
+
   public createThread(draft: ThreadDraft, author: Author): ThreadOutcome {
     return this.#runOnce({ author, draft }, () => this.#createThread(draft, author));
   }

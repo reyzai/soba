@@ -15,7 +15,11 @@ export function Notice({ children, command, text, title }: NoticeProps): JSX.Ele
   return (
     <section className="flex flex-col items-center text-center motion-safe:animate-appear">
       <h1 className="text-xl font-semibold text-balance">{title}</h1>
-      <p className="mt-2 max-w-80 text-body text-pretty text-text-quiet">{text}</p>
+
+      <p className="mt-2 max-w-80 text-body text-pretty whitespace-pre-line text-text-quiet">
+        {text}
+      </p>
+
       {command !== undefined && <Command>{command}</Command>}
       <div className="mt-6 flex flex-row-reverse gap-2">{children}</div>
     </section>

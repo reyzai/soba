@@ -2,7 +2,8 @@ import type { z } from 'zod';
 
 import { describe, expect, it } from 'vitest';
 
-import { CLIENT_CONFIG, parseConfig } from './index.ts';
+import { CLIENT_CONFIG, parseConfig, SERVER_ADDRESS } from './index.ts';
+import serverAddresses from './server-addresses.fixture.json' with { type: 'json' };
 
 type Settings = Readonly<Record<string, z.core.util.JSONType>>;
 
@@ -56,6 +57,15 @@ it('reads its own result again, so the server can give it to the board', () => {
   expect(parseConfig(JSON.stringify(config))).toStrictEqual(config);
 });
 
+// The Mac app has the same rule in Rust, and its test reads the same file.
+it('takes only the address of one host for a server', () => {
+  const { allowed, refused } = serverAddresses;
+
+  expect(
+    [...allowed, ...refused].filter((address) => SERVER_ADDRESS.safeParse(address).success),
+  ).toStrictEqual(allowed);
+});
+
 it('takes a server on this computer without a sign-in', () => {
   const { server } = parse({ server: { address: 'http://localhost:6020' } });
 
@@ -97,8 +107,6 @@ describe('A wrong setting', () => {
     ['viewports[1].value', { viewports: [PHONE, PHONE] }],
     ['viewports[0].value', { viewports: [{ ...PHONE, value: 'my phone' }] }],
     ['server.address', { server: { address: 'https://design.example.com/boards' } }],
-    ['server.address', { server: { address: 'http://design.example.com' } }],
-    ['server.address', { server: { address: 'design.example.com' } }],
     ['server.access', { server: { address: SERVER } }],
     [
       'server.access.teamHost',

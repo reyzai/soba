@@ -8,11 +8,17 @@
    both fills add up there. */
 :root {
   --ready: #1c6b3c;
+  --destructive: #a31515;
+
+  /* A menu lies over the rows, so nothing of them shows through. */
+  --menu: #f6f6f6;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --ready: #7ccf9b;
+    --destructive: #ff9d94;
+    --menu: #2c2c2e;
   }
 }
 
@@ -23,6 +29,9 @@
   --color-accent-fill: var(--accent-fill);
   --color-accent-ring: var(--accent-ring);
   --color-ready: var(--ready);
+  --color-destructive: var(--destructive);
+  --color-menu: var(--menu);
+  --shadow-menu: var(--shadow-raised), 0 8px 24px rgb(0 0 0 / 22%);
   --text-body: 0.8125rem;
   --text-body--line-height: 1.25rem;
   --animate-appear: appear 240ms ease-out both;
@@ -36,9 +45,12 @@
 }
 
 /* Without the symbol the box stays empty, where no picture at all would show it as a square. */
-@utility mask-chevron-right {
-  mask: var(--symbol-chevron-right, linear-gradient(transparent, transparent)) center / contain
-    no-repeat;
+@utility mask-ellipsis {
+  mask: var(--symbol-ellipsis, linear-gradient(transparent, transparent)) center / contain no-repeat;
+}
+
+@utility mask-plus {
+  mask: var(--symbol-plus, linear-gradient(transparent, transparent)) center / contain no-repeat;
 }
 
 @layer base {

@@ -22,9 +22,8 @@ pub async fn renew<R: Runtime>(
         return Err(OpenError::SignedOut);
     }
 
-    sign_in::sign_in(board, server).await?;
-
-    let (state, saved) = opening::check_with_token(app, server).await;
+    let server = sign_in::sign_in(board, server).await?;
+    let (state, saved) = opening::check_with_token(app, &server).await;
 
     match state {
         ServerState::AccountRefused => return Err(OpenError::AccountRefused),
@@ -35,7 +34,7 @@ pub async fn renew<R: Runtime>(
     }
 
     match saved {
-        Some(saved) => credentials::set_cookies(app, server, &saved).await,
+        Some(saved) => credentials::set_cookies(app, &server, &saved).await,
         None => Ok(()),
     }
 }
@@ -241,7 +240,7 @@ mod tests {
         let both = async { tokio::join!(save_token(app.handle(), &server, token), sign_out) };
         let (signed_in, ()) = end_soon(both).await;
 
-        assert_eq!(signed_in, Err(OpenError::SignedOut));
+        assert_eq!(signed_in.err(), Some(OpenError::SignedOut));
         assert!(item.0.read().await.is_none());
     }
 

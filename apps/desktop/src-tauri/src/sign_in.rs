@@ -8,6 +8,7 @@ use crate::credentials::{self, SessionToken};
 use crate::default_browser;
 use crate::open_error::OpenError;
 use crate::server::{Access, Server};
+use crate::server_list::Servers;
 
 /// The one sign-in of the app that waits for the browser. It belongs to the window that asked for it, so no other
 /// window can end it but with a sign-in of its own.
@@ -101,11 +102,11 @@ impl SignInRun {
 }
 
 /// Signs the person in through the default browser and saves the token, or says why the person is
-/// still signed out. The sign-in ends with the window that asked for it.
+/// still signed out. The sign-in ends with the window that asked for it. It gives the server back as it is now.
 pub async fn sign_in<R: Runtime>(
     window: &WebviewWindow<R>,
     server: &Server,
-) -> Result<(), OpenError> {
+) -> Result<Server, OpenError> {
     let app = window.app_handle();
 
     let Some(access) = server.access() else {
@@ -122,7 +123,24 @@ pub async fn sign_in<R: Runtime>(
 
     let token = async {
         let run = running.start(window.label()).await;
-        let check = async { confirm_access(access_metadata::read(server).await, access) };
+        let check = async {
+            let answer = access_metadata::read(server.address.clone()).await;
+            let current = confirm_access(answer, access)?;
+
+            if current == *access {
+                return Ok(());
+            }
+
+            app.state::<Servers>()
+                .change(app, |servers| {
+                    servers.edit(server.id, |server| server.change_access(current));
+                })
+                .map_err(|error| {
+                    log::error!("The app did not save the new application: {error}");
+
+                    OpenError::SignInFailed
+                })
+        };
 
         run.finish(check, &cloudflared).await
     };
@@ -130,18 +148,19 @@ pub async fn sign_in<R: Runtime>(
     save_token(app, server, token).await
 }
 
-/// Checks that the host still has the team and the audience that the app knows. A host can go to another
-/// owner, and a sign-in there would name the person to a stranger.
-fn confirm_access(answer: Result<Access, MetadataError>, known: &Access) -> Result<(), OpenError> {
+/// Gives the application of the host when it still belongs to the team that the app knows. A team can make its
+/// application again, which gives it another audience. A host can also go to another owner, and a sign-in there
+/// would name the person to a stranger.
+fn confirm_access(
+    answer: Result<Access, MetadataError>,
+    known: &Access,
+) -> Result<Access, OpenError> {
     match answer {
-        Ok(access) if access == *known => Ok(()),
-        Ok(Access {
-            team_host,
-            audience,
-        }) => {
-            log::error!("The server now has the team {team_host} and the audience {audience}");
+        Ok(access) if access.team_host == known.team_host => Ok(access),
+        Ok(Access { team_host, .. }) => {
+            log::error!("The server now has the team {team_host}");
 
-            Err(OpenError::SignInFailed)
+            Err(OpenError::TeamChanged { team_host })
         }
         Err(MetadataError::Unreachable) => Err(OpenError::Unreachable),
         Err(error) => {
@@ -157,11 +176,19 @@ pub async fn save_token<R: Runtime>(
     app: &AppHandle<R>,
     server: &Server,
     sign_in: impl Future<Output = Result<AccessToken, OpenError>>,
-) -> Result<(), OpenError> {
+) -> Result<Server, OpenError> {
     let sign_outs = credentials::count_sign_outs(app, server).await;
     let token = sign_in.await?;
 
-    credentials::save(app, server, &SessionToken { token, sign_outs }).await
+    // The sign-in can have saved another audience, and the person can have removed the server.
+    let server = app
+        .state::<Servers>()
+        .find(&server.address)
+        .ok_or(OpenError::SignedOut)?;
+
+    credentials::save(app, &server, &SessionToken { token, sign_outs }).await?;
+
+    Ok(server)
 }
 
 #[cfg(test)]
@@ -207,17 +234,18 @@ mod tests {
         let other = install(&folder, &format!("echo {}", write_token(&json!("another"))));
 
         assert_eq!(
-            save_token(app.handle(), &server, run(&running, &other)).await,
-            Err(OpenError::SignInFailed)
+            save_token(app.handle(), &server, run(&running, &other))
+                .await
+                .err(),
+            Some(OpenError::SignInFailed)
         );
         assert!(item.0.read().await.is_none());
 
         let own = install(&folder, &format!("echo {token}"));
 
-        assert_eq!(
-            save_token(app.handle(), &server, run(&running, &own)).await,
-            Ok(())
-        );
+        save_token(app.handle(), &server, run(&running, &own))
+            .await
+            .expect("saves the token");
 
         let saved = item.0.read().await.expect("reads the token");
 
@@ -275,7 +303,7 @@ mod tests {
     }
 
     #[test]
-    fn goes_on_only_with_the_team_and_the_audience_that_it_knows() {
+    fn goes_on_only_with_the_team_that_it_knows() {
         let name = |team_host: &str, audience: &str| Access {
             team_host: team_host.to_owned(),
             audience: audience.to_owned(),
@@ -284,18 +312,21 @@ mod tests {
         let known = name("acme.cloudflareaccess.com", "one");
         let confirm = |answer| confirm_access(answer, &known);
 
+        for audience in ["one", "two"] {
+            let access = name("acme.cloudflareaccess.com", audience);
+
+            assert_eq!(confirm(Ok(access.clone())), Ok(access));
+        }
+
         assert_eq!(
-            confirm(Ok(name("acme.cloudflareaccess.com", "one"))),
-            Ok(())
+            confirm(Ok(name("other.cloudflareaccess.com", "one"))),
+            Err(OpenError::TeamChanged {
+                team_host: "other.cloudflareaccess.com".to_owned()
+            })
         );
 
-        for answer in [
-            Ok(name("acme.cloudflareaccess.com", "two")),
-            Ok(name("other.cloudflareaccess.com", "one")),
-            Err(MetadataError::Invalid),
-            Err(MetadataError::NotProtected),
-        ] {
-            assert_eq!(confirm(answer), Err(OpenError::SignInFailed));
+        for error in [MetadataError::Invalid, MetadataError::NotProtected] {
+            assert_eq!(confirm(Err(error)), Err(OpenError::SignInFailed));
         }
 
         assert_eq!(
@@ -310,7 +341,10 @@ mod tests {
         let app = TestApp::start(&[&server]);
         let start = window::open_start(app.handle()).expect("opens the start page");
 
-        assert_eq!(sign_in(&start, &server).await, Err(OpenError::Unreachable));
+        assert_eq!(
+            sign_in(&start, &server).await.err(),
+            Some(OpenError::Unreachable)
+        );
     }
 
     #[tokio::test]

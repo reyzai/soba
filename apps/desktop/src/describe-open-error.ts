@@ -1,7 +1,10 @@
 import type { OpenError, Server } from './shell.gen.ts';
 
 /** What the default button of an error does. */
-export type RecoveryAction = 'openFirstBoard' | 'signIn' | 'tryAgain';
+export type RecoveryAction = 'openFirstBoard' | 'remove' | 'signIn' | 'tryAgain';
+
+/** An error of a server that stays in the list. */
+export type ServerError = Exclude<OpenError, { readonly kind: 'notSoba' }>;
 
 interface OpenErrorDescription {
   readonly action: RecoveryAction;
@@ -36,7 +39,7 @@ function describeUnreachable(server: Server, isOnline: boolean): OpenErrorDescri
 }
 
 export function describeOpenError(
-  error: OpenError,
+  error: ServerError,
   server: Server,
   isOnline: boolean,
 ): OpenErrorDescription {
@@ -80,6 +83,14 @@ export function describeOpenError(
         action: 'signIn',
         text: 'Your browser asks for your work account. Then the board opens.',
         title: `Sign in to ${server.name}`,
+      };
+    }
+
+    case 'teamChanged': {
+      return {
+        action: 'remove',
+        text: `The address now belongs to the team ${error.teamHost}. When your team says that this is right, remove ${server.name} and add it again.`,
+        title: `${server.name} has another team`,
       };
     }
 

@@ -26,7 +26,7 @@ const BRANCH = z.string().regex(/^[^\s\\]+$/u, 'Write the name of a git branch.'
 export const SERVER_ADDRESS = z
   .string()
   .regex(
-    /^(?:https:\/\/[\da-z](?:[\d.a-z-]*[\da-z])?|http:\/\/(?:127\.0\.0\.1|localhost))(?::\d+)?$/u,
+    /^(?:https:\/\/[\da-z](?:[\da-z-]*[\da-z])?(?:\.[\da-z](?:[\da-z-]*[\da-z])?)*|http:\/\/(?:127\.0\.0\.1|localhost))(?::\d+)?$/u,
     'Write the server as https://<host>, with nothing behind it.',
   );
 

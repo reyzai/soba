@@ -3,21 +3,24 @@ import type { InvokeArgs } from '@tauri-apps/api/core';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { vi } from 'vitest';
 
-import type { OpenError, ServerStatus } from '#src/shell.gen.ts';
+import type { AddressCheck, OpenError, ServerStatus, StartState } from '#src/shell.gen.ts';
 
 export interface Invocation {
   readonly args: unknown;
   readonly command: string;
 }
 
-type Answer = Promise<OpenError> | ServerStatus | OpenError | null;
+type Answer =
+  Promise<OpenError> | AddressCheck | OpenError | Pick<StartState, 'servers'> | ServerStatus | null;
 
 // What each command answers, from what the page sent with it. Every other command answers nothing.
 interface Answers {
   readonly [command: string]: ((args?: InvokeArgs) => Answer) | undefined;
+  readonly check_address?: () => AddressCheck;
   readonly check_server?: (args?: InvokeArgs) => ServerStatus;
+  readonly get_start?: () => Pick<StartState, 'servers'>;
   readonly open_board?: () => OpenError | null;
-  readonly sign_in?: () => Promise<OpenError> | null;
+  readonly sign_in?: () => Promise<OpenError> | OpenError | null;
 }
 
 // Installs the app behind the IPC mock. It records each command that the page invokes, in order.

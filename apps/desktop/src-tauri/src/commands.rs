@@ -3,16 +3,33 @@
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindow};
+use uuid::Uuid;
 
-use crate::app_menu;
 use crate::appearance::Appearance;
+use crate::new_server::{self, AddressCheck};
 use crate::open_error::OpenError;
 use crate::opening::{self, BoardChoice};
-use crate::server::{Server, Servers};
+use crate::server::Server;
 use crate::server_check::ServerState;
+use crate::server_list::{ServerList, Servers};
 use crate::sign_in::{self, RunningSignIn};
 use crate::start_page::{CurrentStart, ROW_HEIGHT, Start};
-use crate::{renewal_question, session, symbols, window};
+use crate::{access_metadata, app_menu, removal, renewal_question, session, symbols, window};
+
+/// A server in the list of the start page.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "Server"))]
+pub struct ListedServer {
+    name: String,
+    /// The name without one of the person.
+    default_name: String,
+    #[cfg_attr(test, ts(type = "string"))]
+    address: Url,
+    /// The command that starts the board of this Mac. No other server has one.
+    start_command: Option<String>,
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,7 +37,7 @@ use crate::{renewal_question, session, symbols, window};
 pub struct StartState {
     app_name: String,
     row_height: u32,
-    servers: Vec<Server>,
+    servers: Vec<ListedServer>,
     /// The server that the page opens at once, or the one that `error` is about.
     #[cfg_attr(test, ts(type = "string | null"))]
     address: Option<Url>,
@@ -38,6 +55,17 @@ pub enum ServerStatus {
     Unreachable,
 }
 
+impl From<Server> for ListedServer {
+    fn from(server: Server) -> Self {
+        Self {
+            name: server.name(),
+            default_name: server.default_name(),
+            address: server.address,
+            start_command: server.start_command,
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn get_start<R: Runtime>(app: AppHandle<R>) -> StartState {
     let (address, error) = match app.state::<CurrentStart>().read().await {
@@ -49,7 +77,12 @@ pub async fn get_start<R: Runtime>(app: AppHandle<R>) -> StartState {
     StartState {
         app_name: app.package_info().name.clone(),
         row_height: ROW_HEIGHT,
-        servers: app.state::<Servers>().list().to_vec(),
+        servers: app
+            .state::<Servers>()
+            .list()
+            .into_iter()
+            .map(ListedServer::from)
+            .collect(),
         address,
         error,
     }
@@ -57,13 +90,11 @@ pub async fn get_start<R: Runtime>(app: AppHandle<R>) -> StartState {
 
 #[tauri::command]
 pub async fn check_server<R: Runtime>(app: AppHandle<R>, address: Url) -> ServerStatus {
-    let servers = app.state::<Servers>();
-
-    let Some(server) = servers.find(&address) else {
+    let Some(server) = app.state::<Servers>().find(&address) else {
         return ServerStatus::Unreachable;
     };
 
-    let (state, _) = opening::check_with_token(&app, server).await;
+    let (state, _) = opening::check_with_token(&app, &server).await;
 
     match state {
         ServerState::AccountRefused => ServerStatus::AccountRefused,
@@ -81,24 +112,87 @@ pub async fn open_board<R: Runtime>(
     address: Url,
     board: BoardChoice,
 ) -> Option<OpenError> {
-    let servers = app.state::<Servers>();
-
-    let Some(server) = servers.find(&address) else {
+    let Some(server) = app.state::<Servers>().find(&address) else {
         return Some(OpenError::Unreachable);
     };
 
-    opening::open(&app, server, board).await.err()
+    opening::open(&app, &server, board).await.err()
 }
 
 #[tauri::command]
 pub async fn sign_in<R: Runtime>(window: WebviewWindow<R>, address: Url) -> Option<OpenError> {
-    let servers = window.state::<Servers>();
-
-    let Some(server) = servers.find(&address) else {
+    let Some(server) = window.state::<Servers>().find(&address) else {
         return Some(OpenError::Unreachable);
     };
 
-    sign_in::sign_in(&window, server).await.err()
+    match sign_in::sign_in(&window, &server).await {
+        Ok(server) => new_server::confirm(window.app_handle(), &server)
+            .await
+            .err(),
+        Err(error) => Some(error),
+    }
+}
+
+/// Checks the address of a new server, and changes nothing.
+#[tauri::command]
+pub async fn check_address<R: Runtime>(app: AppHandle<R>, address: String) -> AddressCheck {
+    new_server::check(&app, &address, access_metadata::read).await
+}
+
+/// Adds the server that the last check found.
+#[tauri::command]
+pub async fn add_server<R: Runtime>(app: AppHandle<R>, address: Url) {
+    if let Err(error) = new_server::add(&app, &address) {
+        log::error!("The app did not add the server: {error}");
+    }
+}
+
+#[tauri::command]
+pub async fn rename_server<R: Runtime>(app: AppHandle<R>, address: Url, name: String) {
+    change_server(&app, &address, |servers, id| {
+        servers.edit(id, |server| server.rename(&name));
+    });
+}
+
+/// Moves a server to a place in the list, where 0 is the first one.
+#[tauri::command]
+pub async fn move_server<R: Runtime>(app: AppHandle<R>, address: Url, place: usize) {
+    change_server(&app, &address, |servers, id| servers.move_to(id, place));
+}
+
+fn change_server<R: Runtime>(
+    app: &AppHandle<R>,
+    address: &Url,
+    change: impl FnOnce(&mut ServerList, Uuid),
+) {
+    let servers = app.state::<Servers>();
+
+    let changed = servers
+        .find(address)
+        .map(|server| servers.change(app, |servers| change(servers, server.id)));
+
+    if let Some(Err(error)) = changed {
+        log::error!("The list of the servers did not change: {error}");
+    }
+}
+
+/// Removes a server from this Mac. The board of this Mac stays, because the app has it from the start.
+#[tauri::command]
+pub async fn remove_server<R: Runtime>(app: AppHandle<R>, address: Url) {
+    let server = app
+        .state::<Servers>()
+        .find(&address)
+        .filter(|server| !server.is_this_mac());
+
+    let Some(server) = server else {
+        return;
+    };
+
+    if let Err(error) = removal::mark(&app, &server) {
+        log::error!("The app did not remove the server: {error}");
+    }
+
+    tauri::async_runtime::spawn(async move { removal::finish_all(&app).await });
 }
 
 #[tauri::command]
@@ -159,10 +253,10 @@ mod tests {
 
     use ts_rs::TS;
 
-    use super::{ServerStatus, StartState};
+    use super::{ListedServer, ServerStatus, StartState};
+    use crate::new_server::AddressCheck;
     use crate::open_error::OpenError;
     use crate::opening::BoardChoice;
-    use crate::server::Server;
 
     /// `UPDATE_SHELL_TYPES=1` writes the file again.
     #[test]
@@ -171,9 +265,10 @@ mod tests {
         let config = ts_rs::Config::default();
 
         let declarations = [
-            Server::decl(&config),
+            ListedServer::decl(&config),
             OpenError::decl(&config),
             ServerStatus::decl(&config),
+            AddressCheck::decl(&config),
             BoardChoice::decl(&config),
             StartState::decl(&config),
         ]

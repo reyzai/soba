@@ -100,15 +100,20 @@ pub async fn set_cookies<R: Runtime>(
 
 /// Deletes the credentials. After a failure, a second call deletes what is still there.
 pub async fn delete<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<()> {
+    delete_token(app, server).await?;
+
+    access_cookies::delete(app, server)
+}
+
+/// Deletes the token in the Keychain. After that, only a new sign-in brings a part of the session back.
+pub async fn delete_token<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<()> {
     let lock = find_lock(app, server).await;
     let mut sign_outs = lock.lock().await;
 
     // It counts before the first delete, so no write that waits for the lock brings a part back.
     *sign_outs += 1;
 
-    KeychainItem::new(app, server).delete().await?;
-
-    let deleted = access_cookies::delete(app, server);
+    let deleted = KeychainItem::new(app, server).delete().await;
 
     drop(sign_outs);
 

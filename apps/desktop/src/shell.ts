@@ -1,6 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 
-import type { BoardChoice, OpenError, Server, ServerStatus, StartState } from './shell.gen.ts';
+import type {
+  AddressCheck,
+  BoardChoice,
+  OpenError,
+  Server,
+  ServerStatus,
+  StartState,
+} from './shell.gen.ts';
 
 export async function readStart(): Promise<StartState> {
   return invoke<StartState>('get_start');
@@ -25,4 +32,26 @@ export async function signIn({ address }: Server): Promise<OpenError | null> {
 
 export async function cancelSignIn(): Promise<void> {
   await invoke('cancel_sign_in');
+}
+
+// Looks for a server at the address that the person wrote. It adds nothing.
+export async function checkAddress(address: string): Promise<AddressCheck> {
+  return invoke<AddressCheck>('check_address', { address });
+}
+
+export async function addServer(address: string): Promise<void> {
+  await invoke('add_server', { address });
+}
+
+// Gives a server another name on this Mac. With an empty one, it has the name of its team again.
+export async function renameServer({ address }: Server, name: string): Promise<void> {
+  await invoke('rename_server', { address, name });
+}
+
+export async function moveServer({ address }: Server, place: number): Promise<void> {
+  await invoke('move_server', { address, place });
+}
+
+export async function removeServer({ address }: Server): Promise<void> {
+  await invoke('remove_server', { address });
 }

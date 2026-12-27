@@ -74,7 +74,7 @@ async fn show_sheet<R: Runtime>(board: &WebviewWindow<R>, server: &Server) -> bo
 
     let (answer, answered) = oneshot::channel();
     let parent = board.clone();
-    let title = format!("Sign in to {} again?", server.name);
+    let title = format!("Sign in to {} again?", server.name());
     let host = server.address.host_str().unwrap_or_default();
     let text = format!("The sign-in of {host} opens in your browser.");
 

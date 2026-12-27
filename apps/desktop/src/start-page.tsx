@@ -2,19 +2,30 @@ import type { JSX } from 'react';
 
 import type { StartState } from './shell.gen.ts';
 
+import { AddServer } from './add-server.tsx';
 import { AppIcon } from './app-icon.tsx';
 import { Notice } from './notice.tsx';
 import { OpenErrorNotice } from './open-error-notice.tsx';
 import { PushButton } from './push-button.tsx';
+import { RenameServer } from './rename-server.tsx';
 import { ServerList } from './server-list.tsx';
-import { useOpening } from './use-opening.ts';
+import { useServers } from './use-servers.ts';
+import { useStartView } from './use-start-view.ts';
 
 interface StartPageProps {
   readonly start: StartState;
 }
 
 export function StartPage({ start }: StartPageProps): JSX.Element {
-  const { cancel, leave, open, opening, startSignIn } = useOpening(start);
+  const { move, readServers, remove, rename, servers } = useServers(start.servers);
+
+  const { add, cancelSignIn, open, show, startSignIn, view } = useStartView(start, readServers);
+
+  const hasTeamServer = servers.some(({ startCommand }) => startCommand === null);
+
+  function showServers(): void {
+    show({ kind: 'servers' });
+  }
 
   return (
     <main
@@ -25,41 +36,103 @@ export function StartPage({ start }: StartPageProps): JSX.Element {
       <AppIcon />
 
       <div className="mt-5 flex min-h-0 w-full flex-col items-center">
-        {opening.kind === 'servers' && (
+        {view.kind === 'servers' && (
           <>
             <h1 className="text-2xl font-semibold">{start.appName}</h1>
-            <p className="mt-1 mb-7 text-body text-text-quiet">Every page, in every state.</p>
-            <ServerList rowHeight={start.rowHeight} servers={start.servers} onPick={open} />
+
+            <p className="mt-1 mb-7 text-body text-text-quiet">
+              {hasTeamServer
+                ? 'Every page, in every state.'
+                : 'Add the server of your team, or open a board on this Mac.'}
+            </p>
+
+            <ServerList
+              rowHeight={start.rowHeight}
+              servers={servers}
+              onAdd={() => {
+                show({ kind: 'adding', notSoba: null });
+              }}
+              onMove={move}
+              onOpen={open}
+              onRemove={(server) => {
+                show({ kind: 'removing', server });
+              }}
+              onRename={(server) => {
+                show({ kind: 'renaming', server });
+              }}
+            />
           </>
         )}
 
-        {opening.kind === 'opening' && (
+        {view.kind === 'adding' && (
+          <AddServer
+            notSoba={view.notSoba}
+            servers={servers}
+            onAdd={add}
+            onCancel={showServers}
+            onOpen={open}
+          />
+        )}
+
+        {view.kind === 'renaming' && (
+          <RenameServer
+            server={view.server}
+            onCancel={showServers}
+            onRename={(name) => {
+              rename(view.server, name);
+              showServers();
+            }}
+          />
+        )}
+
+        {view.kind === 'removing' && (
+          <Notice
+            text="You sign in again when you add it later. The boards and comments stay on the server."
+            title={`Remove ${view.server.name} from this Mac?`}
+          >
+            <PushButton
+              isDestructive
+              onPress={() => {
+                remove(view.server);
+                showServers();
+              }}
+            >
+              Remove
+            </PushButton>
+
+            <PushButton onPress={showServers}>Cancel</PushButton>
+          </Notice>
+        )}
+
+        {view.kind === 'opening' && (
           <output className="mt-1 text-body text-text-quiet motion-safe:animate-appear-late">
-            {`Opening ${opening.server.name}`}
+            {`Opening ${view.server.name}`}
           </output>
         )}
 
-        {opening.kind === 'signingIn' && (
+        {view.kind === 'signingIn' && (
           <Notice
             text="Sign in there with your work account. Then the board opens."
             title="Continue in your browser"
           >
-            <PushButton onPress={cancel}>Cancel</PushButton>
+            <PushButton onPress={cancelSignIn}>Cancel</PushButton>
           </Notice>
         )}
 
-        {opening.kind === 'failed' && (
+        {view.kind === 'failed' && (
           <OpenErrorNotice
-            error={opening.error}
-            server={opening.server}
+            error={view.error}
+            server={view.server}
             onAction={(action) => {
               if (action === 'signIn') {
-                startSignIn(opening.server);
+                startSignIn(view.server);
+              } else if (action === 'remove') {
+                show({ kind: 'removing', server: view.server });
               } else {
-                open(opening.server, action === 'openFirstBoard' ? 'first' : 'last');
+                open(view.server, action === 'openFirstBoard' ? 'first' : 'last');
               }
             }}
-            onLeave={leave}
+            onLeave={showServers}
           />
         )}
       </div>

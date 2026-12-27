@@ -3,9 +3,10 @@ use std::time::Duration;
 use reqwest::redirect::Policy;
 use reqwest::{Client, Request, Response, StatusCode};
 use serde::Deserialize;
+use tauri::Url;
 
 use crate::access_token::AccessToken;
-use crate::server::Server;
+use crate::server::{self, Server};
 
 /// The app holds an answer in memory. A list of boards and the keys of a team are far smaller.
 const MAX_BODY_BYTES: usize = 1024 * 1024;
@@ -22,6 +23,20 @@ pub enum ServerState {
     },
     SignedOut,
     Unreachable,
+}
+
+/// Why a server gave no name.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NameError {
+    /// Something answered that is no server of Soba.
+    NotSoba,
+    /// The server fails, does not answer or refuses the person, so it says nothing about itself.
+    Unknown,
+}
+
+#[derive(Deserialize)]
+struct ServerInfo {
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -51,7 +66,13 @@ pub async fn check(server: &Server, token: Option<&AccessToken>) -> ServerState 
         return ServerState::Unreachable;
     };
 
-    let Some(request) = build_request(&client, server, token) else {
+    let request = server
+        .address
+        .join("api/boards")
+        .ok()
+        .and_then(|url| build_request(&client, url, token));
+
+    let Some(request) = request else {
         return ServerState::Unreachable;
     };
 
@@ -68,8 +89,40 @@ pub async fn check(server: &Server, token: Option<&AccessToken>) -> ServerState 
     }
 }
 
-fn build_request(client: &Client, server: &Server, token: Option<&str>) -> Option<Request> {
-    let mut request = client.get(server.address.join("api/boards").ok()?);
+/// Asks the server for the name that its team gave it.
+pub async fn read_name(server: &Server, token: Option<&AccessToken>) -> Result<String, NameError> {
+    let token = token.and_then(|token| token.expose(server));
+    let client = build_client().map_err(|_| NameError::Unknown)?;
+    let url = server
+        .address
+        .join("api/server")
+        .map_err(|_| NameError::Unknown)?;
+
+    let request = build_request(&client, url, token).ok_or(NameError::Unknown)?;
+
+    let answer = client
+        .execute(request)
+        .await
+        .map_err(|_| NameError::Unknown)?;
+
+    if answer.status() == StatusCode::NOT_FOUND {
+        return Err(NameError::NotSoba);
+    }
+
+    if !answer.status().is_success() {
+        return Err(NameError::Unknown);
+    }
+
+    let body = read_body(answer).await.ok_or(NameError::NotSoba)?;
+
+    serde_json::from_slice(&body)
+        .ok()
+        .and_then(|ServerInfo { name }| server::read_name(&name))
+        .ok_or(NameError::NotSoba)
+}
+
+fn build_request(client: &Client, url: Url, token: Option<&str>) -> Option<Request> {
+    let mut request = client.get(url);
 
     // Access takes a token of `cloudflared` from this header, in place of the browser's cookie.
     if let Some(token) = token {
@@ -206,7 +259,7 @@ mod tests {
         let server = protect("https://design.example.com");
 
         let request =
-            build_request(&Client::new(), &server, Some("a.valid.token")).expect("builds");
+            build_request(&Client::new(), server.address, Some("a.valid.token")).expect("builds");
 
         assert_eq!(request.headers()["cf-access-token"], "a.valid.token");
     }

@@ -12,7 +12,7 @@ use reqwest::Client;
 use serde::Deserialize;
 use tauri::Url;
 
-use crate::server::{Access, Server};
+use crate::server::{Access, find_pages_address};
 use crate::server_check::{build_client, read_body};
 
 const TEAM_DOMAIN: &str = ".cloudflareaccess.com";
@@ -39,15 +39,12 @@ struct Claims {
     kind: String,
 }
 
-/// Reads the application that protects the boards of a server and their pages.
-pub async fn read(server: &Server) -> Result<Access, MetadataError> {
-    let pages = server.pages_address().ok_or(MetadataError::Invalid)?;
+/// Reads the application that protects the boards at an address and their pages.
+pub async fn read(address: Url) -> Result<Access, MetadataError> {
+    let pages = find_pages_address(&address).ok_or(MetadataError::Invalid)?;
     let client = build_client().map_err(|_| MetadataError::Unreachable)?;
 
-    let (board, pages) = tokio::join!(
-        read_host(&client, &server.address),
-        read_host(&client, &pages)
-    );
+    let (board, pages) = tokio::join!(read_host(&client, &address), read_host(&client, &pages));
 
     find_common(board, pages)
 }

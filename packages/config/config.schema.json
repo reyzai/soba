@@ -107,7 +107,7 @@
         },
         "address": {
           "type": "string",
-          "pattern": "^(?:https:\\/\\/[\\da-z](?:[\\d.a-z-]*[\\da-z])?|http:\\/\\/(?:127\\.0\\.0\\.1|localhost))(?::\\d+)?$",
+          "pattern": "^(?:https:\\/\\/[\\da-z](?:[\\da-z-]*[\\da-z])?(?:\\.[\\da-z](?:[\\da-z-]*[\\da-z])?)*|http:\\/\\/(?:127\\.0\\.0\\.1|localhost))(?::\\d+)?$",
           "description": "Where people share their boards, such as https://design.example.com."
         },
         "name": {

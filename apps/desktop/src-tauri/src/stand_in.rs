@@ -2,10 +2,10 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::{Notify, Semaphore};
+use uuid::Uuid;
 
 use crate::server::Server;
 
@@ -75,12 +75,15 @@ impl StandIn {
         self.arrived.notified().await;
     }
 
+    /// The same port gives the same server.
     pub fn name_server(port: u16) -> Server {
-        serde_json::from_value(json!({
-            "name": format!("Server {port}"),
-            "address": format!("http://127.0.0.1:{port}"),
-        }))
-        .expect("reads the server")
+        let address = format!("http://127.0.0.1:{port}");
+
+        let mut server = Server::new(address.parse().expect("parses the address"), None);
+
+        server.id = Uuid::from_u128(port.into());
+
+        server
     }
 
     pub fn server(&self) -> Server {

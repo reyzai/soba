@@ -1,6 +1,7 @@
 import type { JSX } from 'react';
 
 import type { Server, ServerStatus } from './shell.gen.ts';
+import type { RowDragHandlers } from './use-row-drag.ts';
 
 const STATUS_TEXTS = {
   accountRefused: 'No access',
@@ -17,20 +18,35 @@ function describeStatus(server: Server, status: ServerStatus): string {
 }
 
 interface ServerRowProps {
-  // The app makes room for as many rows of this height in the window.
-  readonly height: number;
+  readonly drag: RowDragHandlers;
   readonly onPick: () => void;
+  readonly onShowMenu: () => void;
   readonly server: Server;
   /** It is missing until the first check ends. */
   readonly status: ServerStatus | undefined;
 }
 
-export function ServerRow({ height, onPick, server, status }: ServerRowProps): JSX.Element {
+export function ServerRow({
+  drag,
+  onPick,
+  onShowMenu,
+  server,
+  status,
+}: ServerRowProps): JSX.Element {
   return (
     <button
-      className="flex w-full items-center gap-3 px-4 text-left -outline-offset-2 outline-accent-ring hover:bg-hover focus-visible:outline-2"
+      className="flex min-w-0 flex-1 items-center gap-3 self-stretch pl-4 text-left -outline-offset-2 outline-accent-ring focus-visible:outline-2"
       onClick={onPick}
-      style={{ height }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onShowMenu();
+      }}
+      draggable
+      onDragEnd={drag.handleDragEnd}
+      onDragEnter={drag.handleDragEnter}
+      onDragOver={drag.handleDragOver}
+      onDragStart={drag.handleDragStart}
+      onDrop={drag.handleDrop}
       type="button"
     >
       <span className="flex min-w-0 flex-1 flex-col">
@@ -44,8 +60,6 @@ export function ServerRow({ height, onPick, server, status }: ServerRowProps): J
           {describeStatus(server, status)}
         </span>
       )}
-
-      <span aria-hidden className="-mr-1.5 size-5 bg-text-quiet mask-chevron-right" />
     </button>
   );
 }

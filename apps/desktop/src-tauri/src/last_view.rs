@@ -47,6 +47,25 @@ pub fn save_open<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Forgets a server that the person removed.
+pub fn delete<R: Runtime>(app: &AppHandle<R>, server: &Url) {
+    let mut views = read_all(app);
+
+    views.remove(server.as_str());
+
+    let deleted = app.store(FILE).and_then(|store| {
+        if read_server(app).as_ref() == Some(server) {
+            store.delete(LAST_SERVER);
+        }
+
+        write(app, None, &views)
+    });
+
+    if let Err(error) = deleted {
+        log::warn!("The app did not delete the last view: {error}");
+    }
+}
+
 /// Saves the server whose window the person uses now.
 pub fn save_server<R: Runtime>(app: &AppHandle<R>, server: &Url) {
     if let Err(error) = write(app, Some(server), &read_all(app)) {

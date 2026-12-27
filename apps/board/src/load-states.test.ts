@@ -875,26 +875,26 @@ describe('A page beside its picture', () => {
     expect(canvas.loadedNames).toStrictEqual([THIRD]);
   });
 
-  it('gives up the oldest page that the person did not change first', () => {
+  it.each([
+    [
+      'changed',
+      (canvas: Canvas): void => {
+        canvas.wake(FIRST);
+        canvas.wait(LONG_THOUGHT_MS);
+        canvas.use(FIRST);
+      },
+    ],
+    [
+      'woke with a press on its picture',
+      (canvas: Canvas): void => {
+        canvas.wake(FIRST, 'press');
+        canvas.wait(LONG_THOUGHT_MS);
+      },
+    ],
+  ])('keeps a page that the person %s before those that they pointed at', (_name, usePage) => {
     const canvas = new Canvas({ namesWithPicture: NAMES, namesWithoutPicture: [] });
 
-    canvas.wake(FIRST);
-    canvas.wait(LONG_THOUGHT_MS);
-    canvas.use(FIRST);
-
-    for (const name of [SECOND, THIRD, FOURTH]) {
-      canvas.wake(name);
-      canvas.wait(LONG_THOUGHT_MS);
-    }
-
-    expect(canvas.loadedNames).toStrictEqual([FIRST, THIRD, FOURTH]);
-  });
-
-  it('keeps a page that a press on its picture woke, before those that the person pointed at', () => {
-    const canvas = new Canvas({ namesWithPicture: NAMES, namesWithoutPicture: [] });
-
-    canvas.wake(FIRST, 'press');
-    canvas.wait(LONG_THOUGHT_MS);
+    usePage(canvas);
 
     for (const name of [SECOND, THIRD, FOURTH]) {
       canvas.wake(name);

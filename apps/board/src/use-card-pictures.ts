@@ -33,7 +33,7 @@ function toSizeName({ height, width }: Dimensions): string {
 
 // The address of a page on a server names its version, and a version never changes. The pages of this computer
 // change with each build.
-export function toPictureKey(
+function toPictureKey(
   { url }: Pick<CanvasCard, 'url'>,
   size: Dimensions,
   localBuild: number | null,

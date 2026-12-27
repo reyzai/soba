@@ -170,12 +170,7 @@ pub fn open_board<R: Runtime>(
         return Ok(board);
     }
 
-    let mut config = read_config(app, BOARD_TEMPLATE)?;
-
-    config.label = label;
-    config.url = WebviewUrl::External("about:blank".parse().map_err(tauri::Error::InvalidUrl)?);
-    config.data_store_identifier = Some(id.into_bytes());
-
+    let config = write_board_config(read_config(app, BOARD_TEMPLATE)?, id)?;
     let board = build(app, &config, Some(server))?;
 
     fit_to_displays(&board)?;
@@ -183,6 +178,17 @@ pub fn open_board<R: Runtime>(
     board.set_zoom(app.state::<PageZoom>().factor(&config.label))?;
 
     Ok(board)
+}
+
+/// The config of the window of a server. Its data store keeps the cookies and the storage away from every other
+/// server.
+fn write_board_config(template: WindowConfig, id: Uuid) -> tauri::Result<WindowConfig> {
+    Ok(WindowConfig {
+        label: write_label(id),
+        url: WebviewUrl::External("about:blank".parse().map_err(tauri::Error::InvalidUrl)?),
+        data_store_identifier: Some(id.into_bytes()),
+        ..template
+    })
 }
 
 /// Shows the board that loaded, in place of the start page. A board that is there already leaves the start
@@ -201,7 +207,7 @@ pub fn show_loaded_board<R: Runtime>(board: &WebviewWindow<R>) -> tauri::Result<
 }
 
 /// Brings the board of a server to the front in place of the start page, or answers with `false` when it is
-/// not open.
+/// not open. A board that still loads closes.
 pub fn return_to_board<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<bool> {
     let Some(board) =
         find_board(app, server).filter(|board| app.state::<BoardPages>().is_shown(board.label()))
@@ -210,6 +216,7 @@ pub fn return_to_board<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri
     };
 
     focus_window(&board)?;
+    close_loading_boards(app);
 
     if let Some(start) = find_start(app) {
         start.destroy()?;
@@ -516,7 +523,23 @@ fn follow<R: Runtime>(app: &AppHandle<R>, server: Option<&Server>, url: &Url) ->
 
 #[cfg(test)]
 mod tests {
-    use super::{BOARD_PERMISSIONS, write_page_script};
+    use tauri::utils::config::WindowConfig;
+    use uuid::Uuid;
+
+    use super::{BOARD_PERMISSIONS, write_board_config, write_page_script};
+
+    #[test]
+    fn gives_each_server_a_data_store_of_its_own() {
+        let ids = [(); 2].map(|()| Uuid::new_v4());
+
+        let stores = ids.map(|id| {
+            write_board_config(WindowConfig::default(), id)
+                .expect("writes the config")
+                .data_store_identifier
+        });
+
+        assert_eq!(stores, ids.map(|id| Some(id.into_bytes())));
+    }
 
     #[test]
     fn calls_only_the_commands_that_a_board_may_call() {

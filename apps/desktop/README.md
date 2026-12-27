@@ -117,9 +117,12 @@ A board asks for another sign-in with the event `renew-session` on `window`, and
 `sign-out`. The `detail` of each is a function that takes the answer:
 
 - `renew-session` answers with `null` once the new sign-in holds, or with `{ kind }`, a kind of `OpenError` in
-  `src/shell.gen.ts`. A second request cancels the first one, which answers with the kind `signedOut`.
-  A call that does not reach the app answers with `signInFailed`.
-- `sign-out` answers with `false` when the person is still signed in. Else the board closes with no answer.
+  `src/shell.gen.ts`. A page can send the event with no press of the person, so the app asks first, in a sheet on the
+  window of the board. The browser opens only after a press on its "Sign In" button. The kind is `signedOut` after
+  "Cancel", while a sheet is open, and in the 3 seconds after one. A call that does not reach the app answers with
+  `signInFailed`.
+- `sign-out` answers with `false` when the person is still signed in. Else the board closes with no answer. A start
+  page that is open stays as it is, so a page cannot end the sign-in to another server.
 - The app sends `session-end` on `window` when a page of the open board met the sign-in page of Access, and the
   server then refused the token. The board stays, so it keeps a comment that nobody sent. The app asks the server
   once in 10 seconds at most, because a page can navigate without end.
@@ -198,6 +201,8 @@ to macOS, so quit an installed Soba before it. `tauri-plugin-single-instance` do
 - When a server refuses the account, the start page says so. The browser can pick the same account by itself at
   the next sign-in. To use another one, open `https://<team host>/cdn-cgi/access/logout` in the browser first.
 - When the token ends, an open board stays as it is and offers a new sign-in.
+- One sign-in runs at a time, and a new one takes the place of the one before. A sign-in belongs to the window that
+  asked for it: the start page or a board. It ends when that window closes, and no other window can cancel it.
 - A sign-out deletes the item of the Keychain and the cookies, and closes the board. The browser stays signed in,
   so the next sign-in can pass with no question. Other Macs stay signed in too.
 - A sign-in or a reload that still runs at a sign-out cannot bring the session back. Each write of a token and

@@ -14,6 +14,7 @@ mod navigation;
 mod open_error;
 mod opening;
 mod page_zoom;
+mod renewal_question;
 mod server;
 mod server_check;
 mod server_ids;
@@ -39,6 +40,7 @@ use crate::credentials::SignOuts;
 use crate::navigation::{BoardPages, OngoingNavigation};
 use crate::opening::SignInChecks;
 use crate::page_zoom::PageZoom;
+use crate::renewal_question::RenewalQuestions;
 use crate::server::Servers;
 use crate::server_ids::ServerIds;
 use crate::sign_in::RunningSignIn;
@@ -91,7 +93,7 @@ fn main() -> tauri::Result<()> {
     app.run(|app, event| match event {
         RunEvent::ExitRequested { .. } => last_view::save_open(app),
         RunEvent::Exit => {
-            tauri::async_runtime::block_on(app.state::<RunningSignIn>().cancel());
+            tauri::async_runtime::block_on(app.state::<RunningSignIn>().cancel_any());
         }
         _ => {}
     });
@@ -123,6 +125,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .manage(BoardPages::default())
         .manage(OngoingNavigation::default())
         .manage(PageZoom::default())
+        .manage(RenewalQuestions::default())
         .manage(RunningSignIn::default())
         .manage(SignInChecks::default())
 }
@@ -155,7 +158,17 @@ fn follow_window<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
                 window::close_loading_boards(app);
             }
         }
-        WindowEvent::Destroyed => app.state::<BoardPages>().close(window.label()),
+        WindowEvent::Destroyed => {
+            let window = window.clone();
+
+            app.state::<BoardPages>().close(window.label());
+            app.state::<RenewalQuestions>().forget(window.label());
+
+            // A sign-in that goes on would save a token for a person who no longer waits for it.
+            tauri::async_runtime::spawn(async move {
+                window.state::<RunningSignIn>().cancel(window.label()).await;
+            });
+        }
         WindowEvent::Focused(is_focused) => {
             last_view::save_open(app);
 
@@ -206,16 +219,23 @@ fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
 
 #[cfg(test)]
 mod tests {
+    use std::future::ready;
+    use std::time::Duration;
+
     use serde_json::{Value, json};
     use tauri::ipc::{CallbackFn, InvokeBody};
     use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response};
     use tauri::webview::InvokeRequest;
-    use tauri::{App, Manager, WebviewWindow};
+    use tauri::{App, Manager, WebviewWindow, WindowEvent};
     use tempfile::TempDir;
+    use tokio::time::timeout;
 
-    use super::window;
+    use super::{follow_window, window};
+    use crate::cloudflared::tests::{WAIT_FOR_BROWSER, install, wait_for_file};
     use crate::navigation::BoardPages;
+    use crate::open_error::OpenError;
     use crate::server::Servers;
+    use crate::sign_in::RunningSignIn;
     use crate::test_app::build_app;
 
     const APP_COMMANDS: [&str; 5] = [
@@ -396,6 +416,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[tokio::test]
+    async fn ends_a_sign_in_with_the_window_that_asked_for_it() {
+        let windows = open_windows();
+        let running = windows.app.state::<RunningSignIn>();
+        let folder = TempDir::new().expect("makes a folder");
+        let started = folder.path().join("home/started");
+        let cloudflared = install(&folder, WAIT_FOR_BROWSER);
+        let run = running.start(windows.start.label()).await;
+
+        let close_windows = async {
+            wait_for_file(&started).await;
+
+            for window in [&windows.team, &windows.start] {
+                follow_window(&window.as_ref().window(), &WindowEvent::Destroyed);
+            }
+        };
+
+        let both = async { tokio::join!(run.finish(ready(Ok(())), &cloudflared), close_windows) };
+
+        let (end, ()) = timeout(Duration::from_secs(5), both).await.expect("ends");
+
+        assert_eq!(end.err(), Some(OpenError::SignedOut));
     }
 
     #[test]

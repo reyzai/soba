@@ -10,10 +10,9 @@ use crate::open_error::OpenError;
 use crate::opening::{self, BoardChoice};
 use crate::server::{Server, Servers};
 use crate::server_check::ServerState;
-use crate::session;
 use crate::sign_in::{self, RunningSignIn};
 use crate::start_page::{CurrentStart, ROW_HEIGHT, Start};
-use crate::{symbols, window};
+use crate::{renewal_question, session, symbols, window};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,31 +91,32 @@ pub async fn open_board<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn sign_in<R: Runtime>(app: AppHandle<R>, address: Url) -> Option<OpenError> {
-    let servers = app.state::<Servers>();
+pub async fn sign_in<R: Runtime>(window: WebviewWindow<R>, address: Url) -> Option<OpenError> {
+    let servers = window.state::<Servers>();
 
     let Some(server) = servers.find(&address) else {
         return Some(OpenError::Unreachable);
     };
 
-    sign_in::sign_in(&app, server).await.err()
+    sign_in::sign_in(&window, server).await.err()
 }
 
 #[tauri::command]
-pub async fn cancel_sign_in<R: Runtime>(app: AppHandle<R>) {
-    app.state::<RunningSignIn>().cancel().await;
+pub async fn cancel_sign_in<R: Runtime>(window: WebviewWindow<R>) {
+    window.state::<RunningSignIn>().cancel(window.label()).await;
 }
 
-/// Signs the person in again on the server of this board. The board stays as it is.
+/// Signs the person in again on the server of this board, after a press in the window of the app itself. The
+/// board stays as it is.
 #[tauri::command]
 pub async fn renew_session<R: Runtime>(window: WebviewWindow<R>) -> Option<OpenError> {
-    let app = window.app_handle();
-
     let Some(server) = find_server(&window) else {
         return Some(OpenError::Unreachable);
     };
 
-    session::renew(app, &server).await.err()
+    let question = renewal_question::ask(&window, &server);
+
+    session::renew(&window, &server, question).await.err()
 }
 
 /// Ends the session on the server of this board, or answers with `false` when it goes on.

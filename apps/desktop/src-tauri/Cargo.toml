@@ -44,6 +44,7 @@ jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust
 png = "0.18.1"
 # native-tls trusts the certificates of the macOS keychain, as the web view does.
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls"] }
+rfd = { version = "0.18.0", default-features = false }
 security-framework = "3.7.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json.workspace = true

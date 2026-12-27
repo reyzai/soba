@@ -64,12 +64,14 @@ pub fn launch<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Shows the start page. A sign-in that still runs ends, and so does a board that still loads. The open
-/// boards stay, unless the page is about the server of one.
+/// Shows the start page. A sign-in that the page started ends, and so does a board that still loads. The open
+/// boards stay with their own sign-ins, unless the page is about the server of one.
 pub async fn show<R: Runtime>(app: &AppHandle<R>, start: Start) -> tauri::Result<()> {
     last_view::save_open(app);
     app.state::<OngoingNavigation>().start();
-    app.state::<RunningSignIn>().cancel().await;
+    app.state::<RunningSignIn>()
+        .cancel(window::START_LABEL)
+        .await;
     app.state::<CurrentStart>().set(start.clone()).await;
 
     let page = if let Some(page) = window::find_start(app) {

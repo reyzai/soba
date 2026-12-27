@@ -393,6 +393,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn leaves_no_hidden_board_when_the_person_goes_back_to_an_open_one() {
+        let stand_ins = [serve_two_boards().await, serve_two_boards().await];
+        let [first, second] = stand_ins.each_ref().map(StandIn::server);
+        let app = TestApp::start(&[&first, &second]);
+
+        app.show_board(&first, first.address.clone());
+        window::open_start(app.handle()).expect("opens the start page");
+
+        for server in [&second, &first] {
+            open(app.handle(), server, BoardChoice::Last)
+                .await
+                .expect("opens the server");
+        }
+
+        assert_eq!(app.find_url(&first), Some(first.address.clone()));
+        assert_eq!(app.find_url(&second), None);
+    }
+
+    #[tokio::test]
     async fn closes_only_the_board_that_has_the_problem() {
         let [good, bad] = [
             serve_two_boards().await,

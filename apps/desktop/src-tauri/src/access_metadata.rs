@@ -13,7 +13,7 @@ use serde::Deserialize;
 use tauri::Url;
 
 use crate::server::{Access, Server};
-use crate::server_check::build_client;
+use crate::server_check::{build_client, read_body};
 
 const TEAM_DOMAIN: &str = ".cloudflareaccess.com";
 const MAX_AGE_SECONDS: u64 = 24 * 60 * 60;
@@ -40,10 +40,6 @@ struct Claims {
 }
 
 /// Reads the application that protects the boards of a server and their pages.
-///
-/// # Errors
-///
-/// Fails when the two hosts do not have the same one.
 pub async fn read(server: &Server) -> Result<Access, MetadataError> {
     let pages = server.pages_address().ok_or(MetadataError::Invalid)?;
     let client = build_client().map_err(|_| MetadataError::Unreachable)?;
@@ -53,7 +49,19 @@ pub async fn read(server: &Server) -> Result<Access, MetadataError> {
         read_host(&client, &pages)
     );
 
-    // Another website has no host for the pages, and its own answer says more.
+    find_common(board, pages)
+}
+
+/// The application of both hosts.
+///
+/// # Errors
+///
+/// Fails when the two hosts do not have the same one. Another website has no host for the pages, so the error
+/// of the boards says more.
+fn find_common(
+    board: Result<Access, MetadataError>,
+    pages: Result<Access, MetadataError>,
+) -> Result<Access, MetadataError> {
     let board = board?;
 
     if board != pages? {
@@ -101,10 +109,7 @@ async fn fetch_keys(client: &Client, team_host: &str) -> Result<JwkSet, Metadata
         .await
         .map_err(|_| MetadataError::Unreachable)?;
 
-    let keys = answer
-        .bytes()
-        .await
-        .map_err(|_| MetadataError::Unreachable)?;
+    let keys = read_body(answer).await.ok_or(MetadataError::Unreachable)?;
 
     serde_json::from_slice(&keys).map_err(|_| MetadataError::Invalid)
 }
@@ -168,7 +173,9 @@ mod tests {
     use security_framework::key::{GenerateKeyOptions, KeyType, SecKey};
     use serde_json::{Value, json};
 
-    use super::{MetadataError, fetch_metadata, find_access, read_signed_claims};
+    use super::{
+        MetadataError, fetch_metadata, find_access, find_common, read_signed_claims, read_team_host,
+    };
     use crate::server::Access;
     use crate::server_check::build_client;
     use crate::stand_in::{StandIn, write_answer};
@@ -283,6 +290,55 @@ mod tests {
                 "{name}: {value}"
             );
         }
+    }
+
+    #[test]
+    fn asks_no_host_but_one_of_access_for_the_keys() {
+        let team = Team::new("one");
+        let read =
+            |host: &str| read_team_host(&team.sign(&change_claim("auth_domain", json!(host))));
+
+        assert_eq!(
+            read("acme.cloudflareaccess.com"),
+            Ok("acme.cloudflareaccess.com".to_owned())
+        );
+
+        for host in [
+            "acme.evil.test",
+            "localhost:8080",
+            "evil.test/.cloudflareaccess.com",
+            "evil.test#.cloudflareaccess.com",
+        ] {
+            assert_eq!(read(host), Err(MetadataError::Invalid), "{host}");
+        }
+    }
+
+    #[test]
+    fn takes_the_boards_and_their_pages_of_one_application_alone() {
+        let name = |team_host: &str, audience: &str| Access {
+            team_host: team_host.to_owned(),
+            audience: audience.to_owned(),
+        };
+
+        let board = || name("acme.cloudflareaccess.com", "one");
+
+        assert_eq!(find_common(Ok(board()), Ok(board())), Ok(board()));
+
+        for pages in [
+            Ok(name("acme.cloudflareaccess.com", "two")),
+            Ok(name("other.cloudflareaccess.com", "one")),
+            Err(MetadataError::Invalid),
+        ] {
+            assert_eq!(find_common(Ok(board()), pages), Err(MetadataError::Invalid));
+        }
+
+        assert_eq!(
+            find_common(
+                Err(MetadataError::NotProtected),
+                Err(MetadataError::Unreachable)
+            ),
+            Err(MetadataError::NotProtected)
+        );
     }
 
     #[test]

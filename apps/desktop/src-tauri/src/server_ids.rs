@@ -1,7 +1,6 @@
 //! The ID of each server, which names its window and the web data of that window.
 //!
-//! An ID is random. A server that comes back after a removal gets another one, because the rights of a window
-//! last until the app ends.
+//! An ID is random, and a server keeps its own over the starts.
 
 use std::collections::HashMap;
 

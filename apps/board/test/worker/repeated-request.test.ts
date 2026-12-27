@@ -1,6 +1,7 @@
 import type { JWTPayload } from 'jose';
 
-import pMap from 'p-map';
+import { runInDurableObject } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import type { Thread } from '#server/thread.ts';
@@ -29,7 +30,6 @@ const LIFETIME_MS = 86_400_000;
 const MINUTE_MS = 60_000;
 
 const MAX_REQUESTS = 1000;
-const REQUESTS_AT_ONCE = 50;
 
 const NEW_THREAD = { body: { ...DRAFT, requestId: REQUEST_ID }, method: 'POST', path: '' };
 
@@ -41,15 +41,36 @@ async function openBoardWithVersion(board: string): Promise<void> {
   await uploadVersion(CI, board, { 'web/iframe.html': board });
 }
 
+interface Reply {
+  readonly id: number;
+  readonly requestId?: string;
+  readonly text?: string;
+}
+
 async function sendReply(
   claims: JWTPayload,
   board: string,
-  { id, text = 'It is.' }: { readonly id: number; readonly text?: string },
+  { id, requestId = REQUEST_ID, text = 'It is.' }: Reply,
 ): Promise<Response> {
   return sendFromBrowser(claims, board, {
-    body: { requestId: REQUEST_ID, text },
+    body: { requestId, text },
     method: 'POST',
     path: `/${String(id)}/comments`,
+  });
+}
+
+// Writes the rows itself, to save a request for each ID.
+async function addRequestIds(board: string, count: number): Promise<void> {
+  const ids = Array.from({ length: count }, () => crypto.randomUUID());
+
+  await runInDurableObject(env.BOARDS.getByName(board), (_board, { storage }) => {
+    storage.sql.exec(
+      `INSERT INTO requests (author_id, id, body_hash, thread_id, created_at)
+       SELECT ?, value, '', 1, ? FROM json_each(?)`,
+      BOB.sub,
+      Date.now(),
+      JSON.stringify(ids),
+    );
   });
 }
 
@@ -175,27 +196,21 @@ it('keeps the 1,000 newest request IDs', async () => {
   const board = 'branch:many-requests';
 
   await openBoardWithVersion(board);
+  vi.useFakeTimers({ toFake: ['Date'] });
 
   const first = await readThread(await sendFromBrowser(ALICE, board, NEW_THREAD));
 
-  await pMap(
-    Array.from({ length: MAX_REQUESTS - 1 }),
-    async () =>
-      sendFromBrowser(BOB, board, {
-        ...NEW_THREAD,
-        body: { ...DRAFT, requestId: crypto.randomUUID() },
-      }),
-    { concurrency: REQUESTS_AT_ONCE },
-  );
+  vi.setSystemTime(Date.now() + MINUTE_MS);
+  await addRequestIds(board, MAX_REQUESTS - 2);
 
-  const known = await sendFromBrowser(ALICE, board, NEW_THREAD);
+  // The server drops an old ID only when it keeps a new one.
+  await sendReply(BOB, board, { id: first.id });
+  await sendFromBrowser(ALICE, board, NEW_THREAD);
 
-  expect(await readThread(known)).toStrictEqual(first);
+  expect(await listThreads(board)).toMatchObject([{ id: first.id }]);
 
-  await sendReply(BOB, board, first);
+  await sendReply(BOB, board, { id: first.id, requestId: crypto.randomUUID() });
+  await sendFromBrowser(ALICE, board, NEW_THREAD);
 
-  const forgotten = await sendFromBrowser(ALICE, board, NEW_THREAD);
-
-  // The board holds 1,000 threads now, so it opens no second one.
-  expect(await forgotten.json()).toStrictEqual({ error: 'BOARD_FULL' });
+  expect(await listThreads(board)).toMatchObject([{ id: first.id }, { id: first.id + 1 }]);
 });

@@ -61,6 +61,17 @@ function toCommentPath(thread: Thread, index: number): string {
   return `/${String(thread.id)}/comments/${String(thread.comments[index]?.id)}`;
 }
 
+// Writes the rows itself, to save a request for each thread.
+async function addThreads(board: string, count: number): Promise<void> {
+  await runInDurableObject(env.BOARDS.getByName(board), (_board, { storage }) => {
+    storage.sql.exec(
+      'INSERT INTO threads (place, x, y) SELECT ?, 0, 0 FROM json_each(?)',
+      DRAFT.place,
+      JSON.stringify(Array.from({ length: count }, () => null)),
+    );
+  });
+}
+
 // Reads every thread as a page does: over its socket, one message after another.
 async function loadThreads(
   { socket }: Pick<Visit, 'socket'>,
@@ -414,7 +425,10 @@ describe('refuses', () => {
     const board = 'branch:full-board';
 
     await openThread(board);
-    await Promise.all(Array.from({ length: MAX_THREADS - 1 }, async () => createThread(board)));
+    await addThreads(board, MAX_THREADS - 2);
+
+    // The last one that the board takes.
+    await createThread(board);
 
     const response = await sendFromBrowser(ALICE, board, { body: DRAFT, method: 'POST', path: '' });
 

@@ -1,4 +1,10 @@
 #!/bin/sh
-# Git tells a hook which repository it works on. The tests have repositories of their own.
-unset $(git rev-parse --local-env-vars)
-exec bun run verify
+# Git writes one line for each ref: its name and hash here, and its name and hash there. A deletion has a hash
+# of zeros here, and brings nothing to check.
+while read -r _ hash _; do
+  case $hash in
+    *[!0]*)
+      exec bun run verify:static
+      ;;
+  esac
+done

@@ -6,6 +6,10 @@ import { ACCESS_KEYS_URL, readAccessKeys } from './access-token.ts';
 
 const network = installWorkerNetwork();
 
+// The first request of a file loads the server, which takes most of the time of that request. So each file
+// loads it here, before the clock of its first test starts.
+await import('#src/server.ts');
+
 function answerAccessKeys(): void {
   network.use(http.get(ACCESS_KEYS_URL, async () => HttpResponse.json(await readAccessKeys())));
 }

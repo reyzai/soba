@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Point } from '#src/fit-page.ts';
 import type { PagePicture } from '#src/messages.ts';
 
+import { readPage } from '#src/page-rest.ts';
 import { takePicture } from '#src/take-picture.ts';
 
 type Color = readonly number[];
@@ -25,8 +26,6 @@ const COLOR_ERROR = 6;
 
 const LONG_WAIT_MS = 20_000;
 const DRAW_MS = 700;
-// Just after the page rested for the first time.
-const DRAW_LATER_MS = 330;
 const DRAW_EVERY_MS = 20;
 const TICK_MS = 100;
 
@@ -68,6 +67,17 @@ afterEach(() => {
   document.documentElement.removeAttribute('style');
 });
 
+// A page that changed under its drawing draws itself again.
+it('counts nothing that the drawing leaves in the page as a change of it', async () => {
+  showPage(toBox('background: red'));
+
+  const before = readPage();
+
+  await takePicture();
+
+  expect(readPage()).toBe(before);
+});
+
 it('shows the window of the page, with its margins', async () => {
   showPage(toBox('background: red; width: 100px'));
 
@@ -88,28 +98,56 @@ it('shows a scrolled part where it stands', async () => {
   expectColor(await readColor(await takePicture(), IN_BOX), BLUE);
 });
 
-it.each([
-  ['still draws itself', 0],
-  ['begins to draw itself while the library reads the page', DRAW_LATER_MS],
-])('waits for a chart that %s', async (_name, delay) => {
-  showPage(`${toBox('background: red; width: 0px')}${toBox('background: blue')}`);
+// A chart that grows to its full width.
+function startChart(bar: HTMLElement | null): void {
+  const startedAt = performance.now();
 
-  const bar = document.querySelector<HTMLElement>('div');
-  const startAt = performance.now() + delay;
+  function drawStep(): void {
+    const drawn = Math.min(1, (performance.now() - startedAt) / DRAW_MS);
 
-  const timer = setInterval(() => {
-    const drawn = Math.min(1, Math.max(0, performance.now() - startAt) / DRAW_MS);
-
-    if (bar !== null && drawn > 0) {
+    if (bar !== null) {
       bar.style.width = `${drawn * CHART_WIDTH}px`;
     }
 
-    if (drawn === 1) {
-      clearInterval(timer);
+    if (drawn < 1) {
+      setTimeout(drawStep, DRAW_EVERY_MS);
     }
-  }, DRAW_EVERY_MS);
+  }
 
-  expectColor(await readColor(await takePicture(), AT_END_OF_CHART), RED);
+  drawStep();
+}
+
+// The library puts a frame of its own in the page while it reads the page.
+async function waitForReading(): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+
+  const observer = new MutationObserver(() => {
+    resolve(undefined);
+  });
+
+  observer.observe(document.body, { childList: true });
+  await promise;
+  observer.disconnect();
+}
+
+describe('A page with a chart', () => {
+  it('waits until the chart is drawn', async () => {
+    showPage(`${toBox('background: red; width: 0px')}${toBox('background: blue')}`);
+    startChart(document.querySelector('div'));
+
+    expectColor(await readColor(await takePicture(), AT_END_OF_CHART), RED);
+  });
+
+  it('draws itself again when the chart begins under its drawing', async () => {
+    showPage(`${toBox('background: red; width: 1px')}${toBox('background: blue')}`);
+
+    const picture = takePicture();
+
+    await waitForReading();
+    startChart(document.querySelector('div'));
+
+    expectColor(await readColor(await picture, AT_END_OF_CHART), RED);
+  });
 });
 
 it('waits for a canvas that still draws itself', async () => {

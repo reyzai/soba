@@ -69,7 +69,8 @@ origin that they trust, with no setting.
 15. The page sends `page-height`: its size, and how much higher it must be to show everything with nothing
     to scroll. The first one comes before `load-end`, and the next ones after a change of the size or the
     content. An app often has a fixed frame, so the page also looks at the scrolled part in its middle.
-16. The board sends `take-picture` with an ID to a page whose `load-end` had `canTakePicture`. The page waits
+16. The board sends `take-picture` with an ID to a page whose `load-end` had `canTakePicture`, to one page at a
+    time and while the person rests. The page waits
     until it rests: no change, no running animation, no canvas that still draws, and its fonts and pictures
     there. Then it draws itself with [`@zumer/snapdom`](https://github.com/zumerlab/snapdom), and once more when
     it changed under the drawing. It answers with `picture`: a JPEG or a PNG,

@@ -1,9 +1,12 @@
+import type { snapdom } from '@zumer/snapdom';
+
 import type { PagePicture } from './messages.ts';
 
 import { MAX_PICTURE_BYTES } from './messages.ts';
 import { readPage, waitForRest } from './page-rest.ts';
 
 type DrawnPicture = Omit<PagePicture, 'messages'>;
+type Snapdom = typeof snapdom;
 
 const LONGEST_WAIT_MS = 8000;
 const MOST_DRAWS = 3;
@@ -83,9 +86,8 @@ async function writeImage(
 
 // Draws the page as it stands, with one pixel for each pixel of the page. Null for a page that no picture
 // shows as the browser does. A wrong picture is worse than none, so each doubt is a null.
-async function drawPage(): Promise<DrawnPicture | null> {
+async function drawPage(snapdom: Snapdom): Promise<DrawnPicture | null> {
   const page = { height: innerHeight, width: innerWidth };
-  const { snapdom } = await import('@zumer/snapdom');
 
   // Without `fast`, the page works on while the library reads it. The board shares its thread in WebKit.
   const capture = await snapdom(document.documentElement, {
@@ -112,19 +114,27 @@ async function drawPage(): Promise<DrawnPicture | null> {
   return bytes === undefined || bytes.byteLength > MAX_PICTURE_BYTES ? null : { bytes, page, type };
 }
 
-// Null also for a page that does not come to rest. An animation can begin while the library reads the page, for
-// example on a busy computer. The picture then shows the middle of it, so the page draws itself again.
-export async function takePicture(drawsLeft = MOST_DRAWS): Promise<DrawnPicture | null> {
+// An animation can begin while the library reads the page, for example on a busy computer. The picture then shows the
+// middle of it, so the page draws itself again.
+async function drawAtRest(snapdom: Snapdom, drawsLeft: number): Promise<DrawnPicture | null> {
   if (drawsLeft === 0 || !(await waitForRest(LONGEST_WAIT_MS))) {
     return null;
   }
 
   const before = readPage();
+  const picture = isPageDrawable() ? await drawPage(snapdom) : null;
 
+  return readPage() === before ? picture : drawAtRest(snapdom, drawsLeft - 1);
+}
+
+// Null also for a page that does not come to rest.
+export async function takePicture(): Promise<DrawnPicture | null> {
   try {
-    const picture = isPageDrawable() ? await drawPage() : null;
+    // A bundler can add the file of the library to the head of the page. So this comes before the page rests, or the
+    // first picture would always count as one of a page that changed.
+    const { snapdom } = await import('@zumer/snapdom');
 
-    return readPage() === before ? picture : await takePicture(drawsLeft - 1);
+    return await drawAtRest(snapdom, MOST_DRAWS);
   } catch {
     // A canvas with a part of another origin gives nothing back.
     return null;

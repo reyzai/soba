@@ -55,9 +55,17 @@ function readCanvases(): string {
   return canvases.map((canvas) => copyCanvas(canvas)).join(' ');
 }
 
-// What the page shows now, to compare with a later moment.
+// What the page shows now, to compare with a later moment. The library that draws the page leaves a frame of its own
+// in it, and that is no change.
 export function readPage(): string {
-  return `${document.documentElement.outerHTML} ${readCanvases()}`;
+  const ownParts = [...document.querySelectorAll('[data-snapdom-internal]')];
+
+  const html = ownParts.reduce(
+    (text, { outerHTML }) => text.replace(outerHTML, ''),
+    document.documentElement.outerHTML,
+  );
+
+  return `${html} ${readCanvases()}`;
 }
 
 // Waits until the page stops to change. False when it does not, such as a page with a clock.

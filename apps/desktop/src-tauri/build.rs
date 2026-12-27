@@ -5,6 +5,7 @@ const COMMANDS: &[&str] = &[
     "cancel_sign_in",
     "check_address",
     "check_server",
+    "copy_invitation_link",
     "draw_symbol",
     "get_start",
     "move_server",

@@ -99,6 +99,8 @@ describe('A wrong setting', () => {
     ['viewports[0].width', { viewports: [{ ...PHONE, width: 100 }] }],
     ['viewports[1].value', { viewports: [PHONE, PHONE] }],
     ['viewports[0].value', { viewports: [{ ...PHONE, value: 'my phone' }] }],
+    ['appDownloadUrl', { appDownloadUrl: 'http://example.com/soba' }],
+    ['appDownloadUrl', { appDownloadUrl: 'soba://example.com' }],
     ['server.address', { server: { address: 'https://design.example.com/boards' } }],
     ['texts.messageFolders', { texts: {} }],
   ])('is named in the message: %s', (field, settings) => {

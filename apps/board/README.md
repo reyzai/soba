@@ -367,6 +367,17 @@ It has these limits:
   makes a second comment.
 - The list of boards holds 2,000 boards at most. Each board above that still opens at its address.
 
+## From the browser into the Mac app
+
+With `appDownloadUrl` in `soba.config.json`, a browser that opens a board of a server shows a small page: the name of the
+team, "Open in Soba" and "Get Soba". "Open in Soba" opens the same view in the app. `src/start.ts` loads that page or the
+board, so the small page loads no code of the board and asks for no data. Access asks for the sign-in before both.
+
+- It is off without the address. Then a browser shows the board, as before.
+- The board on a computer has no TLS and always stays in the browser.
+- The switch is for the way into the app, and guards nothing. A person who signed in could always read the data at the
+  addresses of the server. The page also holds the settings of the board, such as the languages and the sizes.
+
 ## In the Mac app
 
 The Mac app shows this board on the sidebar material of its window. It sets `data-desktop-app="macos"` on `<html>`,
@@ -465,6 +476,7 @@ Each other field has a default or turns a part of Soba on:
 | `texts` | The `messageFolders` that may get new texts, and how to open the pull request | No Text mode |
 | `flows` | The file with the flows, for `verify:flows` | The check of the flows finds nothing to check |
 | `locales` | The language codes of the pages. The first one opens first | `en` alone, and no language menu |
+| `appDownloadUrl` | Where people get the Mac app. A browser then shows the way into the app, and no board | A browser shows the board |
 | `viewports` | The sizes of a screen. The first one opens first | Desktop, Tablet and Phone |
 | `pageIcons` | The SF Symbol of a page, by the title of its stories | A window for each page |
 | `properNames` | The words that keep their capitals in the names of the pages | Only the first letter is a capital |

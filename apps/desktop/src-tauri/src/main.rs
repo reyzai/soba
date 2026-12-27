@@ -4,9 +4,11 @@ mod access_token;
 mod app_menu;
 mod appearance;
 mod board_menu;
+mod clipboard;
 mod cloudflared;
 mod commands;
 mod credentials;
+mod deep_link;
 mod default_browser;
 mod keychain_item;
 mod last_view;
@@ -22,6 +24,7 @@ mod server_check;
 mod server_file;
 mod server_list;
 mod session;
+mod sheet;
 mod sign_in;
 #[cfg(test)]
 mod stand_in;
@@ -29,6 +32,8 @@ mod start_page;
 mod symbols;
 #[cfg(test)]
 mod test_app;
+mod update_sheets;
+mod updates;
 mod window;
 mod window_frame;
 
@@ -40,6 +45,7 @@ use tauri_plugin_log::log::LevelFilter;
 use tauri_plugin_window_state::StateFlags;
 
 use crate::credentials::SignOuts;
+use crate::deep_link::LaunchLink;
 use crate::navigation::{BoardPages, OngoingNavigation};
 use crate::new_server::{CheckedServer, NewServer};
 use crate::opening::SignInChecks;
@@ -48,6 +54,7 @@ use crate::renewal_question::RenewalQuestions;
 use crate::server_list::Servers;
 use crate::sign_in::RunningSignIn;
 use crate::start_page::CurrentStart;
+use crate::updates::Updates;
 
 fn main() -> tauri::Result<()> {
     let app = add_commands(tauri::Builder::default())
@@ -88,8 +95,13 @@ fn main() -> tauri::Result<()> {
             appearance::apply(app.handle(), appearance);
             app_menu::mark_appearance(app.handle(), appearance)?;
             app_menu::enable_acknowledgements(app.handle())?;
+            updates::start(app.handle())?;
             app_menu::list_servers(app.handle(), &app.state::<Servers>().list());
             start_page::launch(app.handle())?;
+
+            if let Some(link) = app.state::<LaunchLink>().take() {
+                follow_link(app.handle(), link);
+            }
 
             let app = app.handle().clone();
 
@@ -101,6 +113,11 @@ fn main() -> tauri::Result<()> {
 
     app.run(|app, event| match event {
         RunEvent::ExitRequested { .. } => last_view::save_open(app),
+        RunEvent::Opened { urls } => {
+            if let Some(link) = urls.into_iter().next() {
+                follow_link(app, link);
+            }
+        }
         RunEvent::Exit => {
             tauri::async_runtime::block_on(app.state::<RunningSignIn>().cancel_any());
         }
@@ -108,6 +125,23 @@ fn main() -> tauri::Result<()> {
     });
 
     Ok(())
+}
+
+/// Opens the link that a person pressed in another app. macOS gives the first one before the setup.
+fn follow_link<R: Runtime>(app: &AppHandle<R>, link: Url) {
+    if app.try_state::<Servers>().is_none() {
+        app.state::<LaunchLink>().save(link);
+
+        return;
+    }
+
+    let app = app.clone();
+
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = deep_link::open(&app, &link).await {
+            log::error!("The link did not open: {error}");
+        }
+    });
 }
 
 /// The config, the icons and the access list of the build. The macro embeds a symbol, so it stands
@@ -123,6 +157,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::cancel_sign_in,
             commands::check_address,
             commands::check_server,
+            commands::copy_invitation_link,
             commands::draw_symbol,
             commands::get_start,
             commands::move_server,
@@ -136,6 +171,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         ])
         .manage(CheckedServer::default())
         .manage(CurrentStart::default())
+        .manage(LaunchLink::default())
         .manage(NewServer::default())
         .manage(SignOuts::default())
         .manage(BoardPages::default())
@@ -144,6 +180,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .manage(RenewalQuestions::default())
         .manage(RunningSignIn::default())
         .manage(SignInChecks::default())
+        .manage(Updates::default())
 }
 
 /// Reads the saved servers, and gives each board its rights.
@@ -187,7 +224,8 @@ fn follow_window<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             last_view::save_open(app);
 
             if *is_focused {
-                app_menu::enable_board_items(app, board.is_some());
+                app.state::<Updates>().note_return();
+                app_menu::enable_board_items(app, board.as_ref().map(|(server, _)| server));
             }
 
             if let Some((server, _)) = board.filter(|_| *is_focused) {
@@ -252,11 +290,12 @@ mod tests {
     use crate::sign_in::RunningSignIn;
     use crate::test_app::{build_app, end_soon, read_team_section};
 
-    const APP_COMMANDS: [&str; 10] = [
+    const APP_COMMANDS: [&str; 11] = [
         "add_server",
         "cancel_sign_in",
         "check_address",
         "check_server",
+        "copy_invitation_link",
         "get_start",
         "move_server",
         "open_board",
@@ -390,6 +429,8 @@ mod tests {
                 "plugin:event|listen",
                 "plugin:app|version",
                 "plugin:path|resolve_directory",
+                "plugin:updater|check",
+                "plugin:updater|download_and_install",
             ] {
                 assert!(!may_call(board, url, command), "{url} calls {command}");
             }

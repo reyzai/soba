@@ -3,6 +3,7 @@ import type { JSX } from 'react';
 import { useActionState, useState } from 'react';
 
 import type { AddressCheck, Server } from './shell.gen.ts';
+import type { AddressSource } from './use-start-view.ts';
 
 import { describeAddressCheck } from './describe-address-check.ts';
 import { Notice } from './notice.tsx';
@@ -11,25 +12,27 @@ import { ServerForm } from './server-form.tsx';
 import { checkAddress } from './shell.ts';
 
 interface AddServerProps {
-  /** The host of the last sign-in, when it turned out to be a website of something else. */
-  readonly notSoba: string | null;
+  /** The address that stands in the field first. */
+  readonly host: string;
   /** Answers with `false` when the app cannot save the server. */
   readonly onAdd: (address: string) => Promise<boolean>;
   readonly onCancel: () => void;
   readonly onOpen: (server: Server) => void;
   readonly servers: readonly Server[];
+  readonly source: AddressSource;
 }
 
 type NewServer = Extract<AddressCheck, { readonly kind: 'new' }>;
 
 export function AddServer({
-  notSoba,
+  host,
   onAdd,
   onCancel,
   onOpen,
   servers,
+  source,
 }: AddServerProps): JSX.Element {
-  const [text, setText] = useState(notSoba ?? '');
+  const [text, setText] = useState(host);
   const [found, setFound] = useState<NewServer | null>(null);
 
   const [fault, check, isChecking] = useActionState(
@@ -50,7 +53,7 @@ export function AddServer({
 
       return describeAddressCheck(answer);
     },
-    notSoba === null ? null : 'This is not a Soba server.',
+    source === 'notSoba' ? 'This is not a Soba server.' : null,
   );
 
   const [addFault, add, isAdding] = useActionState(async (): Promise<string | null> => {
@@ -80,12 +83,17 @@ Add this server only when you know this team. It can see your email address.`}
     );
   }
 
+  const hint =
+    source === 'invitation'
+      ? 'This address came with a link. Continue only when you know it.'
+      : 'Ask your team for this address.';
+
   return (
     <ServerForm
       onSubmit={check}
       example="design.acme.com"
       fault={isChecking ? null : fault}
-      hint={isChecking ? 'Looking for the server…' : 'Ask your team for this address.'}
+      hint={isChecking ? 'Looking for the server…' : hint}
       label="Address"
       text={text}
       title="Add Server"

@@ -15,7 +15,7 @@ use tokio::time::timeout;
 use crate::navigation::BoardPages;
 use crate::server::Server;
 use crate::start_page::{CurrentStart, Start};
-use crate::{add_commands, finish_load, prepare, read_context, window};
+use crate::{add_commands, finish_load, prepare, read_context, updates, window};
 
 pub struct TestApp {
     app: App<MockRuntime>,
@@ -59,6 +59,29 @@ pub fn build_app(folder: &Path, saved: Option<&Value>, section: &Value) -> App<M
     }
 
     prepare(app.handle()).expect("starts the app");
+
+    app
+}
+
+/// Builds the app of a release, which asks a port of this Mac for its updates.
+pub fn build_app_with_updates(folder: &Path, port: u16, key: &str) -> App<MockRuntime> {
+    let mut context = read_test_context(folder);
+
+    context.config_mut().plugins.0.insert(
+        "updater".to_owned(),
+        json!({
+            "dangerousInsecureTransportProtocol": true,
+            "endpoints": [format!("http://127.0.0.1:{port}/latest.json")],
+            "pubkey": key,
+            "requireSignedVersion": true,
+        }),
+    );
+
+    let app = add_commands(mock_builder())
+        .build(context)
+        .expect("builds the app");
+
+    updates::start(app.handle()).expect("starts the updates");
 
     app
 }

@@ -84,6 +84,14 @@ pub fn find_focused_board<R: Runtime>(app: &AppHandle<R>) -> Option<(Server, Web
         .find(|(_, board)| board.is_focused().unwrap_or(false))
 }
 
+/// The window that the person uses, or used last. A sheet of the app itself stands on it.
+pub fn find_front<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
+    find_focused_board(app)
+        .map(|(_, board)| board)
+        .or_else(|| find_start(app).filter(|start| start.is_visible().unwrap_or(false)))
+        .or_else(|| find_last_board(app))
+}
+
 /// The board that the person used last.
 fn find_last_board<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
     let last = last_view::read_server(app);
@@ -248,6 +256,16 @@ pub fn return_to_board<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri
     }
 
     Ok(true)
+}
+
+/// Shows a view in the open board of a server. Without one, it does nothing.
+pub fn open_view<R: Runtime>(app: &AppHandle<R>, server: &Server, view: &Url) -> tauri::Result<()> {
+    find_board(app, server).map_or(Ok(()), |board| {
+        board.eval(write_call(
+            include_str!("../scripts/open-view.js"),
+            &Value::from(view.as_str()).to_string(),
+        ))
+    })
 }
 
 /// Closes the boards that still load. Without the start page, they would keep the app open and hidden.

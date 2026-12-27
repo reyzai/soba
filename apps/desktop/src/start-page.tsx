@@ -51,7 +51,7 @@ export function StartPage({ start }: StartPageProps): JSX.Element {
               rowHeight={start.rowHeight}
               servers={servers}
               onAdd={() => {
-                show({ kind: 'adding', notSoba: null });
+                show({ host: '', kind: 'adding', source: 'person' });
               }}
               onMove={move}
               onOpen={open}
@@ -67,8 +67,9 @@ export function StartPage({ start }: StartPageProps): JSX.Element {
 
         {view.kind === 'adding' && (
           <AddServer
-            notSoba={view.notSoba}
+            host={view.host}
             servers={servers}
+            source={view.source}
             onAdd={add}
             onCancel={showServers}
             onOpen={open}

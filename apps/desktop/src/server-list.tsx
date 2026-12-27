@@ -1,9 +1,12 @@
 import type { JSX } from 'react';
 
+import { startTransition } from 'react';
+
 import type { ServerMenuItem } from './server-menu.tsx';
 import type { Server } from './shell.gen.ts';
 
 import { ServerItem } from './server-item.tsx';
+import { copyInvitationLink } from './shell.ts';
 import { useRowDrag } from './use-row-drag.ts';
 import { useServerStatuses } from './use-server-statuses.ts';
 
@@ -47,7 +50,17 @@ export function ServerList({
 
     return [
       { label: 'Open', onPress: bind(onOpen) },
-      ...(isThisMac ? [] : [{ label: 'Rename…', onPress: bind(onRename) }]),
+      ...(isThisMac
+        ? []
+        : [
+            { label: 'Rename…', onPress: bind(onRename) },
+            {
+              label: 'Copy Invitation Link',
+              onPress: bind((invited) => {
+                startTransition(async () => copyInvitationLink(invited));
+              }),
+            },
+          ]),
       ...(place === 0 ? [] : [{ label: 'Move Up', onPress: bindMove(place - 1) }]),
       ...(place === servers.length - 1
         ? []

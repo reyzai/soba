@@ -1,6 +1,4 @@
-use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
 
 use tauri::menu::{
     AboutMetadata, CheckMenuItem, CheckMenuItemBuilder, Menu, MenuBuilder, MenuEvent, MenuItem,
@@ -14,9 +12,11 @@ use crate::appearance::{self, Appearance};
 use crate::page_zoom::{ZoomStep, zoom};
 use crate::server::Server;
 use crate::start_page::{self, Start};
-use crate::{board_menu, default_browser, opening, window};
+use crate::updates::{self, Check};
+use crate::{board_menu, clipboard, default_browser, opening, window};
 
 const SHOW_SERVERS: &str = "show-servers";
+const CHECK_FOR_UPDATES: &str = "check-for-updates";
 const SHOW_ACKNOWLEDGEMENTS: &str = "show-acknowledgements";
 
 /// The licenses of the packages in the app. The build writes the file.
@@ -27,6 +27,7 @@ const OPEN_SERVER_PREFIX: &str = "open-server:";
 
 const OPEN_IN_BROWSER: &str = "open-in-browser";
 const COPY_LINK: &str = "copy-link";
+const COPY_INVITATION_LINK: &str = "copy-invitation-link";
 const RELOAD: &str = "reload";
 const ACTUAL_SIZE: &str = "actual-size";
 const ZOOM_IN: &str = "zoom-in";
@@ -37,11 +38,17 @@ const DARK_APPEARANCE: &str = "dark-appearance";
 
 struct AcknowledgementsItem<R: Runtime>(MenuItem<R>);
 
+/// Only a build that knows an address of updates has the item.
+struct UpdateItem<R: Runtime>(MenuItem<R>);
+
 /// The menu with one item per server.
 struct ServerMenu<R: Runtime>(Submenu<R>);
 
 /// The items that need an open board.
 struct BoardItems<R: Runtime>(Vec<MenuItem<R>>);
+
+/// The item that needs the open board of a server. Nobody else can open the board of this Mac.
+struct InvitationItem<R: Runtime>(MenuItem<R>);
 
 /// One item per appearance. The current one has the check mark.
 struct AppearanceItems<R: Runtime>(Vec<(Appearance, CheckMenuItem<R>)>);
@@ -49,31 +56,9 @@ struct AppearanceItems<R: Runtime>(Vec<(Appearance, CheckMenuItem<R>)>);
 /// The menu bar of macOS. The canvas of a board has the keys with no Command, and Command-K, so no
 /// item takes one of them.
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
-    let name = app.package_info().name.as_str();
-
-    let about = AboutMetadata {
-        name: Some(name.to_owned()),
-        version: Some(app.package_info().version.to_string()),
-        // macOS puts the build number in parentheses after the version, unless it is empty.
-        short_version: Some(String::new()),
-        ..AboutMetadata::default()
-    };
-
     let board_menus = board_menu::build(app)?;
 
-    let app_menu = SubmenuBuilder::new(app, name)
-        .about_with_text(format!("About {name}"), Some(about))
-        .separator()
-        .item(&board_menus.settings)
-        .separator()
-        .services()
-        .separator()
-        .hide_with_text(format!("Hide {name}"))
-        .hide_others()
-        .show_all()
-        .separator()
-        .quit_with_text(format!("Quit {name}"))
-        .build()?;
+    let app_menu = build_app_menu(app, &board_menus.settings)?;
 
     let open_in_browser = MenuItemBuilder::with_id(OPEN_IN_BROWSER, "Open in Default Browser")
         .accelerator("CmdOrCtrl+Shift+B")
@@ -84,6 +69,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .accelerator("CmdOrCtrl+Shift+C")
         .enabled(false)
         .build(app)?;
+
+    let copy_invitation_link =
+        MenuItemBuilder::with_id(COPY_INVITATION_LINK, "Copy Invitation Link")
+            .enabled(false)
+            .build(app)?;
 
     let servers = SubmenuBuilder::new(app, "Open Server").build()?;
 
@@ -97,6 +87,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         )
         .item(&servers)
         .item(&open_in_browser)
+        .separator()
+        .item(&copy_invitation_link)
         .separator()
         .close_window()
         .build()?;
@@ -154,6 +146,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
     board_items.extend([open_in_browser, copy_link, actual_size, zoom_in, zoom_out]);
     app.manage(BoardItems(board_items));
+    app.manage(InvitationItem(copy_invitation_link));
 
     MenuBuilder::new(app)
         .items(&[
@@ -165,6 +158,45 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &window,
             &board_menus.help,
         ])
+        .build()
+}
+
+/// The menu with the name of the app.
+fn build_app_menu<R: Runtime>(
+    app: &AppHandle<R>,
+    settings: &MenuItem<R>,
+) -> tauri::Result<Submenu<R>> {
+    let name = app.package_info().name.as_str();
+
+    let about = AboutMetadata {
+        name: Some(name.to_owned()),
+        version: Some(app.package_info().version.to_string()),
+        // macOS puts the build number in parentheses after the version, unless it is empty.
+        short_version: Some(String::new()),
+        ..AboutMetadata::default()
+    };
+
+    let mut menu =
+        SubmenuBuilder::new(app, name).about_with_text(format!("About {name}"), Some(about));
+
+    if updates::has_address(app) {
+        let item =
+            MenuItemBuilder::with_id(CHECK_FOR_UPDATES, UpdateStep::Idle.label()).build(app)?;
+
+        menu = menu.item(&item);
+        app.manage(UpdateItem(item));
+    }
+
+    menu.separator()
+        .item(settings)
+        .separator()
+        .services()
+        .separator()
+        .hide_with_text(format!("Hide {name}"))
+        .hide_others()
+        .show_all()
+        .separator()
+        .quit_with_text(format!("Quit {name}"))
         .build()
 }
 
@@ -196,6 +228,39 @@ fn find_notices<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<PathBuf> {
 
 fn show_acknowledgements<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     open_path(find_notices(app)?, None::<&str>).map_err(|error| tauri::Error::Anyhow(error.into()))
+}
+
+/// What a check for updates does. The item tells it, and is off meanwhile.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum UpdateStep {
+    Idle,
+    Checking,
+    Downloading,
+}
+
+impl UpdateStep {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Idle => "Check for Updates…",
+            Self::Checking => "Checking for Updates…",
+            Self::Downloading => "Downloading Update…",
+        }
+    }
+}
+
+pub fn show_update_step<R: Runtime>(app: &AppHandle<R>, step: UpdateStep) {
+    let Some(item) = app.try_state::<UpdateItem<R>>() else {
+        return;
+    };
+
+    let shown = item
+        .0
+        .set_text(step.label())
+        .and_then(|()| item.0.set_enabled(step == UpdateStep::Idle));
+
+    if let Err(error) = shown {
+        log::warn!("A menu item did not change: {error}");
+    }
 }
 
 /// Writes the menu of the servers again. Command-1 to Command-9 open the first ones.
@@ -267,16 +332,25 @@ pub fn mark_appearance<R: Runtime>(app: &AppHandle<R>, current: Appearance) -> t
         .try_for_each(|(appearance, item)| item.set_checked(*appearance == current))
 }
 
-/// Turns the items that need a board on or off, by the window that has the focus.
-pub fn enable_board_items<R: Runtime>(app: &AppHandle<R>, is_board: bool) {
-    let Some(items) = app.try_state::<BoardItems<R>>() else {
+/// Turns the items that need a board on or off, by the server whose board has the focus.
+pub fn enable_board_items<R: Runtime>(app: &AppHandle<R>, server: Option<&Server>) {
+    let (Some(items), Some(invitation)) = (
+        app.try_state::<BoardItems<R>>(),
+        app.try_state::<InvitationItem<R>>(),
+    ) else {
         return;
     };
 
-    for item in &items.0 {
-        if let Err(error) = item.set_enabled(is_board) {
-            log::warn!("A menu item did not change: {error}");
-        }
+    let has_invitation = server.is_some_and(|server| !server.is_this_mac());
+
+    let enabled = items
+        .0
+        .iter()
+        .try_for_each(|item| item.set_enabled(server.is_some()))
+        .and_then(|()| invitation.0.set_enabled(has_invitation));
+
+    if let Err(error) = enabled {
+        log::warn!("A menu item did not change: {error}");
     }
 }
 
@@ -302,6 +376,11 @@ pub fn run_item(app: &AppHandle<Wry>, event: &MenuEvent) {
 
             Ok(())
         }
+        CHECK_FOR_UPDATES => {
+            tauri::async_runtime::spawn(async move { updates::check(&app, Check::Asked).await });
+
+            Ok(())
+        }
         SHOW_ACKNOWLEDGEMENTS => show_acknowledgements(&app),
         SYSTEM_APPEARANCE => change_appearance(&app, Appearance::System),
         LIGHT_APPEARANCE => change_appearance(&app, Appearance::Light),
@@ -311,9 +390,9 @@ pub fn run_item(app: &AppHandle<Wry>, event: &MenuEvent) {
 
             Ok(())
         }
-        id => {
-            window::find_focused_board(&app).map_or(Ok(()), |(_, board)| run_board_item(&board, id))
-        }
+        id => window::find_focused_board(&app).map_or(Ok(()), |(server, board)| {
+            run_board_item(&server, &board, id)
+        }),
     };
 
     if let Err(error) = ran {
@@ -344,32 +423,16 @@ async fn reload(app: &AppHandle<Wry>) -> tauri::Result<()> {
     window::find_start(app).map_or(Ok(()), |start| start.reload())
 }
 
-fn run_board_item(board: &WebviewWindow, id: &str) -> tauri::Result<()> {
+fn run_board_item(server: &Server, board: &WebviewWindow, id: &str) -> tauri::Result<()> {
     match id {
         OPEN_IN_BROWSER => board.url().map(|url| default_browser::open(&url)),
-        COPY_LINK => copy_link(board),
+        COPY_LINK => Ok(clipboard::copy(&board.url()?)?),
+        COPY_INVITATION_LINK => Ok(clipboard::copy(&server.address)?),
         ACTUAL_SIZE => change_zoom(board, &ZoomStep::ActualSize),
         ZOOM_IN => change_zoom(board, &ZoomStep::In),
         ZOOM_OUT => change_zoom(board, &ZoomStep::Out),
         id => board_menu::send_command(board, id),
     }
-}
-
-/// Gives the link to `pbcopy`, the clipboard tool of macOS.
-fn copy_link(window: &WebviewWindow) -> tauri::Result<()> {
-    let link = window.url()?;
-
-    let mut clipboard = Command::new("/usr/bin/pbcopy")
-        .stdin(Stdio::piped())
-        .spawn()?;
-
-    if let Some(mut input) = clipboard.stdin.take() {
-        input.write_all(link.as_str().as_bytes())?;
-    }
-
-    clipboard.wait()?;
-
-    Ok(())
 }
 
 fn change_zoom(window: &WebviewWindow, step: &ZoomStep) -> tauri::Result<()> {

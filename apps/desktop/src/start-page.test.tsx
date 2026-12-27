@@ -29,6 +29,7 @@ const START: StartState = {
   address: null,
   appName: 'Soba',
   error: null,
+  invitation: null,
   rowHeight: 60,
   servers: [TEAM, THIS_MAC],
 };
@@ -318,6 +319,37 @@ it('opens a server that is there already', async () => {
   expect(listCalls(invocations, 'add_server')).toStrictEqual([]);
 });
 
+it('fills in the address of an invitation, and asks the server only after a press', async () => {
+  const invocations = installShell({
+    check_address: () => ({
+      address: 'https://design.acme.com/',
+      kind: 'new',
+      teamHost: 'acme.cloudflareaccess.com',
+    }),
+  });
+
+  render(<StartPage start={{ ...START, invitation: 'https://design.acme.com/' }} />);
+
+  expect(screen.getByRole('heading', { name: 'Add Server' })).toBeDefined();
+  expect(screen.getByDisplayValue('design.acme.com')).toBeDefined();
+  expect(screen.getByText(/came with a link/u)).toBeDefined();
+  expect(invocations).toStrictEqual([]);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+  expect(await screen.findByText(/acme\.cloudflareaccess\.com/u)).toBeDefined();
+  expect(listCalls(invocations, 'add_server')).toStrictEqual([]);
+});
+
+it('copies the link that invites others to a server', async () => {
+  const invocations = installShell();
+
+  render(<StartPage start={START} />);
+  await chooseFromMenu('Team', 'Copy Invitation Link');
+
+  expect(listCalls(invocations, 'copy_invitation_link')).toStrictEqual([{ address: TEAM.address }]);
+});
+
 it('goes back to the address when the website is not Soba', async () => {
   installShell({
     get_start: () => ({ servers: [THIS_MAC] }),
@@ -457,7 +489,7 @@ it('keeps the order when a drag ends outside the list', () => {
   expect(listCalls(invocations, 'move_server')).toStrictEqual([]);
 });
 
-it('offers no other name and no removal for the board of this Mac', async () => {
+it('offers no other name, no invitation and no removal for the board of this Mac', async () => {
   installShell();
   render(<StartPage start={START} />);
   fireEvent.contextMenu(screen.getByRole('button', { name: /^This Mac/u }));

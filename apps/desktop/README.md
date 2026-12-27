@@ -85,6 +85,46 @@ whole and then puts it in the place of the old one, so a stop in the middle leav
   `src-tauri/src/removal.rs` goes on at the next start when the app ends in the middle. The boards and the comments stay
   on the server.
 
+## Links and invitations
+
+An invitation is the web address of a server, such as `https://design.acme.com/`. It holds no secret, and Cloudflare
+Access still decides who gets in. "Copy Invitation Link" stands in the File menu and in the menu of a row. The board of
+this Mac has none. The person opens the address in a browser, signs in, and the page there leads to the app.
+
+`soba://<host>/` opens a server in the app, with the view behind it: `soba://design.acme.com/?board=main#screen=Cart`.
+macOS starts the app for it, by the scheme in `src-tauri/Info.plist`. `src-tauri/src/deep_link.rs` reads it:
+
+- A server of the list opens at that view, or at its last view when the link names none. An open board that holds a
+  comment that nobody sent keeps its page.
+- Any other host opens "Add Server" with the address filled in. No request goes out before a press on Continue. The view
+  opens after the first sign-in.
+- Any website can hold such a link. So it names a host alone, with a dot in it: no port, no path, no account, no
+  `localhost` and no IP address. The app drops every other link, and only comes to the front. The log says so.
+
+macOS binds the scheme to an app that it knows, so a link reaches a built app, and not `bun run start` in this folder.
+
+## Updates
+
+A release looks for a newer version 20 seconds after its start and then once a day. `src-tauri/src/updates.rs` holds
+it, on top of `tauri-plugin-updater`. The address and the public key are the section `plugins.updater` of the config, and
+only a release has it. Every other build has no menu item for it and sends no request.
+
+- The app loads the new version by itself and checks its signature. Then it asks once: "Restart Now" or "Later". It asks
+  when the person comes back to a window of the app, so the sheet takes no key of a text that they write. After "Later",
+  it asks again at the next start.
+- "Check for Updates…" in the app menu does the same at once, and it answers each time.
+- The restart opens the board that the person used last, at its last view and in its last place. A comment that nobody sent is lost,
+  and the question says so.
+- The app updates itself only in `/Applications`. macOS runs an app from a disk image or from Downloads in a folder that
+  nobody can change. The check then sends no request, and the menu item says what to do.
+- macOS asks for the password of an admin when the person may not change `/Applications`.
+- The app holds the file of the update in memory until the answer. It is about as large as the download of the app.
+
+`GET /api/server` names the `lowestAppVersion` that a server needs. An older app opens no board of it, and asks the
+person to update. So a server can drop an old route once `LOWEST_APP_VERSION` in `apps/board/server/board-app.ts` is
+higher than the last app that used it. Raise it only after that app is out. Until then each change only adds: a
+new field or a new route.
+
 ## Change the name, the icon or the sizes
 
 The board of this Mac and the screen sizes come from `soba.config.json` in the root. `write:config` puts them into the
@@ -111,7 +151,8 @@ The icon's source is `src-tauri/icons/AppIcon.icon`. After a change, run
 `bun run --filter @soba/desktop icons`, which needs Xcode 26 or later.
 
 A server serves its board at its own host, and the product pages at `pages.<host>`. It lists its
-boards at `GET /api/boards`, so the app can tell that a board was deleted. `GET /api/server` gives its name.
+boards at `GET /api/boards`, so the app can tell that a board was deleted. `GET /api/server` gives its name and the
+oldest version of the app that it works with.
 
 ## How the board knows the app
 

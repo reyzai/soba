@@ -5,17 +5,14 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult};
 use tauri::{Manager, Runtime, WebviewWindow};
-use tokio::sync::oneshot;
 
 use crate::server::Server;
+use crate::sheet::{self, Sheet};
 
 /// A sheet blocks its window. After each one, the person has this long to close the window of a page that asks
 /// without end.
 const QUESTION_PAUSE: Duration = Duration::from_secs(3);
-
-const CONFIRM_BUTTON: &str = "Sign In";
 
 /// The end of the last question in each board window. An open question has none yet.
 #[derive(Default)]
@@ -59,48 +56,20 @@ pub async fn ask<R: Runtime>(board: &WebviewWindow<R>, server: &Server) -> bool 
         return false;
     }
 
-    let is_confirmed = show_sheet(board, server).await;
+    let host = server.address.host_str().unwrap_or_default();
+
+    let question = Sheet {
+        title: format!("Sign in to {} again?", server.name()),
+        text: format!("The sign-in of {host} opens in your browser."),
+        confirm: "Sign In",
+        cancel: Some("Cancel"),
+    };
+
+    let is_confirmed = sheet::show(board, question).await;
 
     questions.close(board.label(), Instant::now());
 
     is_confirmed
-}
-
-async fn show_sheet<R: Runtime>(board: &WebviewWindow<R>, server: &Server) -> bool {
-    // The windows of the tests have no view that can carry a sheet.
-    if cfg!(test) {
-        return false;
-    }
-
-    let (answer, answered) = oneshot::channel();
-    let parent = board.clone();
-    let title = format!("Sign in to {} again?", server.name());
-    let host = server.address.host_str().unwrap_or_default();
-    let text = format!("The sign-in of {host} opens in your browser.");
-
-    // AppKit gives the window of a view on the main thread alone.
-    let shown = board.run_on_main_thread(move || {
-        let sheet = AsyncMessageDialog::new()
-            .set_parent(&parent)
-            .set_title(title)
-            .set_description(text)
-            .set_buttons(MessageButtons::OkCancelCustom(
-                CONFIRM_BUTTON.to_owned(),
-                "Cancel".to_owned(),
-            ))
-            .show();
-
-        tauri::async_runtime::spawn(async move {
-            // Nobody waits any more when the window closed.
-            let _ = answer.send(sheet.await);
-        });
-    });
-
-    if let Err(error) = shown {
-        log::error!("The question for the sign-in did not show: {error}");
-    }
-
-    answered.await == Ok(MessageDialogResult::Custom(CONFIRM_BUTTON.to_owned()))
 }
 
 #[cfg(test)]

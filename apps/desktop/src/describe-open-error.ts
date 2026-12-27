@@ -54,6 +54,14 @@ export function describeOpenError(
       };
     }
 
+    case 'appTooOld': {
+      return {
+        action: 'tryAgain',
+        text: `${host} needs Soba ${error.version} or later. Choose Soba > Check for Updates… in the menu bar.`,
+        title: `Update Soba to open ${server.name}`,
+      };
+    }
+
     case 'boardDeleted': {
       return {
         action: 'openFirstBoard',

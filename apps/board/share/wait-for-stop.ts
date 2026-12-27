@@ -2,7 +2,7 @@ import { once } from 'node:events';
 
 const STOP_SIGNALS = ['SIGHUP', 'SIGINT', 'SIGTERM'] as const;
 
-type StopSignal = (typeof STOP_SIGNALS)[number];
+export type StopSignal = (typeof STOP_SIGNALS)[number];
 
 async function waitForSignal(signal: StopSignal): Promise<StopSignal> {
   await once(process, signal);

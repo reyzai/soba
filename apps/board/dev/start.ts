@@ -71,7 +71,7 @@ const { values } = parseArgs({ options: { port: { default: '6020', type: 'string
 const port = z.coerce.number().int().positive().parse(values.port);
 
 const localServer = await startLocalServer({
-  client: path.join(PACKAGE, 'dist'),
+  client: path.join(PACKAGE, 'dist/client'),
   port,
   store: path.join(PACKAGE, '.wrangler/state'),
 });

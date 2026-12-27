@@ -1,9 +1,9 @@
 import type { Stories } from './screens.ts';
 import type { WatchStories } from './use-stories.ts';
 
+import { BUILDS_PATH } from './builds-path.ts';
 import { config } from './config.ts';
 import { PAGES_ORIGIN, readAllStories } from './screens.ts';
-import { STORIES_BUILT } from './stories-built.ts';
 
 export async function readFolderStories(builds: ReadonlyMap<string, number>): Promise<Stories> {
   const stories = await readAllStories(
@@ -18,20 +18,24 @@ export async function readFolderStories(builds: ReadonlyMap<string, number>): Pr
   return { ...stories, version: null };
 }
 
-// The board with no server shows the built folders of this computer. Vite tells it of each new build.
+// The board with no server shows the built folders of this computer, and reads each new build.
 export function watchFolders(onRead: Parameters<WatchStories>[0]): ReturnType<WatchStories> {
   const builds = new Map<string, number>();
+  const stream = new EventSource(BUILDS_PATH);
 
-  function readNewBuild(prefix: string): void {
+  function readNewBuild({ data: prefix }: MessageEvent<string>): void {
     builds.set(prefix, (builds.get(prefix) ?? 0) + 1);
     onRead(readFolderStories(builds));
   }
 
-  onRead(readFolderStories(builds));
-  // Vite gives a module its hot API only where the code spells out `import.meta.hot`.
-  import.meta.hot?.on(STORIES_BUILT, readNewBuild);
+  // The stream is open first, so no build ends unseen between the first reading and the stream.
+  stream.addEventListener('open', () => {
+    onRead(readFolderStories(builds));
+  });
+
+  stream.addEventListener('message', readNewBuild);
 
   return (): void => {
-    import.meta.hot?.off(STORIES_BUILT, readNewBuild);
+    stream.close();
   };
 }

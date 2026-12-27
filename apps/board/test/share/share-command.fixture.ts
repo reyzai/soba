@@ -25,6 +25,7 @@ const BOARD_FOLDER = path.resolve(import.meta.dirname, '../..');
 const VITE = path.join(BOARD_FOLDER, 'node_modules/vite/bin/vite.js');
 const PUBLISH_COMMAND = path.resolve(import.meta.dirname, '../../share/publish.ts');
 const SHARE_COMMAND = fileURLToPath(import.meta.resolve('./share-branch.fixture.ts'));
+const START_COMMAND = fileURLToPath(import.meta.resolve('./start-board.fixture.ts'));
 const TEXTS_COMMAND = fileURLToPath(import.meta.resolve('./text-pull-request.fixture.ts'));
 const EXECUTABLE = 0o755;
 
@@ -38,6 +39,7 @@ const STORYBOOK = [
   '! grep -q broken page.js || exit 1',
   "if grep -q endless page.js; then sh -c 'echo $$ > ../../build.pid; tail -f /dev/null'; fi",
   'cp page.js "$SBCONFIG_OUTPUT_DIR/"',
+  '[ ! -f index.json ] || cp index.json "$SBCONFIG_OUTPUT_DIR/"',
   'echo "<html></html>" > "$SBCONFIG_OUTPUT_DIR/iframe.html"',
 ].join('\n');
 
@@ -274,11 +276,22 @@ export class Workspace {
     apps: readonly string[],
     sources?: readonly string[],
   ): Promise<WatchingCommand> {
+    await this.#writeConfig(apps, sources);
+
+    return this.#watchLines([SHARE_COMMAND, address]);
+  }
+
+  // The board of this computer.
+  public async startBoard(apps: readonly string[]): Promise<WatchingCommand> {
+    await this.#writeConfig(apps);
+
+    return this.#watchLines([START_COMMAND]);
+  }
+
+  async #writeConfig(apps: readonly string[], sources?: readonly string[]): Promise<void> {
     const storybooks = apps.map((app) => ({ app: `apps/${app}`, prefix: app, sources }));
 
     await this.writeFiles({ 'soba.config.json': JSON.stringify({ storybooks }) });
-
-    return this.#watchLines([SHARE_COMMAND, address]);
   }
 
   async #createCommit(): Promise<void> {
@@ -317,9 +330,9 @@ export class Workspace {
     return { readLine, readLines, stop };
   }
 
-  // Runs the board of this computer with the settings of the workspace, and answers its port. Vite takes the
+  // Runs the board from its sources with the settings of the workspace, and answers its port. Vite takes the
   // next one when another program holds the port.
-  public async startBoard(port = ANY_PORT): Promise<number> {
+  public async startDevServer(port = ANY_PORT): Promise<number> {
     // Vite refuses a second server of one source folder, and two workspaces share this one.
     const args = [VITE, BOARD_FOLDER, '--bypass-lock', '--port', String(port)];
     const child = this.#spawn(args, { NO_COLOR: '1' });

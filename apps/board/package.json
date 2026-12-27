@@ -15,7 +15,7 @@
   "scripts": {
     "build": "vite build",
     "cf-typegen": "wrangler types --include-runtime=false --strict-vars=false",
-    "check:flows": "node scripts/check-flows.ts",
+    "check:flows": "node share/check-flows.ts",
     "mcp": "node share/mcp.ts",
     "publish:stories": "node share/publish.ts",
     "publish:texts": "node share/publish-texts.ts",

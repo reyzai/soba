@@ -1,5 +1,3 @@
-import { constants, setPriority } from 'node:os';
-
 import { readConfigFile } from './config-file.ts';
 import { listStorybooks } from './configured-storybooks.ts';
 import { runAndPrintFailure } from './run-command.ts';
@@ -11,9 +9,6 @@ const REST_MS = 10_000;
 
 // The first wait before the command publishes again to a server that gives no answer.
 const FIRST_RETRY_MS = 5000;
-
-// The builds run in processes of this one, and take its low priority.
-setPriority(constants.priority.PRIORITY_LOW);
 
 const isDone = await runAndPrintFailure(async () => {
   const configFile = await readConfigFile();

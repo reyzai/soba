@@ -1,8 +1,9 @@
 import type { ChildProcess } from 'node:child_process';
 
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import pMap from 'p-map';
@@ -20,30 +21,47 @@ export interface StorybookApp extends SourceOptions {
   readonly prefix: string;
 }
 
+interface BuildOptions {
+  readonly onBuild?: ((storybook: Storybook) => void) | undefined;
+  // Holds the newest build of each Storybook. A folder that stays saves the first build of the next run.
+  readonly outputFolder: string;
+}
+
+async function listNames(folder: string): Promise<string[]> {
+  try {
+    return await readdir(folder);
+  } catch {
+    return [];
+  }
+}
+
 /*
  * The builds of the Storybooks, each with the command of its app. A build runs only when its sources have
- * another content. The builds go into a folder of their own, because somebody can fill the folder of an app
- * at the same time.
+ * another content, and its folder has the hash of them as its name. The builds go into a folder of their own,
+ * because somebody can fill the folder of an app at the same time.
  */
 export class StorybookBuilds {
   readonly #apps: readonly StorybookApp[];
-  readonly #builtHashes = new Map<string, string>();
+  // The folder of the newest build, by its prefix.
+  readonly #folders = new Map<string, string>();
   #isStopped = false;
+  readonly #onBuild: BuildOptions['onBuild'];
   readonly #outputFolder: string;
   #running: ChildProcess | undefined;
 
-  public constructor(apps: readonly StorybookApp[], outputFolder: string) {
+  public constructor(apps: readonly StorybookApp[], { onBuild, outputFolder }: BuildOptions) {
     this.#apps = apps;
+    this.#onBuild = onBuild;
     this.#outputFolder = outputFolder;
   }
 
   // Changes with the files that the builds show.
   public get state(): string {
-    return [...this.#builtHashes.values()].join(' ');
+    return [...this.#folders.values()].join(' ');
   }
 
   public get storybooks(): readonly Storybook[] {
-    return this.#apps.map(({ prefix }) => ({ folder: this.#toOutputFolder(prefix), prefix }));
+    return [...this.#folders].map(([prefix, folder]) => ({ folder, prefix }));
   }
 
   public async buildChanged(): Promise<void> {
@@ -65,27 +83,55 @@ export class StorybookBuilds {
   }
 
   async #buildWhenChanged(app: StorybookApp): Promise<void> {
-    const hash = await hashSources(app);
+    const { prefix } = app;
+    const builds = path.join(this.#outputFolder, prefix);
 
-    if (this.#builtHashes.get(app.prefix) !== hash) {
-      await this.#build(app);
-      this.#builtHashes.set(app.prefix, hash);
+    // Another command gives another build of the same sources.
+    const hash = createHash('sha256')
+      .update(JSON.stringify([app.build, await hashSources(app)]))
+      .digest('hex');
+
+    const folder = path.join(builds, hash);
+
+    if (this.#folders.get(prefix) === folder) {
+      return;
     }
+
+    const names = await listNames(builds);
+
+    if (!names.includes(hash)) {
+      await this.#build(app, folder);
+    }
+
+    this.#folders.set(prefix, folder);
+    this.#onBuild?.({ folder, prefix });
+
+    const oldNames = names.filter((name) => name !== hash);
+
+    await pMap(oldNames, async (name) =>
+      rm(path.join(builds, name), { force: true, recursive: true }),
+    );
   }
 
-  async #build({ app, build: [program, ...args], prefix }: StorybookApp): Promise<void> {
+  // The folder appears at once, so one that is there holds a whole build.
+  async #build(
+    { app, build: [program, ...args], prefix }: StorybookApp,
+    folder: string,
+  ): Promise<void> {
     await this.#waitAfterStop();
 
-    const outputFolder = this.#toOutputFolder(prefix);
+    const unfinished = `${folder}-unfinished`;
 
-    await mkdir(outputFolder, { recursive: true });
+    await rm(unfinished, { force: true, recursive: true });
+    await mkdir(unfinished, { recursive: true });
     process.stderr.write(`Building ${prefix}.\n`);
 
-    const build = spawn(program, args, {
+    // The programs that the build starts take its low priority.
+    const build = spawn('nice', ['-n', '19', program, ...args], {
       cwd: app,
       detached: true,
       // Storybook reads this variable, and it wins over the folder in the arguments.
-      env: { ...toAppEnvironment(app), SBCONFIG_OUTPUT_DIR: outputFolder },
+      env: { ...toAppEnvironment(app), SBCONFIG_OUTPUT_DIR: unfinished },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
@@ -101,8 +147,10 @@ export class StorybookBuilds {
     await this.#waitAfterStop();
 
     if (build.exitCode !== 0) {
-      throw new Error(`${notes}${output}The build failed, so nothing is published.`);
+      throw new Error(`${notes}${output}The build failed.`);
     }
+
+    await rename(unfinished, folder);
   }
 
   // The command ends at once after a stop. So it starts no build then, and reports no failure of the
@@ -111,9 +159,5 @@ export class StorybookBuilds {
     if (this.#isStopped) {
       await Promise.withResolvers<undefined>().promise;
     }
-  }
-
-  #toOutputFolder(prefix: string): string {
-    return path.join(this.#outputFolder, prefix);
   }
 }

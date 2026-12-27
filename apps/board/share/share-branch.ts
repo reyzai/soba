@@ -6,16 +6,14 @@ import pRetry from 'p-retry';
 import type { StorybookApp } from './storybook-builds.ts';
 
 import { toBoardAddress } from './board-address.ts';
+import { followSources } from './follow-sources.ts';
 import { findGitBranch } from './git-branch.ts';
 import { openLiveBoard } from './open-board.ts';
 import { publishStories } from './publish-stories.ts';
-import { printFailure, runAndPrintFailure } from './run-command.ts';
-import { readOutput } from './run-program.ts';
+import { printFailure } from './run-command.ts';
 import { signIn } from './sign-in.ts';
 import { StorybookBuilds } from './storybook-builds.ts';
 import { UnavailableError } from './unavailable-error.ts';
-import { waitForStop } from './wait-for-stop.ts';
-import { watchSources } from './watch-sources.ts';
 
 // The waits double, so with the first one of 5 seconds the last try comes after about 2.5 minutes.
 const RETRIES = 5;
@@ -88,39 +86,23 @@ class BranchShare {
   }
 }
 
-async function publishEachChange(options: ShareOptions, builds: StorybookBuilds): Promise<never> {
-  const share = new BranchShare(options, builds);
-
-  const publications = new WritableStream<Date>({
-    write: async (): Promise<void> => {
-      const isDone = await runAndPrintFailure(async () => share.publishChanges());
-
-      if (!isDone) {
-        process.stderr.write('Your next save tries again. Press Ctrl+C to stop.\n');
-      }
-    },
-  });
-
-  const repository = await readOutput('git', ['rev-parse', '--show-toplevel']);
-
-  await watchSources({ repository, restMs: options.restMs }).pipeTo(publications);
-
-  throw new Error('The watch of your files ended. Run the command again.');
-}
-
 // Publishes the branch now, and after each change, until somebody ends the command.
 export async function startSharing(options: ShareOptions): Promise<void> {
   await findGitBranch();
   await signIn(options.address);
 
   const outputFolder = await mkdtemp(path.join(tmpdir(), 'soba-share-'));
-  const builds = new StorybookBuilds(options.storybooks, outputFolder);
+  const builds = new StorybookBuilds(options.storybooks, { outputFolder });
+  const share = new BranchShare(options, builds);
 
   const [end] = await Promise.allSettled([
-    Promise.race([publishEachChange(options, builds), waitForStop()]),
+    followSources({
+      builds,
+      restMs: options.restMs,
+      run: async () => share.publishChanges(),
+    }),
   ]);
 
-  await builds.stop();
   await rm(outputFolder, { force: true, recursive: true });
 
   if (end.status === 'rejected') {

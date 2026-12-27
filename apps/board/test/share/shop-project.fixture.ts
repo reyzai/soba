@@ -129,7 +129,7 @@ export class ShopProject {
     await workspace.signIn(address, personToken);
     await workspace.build(EARLIER_BUILD, { 'index.json': writeIndex(EARLIER_STORIES) });
 
-    const port = await workspace.startBoard();
+    const port = await workspace.startDevServer();
     const agent = await Agent.start(workspace, port);
     const project = new ShopProject({ agent, port, stack, workspace });
 

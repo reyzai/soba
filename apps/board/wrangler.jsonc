@@ -8,7 +8,7 @@
   "upload_source_maps": true,
   // `vite build` writes the client here. The Worker checks the Access token of every request, so it
   // runs before the assets too.
-  "assets": { "binding": "CLIENT", "directory": "./dist", "run_worker_first": true },
+  "assets": { "binding": "CLIENT", "directory": "./dist/client", "run_worker_first": true },
   "exports": { "Board": { "type": "durable-object", "storage": "sqlite" } },
   // These values serve the tests and the server on this computer. A deployment needs its own.
   "vars": {

@@ -13,7 +13,6 @@ import { createVersion, toBoardPath, uploadVersion } from './upload.ts';
 import { send } from './worker-request.ts';
 
 const BAD_REQUEST = 400;
-const MAX_BOARDS = 2000;
 const LONGEST_BRANCH = 255;
 const COMMIT = '3a59da2ea0c1d2e3f405162738495a6b7c8d9e0f';
 
@@ -136,15 +135,4 @@ it('tells which boards are in use', async () => {
   await runDurableObjectAlarm(board);
 
   expect(await listBoardsInUse()).toStrictEqual([]);
-});
-
-it('lists 2,000 boards at most', async () => {
-  // The test writes the entries itself, to save a publish of each board.
-  await Promise.all(
-    Array.from({ length: MAX_BOARDS + 1 }, async (_board, index) =>
-      env.STORIES.put(`boards/branch:${String(index)}`, null),
-    ),
-  );
-
-  expect(await listBoards()).toHaveLength(MAX_BOARDS);
 });

@@ -32,8 +32,8 @@ soba.config.json has a wrong setting.
 | `PAGE_LIMITS`, `MAX_PAGE_HEIGHT` | The smallest and the largest size of a page |
 
 For the editor, `$schema` of the file names `config.schema.json` of this package. `codegen`
-writes that file from the schema. It cannot hold two of the checks, so only `parseConfig` finds a name that stands
-twice, and a server without its Access application.
+writes that file from the schema. It cannot hold one of the checks, so only `parseConfig` finds a name that stands
+twice.
 
 The board puts some values into an address, a symbol or a page. So the schema refuses any other character in the
 code of a language, the prefix of a Storybook, the name of a size and the name of a symbol.

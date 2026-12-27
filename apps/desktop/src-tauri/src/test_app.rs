@@ -1,7 +1,7 @@
 //! The app of the tests, with windows that load nothing and a data folder of its own.
 
-use std::error::Error;
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ use tempfile::TempDir;
 use tokio::time::timeout;
 
 use crate::navigation::BoardPages;
-use crate::server::{Server, Servers};
+use crate::server::Server;
 use crate::start_page::{CurrentStart, Start};
 use crate::{add_commands, finish_load, prepare, read_context, window};
 
@@ -34,41 +34,33 @@ fn read_test_context(folder: &Path) -> Context<MockRuntime> {
     context
 }
 
-/// Writes a server as in the config of the build. Its own JSON is for the start page, which gets no `access`.
-fn write_config(server: &Server) -> Value {
-    let access = server
-        .access()
-        .map(|access| json!({ "teamHost": access.team_host, "audience": access.audience }));
-
-    json!({
-        "name": server.name,
-        "address": server.address,
-        "startCommand": server.start_command,
-        "access": access,
-    })
-}
-
-/// Builds the app with the servers, as `plugins.boards` lists them.
-///
-/// # Errors
-///
-/// Fails as the start of the app does.
-pub fn build_app(folder: &Path, servers: &Value) -> Result<App<MockRuntime>, Box<dyn Error>> {
+/// Builds the app with the section `plugins.boards`, and with the servers that an earlier start saved. Without
+/// them, the app reads its own file.
+pub fn build_app(folder: &Path, saved: Option<&Value>, section: &Value) -> App<MockRuntime> {
     let mut context = read_test_context(folder);
 
     context
         .config_mut()
         .plugins
         .0
-        .insert("boards".to_owned(), json!({ "servers": servers }));
+        .insert("boards".to_owned(), section.clone());
 
     let app = add_commands(mock_builder())
         .plugin(tauri_plugin_store::Builder::new().build())
-        .build(context)?;
+        .build(context)
+        .expect("builds the app");
 
-    prepare(app.handle())?;
+    if let Some(saved) = saved {
+        let folder = app.path().app_data_dir().expect("finds the folder");
+        let text = json!({ "servers": saved }).to_string();
 
-    Ok(app)
+        fs::create_dir_all(&folder).expect("makes the folder");
+        fs::write(folder.join("servers.json"), text).expect("saves the servers");
+    }
+
+    prepare(app.handle()).expect("starts the app");
+
+    app
 }
 
 /// Reads the section `plugins.boards` that `write:config` writes for a team. The test of that script checks
@@ -88,22 +80,40 @@ pub async fn end_soon<End>(future: impl Future<Output = End>) -> End {
 
 impl TestApp {
     pub fn start(servers: &[&Server]) -> Self {
-        Self::start_in(TempDir::new().expect("makes a folder"), servers)
+        Self::start_with(&json!(servers), &json!({}))
     }
 
-    /// Ends the app and starts it again with the same servers and the same data folder.
-    pub fn restart(self) -> Self {
-        let servers = self.handle().state::<Servers>().inner().clone();
-        let folder = self.folder;
-
-        Self::start_in(folder, &servers.list().iter().collect::<Vec<_>>())
-    }
-
-    fn start_in(folder: TempDir, servers: &[&Server]) -> Self {
-        let servers: Value = servers.iter().copied().map(write_config).collect();
-        let app = build_app(folder.path(), &servers).expect("starts the app");
+    /// Starts with the text of the file of the servers, and with the section `plugins.boards`.
+    pub fn start_with(saved: &Value, section: &Value) -> Self {
+        let folder = TempDir::new().expect("makes a folder");
+        let app = build_app(folder.path(), Some(saved), section);
 
         Self { app, folder }
+    }
+
+    /// Ends the app and starts it again with the same data folder.
+    pub fn restart(self) -> Self {
+        let folder = self.folder;
+        let app = build_app(folder.path(), None, &json!({}));
+
+        Self { app, folder }
+    }
+
+    /// Runs an action while the app can save no file.
+    pub fn lock_data_folder(&self, action: impl FnOnce()) {
+        let folder = self
+            .handle()
+            .path()
+            .app_data_dir()
+            .expect("finds the folder");
+
+        let set_mode = |mode| {
+            fs::set_permissions(&folder, Permissions::from_mode(mode)).expect("sets the mode");
+        };
+
+        set_mode(0o500);
+        action();
+        set_mode(0o700);
     }
 
     pub fn handle(&self) -> &AppHandle<MockRuntime> {

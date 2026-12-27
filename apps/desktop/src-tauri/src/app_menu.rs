@@ -1,18 +1,30 @@
 use std::io::Write;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use tauri::menu::{
     AboutMetadata, CheckMenuItem, CheckMenuItemBuilder, Menu, MenuBuilder, MenuEvent, MenuItem,
     MenuItemBuilder, PredefinedMenuItem, Submenu, SubmenuBuilder, WINDOW_SUBMENU_ID,
 };
-use tauri::{AppHandle, Manager, Runtime, WebviewWindow, Wry};
+use tauri::path::BaseDirectory;
+use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindow, Wry};
+use tauri_plugin_opener::open_path;
 
 use crate::appearance::{self, Appearance};
 use crate::page_zoom::{ZoomStep, zoom};
+use crate::server::Server;
 use crate::start_page::{self, Start};
 use crate::{board_menu, default_browser, opening, window};
 
 const SHOW_SERVERS: &str = "show-servers";
+const SHOW_ACKNOWLEDGEMENTS: &str = "show-acknowledgements";
+
+/// The licenses of the packages in the app. The build writes the file.
+const NOTICES_FILE: &str = "THIRD-PARTY-NOTICES.txt";
+
+/// The rest of the ID is the address of the server.
+const OPEN_SERVER_PREFIX: &str = "open-server:";
+
 const OPEN_IN_BROWSER: &str = "open-in-browser";
 const COPY_LINK: &str = "copy-link";
 const RELOAD: &str = "reload";
@@ -22,6 +34,11 @@ const ZOOM_OUT: &str = "zoom-out";
 const SYSTEM_APPEARANCE: &str = "system-appearance";
 const LIGHT_APPEARANCE: &str = "light-appearance";
 const DARK_APPEARANCE: &str = "dark-appearance";
+
+struct AcknowledgementsItem<R: Runtime>(MenuItem<R>);
+
+/// The menu with one item per server.
+struct ServerMenu<R: Runtime>(Submenu<R>);
 
 /// The items that need an open board.
 struct BoardItems<R: Runtime>(Vec<MenuItem<R>>);
@@ -68,12 +85,17 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .enabled(false)
         .build(app)?;
 
+    let servers = SubmenuBuilder::new(app, "Open Server").build()?;
+
+    app.manage(ServerMenu(servers.clone()));
+
     let file = SubmenuBuilder::new(app, "File")
         .item(
             &MenuItemBuilder::with_id(SHOW_SERVERS, "Show All Servers")
                 .accelerator("CmdOrCtrl+O")
                 .build(app)?,
         )
+        .item(&servers)
         .item(&open_in_browser)
         .separator()
         .close_window()
@@ -126,6 +148,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&PredefinedMenuItem::bring_all_to_front(app, None)?)
         .build()?;
 
+    append_acknowledgements(app, &board_menus.help)?;
+
     let mut board_items = board_menus.items;
 
     board_items.extend([open_in_browser, copy_link, actual_size, zoom_in, zoom_out]);
@@ -142,6 +166,73 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &board_menus.help,
         ])
         .build()
+}
+
+fn append_acknowledgements<R: Runtime>(app: &AppHandle<R>, help: &Submenu<R>) -> tauri::Result<()> {
+    let item = MenuItemBuilder::with_id(SHOW_ACKNOWLEDGEMENTS, "Acknowledgements")
+        .enabled(false)
+        .build(app)?;
+
+    help.append(&PredefinedMenuItem::separator(app)?)?;
+    help.append(&item)?;
+    app.manage(AcknowledgementsItem(item));
+
+    Ok(())
+}
+
+/// Turns the item on in an app that has the file. The app of a developer has none, because only the build of the
+/// bundle writes it. The menu exists before the app knows its resources, so this comes later.
+pub fn enable_acknowledgements<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let Some(item) = app.try_state::<AcknowledgementsItem<R>>() else {
+        return Ok(());
+    };
+
+    item.0.set_enabled(find_notices(app)?.exists())
+}
+
+fn find_notices<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<PathBuf> {
+    app.path().resolve(NOTICES_FILE, BaseDirectory::Resource)
+}
+
+fn show_acknowledgements<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    open_path(find_notices(app)?, None::<&str>).map_err(|error| tauri::Error::Anyhow(error.into()))
+}
+
+/// Writes the menu of the servers again. Command-1 to Command-9 open the first ones.
+pub fn list_servers<R: Runtime>(app: &AppHandle<R>, servers: &[Server]) {
+    let Some(menu) = app.try_state::<ServerMenu<R>>() else {
+        return;
+    };
+
+    if let Err(error) = write_server_items(app, &menu.0, servers) {
+        log::warn!("The menu of the servers did not change: {error}");
+    }
+}
+
+fn write_server_items<R: Runtime>(
+    app: &AppHandle<R>,
+    menu: &Submenu<R>,
+    servers: &[Server],
+) -> tauri::Result<()> {
+    while menu.remove_at(0)?.is_some() {}
+
+    for (server, number) in servers.iter().zip(1..) {
+        let id = format!("{OPEN_SERVER_PREFIX}{}", server.address);
+        let mut item = MenuItemBuilder::with_id(id, write_item_text(&server.name()));
+
+        if number <= 9 {
+            item = item.accelerator(format!("CmdOrCtrl+{number}"));
+        }
+
+        menu.append(&item.build(app)?)?;
+    }
+
+    Ok(())
+}
+
+/// The text of an item reads one `&` as the mark of a key, and drops it.
+fn write_item_text(name: &str) -> String {
+    name.replace('&', "&&")
 }
 
 fn build_appearance_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
@@ -211,9 +302,15 @@ pub fn run_item(app: &AppHandle<Wry>, event: &MenuEvent) {
 
             Ok(())
         }
+        SHOW_ACKNOWLEDGEMENTS => show_acknowledgements(&app),
         SYSTEM_APPEARANCE => change_appearance(&app, Appearance::System),
         LIGHT_APPEARANCE => change_appearance(&app, Appearance::Light),
         DARK_APPEARANCE => change_appearance(&app, Appearance::Dark),
+        id if id.starts_with(OPEN_SERVER_PREFIX) => {
+            open_server(app, id);
+
+            Ok(())
+        }
         id => {
             window::find_focused_board(&app).map_or(Ok(()), |(_, board)| run_board_item(&board, id))
         }
@@ -222,6 +319,21 @@ pub fn run_item(app: &AppHandle<Wry>, event: &MenuEvent) {
     if let Err(error) = ran {
         log::error!("The menu item {} failed: {error}", event.id().as_ref());
     }
+}
+
+fn open_server(app: AppHandle<Wry>, id: &str) {
+    let Some(address) = id
+        .strip_prefix(OPEN_SERVER_PREFIX)
+        .and_then(|address| address.parse::<Url>().ok())
+    else {
+        return;
+    };
+
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = start_page::open_server(&app, &address).await {
+            log::error!("The server did not open: {error}");
+        }
+    });
 }
 
 async fn reload(app: &AppHandle<Wry>) -> tauri::Result<()> {
@@ -280,4 +392,14 @@ pub fn change_appearance<R: Runtime>(
     }
 
     mark_appearance(app, appearance)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_item_text;
+
+    #[test]
+    fn keeps_each_sign_of_a_name() {
+        assert_eq!(write_item_text("Design & Build"), "Design && Build");
+    }
 }

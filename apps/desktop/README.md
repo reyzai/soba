@@ -26,7 +26,7 @@ it. The app has no update of its own yet, and no release build. Before the first
 
 A build of the app needs `--config` for `src-tauri/tauri.bundle.conf.json` and `src-tauri/gen/team.conf.json`, as
 the scripts above have it. The first file puts the sign-in tool and the credits into the app, and the second one
-the servers. The checks and the tests of the crate run without the tool.
+the board of this Mac and the screen sizes. The checks and the tests of the crate run without the tool.
 
 ## The windows
 
@@ -40,7 +40,7 @@ person can use two teams side by side. A server that is open already comes to th
   servers, up to the height of the display. Then the list scrolls. `board` is the template of each board window,
   and not the label of one.
 - The label of a board window is `board-<id>`. The ID is random, and `servers.json` keeps it for the next start.
-  `src-tauri/src/server_ids.rs` holds the reason.
+  A server that a person removes and adds again gets a new ID, so no right and no web data of the old one reaches it.
 - The menu bar belongs to the window with the focus. The zoom belongs to its window, and the appearance to the app.
 - With two displays of different scales, a window can open at a wrong place. That is
   [an open bug of the window library](https://github.com/tauri-apps/tao/issues/816), and the app does not work
@@ -50,18 +50,47 @@ person can use two teams side by side. A server that is open already comes to th
 - A board that opens by itself at the start shows no start page, unless it takes longer than about a second.
 
 The log is `~/Library/Logs/ai.reyz.soba/Soba.log`. It names each navigation and link that the app
-refused. The last board of each server, the appearance and the places of the board windows are in
+refused. The servers, the last board of each one, the appearance and the places of the board windows are in
 `~/Library/Application Support/ai.reyz.soba`.
 
-## Change the name, the icon or the servers
+## The servers
 
-The servers and the screen sizes come from `soba.config.json` in the root. `write:config` puts them into the
+The app is the same for each team, so no build names a server. A person adds the server of the team with its address,
+and the board of this Mac is there from the first start. `src-tauri/src/server_list.rs` keeps the list in
+`servers.json`, in the order of the person. No secret stands in it. `src-tauri/src/server_file.rs` writes the file as a
+whole and then puts it in the place of the old one, so a stop in the middle leaves the old list.
+
+1. **Add Server** takes an address such as `design.acme.com`, and always asks it over `https`.
+   `src-tauri/src/access_metadata.rs` reads who signs the people in, and `src-tauri/src/new_server.rs` keeps the answer.
+2. The app shows the host of the team, and saves the server only after a press on "Add".
+3. The sign-in starts. After it, the app asks `GET /api/server` for the name of the server. An older server has no such
+   route and still lists its boards at `GET /api/boards`, so it stays under the name of its host, and the app asks for its
+   name again at each open. A new website with neither of them is not Soba, and goes out of the list again. The app never
+   takes out a server that the person had before.
+
+- An address with a `*` or another sign of a pattern is refused, because a right for it would open to every host that
+  fits. The app skips such an address in `servers.json`, and so an entry that it cannot read or that stands twice. It
+  then keeps the old file as `servers.backup-<time>.json` beside it, because the ID and the address in an entry lead to
+  the web data and the token.
+- A name loses each sign without a picture and each one that changes the direction of the text, so it cannot look like
+  another name. The list shows the end of a long host, and "Add Server" shows the whole one.
+- The menu of a row has Rename, Move Up, Move Down and Remove. A drag moves a row too: its place in the list stays empty
+  until the drop, and a drag to the edge scrolls a long list. The order is the one of File > Open Server, where
+  Command-1 to Command-9 open the first nine. A new name is for this Mac only.
+- When the same team makes a new application in Access, its audience tag changes. The next sign-in saves the new one. When
+  the address belongs to another team, the app stops and asks the person to remove the server and to add it again.
+  Without any Access in front of it, the app opens nothing.
+- **Remove** closes the window, and deletes the token, the last board, the web data and then the entry. The token goes
+  before the row, so a server that comes back at once needs a new sign-in.
+  `src-tauri/src/removal.rs` goes on at the next start when the app ends in the middle. The boards and the comments stay
+  on the server.
+
+## Change the name, the icon or the sizes
+
+The board of this Mac and the screen sizes come from `soba.config.json` in the root. `write:config` puts them into the
 section `plugins.boards` of `src-tauri/gen/team.conf.json`, and `start` and `bundle:debug` run it first:
 
-- `server` is the server of the team. The app adds the board on this Mac, with `commands.start` as the command
-  that starts it.
-- `server.access` names the Cloudflare Access application: the host of the team's sign-in page, and the
-  application's audience tag. Only a server on this computer goes without it, and then the app has no sign-in.
+- `thisMac` is the board on this Mac, with `commands.start` as the command that starts it.
 - `viewports` lists the screen sizes of the Board menu.
 
 `scripts/team.conf.fixture.json` is such a file for the tests. `to-app-config.test.ts` checks that the script writes
@@ -75,11 +104,14 @@ it, and the tests of the crate check that the app reads it. So a field that gets
 `src-tauri/Credits.html` names the maker of Soba in the About window. macOS reads it from the app file, so
 `bun run start` in this folder shows the window without that line.
 
+Help > Acknowledgements opens `THIRD-PARTY-NOTICES.txt` in the resources of the app. The item is off in an app without the
+file.
+
 The icon's source is `src-tauri/icons/AppIcon.icon`. After a change, run
 `bun run --filter @soba/desktop icons`, which needs Xcode 26 or later.
 
 A server serves its board at its own host, and the product pages at `pages.<host>`. It lists its
-boards at `GET /api/boards`, so the app can tell that a board was deleted.
+boards at `GET /api/boards`, so the app can tell that a board was deleted. `GET /api/server` gives its name.
 
 ## How the board knows the app
 
@@ -168,8 +200,7 @@ No page can start a download, use the camera, or leave the two origins of its se
 site opens in the default browser.
 
 Two servers share nothing. Each window has a data store of its own, so the cookies, the storage and the service
-workers of one server never reach the other. An address with a `*` or another sign of a pattern gets no right, and the
-app does not start with it, because the right would open to every host that fits.
+workers of one server never reach the other.
 
 A page can open a link or a window only after a press of the person, and `WebKit` counts the press
 itself. The rules that hold against hostile code are in `navigation.rs` and `window.rs`. The page
@@ -187,8 +218,15 @@ to macOS, so quit an installed Soba before it. `tauri-plugin-single-instance` do
 `/tmp/ai_reyz_soba_si.sock`.
 
 - Before each sign-in the app asks both hosts of the server for the signed answer of Access, as the tool itself does. It
-  names the team and the audience of the application. When one of them is not the known one, no sign-in starts.
+  names the team and the audience of the application. When the team is not the known one, no sign-in starts.
   `src-tauri/src/access_metadata.rs` holds the checks.
+- The app asks the same before each request with a token: at an open, at a reload, for each row of the list and after a
+  sign-in. So none of these steps gives a token to a host that went to another owner. An open board has no such check:
+  its session cookie goes to the host until a reload or until the board closes. The check took about 0.4 seconds on
+  one Mac, and it replaced a request without a token of 0.2 seconds. Each step waits 8 seconds at most. When no answer
+  comes or Cloudflare fails, the server counts as not reachable, and an open board stays as it is until a reload.
+- Access signs its answer again for each request. The app takes one that is 10 minutes old at most, so nobody can use an
+  answer from an earlier owner of the host. The clock of the Mac can be 10 minutes fast or 5 minutes slow.
 - The app takes the token from the output of the tool, and saves it in the login keychain. The item has the
   bundle ID as its name, and the address of the server as its account.
 - The tool writes its tokens to files, and one of them opens each application of the team. So it gets a home

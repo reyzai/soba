@@ -86,28 +86,9 @@
     "server": {
       "type": "object",
       "properties": {
-        "access": {
-          "type": "object",
-          "properties": {
-            "audience": {
-              "type": "string",
-              "minLength": 1,
-              "description": "The audience tag of the Access application."
-            },
-            "teamHost": {
-              "type": "string",
-              "format": "hostname",
-              "pattern": "^(?=.{1,253}\\.?$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[-0-9a-zA-Z]{0,61}[0-9a-zA-Z])?)*\\.?$",
-              "description": "The host of the team's sign-in page, such as acme.cloudflareaccess.com."
-            }
-          },
-          "required": ["audience", "teamHost"],
-          "additionalProperties": false,
-          "description": "The Cloudflare Access application in front of the server."
-        },
         "address": {
           "type": "string",
-          "pattern": "^(?:https:\\/\\/[\\da-z](?:[\\d.a-z-]*[\\da-z])?|http:\\/\\/(?:127\\.0\\.0\\.1|localhost))(?::\\d+)?$",
+          "pattern": "^(?:https:\\/\\/[\\da-z](?:[\\da-z-]*[\\da-z])?(?:\\.[\\da-z](?:[\\da-z-]*[\\da-z])?)*|http:\\/\\/(?:127\\.0\\.0\\.1|localhost))(?::\\d+)?$",
           "description": "Where people share their boards, such as https://design.example.com."
         },
         "name": {

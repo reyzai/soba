@@ -14,8 +14,8 @@ use uuid::Uuid;
 use crate::appearance::Appearance;
 use crate::navigation::{BoardPages, NavigationPolicy, decide_policy, is_start_page};
 use crate::page_zoom::PageZoom;
-use crate::server::{Server, Servers};
-use crate::server_ids::ServerIds;
+use crate::server::Server;
+use crate::server_list::Servers;
 use crate::window_frame::{Frame, center, find_free_place, fit};
 use crate::{default_browser, last_view, opening, start_page, symbols};
 
@@ -51,13 +51,17 @@ pub fn find_start<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
 pub fn find_boards<R: Runtime>(app: &AppHandle<R>) -> Vec<(Server, WebviewWindow<R>)> {
     app.state::<Servers>()
         .list()
-        .iter()
-        .filter_map(|server| Some((server.clone(), find_board(app, server)?)))
+        .into_iter()
+        .filter_map(|server| {
+            let board = find_board(app, &server)?;
+
+            Some((server, board))
+        })
         .collect()
 }
 
 pub fn find_board<R: Runtime>(app: &AppHandle<R>, server: &Server) -> Option<WebviewWindow<R>> {
-    let label = write_label(app.state::<ServerIds>().find(server)?);
+    let label = write_label(server.id);
 
     app.get_webview_window(&label)
         .filter(|_| app.state::<BoardPages>().is_open(&label))
@@ -104,18 +108,13 @@ pub fn grant_board_permissions<R: Runtime>(
     app: &AppHandle<R>,
     server: &Server,
 ) -> tauri::Result<()> {
-    let id = app
-        .state::<ServerIds>()
-        .find(server)
-        .ok_or(tauri::Error::WindowNotFound)?;
-
     let origin = server
         .board_origin()
         .ok_or(tauri::Error::InvalidWebviewUrl(
             "the address of a server names one host",
         ))?;
 
-    let label = write_label(id);
+    let label = write_label(server.id);
 
     let capability = CapabilityBuilder::new(&label)
         .local(false)
@@ -149,18 +148,44 @@ pub fn open_start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow
     Ok(start)
 }
 
+/// Gives the window of each server the name of the server. The menu bar lists the windows by it.
+pub fn write_titles<R: Runtime>(app: &AppHandle<R>) {
+    for (server, board) in find_boards(app) {
+        if let Err(error) = board.set_title(&server.name()) {
+            log::warn!("The window did not take the name of its server: {error}");
+        }
+    }
+}
+
+/// Gives the start window the height for a number of servers.
+pub fn fit_start<R: Runtime>(app: &AppHandle<R>, servers: usize) {
+    let Some(start) = find_start(app) else {
+        return;
+    };
+
+    let fitted = start
+        .scale_factor()
+        .and_then(|scale| {
+            let mut size = start.inner_size()?.to_logical::<f64>(scale);
+
+            size.height = start_page::find_height(servers);
+
+            start.set_size(size)
+        })
+        .and_then(|()| fit_to_displays(&start));
+
+    if let Err(error) = fitted {
+        log::warn!("The start window did not change its height: {error}");
+    }
+}
+
 /// Opens the window of a server with no page yet, so it can get its cookies first. It stays hidden, at the
 /// place and the size of the last time. A board of another server that still loads closes.
 pub fn open_board<R: Runtime>(
     app: &AppHandle<R>,
     server: &Server,
 ) -> tauri::Result<WebviewWindow<R>> {
-    let id = app
-        .state::<ServerIds>()
-        .find(server)
-        .ok_or(tauri::Error::WindowNotFound)?;
-
-    let label = write_label(id);
+    let label = write_label(server.id);
     let open = find_board(app, server);
 
     close_hidden_boards(app, |hidden| hidden.address != server.address);
@@ -170,7 +195,7 @@ pub fn open_board<R: Runtime>(
         return Ok(board);
     }
 
-    let config = write_board_config(read_config(app, BOARD_TEMPLATE)?, id)?;
+    let config = write_board_config(read_config(app, BOARD_TEMPLATE)?, server.id)?;
     let board = build(app, &config, Some(server))?;
 
     fit_to_displays(&board)?;
@@ -339,7 +364,7 @@ fn build<R: Runtime>(
 ) -> tauri::Result<WebviewWindow<R>> {
     let navigating = app.clone();
     let own_server = server.cloned();
-    let title = server.map_or_else(|| &app.package_info().name, |server| &server.name);
+    let title = server.map_or_else(|| app.package_info().name.clone(), Server::name);
 
     // The config sets the place of the traffic lights on the window too. The builder sets it on the
     // web view alone, and the lights then jump back with each new title.

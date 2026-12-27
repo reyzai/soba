@@ -6,15 +6,16 @@ use tokio::time::sleep;
 
 use crate::navigation::OngoingNavigation;
 use crate::open_error::OpenError;
+use crate::server_list::Servers;
 use crate::sign_in::RunningSignIn;
 use crate::{last_view, window};
 
 /// The height of a server in the list. The page gets it with its first state.
 pub const ROW_HEIGHT: u32 = 60;
 
-/// The rest of the page: the icon, the name and an even space above and below. With one row, there is
-/// room for the longest notice.
-const HEIGHT_WITHOUT_ROWS: u32 = 360;
+/// The rest of the page: the icon, the name, the row that adds a server, and an even space above and below. With
+/// one server, there is room for the longest notice and for the form of a new server.
+const HEIGHT_WITHOUT_ROWS: u32 = 404;
 
 /// A board takes about this long to open. The start page would only flash before it.
 const OPENING_TIME: Duration = Duration::from_millis(1200);
@@ -62,6 +63,19 @@ pub fn launch<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     });
 
     Ok(())
+}
+
+/// Shows the board of a server. One that is open comes to the front as it is.
+pub async fn open_server<R: Runtime>(app: &AppHandle<R>, address: &Url) -> tauri::Result<()> {
+    let Some(server) = app.state::<Servers>().find(address) else {
+        return Ok(());
+    };
+
+    if window::return_to_board(app, &server)? {
+        return Ok(());
+    }
+
+    show(app, Start::Server(server.address)).await
 }
 
 /// Shows the start page. A sign-in that the page started ends, and so does a board that still loads. The open

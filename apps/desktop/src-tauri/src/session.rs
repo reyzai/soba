@@ -4,7 +4,6 @@ use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
 use crate::open_error::OpenError;
 use crate::server::Server;
-use crate::server_check::ServerState;
 use crate::sign_in::RunningSignIn;
 use crate::start_page::{self, Start};
 use crate::{credentials, opening, sign_in, window};
@@ -22,20 +21,18 @@ pub async fn renew<R: Runtime>(
         return Err(OpenError::SignedOut);
     }
 
-    sign_in::sign_in(board, server).await?;
+    let server = sign_in::sign_in(board, server).await?;
 
-    let (state, saved) = opening::check_with_token(app, server).await;
-
-    match state {
-        ServerState::AccountRefused => return Err(OpenError::AccountRefused),
-        ServerState::Failing { status } => return Err(OpenError::Failing { status }),
-        ServerState::Ready { .. } => {}
-        ServerState::SignedOut => return Err(OpenError::SignInFailed),
-        ServerState::Unreachable => return Err(OpenError::Unreachable),
-    }
+    let (_, saved) =
+        opening::check_with_token(app, &server)
+            .await
+            .map_err(|error| match error {
+                OpenError::SignedOut => OpenError::SignInFailed,
+                error => error,
+            })?;
 
     match saved {
-        Some(saved) => credentials::set_cookies(app, server, &saved).await,
+        Some(saved) => credentials::set_cookies(app, &server, &saved).await,
         None => Ok(()),
     }
 }
@@ -91,10 +88,7 @@ mod tests {
         let app = TestApp::start(&[server]);
         let item = TestItem::new(&app, server);
 
-        item.0
-            .write(&write_token(&json!(AUDIENCE)))
-            .await
-            .expect("saves the token");
+        item.save_token().await;
 
         (app, item)
     }
@@ -108,10 +102,7 @@ mod tests {
         let items = servers.each_ref().map(|server| TestItem::new(&app, server));
 
         for item in &items {
-            item.0
-                .write(&write_token(&json!(AUDIENCE)))
-                .await
-                .expect("saves the token");
+            item.save_token().await;
         }
 
         (app, servers, items)
@@ -184,9 +175,9 @@ mod tests {
         let (app, item) = start_signed_in(&server).await;
         app.open_board(&server, server.address.clone());
 
-        let saved = credentials::read(app.handle(), &server)
-            .await
-            .expect("reads the token");
+        let sign_outs = credentials::count_sign_outs(app.handle(), &server).await;
+        let token = item.0.read().await.expect("reads the token");
+        let saved = SessionToken { token, sign_outs };
 
         end(app.handle(), &server).await.expect("signs out");
 
@@ -241,7 +232,7 @@ mod tests {
         let both = async { tokio::join!(save_token(app.handle(), &server, token), sign_out) };
         let (signed_in, ()) = end_soon(both).await;
 
-        assert_eq!(signed_in, Err(OpenError::SignedOut));
+        assert_eq!(signed_in.err(), Some(OpenError::SignedOut));
         assert!(item.0.read().await.is_none());
     }
 

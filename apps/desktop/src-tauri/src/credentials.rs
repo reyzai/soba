@@ -11,10 +11,11 @@ use tauri::{AppHandle, Manager, Runtime, Url};
 use tokio::sync::Mutex;
 
 use crate::access_cookies;
+use crate::access_metadata::{self, MetadataError, confirm_access};
 use crate::access_token::AccessToken;
 use crate::keychain_item::KeychainItem;
 use crate::open_error::OpenError;
-use crate::server::Server;
+use crate::server::{Access, Server};
 
 /// The number of sign-outs of each server since the app started.
 #[derive(Default)]
@@ -38,11 +39,40 @@ pub async fn count_sign_outs<R: Runtime>(app: &AppHandle<R>, server: &Server) ->
     *find_lock(app, server).await.lock().await
 }
 
-pub async fn read<R: Runtime>(app: &AppHandle<R>, server: &Server) -> Option<SessionToken> {
-    let sign_outs = count_sign_outs(app, server).await;
-    let token = KeychainItem::new(app, server).read().await?;
+/// Reads the token for a request to a server, or nothing for a server without Access.
+///
+/// # Errors
+///
+/// Fails when Access no longer protects the host for the team that the app knows, so no other owner of the host gets
+/// a token. `SignedOut` when there is none.
+pub async fn read<R: Runtime>(
+    app: &AppHandle<R>,
+    server: &Server,
+) -> Result<Option<SessionToken>, OpenError> {
+    let answer = access_metadata::read(server.address.clone());
 
-    Some(SessionToken { token, sign_outs })
+    read_for_team(app, server, answer).await
+}
+
+async fn read_for_team<R: Runtime>(
+    app: &AppHandle<R>,
+    server: &Server,
+    answer: impl Future<Output = Result<Access, MetadataError>>,
+) -> Result<Option<SessionToken>, OpenError> {
+    let Some(access) = server.access() else {
+        return Ok(None);
+    };
+
+    confirm_access(answer.await, access)?;
+
+    let sign_outs = count_sign_outs(app, server).await;
+
+    let token = KeychainItem::new(app, server)
+        .read()
+        .await
+        .ok_or(OpenError::SignedOut)?;
+
+    Ok(Some(SessionToken { token, sign_outs }))
 }
 
 /// Saves the token of a sign-in in the Keychain.
@@ -100,15 +130,20 @@ pub async fn set_cookies<R: Runtime>(
 
 /// Deletes the credentials. After a failure, a second call deletes what is still there.
 pub async fn delete<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<()> {
+    delete_token(app, server).await?;
+
+    access_cookies::delete(app, server)
+}
+
+/// Deletes the token in the Keychain. After that, only a new sign-in brings a part of the session back.
+pub async fn delete_token<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<()> {
     let lock = find_lock(app, server).await;
     let mut sign_outs = lock.lock().await;
 
     // It counts before the first delete, so no write that waits for the lock brings a part back.
     *sign_outs += 1;
 
-    KeychainItem::new(app, server).delete().await?;
-
-    let deleted = access_cookies::delete(app, server);
+    let deleted = KeychainItem::new(app, server).delete().await;
 
     drop(sign_outs);
 
@@ -119,4 +154,68 @@ fn report_failed_save(error: &tauri::Error) -> OpenError {
     log::error!("The sign-in was not saved: {error}");
 
     OpenError::SignInFailed
+}
+
+#[cfg(test)]
+mod tests {
+    use std::future::ready;
+
+    use super::read_for_team;
+    use crate::access_metadata::MetadataError;
+    use crate::access_token::tests::protect;
+    use crate::keychain_item::tests::TestItem;
+    use crate::open_error::OpenError;
+    use crate::server::Access;
+    use crate::stand_in::StandIn;
+    use crate::test_app::TestApp;
+
+    #[tokio::test]
+    async fn gives_the_token_only_while_the_host_belongs_to_the_team_that_the_app_knows() {
+        let server = protect("https://design.example.com");
+        let app = TestApp::start(&[&server]);
+        let item = TestItem::new(&app, &server);
+        let known = server.access().expect("has an application");
+
+        let stranger = Access {
+            team_host: "other.cloudflareaccess.com".to_owned(),
+            ..known.clone()
+        };
+
+        let read = async |answer| {
+            read_for_team(app.handle(), &server, ready(answer))
+                .await
+                .map(|session| session.is_some())
+        };
+
+        assert_eq!(read(Ok(known.clone())).await, Err(OpenError::SignedOut));
+
+        item.save_token().await;
+
+        assert_eq!(read(Ok(known.clone())).await, Ok(true));
+
+        for (answer, error) in [
+            (
+                Ok(stranger),
+                OpenError::TeamChanged {
+                    team_host: "other.cloudflareaccess.com".to_owned(),
+                },
+            ),
+            (Err(MetadataError::NotProtected), OpenError::NotProtected),
+            (Err(MetadataError::Invalid), OpenError::NotProtected),
+            (Err(MetadataError::Unreachable), OpenError::Unreachable),
+        ] {
+            assert_eq!(read(answer).await, Err(error));
+        }
+    }
+
+    #[tokio::test]
+    async fn reads_no_token_for_a_server_without_access() {
+        let server = StandIn::name_server(1);
+        let app = TestApp::start(&[&server]);
+        let answer = ready(Err(MetadataError::NotProtected));
+
+        let session = read_for_team(app.handle(), &server, answer).await;
+
+        assert_eq!(session.map(|session| session.is_some()), Ok(false));
+    }
 }

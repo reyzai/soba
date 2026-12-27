@@ -63,7 +63,7 @@ pub mod tests {
     use serde_json::{Value, json};
 
     use super::AccessToken;
-    use crate::server::Server;
+    use crate::server::{Access, Server};
 
     pub const AUDIENCE: &str = "the-audience-of-the-team";
 
@@ -80,12 +80,12 @@ pub mod tests {
     }
 
     pub fn protect(address: &str) -> Server {
-        serde_json::from_value(json!({
-            "name": "Team",
-            "address": address,
-            "access": { "teamHost": "team.cloudflareaccess.com", "audience": AUDIENCE },
-        }))
-        .expect("reads the server")
+        let access = Access {
+            team_host: "team.cloudflareaccess.com".to_owned(),
+            audience: AUDIENCE.to_owned(),
+        };
+
+        Server::new(address.parse().expect("parses the address"), Some(access))
     }
 
     fn parse(audience: &Value) -> AccessToken {
@@ -114,11 +114,8 @@ pub mod tests {
 
     #[test]
     fn reaches_no_server_without_access() {
-        let server: Server = serde_json::from_value(json!({
-            "name": "Open",
-            "address": "https://design.example.com",
-        }))
-        .expect("reads the server");
+        let address = "https://design.example.com".parse();
+        let server = Server::new(address.expect("parses the address"), None);
 
         assert_eq!(parse(&json!(AUDIENCE)).expose(&server), None);
     }

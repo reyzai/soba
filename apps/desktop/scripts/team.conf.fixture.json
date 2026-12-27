@@ -1,19 +1,12 @@
 {
   "plugins": {
     "boards": {
-      "servers": [
-        {
-          "address": "https://design.example.com",
-          "name": "Shop design",
-          "access": { "teamHost": "acme.cloudflareaccess.com", "audience": "0123456789abcdef" }
-        },
-        {
-          "address": "http://localhost:6013",
-          "name": "This Mac",
-          "startCommand": "bun run start"
-        }
-      ],
-      "sizes": [{ "label": "Phone", "name": "phone" }]
+      "sizes": [{ "label": "Phone", "name": "phone" }],
+      "thisMac": {
+        "address": "http://localhost:6013",
+        "name": "This Mac",
+        "startCommand": "bun run start"
+      }
     }
   }
 }

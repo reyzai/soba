@@ -12,11 +12,15 @@ use reqwest::Client;
 use serde::Deserialize;
 use tauri::Url;
 
-use crate::server::{Access, Server};
-use crate::server_check::{build_client, read_body};
+use crate::open_error::OpenError;
+use crate::server::{Access, find_pages_address};
+use crate::server_check::{build_client, is_fault, read_body};
 
 const TEAM_DOMAIN: &str = ".cloudflareaccess.com";
-const MAX_AGE_SECONDS: u64 = 24 * 60 * 60;
+
+/// Access signs a new answer for each request. A short age keeps an earlier owner's answer from a host that went to
+/// another one, and still lets a Mac pass whose clock is a few minutes wrong.
+const MAX_AGE_SECONDS: u64 = 10 * 60;
 const CLOCK_SKEW_SECONDS: u64 = 5 * 60;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -39,15 +43,35 @@ struct Claims {
     kind: String,
 }
 
-/// Reads the application that protects the boards of a server and their pages.
-pub async fn read(server: &Server) -> Result<Access, MetadataError> {
-    let pages = server.pages_address().ok_or(MetadataError::Invalid)?;
+/// Gives the application of the host when it still belongs to the team that the app knows. A team can make its
+/// application again, which gives it another audience. A host can also go to another owner, and a sign-in or a
+/// token there would name the person to a stranger.
+pub fn confirm_access(
+    answer: Result<Access, MetadataError>,
+    known: &Access,
+) -> Result<Access, OpenError> {
+    match answer {
+        Ok(access) if access.team_host == known.team_host => Ok(access),
+        Ok(Access { team_host, .. }) => {
+            log::error!("The server now has the team {team_host}");
+
+            Err(OpenError::TeamChanged { team_host })
+        }
+        Err(MetadataError::Unreachable) => Err(OpenError::Unreachable),
+        Err(error) => {
+            log::error!("Access did not prove the application of the server: {error:?}");
+
+            Err(OpenError::NotProtected)
+        }
+    }
+}
+
+/// Reads the application that protects the boards at an address and their pages.
+pub async fn read(address: Url) -> Result<Access, MetadataError> {
+    let pages = find_pages_address(&address).ok_or(MetadataError::Invalid)?;
     let client = build_client().map_err(|_| MetadataError::Unreachable)?;
 
-    let (board, pages) = tokio::join!(
-        read_host(&client, &server.address),
-        read_host(&client, &pages)
-    );
+    let (board, pages) = tokio::join!(read_host(&client, &address), read_host(&client, &pages));
 
     find_common(board, pages)
 }
@@ -74,7 +98,8 @@ fn find_common(
 async fn read_host(client: &Client, address: &Url) -> Result<Access, MetadataError> {
     let host = address.host_str().ok_or(MetadataError::Invalid)?;
     let token = fetch_metadata(client, address).await?;
-    let keys = fetch_keys(client, &read_team_host(&token)?).await?;
+    let team_host = read_team_host(&token)?;
+    let keys = fetch_keys(client, &format!("https://{team_host}/cdn-cgi/access/certs")).await?;
 
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -94,24 +119,35 @@ async fn fetch_metadata(client: &Client, address: &Url) -> Result<String, Metada
         .await
         .map_err(|_| MetadataError::Unreachable)?;
 
+    // Cloudflare can fail or limit the requests before Access answers.
+    let missing = if is_fault(answer.status()) {
+        MetadataError::Unreachable
+    } else {
+        MetadataError::NotProtected
+    };
+
     answer
         .headers()
         .get("cf-access-metadata")
         .and_then(|token| token.to_str().ok())
         .map(str::to_owned)
-        .ok_or(MetadataError::NotProtected)
+        .ok_or(missing)
 }
 
-async fn fetch_keys(client: &Client, team_host: &str) -> Result<JwkSet, MetadataError> {
+async fn fetch_keys(client: &Client, address: &str) -> Result<JwkSet, MetadataError> {
     let answer = client
-        .get(format!("https://{team_host}/cdn-cgi/access/certs"))
+        .get(address)
         .send()
         .await
         .map_err(|_| MetadataError::Unreachable)?;
 
-    let keys = read_body(answer).await.ok_or(MetadataError::Unreachable)?;
-
-    serde_json::from_slice(&keys).map_err(|_| MetadataError::Invalid)
+    // The host is one of Access, so an answer with no keys is a fault of Cloudflare.
+    read_body(answer)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|keys| serde_json::from_slice(&keys).ok())
+        .ok_or(MetadataError::Unreachable)
 }
 
 /// The team whose keys can prove the answer. Nothing is proved yet.
@@ -174,15 +210,17 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{
-        MetadataError, fetch_metadata, find_access, find_common, read_signed_claims, read_team_host,
+        MetadataError, confirm_access, fetch_keys, fetch_metadata, find_access, find_common,
+        read_signed_claims, read_team_host,
     };
+    use crate::open_error::OpenError;
     use crate::server::Access;
     use crate::server_check::build_client;
     use crate::stand_in::{StandIn, write_answer};
 
     const HOST: &str = "design.example.com";
     const NOW: u64 = 1_800_000_000;
-    const DAY: u64 = 24 * 60 * 60;
+    const MINUTE: u64 = 60;
 
     /// The signing key of a team.
     struct Team {
@@ -226,6 +264,13 @@ mod tests {
         find_access(read_signed_claims(token, keys)?, HOST, NOW)
     }
 
+    fn name(team_host: &str, audience: &str) -> Access {
+        Access {
+            team_host: team_host.to_owned(),
+            audience: audience.to_owned(),
+        }
+    }
+
     fn write_claims() -> Value {
         json!({
             "app_hostname": HOST,
@@ -253,7 +298,7 @@ mod tests {
             audience: "the-audience-of-the-team".to_owned(),
         };
 
-        for written in [NOW, NOW - DAY, NOW + 5 * 60] {
+        for written in [NOW, NOW - 10 * MINUTE, NOW + 5 * MINUTE] {
             let token = team.sign(&change_claim("iat", json!(written)));
 
             assert_eq!(
@@ -272,8 +317,8 @@ mod tests {
             ("hostname", json!("design.other.com")),
             ("type", json!("no_match")),
             ("aud", json!("")),
-            ("iat", json!(NOW - DAY - 1)),
-            ("iat", json!(NOW + 5 * 60 + 1)),
+            ("iat", json!(NOW - 10 * MINUTE - 1)),
+            ("iat", json!(NOW + 5 * MINUTE + 1)),
             ("iat", Value::Null),
             ("auth_domain", json!("acme.evil.test")),
             ("auth_domain", json!("cloudflareaccess.com")),
@@ -315,11 +360,6 @@ mod tests {
 
     #[test]
     fn takes_the_boards_and_their_pages_of_one_application_alone() {
-        let name = |team_host: &str, audience: &str| Access {
-            team_host: team_host.to_owned(),
-            audience: audience.to_owned(),
-        };
-
         let board = || name("acme.cloudflareaccess.com", "one");
 
         assert_eq!(find_common(Ok(board()), Ok(board())), Ok(board()));
@@ -338,6 +378,34 @@ mod tests {
                 Err(MetadataError::Unreachable)
             ),
             Err(MetadataError::NotProtected)
+        );
+    }
+
+    #[test]
+    fn goes_on_only_with_the_team_that_it_knows() {
+        let known = name("acme.cloudflareaccess.com", "one");
+        let confirm = |answer| confirm_access(answer, &known);
+
+        for audience in ["one", "two"] {
+            let access = name("acme.cloudflareaccess.com", audience);
+
+            assert_eq!(confirm(Ok(access.clone())), Ok(access));
+        }
+
+        assert_eq!(
+            confirm(Ok(name("other.cloudflareaccess.com", "one"))),
+            Err(OpenError::TeamChanged {
+                team_host: "other.cloudflareaccess.com".to_owned()
+            })
+        );
+
+        for error in [MetadataError::Invalid, MetadataError::NotProtected] {
+            assert_eq!(confirm(Err(error)), Err(OpenError::NotProtected));
+        }
+
+        assert_eq!(
+            confirm(Err(MetadataError::Unreachable)),
+            Err(OpenError::Unreachable)
         );
     }
 
@@ -398,5 +466,27 @@ mod tests {
         assert!(requests[0].starts_with("HEAD / "));
         assert!(requests[0].contains("cf-access-metadata-request: true"));
         assert_eq!(open.requests().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn does_not_take_a_fault_of_cloudflare_for_a_host_without_access() {
+        let client = build_client().expect("builds the client");
+
+        for status in ["429 Too Many Requests", "503 Service Unavailable"] {
+            let failing = StandIn::start(move |_| write_answer(status, "")).await;
+
+            assert_eq!(
+                fetch_metadata(&client, &failing.server().address).await,
+                Err(MetadataError::Unreachable),
+                "{status}"
+            );
+        }
+
+        let page = StandIn::start(|_| write_answer("200 OK", "<!doctype html>")).await;
+
+        assert_eq!(
+            fetch_keys(&client, page.server().address.as_str()).await,
+            Err(MetadataError::Unreachable)
+        );
     }
 }

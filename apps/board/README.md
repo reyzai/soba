@@ -391,7 +391,9 @@ language, the theme and the last place for each project apart. Every person of t
 - Its languages, sizes and page icons. Each version holds the ones that it was published with. When a version has none, or
   wrong ones, the board shows the ones of the server.
 - Its name, symbol, default branch and the commands that the board tells people to run. Only a publish of the default
-  branch changes them. Before its first publish, a new project has the commands of the server.
+  branch changes them. Before its first publish, a new project has the commands and the default branch of the server. CI
+  sets both with its first publish to the board of `defaultBranch`. A person cannot set them, because a person publishes
+  only their own live board.
 
 ### The default project
 
@@ -425,7 +427,8 @@ The board takes the new default branch only from the old one, so no other branch
 2. Publish once to the board of the **old** branch, in CI: `soba publish --board branch:master <prefix>=<folder>`.
 3. Rename the branch. From now on CI publishes to `branch:main`.
 
-When the old branch is gone already, step 2 still works from the new one. For the default project, change
+When the old branch is gone already, step 2 still works from the new one. The same steps correct a default branch that is
+wrong. `firstBoard` in `https://<your server>/api/projects` names the board of the stored one, for step 2. For the default project, change
 `BASELINE_BOARD` and `defaultBranch` in the config of the deployment instead, and deploy the server.
 
 ### The end of a project

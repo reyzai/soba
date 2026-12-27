@@ -40,6 +40,7 @@ const ENCODED_TEXT = z.string().transform(decodeURIComponent);
 
 // What the list shows of a record. R2 gives it without a request for each object.
 const METADATA = z.object({
+  // Empty for none.
   branch: ENCODED_TEXT,
   // Empty for none.
   command: ENCODED_TEXT,
@@ -81,7 +82,7 @@ function toMetadata(record: ProjectRecord): z.input<typeof METADATA> {
   const { commands, defaultBranch, name, symbol } = record;
 
   return {
-    branch: encodeURIComponent(defaultBranch),
+    branch: encodeURIComponent(defaultBranch ?? ''),
     command: encodeURIComponent(commands?.publish ?? ''),
     name: encodeURIComponent(name),
     symbol: symbol ?? '',
@@ -131,9 +132,14 @@ export class ProjectStore {
   // The board that the others of its project are compared with.
   public async findBaselineBoard(boardName: string): Promise<string> {
     const id = findProjectId(boardName);
-    const stored = id === null ? null : await this.#read(id);
 
-    return this.#toFirstBoard(id, stored?.record.defaultBranch ?? 'main');
+    if (id === null) {
+      return this.#env.BASELINE_BOARD;
+    }
+
+    const [stored, config] = await Promise.all([this.#read(id), readConfig(this.#env)]);
+
+    return this.#toFirstBoard(id, stored?.record.defaultBranch ?? config.defaultBranch);
   }
 
   // A person can publish any settings to a live board. So the commands to run, and what names the project, come
@@ -203,7 +209,7 @@ export class ProjectStore {
       return [
         {
           endedAt,
-          firstBoard: this.#toFirstBoard(boardProjectId, defaultBranch),
+          firstBoard: this.#toFirstBoard(boardProjectId, defaultBranch ?? config.defaultBranch),
           id,
           isDefault,
           name,
@@ -293,7 +299,9 @@ export class ProjectStore {
         return { error: 'OTHER_REPOSITORY' };
       }
 
-      return boardName === this.#toFirstBoard(findProjectId(boardName), record.defaultBranch)
+      const defaultBranch = record.defaultBranch ?? project.defaultBranch;
+
+      return boardName === this.#toFirstBoard(findProjectId(boardName), defaultBranch)
         ? { record: { ...toProjectSettings(project), repositories: record.repositories } }
         : { record };
     });
@@ -352,7 +360,7 @@ export class ProjectStore {
   }
 
   // The first publish names a new project. From another board than the one of the default branch it brings no
-  // command, and it says nothing about the default project, which the server knows.
+  // command and no default branch, and it says nothing about the default project, which the server knows.
   async #toFirstSettings(boardName: string, project: ProjectPublication): Promise<ProjectSettings> {
     const boardProjectId = findProjectId(boardName);
 
@@ -360,13 +368,10 @@ export class ProjectStore {
       return toProjectSettings(project);
     }
 
-    if (boardProjectId !== null) {
-      return { ...toProjectSettings(project), commands: null };
-    }
+    const publication =
+      boardProjectId === null ? { ...(await readConfig(this.#env)), id: project.id } : project;
 
-    const config = await readConfig(this.#env);
-
-    return { ...toProjectSettings({ ...config, id: project.id }), commands: null };
+    return { ...toProjectSettings(publication), commands: null, defaultBranch: null };
   }
 
   async #hasBoards(boardProjectId: string | null): Promise<boolean> {
@@ -464,7 +469,12 @@ export class ProjectStore {
 
         return [
           key.slice(PREFIX.length),
-          { defaultBranch: branch, name, publishCommand: command, symbol: symbol || null },
+          {
+            defaultBranch: branch || null,
+            name,
+            publishCommand: command,
+            symbol: symbol || null,
+          },
         ];
       }),
     );

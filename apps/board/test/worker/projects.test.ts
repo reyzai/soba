@@ -133,6 +133,29 @@ it('lets a person publish to their own live board of a project, and nobody else'
   expect(other.status).toBe(FORBIDDEN);
 });
 
+it('makes no project with the token of a person on the board of a branch', async () => {
+  const project = toProject('by-person');
+  const upload = await requestProjectVersion({ claims: ALICE, project });
+
+  const publish = await send(ALICE, `${toBoardPath('by-person:branch:main')}/versions/1/publish`, {
+    body: JSON.stringify({ project, repositories: [toHash('by-person')] }),
+    method: 'POST',
+  });
+
+  expect(upload.status).toBe(FORBIDDEN);
+  expect(publish.status).toBe(FORBIDDEN);
+
+  await requireOk(
+    await publishToProject({
+      files: PAGE,
+      project: toProject('by-person', { name: 'By CI' }),
+      repositories: [toHash('another')],
+    }),
+  );
+
+  expect(await findProject('by-person')).toMatchObject({ name: 'By CI' });
+});
+
 it.each([
   ['a path part', '..:branch:main'],
   ['a slash', 'a/b:branch:main'],
@@ -348,7 +371,34 @@ describe('Only the default branch that the project has changes it', () => {
     expect(await findProject(id)).toMatchObject({ firstBoard: `${id}:branch:main`, name: id });
   });
 
-  it('which is how a team changes its default branch', async () => {
+  it.each([
+    ['live-first', 'live board of a person', ALICES_BOARD, ALICE],
+    ['feature-first', 'branch', 'branch:feat/menu', CI],
+  ])('and %s gets it from CI, not from the first %s', async (...options) => {
+    const [id, , board, claims] = options;
+    const first = toProject(id, { defaultBranch: 'wrong', name: 'First' });
+
+    await requireOk(
+      await publishToProject({ board: `${id}:${board}`, claims, files: PAGE, project: first }),
+    );
+
+    expect(await findProject(id)).toMatchObject({ firstBoard: `${id}:branch:main` });
+
+    await requireOk(
+      await publishToProject({
+        board: `${id}:branch:trunk`,
+        files: PAGE,
+        project: toProject(id, { defaultBranch: 'trunk', name: 'Second' }),
+      }),
+    );
+
+    expect(await findProject(id)).toMatchObject({
+      firstBoard: `${id}:branch:trunk`,
+      name: 'Second',
+    });
+  });
+
+  it('which is how a team changes its default branch, or corrects a wrong one', async () => {
     const board = 'switched:branch:master';
     const project = toProject('switched', { defaultBranch: 'master' });
     const changed = toProject('switched', { defaultBranch: 'main', name: 'Switched' });

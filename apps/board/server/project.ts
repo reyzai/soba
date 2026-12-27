@@ -55,7 +55,8 @@ export type ProjectClaim = z.infer<typeof PROJECT_CLAIM>;
 export const PROJECT_RECORD = z.object({
   // Null until the default branch gives them. The ones of the server hold until then.
   commands: PROJECT_COMMANDS.nullable(),
-  defaultBranch: z.string(),
+  // Null until CI publishes the board of the branch that calls itself the default one. A person cannot set it.
+  defaultBranch: z.string().nullable(),
   name: z.string(),
   repositories: z.array(z.string()),
   symbol: z.string().nullable(),

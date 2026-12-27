@@ -1,0 +1,23 @@
+{
+  "allowed": [
+    "https://design.example.com",
+    "https://design-2.example.com:8443",
+    "http://localhost:6013",
+    "http://127.0.0.1:6013"
+  ],
+  "refused": [
+    "https://*.example.com",
+    "https://*",
+    "https://design*.example.com",
+    "https://(.*).example.com",
+    "https://{design.}?example.com",
+    "https://design+.example.com",
+    "https://design..example.com",
+    "https://[::1]",
+    "http://*.localhost:6013",
+    "http://design.example.com",
+    "design.example.com",
+    "file:///etc/hosts",
+    "tauri://localhost"
+  ]
+}

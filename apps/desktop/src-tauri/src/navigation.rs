@@ -109,11 +109,10 @@ pub fn is_start_page(url: &Url, start_page: &Url) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
     use tauri::Url;
 
     use super::{NavigationPolicy, decide_policy, is_start_page};
-    use crate::server::Server;
+    use crate::access_token::tests::protect;
     use crate::stand_in::StandIn;
 
     fn parse(url: &str) -> Url {
@@ -121,12 +120,7 @@ mod tests {
     }
 
     fn decide(url: &str) -> NavigationPolicy {
-        let server: Server = serde_json::from_value(json!({
-            "name": "Team",
-            "address": "https://design.example.com",
-            "access": { "teamHost": "team.cloudflareaccess.com", "audience": "a" },
-        }))
-        .expect("reads the server");
+        let server = protect("https://design.example.com");
 
         decide_policy(&parse(url), &server)
     }

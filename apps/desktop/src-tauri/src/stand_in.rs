@@ -2,10 +2,10 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::{Notify, Semaphore};
+use uuid::Uuid;
 
 use crate::server::Server;
 
@@ -75,12 +75,15 @@ impl StandIn {
         self.arrived.notified().await;
     }
 
+    /// The same port gives the same server.
     pub fn name_server(port: u16) -> Server {
-        serde_json::from_value(json!({
-            "name": format!("Server {port}"),
-            "address": format!("http://127.0.0.1:{port}"),
-        }))
-        .expect("reads the server")
+        let address = format!("http://127.0.0.1:{port}");
+
+        let mut server = Server::new(address.parse().expect("parses the address"), None);
+
+        server.id = Uuid::from_u128(port.into());
+
+        server
     }
 
     pub fn server(&self) -> Server {
@@ -101,4 +104,9 @@ pub fn write_answer(status: &str, body: &str) -> String {
         "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()
     )
+}
+
+/// Writes an answer whose connection ends before its body does.
+pub fn break_off(body: &str) -> String {
+    format!("HTTP/1.1 200 OK\r\ncontent-length: 4096\r\nconnection: close\r\n\r\n{body}")
 }

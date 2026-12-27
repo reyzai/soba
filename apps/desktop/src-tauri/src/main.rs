@@ -11,13 +11,16 @@ mod default_browser;
 mod keychain_item;
 mod last_view;
 mod navigation;
+mod new_server;
 mod open_error;
 mod opening;
 mod page_zoom;
+mod removal;
 mod renewal_question;
 mod server;
 mod server_check;
-mod server_ids;
+mod server_file;
+mod server_list;
 mod session;
 mod sign_in;
 #[cfg(test)]
@@ -38,11 +41,11 @@ use tauri_plugin_window_state::StateFlags;
 
 use crate::credentials::SignOuts;
 use crate::navigation::{BoardPages, OngoingNavigation};
+use crate::new_server::{CheckedServer, NewServer};
 use crate::opening::SignInChecks;
 use crate::page_zoom::PageZoom;
 use crate::renewal_question::RenewalQuestions;
-use crate::server::Servers;
-use crate::server_ids::ServerIds;
+use crate::server_list::Servers;
 use crate::sign_in::RunningSignIn;
 use crate::start_page::CurrentStart;
 
@@ -84,7 +87,13 @@ fn main() -> tauri::Result<()> {
 
             appearance::apply(app.handle(), appearance);
             app_menu::mark_appearance(app.handle(), appearance)?;
+            app_menu::enable_acknowledgements(app.handle())?;
+            app_menu::list_servers(app.handle(), &app.state::<Servers>().list());
             start_page::launch(app.handle())?;
+
+            let app = app.handle().clone();
+
+            tauri::async_runtime::spawn(async move { removal::finish_all(&app).await });
 
             Ok(())
         })
@@ -110,17 +119,24 @@ fn read_context<R: Runtime>() -> Context<R> {
 fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder
         .invoke_handler(tauri::generate_handler![
+            commands::add_server,
             commands::cancel_sign_in,
+            commands::check_address,
             commands::check_server,
             commands::draw_symbol,
             commands::get_start,
+            commands::move_server,
             commands::open_board,
+            commands::remove_server,
+            commands::rename_server,
             commands::renew_session,
             commands::set_appearance,
             commands::sign_in,
             commands::sign_out,
         ])
+        .manage(CheckedServer::default())
         .manage(CurrentStart::default())
+        .manage(NewServer::default())
         .manage(SignOuts::default())
         .manage(BoardPages::default())
         .manage(OngoingNavigation::default())
@@ -130,14 +146,12 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .manage(SignInChecks::default())
 }
 
-/// Reads the servers of the config, and gives each board its rights.
+/// Reads the saved servers, and gives each board its rights.
 fn prepare<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error>> {
     let servers = Servers::read(app)?;
 
-    app.manage(ServerIds::read(app, &servers)?);
-
     for server in servers.list() {
-        window::grant_board_permissions(app, server)?;
+        window::grant_board_permissions(app, &server)?;
     }
 
     app.manage(servers);
@@ -228,19 +242,26 @@ mod tests {
     use tauri::{App, Manager, WebviewWindow, WindowEvent};
     use tempfile::TempDir;
 
-    use super::{follow_window, window};
+    use super::{follow_window, new_server, window};
+    use crate::access_token::tests::protect;
     use crate::cloudflared::tests::{WAIT_FOR_BROWSER, install, wait_for_file};
     use crate::navigation::BoardPages;
     use crate::open_error::OpenError;
-    use crate::server::Servers;
+    use crate::server::Server;
+    use crate::server_list::Servers;
     use crate::sign_in::RunningSignIn;
-    use crate::test_app::{build_app, end_soon};
+    use crate::test_app::{build_app, end_soon, read_team_section};
 
-    const APP_COMMANDS: [&str; 5] = [
+    const APP_COMMANDS: [&str; 10] = [
+        "add_server",
         "cancel_sign_in",
+        "check_address",
         "check_server",
         "get_start",
+        "move_server",
         "open_board",
+        "remove_server",
+        "rename_server",
         "sign_in",
     ];
 
@@ -267,17 +288,11 @@ mod tests {
     fn open_windows() -> TestWindows {
         let folder = TempDir::new().expect("makes a folder");
 
-        let app = build_app(
-            folder.path(),
-            &json!([
-                { "name": "Team", "address": TEAM },
-                { "name": "This Mac", "address": THIS_MAC },
-            ]),
-        )
-        .expect("starts the app");
+        let team = Server::new(TEAM.parse().expect("parses the address"), None);
+        let app = build_app(folder.path(), Some(&json!([team])), &read_team_section());
 
         let start = window::open_start(app.handle()).expect("opens the start page");
-        let servers = app.state::<Servers>().list().to_vec();
+        let servers = app.state::<Servers>().list();
 
         let [team, this_mac] = [0, 1].map(|index| {
             let board = window::open_board(app.handle(), &servers[index]).expect("opens a board");
@@ -381,6 +396,27 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn lets_the_board_of_a_new_server_use_its_commands_at_once() {
+        let folder = TempDir::new().expect("makes a folder");
+        let app = build_app(folder.path(), None, &json!({}));
+        let address = TEAM.parse().expect("parses the address");
+
+        let access = protect(TEAM).access().expect("has an application").clone();
+
+        new_server::check(app.handle(), TEAM, |_| ready(Ok(access))).await;
+        new_server::add(app.handle(), &address).expect("adds the server");
+
+        let servers = app.state::<Servers>().list();
+        let board = window::open_board(app.handle(), &servers[0]).expect("opens the board");
+
+        app.state::<BoardPages>().show(board.label());
+
+        for command in BOARD_COMMANDS {
+            assert!(may_call(&board, TEAM, command), "{command}");
+        }
+    }
+
     #[test]
     fn gives_a_server_no_right_in_the_window_of_another_one() {
         let windows = open_windows();
@@ -438,15 +474,5 @@ mod tests {
         let (end, ()) = end_soon(both).await;
 
         assert_eq!(end.err(), Some(OpenError::SignedOut));
-    }
-
-    #[test]
-    fn starts_with_no_server_whose_address_is_a_pattern() {
-        for address in ["https://*.example.com", "http://*.localhost:6013"] {
-            let folder = TempDir::new().expect("makes a folder");
-            let servers = json!([{ "name": "Every host", "address": address }]);
-
-            assert!(build_app(folder.path(), &servers).is_err(), "{address}");
-        }
     }
 }

@@ -3,10 +3,7 @@
   "name": "Shop design",
   "server": {
     "address": "https://design.example.com",
-    "access": {
-      "teamHost": "test-team.cloudflareaccess.com",
-      "audience": "test-audience"
-    }
+    "name": "Acme"
   },
   "storybooks": [
     {

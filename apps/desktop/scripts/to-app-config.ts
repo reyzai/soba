@@ -2,33 +2,31 @@ import type { Config } from '@soba/config';
 
 import { LOCAL_PORT } from '@soba/config';
 
-interface AppServer {
-  readonly address: string;
-  readonly name: string;
-}
-
 interface AppConfig {
   readonly plugins: {
     readonly boards: {
-      readonly servers: readonly AppServer[];
       readonly sizes: readonly { readonly label: string; readonly name: string }[];
+      readonly thisMac: {
+        readonly address: string;
+        readonly name: string;
+        readonly startCommand: string;
+      };
     };
   };
 }
 
-// What the app takes from the settings of the team, as a part of the config of Tauri.
-export function toAppConfig({ commands, name, server, viewports }: Config): AppConfig {
-  const local = {
-    address: `http://localhost:${LOCAL_PORT}`,
-    name: 'This Mac',
-    startCommand: commands.start,
-  };
-
+// What the app takes from the settings of the team, as a part of the config of Tauri. Each person adds the
+// server of the team in the app.
+export function toAppConfig({ commands, viewports }: Config): AppConfig {
   return {
     plugins: {
       boards: {
-        servers: server === undefined ? [local] : [{ ...server, name: server.name ?? name }, local],
         sizes: viewports.map(({ label, value }) => ({ label, name: value })),
+        thisMac: {
+          address: `http://localhost:${LOCAL_PORT}`,
+          name: 'This Mac',
+          startCommand: commands.start,
+        },
       },
     },
   };

@@ -18,6 +18,11 @@ One set of product screens under a name: `branch:<git branch>` or
 `live:<person ID>:<hash of the git branch>`. One Durable Object holds it. A board shows one version at a time.
 _Avoid_: project; canvas, which names the surface that the client draws
 
+**Server**:
+One installation of Soba at one address, with one sign-in and its own boards. The app on a Mac lists the servers that
+its person added. Its name comes from `soba.config.json`, and the app reads it at `GET /api/server`.
+_Avoid_: team, which is the people; project, which is the work of one product; workspace
+
 **Live board**:
 The board of one person's work on one git branch. The ID in its name is the `sub` claim of the
 person's Access token. The name stands in addresses, and logs keep those. So it holds no email, no name

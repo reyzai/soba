@@ -26,6 +26,7 @@
     "write:notices": "vite build && node scripts/write-notices.ts"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "@tauri-apps/api": "2.12.5",
     "react": "catalog:",
     "react-dom": "catalog:"

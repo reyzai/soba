@@ -5,8 +5,10 @@ import type { Server, ServerStatus } from './shell.gen.ts';
 const STATUS_TEXTS = {
   accountRefused: 'No access',
   failing: 'Server fails',
+  notProtected: 'Not protected',
   ready: 'Ready',
   signedOut: 'Signed out',
+  teamChanged: 'Another team',
   unreachable: 'Not reachable',
 } as const satisfies Record<ServerStatus, string>;
 
@@ -16,26 +18,47 @@ function describeStatus(server: Server, status: ServerStatus): string {
   return status === 'unreachable' && isLocal ? 'Not running' : STATUS_TEXTS[status];
 }
 
+const LONGEST_HOST = 32;
+
+/** Cuts a long host at its start, because its end names its owner. */
+function shortenHost(host: string): string {
+  return host.length > LONGEST_HOST ? `…${host.slice(1 - LONGEST_HOST)}` : host;
+}
+
 interface ServerRowProps {
-  // The app makes room for as many rows of this height in the window.
-  readonly height: number;
   readonly onPick: () => void;
+  readonly onShowMenu: () => void;
   readonly server: Server;
   /** It is missing until the first check ends. */
   readonly status: ServerStatus | undefined;
 }
 
-export function ServerRow({ height, onPick, server, status }: ServerRowProps): JSX.Element {
+export function ServerRow({ onPick, onShowMenu, server, status }: ServerRowProps): JSX.Element {
+  const { host } = new URL(server.address);
+
   return (
     <button
-      className="flex w-full items-center gap-3 px-4 text-left -outline-offset-2 outline-accent-ring hover:bg-hover focus-visible:outline-2"
+      className="flex min-w-0 flex-1 items-center gap-3 self-stretch pl-4 text-left -outline-offset-2 outline-accent-ring focus-visible:outline-2"
       onClick={onPick}
-      style={{ height }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onShowMenu();
+      }}
       type="button"
     >
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-medium">{server.name}</span>
-        <span className="truncate text-xs text-text-quiet">{new URL(server.address).host}</span>
+        {/* Until the first sign-in, the host is the name. */}
+        {server.name !== host && (
+          <span className="truncate text-sm font-medium">{server.name}</span>
+        )}
+
+        {/* When it is still too wide, it runs over the left edge. */}
+        <span
+          className="flex justify-end overflow-clip text-xs text-text-quiet first:text-sm first:font-medium first:text-text"
+          title={host}
+        >
+          <span className="mr-auto whitespace-nowrap">{shortenHost(host)}</span>
+        </span>
       </span>
 
       {status !== undefined && (
@@ -44,8 +67,6 @@ export function ServerRow({ height, onPick, server, status }: ServerRowProps): J
           {describeStatus(server, status)}
         </span>
       )}
-
-      <span aria-hidden className="-mr-1.5 size-5 bg-text-quiet mask-chevron-right" />
     </button>
   );
 }

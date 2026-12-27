@@ -6,6 +6,7 @@ import type { ScreenState } from './screens.ts';
 import type { PagesInUse } from './use-pages-in-use.ts';
 
 import { loadStates } from './load-states.ts';
+import { closePage } from './page-messages.ts';
 import { room } from './room.ts';
 
 // The states that ended their load, by name.
@@ -40,6 +41,15 @@ function toFrameKey(loadKey: string, unloadCounts: UnloadCounts, name: string): 
   return `${loadKey}|${name}|${String(unloadCounts.get(name) ?? 0)}`;
 }
 
+// React also lets go of a frame that stays, and takes it again before the microtasks run.
+function closeIfRemoved(frame: HTMLIFrameElement | undefined): void {
+  queueMicrotask(() => {
+    if (frame?.isConnected === false) {
+      closePage(frame);
+    }
+  });
+}
+
 // The canvas tells of each movement, of its size and of its nodes.
 function watchCanvas(
   store: ReturnType<typeof useStoreApi>,
@@ -66,6 +76,7 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
 
   const setFrame = useCallback((frameKey: string, frame: HTMLIFrameElement | null) => {
     if (frame === null) {
+      closeIfRemoved(frames.current.get(frameKey));
       frames.current.delete(frameKey);
     } else {
       frames.current.set(frameKey, frame);

@@ -54,8 +54,8 @@ function findSourceFrame(source: MessageEventSource | null): HTMLIFrameElement |
   );
 }
 
-// An open port lives as long as its page. So its listener holds the frame alone: with the window of the page
-// in reach, the two would keep each other, and the memory of a removed page would never come back.
+// WebKit keeps an open port with a listener until the board closes it, and the port keeps the frame. So
+// `closePage` ends it, and the listener holds the frame alone, without the window of the page.
 function openPort(frame: HTMLIFrameElement, port: MessagePort): void {
   port.addEventListener('message', (event) => {
     const { data: message } = PAGE_MESSAGE.safeParse(event.data);
@@ -85,6 +85,12 @@ function connectPage({ data, origin, ports: [port], source }: MessageEvent): voi
 // are the only way in and out. A page is not trusted: a message that breaks the schema goes nowhere.
 export function connectPages(): void {
   globalThis.addEventListener('message', connectPage);
+}
+
+// Ends the channel of a page that the board removed.
+export function closePage(frame: HTMLIFrameElement): void {
+  ports.get(frame)?.close();
+  ports.delete(frame);
 }
 
 // A page that is still on its way gets no message.

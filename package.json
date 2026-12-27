@@ -41,6 +41,8 @@
     "fix": "bun lint --fix && bun fmt",
     "pack": "node scripts/pack.ts",
     "prepare": "git config core.hooksPath .githooks",
+    "release": "gh auth token | release-please release-pr --token=/dev/stdin --repo-url=\"$(gh repo view --json nameWithOwner --jq .nameWithOwner)\"",
+    "settings": "node scripts/apply-repository-settings.ts",
     "share": "bun run --filter @soba/board share",
     "start": "bun run build && node apps/board/share/soba.ts start",
     "start:worker": "bun run example && bun run build && bun run --filter @soba/board start:worker",
@@ -71,6 +73,7 @@
     "@types/node": "catalog:",
     "jscpd": "5.4.3",
     "knip": "6.45.1",
+    "release-please": "17.13.1",
     "zod": "catalog:"
   },
   "engines": {

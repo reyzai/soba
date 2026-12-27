@@ -1,0 +1,173 @@
+name: release
+
+# The merge of the pull request of a release starts it. `docs/release.md` says what a person does. Up to the draft on
+# GitHub nothing is public but the tag. Then the environment `release` waits for a person.
+on:
+  push:
+    branches: [main]
+    # Only the pull request of a release writes the changelog.
+    paths: [CHANGELOG.md]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  # A version is used up with its tag, so a missing setting must stop the release before it.
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment:
+      name: signing
+      deployment: false
+    permissions:
+      actions: read # the job reads the rules of the environment `release`
+    steps:
+      # The job reads whether each secret has a value, and no value.
+      - name: Look for each setting of the release
+        run: |
+          failed=0
+          report() {
+            echo "::error::$1 docs/release.md says how to set it. Then run the failed job again."
+            failed=1
+          }
+          for name in APPLE_API_ISSUER APPLE_API_KEY APPLE_API_PRIVATE_KEY APPLE_CERTIFICATE \
+            APPLE_CERTIFICATE_PASSWORD TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
+            [ "${!name}" = true ] || report "The environment signing has no $name."
+          done
+          [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = false ] ||
+            report 'The repository is private, so no app could load the update.'
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length') || reviewers=0
+          [ "$reviewers" = 1 ] || report 'The environment release waits for no person.'
+          exit "$failed"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER != '' }}
+          APPLE_API_KEY: ${{ vars.APPLE_API_KEY != '' }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY != '' }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+
+  tag:
+    name: Tag and draft
+    needs: [preflight]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # release-please makes the tag and the draft
+      issues: write # release-please changes the label of the pull request
+      pull-requests: write # release-please comments on the pull request
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      draft: ${{ steps.release.outputs.html_url }}
+      notes: ${{ steps.release.outputs.body }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          # A person opens the pull request with `bun run release`.
+          skip-github-pull-request: true
+
+  build:
+    name: Build
+    needs: [tag]
+    if: needs.tag.outputs.created == 'true'
+    permissions:
+      contents: read # the jobs clone
+    uses: $/.github/workflows/release-build.yml
+    with:
+      notes: ${{ needs.tag.outputs.notes }}
+      sign: true
+    secrets:
+      APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  draft:
+    name: Files of the draft
+    needs: [tag, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the job adds files to the draft
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: release
+      - run: gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tag.outputs.tag }}
+
+  # The approval of this job publishes everything. npm trusts this file and this environment alone.
+  npm:
+    name: Publish to npm
+    needs: [tag, draft]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: release
+      url: ${{ needs.tag.outputs.draft }}
+    permissions:
+      checks: read # the job reads the result of CI
+      id-token: write # npm takes the identity of the job in the place of a token
+    steps:
+      - name: Look for the green CI of this commit
+        run: |
+          result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=CI" \
+            --jq '.check_runs[0].conclusion // "missing"')
+          if [ "$result" != success ]; then
+            echo "::error::CI of $GITHUB_SHA is not green, but $result. Wait for it, then run the failed job again."
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packages
+          path: packages
+      # A second run goes on after the package that is there already.
+      - name: Publish both packages
+        run: |
+          for package in packages/*.tgz; do
+            id=$(tar --extract --to-stdout --file "$package" package/package.json | jq --raw-output '"\(.name)@\(.version)"')
+            if [ -n "$(npm view "$id" version 2>/dev/null)" ]; then
+              echo "$id is on npm already."
+            else
+              npm publish --access public "./$package"
+            fi
+          done
+
+  publish:
+    name: Publish the release
+    needs: [tag, npm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # the job publishes the draft
+    steps:
+      - run: gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tag.outputs.tag }}
+      - name: Read the update as an app does
+        run: |
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/latest.json" |
+            jq --exit-status --arg tag "$TAG" '"v\(.version)" == $tag'
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}

@@ -64,12 +64,13 @@ pub fn launch<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Leaves the board and shows the start page. A sign-in that still runs ends.
+/// Shows the start page. A sign-in that still runs ends, and so does a board that still loads. The open
+/// boards stay, unless the page is about the server of one.
 pub async fn show<R: Runtime>(app: &AppHandle<R>, start: Start) -> tauri::Result<()> {
-    last_view::save_shown(app);
+    last_view::save_open(app);
     app.state::<OngoingNavigation>().start();
     app.state::<RunningSignIn>().cancel().await;
-    app.state::<CurrentStart>().set(start).await;
+    app.state::<CurrentStart>().set(start.clone()).await;
 
     let page = if let Some(page) = window::find_start(app) {
         page.navigate(find_address(app))?;
@@ -81,8 +82,14 @@ pub async fn show<R: Runtime>(app: &AppHandle<R>, start: Start) -> tauri::Result
 
     page.show()?;
 
-    // The app ends with its last window, so the board closes after the start page is there.
-    window::find_board(app).map_or(Ok(()), |board| board.destroy())
+    // The app ends with its last window, so a board closes after the start page is there.
+    window::close_loading_boards(app);
+
+    if let Start::Server(address) | Start::Error(address, _) = &start {
+        window::close_board(app, address);
+    }
+
+    Ok(())
 }
 
 /// The height of the window for a number of servers. On a smaller display the list scrolls.

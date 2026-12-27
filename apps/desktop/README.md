@@ -1,7 +1,7 @@
 # Soba
 
 This is the macOS app of [Soba](../board/README.md), the board of the page states. It shows the board
-of a server in a native window. The board's web client holds each feature of the board, so a new board
+of each server in a native window of its own. The board's web client holds each feature of the board, so a new board
 needs no new app.
 
 ## Run it
@@ -28,22 +28,29 @@ A build of the app needs `--config` for `src-tauri/tauri.bundle.conf.json` and `
 the scripts above have it. The first file puts the sign-in tool and the credits into the app, and the second one
 the servers. The checks and the tests of the crate run without the tool.
 
-## The two windows
+## The windows
 
-The start page has a small window of its own, as the welcome window of Xcode has. A board loads in a second,
-hidden window. When it loaded, the two windows change places, so no empty page shows between them.
+The start page has a small window of its own, as the welcome window of Xcode has. A board loads in a hidden
+window behind it. When it loaded, the two windows change places, so no empty page shows between them.
+
+Each server has one window. File > Show All Servers opens the start page again, and the open boards stay. So a
+person can use two teams side by side. A server that is open already comes to the front as it is.
 
 - `src-tauri/tauri.conf.json` describes both. `start` has a fixed width, and its height follows the number of
-  servers, up to the height of the display. Then the list scrolls. `main` belongs to the board.
+  servers, up to the height of the display. Then the list scrolls. `board` is the template of each board window,
+  and not the label of one.
+- The label of a board window is `board-<id>`. The ID is random, and `servers.json` keeps it for the next start.
+  `src-tauri/src/server_ids.rs` holds the reason.
+- The menu bar belongs to the window with the focus. The zoom belongs to its window, and the appearance to the app.
 - With two displays of different scales, a window can open at a wrong place. That is
   [an open bug of the window library](https://github.com/tauri-apps/tao/issues/816), and the app does not work
   around it.
-- The app saves the place and the size of the board window only. When the display is gone or smaller at the
+- The app saves the place and the size of each board window only. When the display is gone or smaller at the
   next start, `src-tauri/src/window_frame.rs` moves the window back into view.
 - A board that opens by itself at the start shows no start page, unless it takes longer than about a second.
 
 The log is `~/Library/Logs/ai.reyz.soba/Soba.log`. It names each navigation and link that the app
-refused. The last board, the appearance and the place of the board window are in
+refused. The last board of each server, the appearance and the places of the board windows are in
 `~/Library/Application Support/ai.reyz.soba`.
 
 ## Change the name, the icon or the servers
@@ -98,8 +105,8 @@ the window.
 
 The person sets System, Light or Dark in View > Appearance, or in the settings of the board. A board asks for
 it with the event `change-appearance` on `window`, and the look in its `detail`. The app then calls
-`set_appearance`, which takes only these three values. The origins of the config alone have the right to
-it, so no page in a frame can call it.
+`set_appearance`, which takes only these three values. The boards alone have the right to it, so no page in a
+frame can call it.
 
 The window, its material and the menus follow the choice, and a page reads it with `prefers-color-scheme`. A frame has the `color-scheme` of its own
 `<iframe>` element, so the theme of a story and the look of the app do not touch each other.
@@ -151,11 +158,15 @@ stays sharp at each zoom of the page:
 
 ## What a page may do
 
-`src-tauri/src/window.rs` gives the exact origin of each server six rights: move the window, zoom it, change
-the look of the app to one of three, get the picture of a symbol, renew the session, and sign out. The last two
-act on the server of that board alone, and no answer holds a token. A page in a frame has no right.
-No page can start a download, use the camera, or
-leave the origins of the servers. A pressed link to another site opens in the default browser.
+`src-tauri/src/window.rs` gives each server six rights, at its exact origin and in its own window: move the window,
+zoom it, change the look of the app to one of three, get the picture of a symbol, renew the session, and sign out.
+The last two act on the server of that board alone, and no answer holds a token. A page in a frame has no right.
+No page can start a download, use the camera, or leave the two origins of its server. A pressed link to another
+site opens in the default browser.
+
+Two servers share nothing. Each window has a data store of its own, so the cookies, the storage and the service
+workers of one server never reach the other. An address with a `*` or another sign of a pattern gets no right, and the
+app does not start with it, because the right would open to every host that fits.
 
 A page can open a link or a window only after a press of the person, and `WebKit` counts the press
 itself. The rules that hold against hostile code are in `navigation.rs` and `window.rs`. The page

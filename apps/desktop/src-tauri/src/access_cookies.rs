@@ -2,13 +2,13 @@
 
 use tauri::webview::Cookie;
 use tauri::webview::cookie::SameSite;
-use tauri::{AppHandle, Runtime, Url, WebviewWindow};
+use tauri::{AppHandle, Runtime, Url};
 
 use crate::access_token::AccessToken;
 use crate::server::Server;
 use crate::window;
 
-/// Gives the token to the boards and to their pages. A token for another server changes nothing.
+/// Gives the token to the boards and to their pages, in the window of the server alone. A token for another server changes nothing.
 pub fn set<R: Runtime>(
     app: &AppHandle<R>,
     server: &Server,
@@ -18,7 +18,7 @@ pub fn set<R: Runtime>(
         return Ok(());
     };
 
-    let window = find_window(app)?;
+    let window = window::find_board(app, server).ok_or(tauri::Error::WindowNotFound)?;
 
     for cookie in build(server, token) {
         window.set_cookie(cookie)?;
@@ -28,20 +28,13 @@ pub fn set<R: Runtime>(
 }
 
 pub fn delete<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<()> {
-    let window = find_window(app)?;
+    let window = window::find_board(app, server).ok_or(tauri::Error::WindowNotFound)?;
 
     for cookie in build(server, "") {
         window.delete_cookie(cookie)?;
     }
 
     Ok(())
-}
-
-/// The windows share their cookies, so either one will do.
-fn find_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
-    window::find_start(app)
-        .or_else(|| window::find_board(app))
-        .ok_or(tauri::Error::WindowNotFound)
 }
 
 /// The cookies have no end date, so `WebKit` keeps them in memory only.

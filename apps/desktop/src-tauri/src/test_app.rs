@@ -1,5 +1,6 @@
 //! The app of the tests, with windows that load nothing and a data folder of its own.
 
+use std::error::Error;
 use std::fs;
 use std::path::Path;
 
@@ -9,10 +10,10 @@ use tauri::utils::config::AppDirectoriesOverride;
 use tauri::{App, AppHandle, Context, Manager, Url};
 use tempfile::TempDir;
 
-use crate::navigation::BoardPage;
+use crate::navigation::BoardPages;
 use crate::server::{Server, Servers};
 use crate::start_page::{CurrentStart, Start};
-use crate::{add_commands, prepare, read_context, window};
+use crate::{add_commands, finish_load, prepare, read_context, window};
 
 pub struct TestApp {
     app: App<MockRuntime>,
@@ -46,7 +47,11 @@ fn write_config(server: &Server) -> Value {
 }
 
 /// Builds the app with the servers, as `plugins.boards` lists them.
-pub fn build_app(folder: &Path, servers: &Value) -> App<MockRuntime> {
+///
+/// # Errors
+///
+/// Fails as the start of the app does.
+pub fn build_app(folder: &Path, servers: &Value) -> Result<App<MockRuntime>, Box<dyn Error>> {
     let mut context = read_test_context(folder);
 
     context
@@ -57,12 +62,11 @@ pub fn build_app(folder: &Path, servers: &Value) -> App<MockRuntime> {
 
     let app = add_commands(mock_builder())
         .plugin(tauri_plugin_store::Builder::new().build())
-        .build(context)
-        .expect("builds the app");
+        .build(context)?;
 
-    prepare(app.handle()).expect("reads the config");
+    prepare(app.handle())?;
 
-    app
+    Ok(app)
 }
 
 /// Reads the section `plugins.boards` that `write:config` writes for a team. The test of that script checks
@@ -90,7 +94,7 @@ impl TestApp {
 
     fn start_in(folder: TempDir, servers: &[&Server]) -> Self {
         let servers: Value = servers.iter().copied().map(write_config).collect();
-        let app = build_app(folder.path(), &servers);
+        let app = build_app(folder.path(), &servers).expect("starts the app");
 
         Self { app, folder }
     }
@@ -99,14 +103,31 @@ impl TestApp {
         self.app.handle()
     }
 
-    pub fn open_board(&self, url: Url) {
-        window::load_board(self.handle(), url).expect("opens the board");
-        self.handle().state::<BoardPage>().commit();
+    /// Opens a board whose page is there. Its window is still hidden.
+    pub fn open_board(&self, server: &Server, url: Url) {
+        let board = window::open_board(self.handle(), server).expect("opens the window");
+
+        board.navigate(url).expect("loads the board");
+        self.handle().state::<BoardPages>().commit(board.label());
     }
 
-    /// The view of the board, when one is open or loads.
-    pub fn board_url(&self) -> Option<Url> {
-        let board = window::find_board(self.handle())?;
+    /// Opens a board and shows its window.
+    pub fn show_board(&self, server: &Server, url: Url) {
+        self.open_board(server, url);
+        self.finish_load(server);
+    }
+
+    /// Ends the load of a board, as the web view tells it. The windows of the tests load nothing.
+    pub fn finish_load(&self, server: &Server) {
+        let board = window::find_board(self.handle(), server).expect("finds the board");
+        let url = board.url().expect("reads the URL");
+
+        finish_load(board.as_ref(), &url);
+    }
+
+    /// The view of the server's board, when one is open or loads.
+    pub fn find_url(&self, server: &Server) -> Option<Url> {
+        let board = window::find_board(self.handle(), server)?;
 
         Some(board.url().expect("reads the URL"))
     }

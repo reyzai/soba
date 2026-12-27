@@ -13,7 +13,7 @@ use crate::server_check::ServerState;
 use crate::session;
 use crate::sign_in::{self, RunningSignIn};
 use crate::start_page::{CurrentStart, ROW_HEIGHT, Start};
-use crate::symbols;
+use crate::{symbols, window};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -136,9 +136,7 @@ pub async fn sign_out<R: Runtime>(window: WebviewWindow<R>) -> bool {
 }
 
 fn find_server<R: Runtime>(board: &WebviewWindow<R>) -> Option<Server> {
-    let url = board.url().ok()?;
-
-    board.state::<Servers>().find_by_board(&url).cloned()
+    window::find_labelled_board(board.app_handle(), board.label()).map(|(server, _)| server)
 }
 
 /// Answers with a CSS image, or with nothing when macOS has no such symbol.

@@ -1,8 +1,10 @@
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tauri::Url;
 
-use crate::server::Servers;
+use crate::server::Server;
 
 /// What happens with a navigation, in the terms of `WKNavigationActionPolicy`.
 #[derive(Debug, PartialEq, Eq)]
@@ -29,48 +31,77 @@ impl OngoingNavigation {
     }
 }
 
-/// Whether the page of the board is there. `WebKit` calls that a committed navigation. The web view does not
-/// tell which frame navigates, but before the commit there is no frame.
+/// How far the window of a board is. The web view does not tell which frame navigates, but before the
+/// commit there is no frame.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BoardPage {
+    /// The hidden window waits for the page.
+    Loading,
+    /// The page is there, and the window still hidden. `WebKit` calls that a committed navigation.
+    Committed,
+    Shown,
+}
+
+/// The page of each board window, by the label of the window. A window that closes has none.
 #[derive(Default)]
-pub struct BoardPage(AtomicBool);
+pub struct BoardPages(Mutex<HashMap<String, BoardPage>>);
 
-impl BoardPage {
-    pub fn load(&self) {
-        self.0.store(false, Ordering::SeqCst);
+impl BoardPages {
+    pub fn load(&self, label: &str) {
+        self.lock().insert(label.to_owned(), BoardPage::Loading);
     }
 
-    pub fn commit(&self) {
-        self.0.store(true, Ordering::SeqCst);
+    pub fn commit(&self, label: &str) {
+        if let Some(page @ BoardPage::Loading) = self.lock().get_mut(label) {
+            *page = BoardPage::Committed;
+        }
     }
 
-    pub fn is_committed(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+    pub fn show(&self, label: &str) {
+        if let Some(page) = self.lock().get_mut(label) {
+            *page = BoardPage::Shown;
+        }
+    }
+
+    pub fn close(&self, label: &str) {
+        self.lock().remove(label);
+    }
+
+    pub fn is_open(&self, label: &str) -> bool {
+        self.lock().contains_key(label)
+    }
+
+    /// Whether the window has a page, and so can have frames.
+    pub fn is_committed(&self, label: &str) -> bool {
+        self.lock()
+            .get(label)
+            .is_some_and(|page| *page != BoardPage::Loading)
+    }
+
+    pub fn is_shown(&self, label: &str) -> bool {
+        self.lock().get(label) == Some(&BoardPage::Shown)
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, BoardPage>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-/// Decides a navigation of any frame. A cancelled one opens nothing, because a page can start it
-/// with no press of the person.
-pub fn decide_policy(url: &Url, start_page: &Url, servers: &Servers) -> NavigationPolicy {
-    let is_own = url.scheme() == "about"
-        || is_same_origin(url, start_page)
-        || servers
-            .list()
-            .iter()
-            .any(|server| server.serves_board(url) || server.serves_page(url));
-
-    if is_own {
-        return NavigationPolicy::Allow;
-    }
-
-    if servers.list().iter().any(|server| server.signs_in_at(url)) {
+/// Decides a navigation of any frame in the window of a server. A cancelled one opens nothing, because a
+/// page can start it with no press of the person.
+pub fn decide_policy(url: &Url, server: &Server) -> NavigationPolicy {
+    if url.scheme() == "about" || server.serves_board(url) || server.serves_page(url) {
+        NavigationPolicy::Allow
+    } else if server.signs_in_at(url) {
         NavigationPolicy::SignIn
     } else {
         NavigationPolicy::Cancel
     }
 }
 
-/// `Url::origin` gives each `tauri:` URL an origin of its own, so it cannot compare them.
-fn is_same_origin(url: &Url, start_page: &Url) -> bool {
+/// Whether the URL is on the start page. `Url::origin` gives each `tauri:` URL an origin of its own, so it
+/// cannot compare them.
+pub fn is_start_page(url: &Url, start_page: &Url) -> bool {
     url.scheme() == start_page.scheme()
         && url.host_str() == start_page.host_str()
         && url.port_or_known_default() == start_page.port_or_known_default()
@@ -81,48 +112,53 @@ mod tests {
     use serde_json::json;
     use tauri::Url;
 
-    use super::{NavigationPolicy, decide_policy};
-    use crate::server::Servers;
+    use super::{NavigationPolicy, decide_policy, is_start_page};
+    use crate::server::Server;
+    use crate::stand_in::StandIn;
 
     fn parse(url: &str) -> Url {
         url.parse().expect("parses the URL")
     }
 
     fn decide(url: &str) -> NavigationPolicy {
-        let servers: Servers = serde_json::from_value(json!({
-            "servers": [
-                {
-                    "name": "Team",
-                    "address": "https://design.example.com",
-                    "access": { "teamHost": "team.cloudflareaccess.com", "audience": "a" },
-                },
-                { "name": "This Mac", "address": "http://localhost:6013" },
-            ],
+        let server: Server = serde_json::from_value(json!({
+            "name": "Team",
+            "address": "https://design.example.com",
+            "access": { "teamHost": "team.cloudflareaccess.com", "audience": "a" },
         }))
-        .expect("reads the servers");
+        .expect("reads the server");
 
-        decide_policy(&parse(url), &parse("tauri://localhost"), &servers)
+        decide_policy(&parse(url), &server)
     }
 
     #[test]
-    fn allows_the_start_page_the_boards_and_their_pages() {
+    fn allows_the_boards_and_their_pages() {
         for url in [
-            "tauri://localhost/index.html",
             "https://design.example.com/?board=main#screen=Home",
             "https://pages.design.example.com/app/iframe.html",
-            "http://localhost:6013/",
-            "http://pages.localhost:6013/app/iframe.html",
             "about:blank",
             "about:srcdoc",
             "blob:https://pages.design.example.com/0b1f",
         ] {
             assert_eq!(decide(url), NavigationPolicy::Allow, "{url}");
         }
+
+        assert_eq!(
+            decide_policy(
+                &parse("http://127.0.0.1:6013/"),
+                &StandIn::name_server(6013)
+            ),
+            NavigationPolicy::Allow
+        );
     }
 
     #[test]
     fn cancels_every_other_origin() {
         for url in [
+            "tauri://localhost/index.html",
+            "http://localhost:6013/",
+            "http://pages.localhost:6013/app/iframe.html",
+            "https://other-team.example.com/",
             "https://example.com/",
             "https://design.example.com.evil.test/",
             "https://evil.design.example.com/",
@@ -140,7 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn signs_in_only_at_the_team_of_a_server() {
+    fn signs_in_only_at_the_team_of_the_server() {
         assert_eq!(
             decide("https://team.cloudflareaccess.com/cdn-cgi/access/login/design"),
             NavigationPolicy::SignIn
@@ -153,6 +189,25 @@ mod tests {
             "http://team.cloudflareaccess.com/",
         ] {
             assert_eq!(decide(url), NavigationPolicy::Cancel, "{url}");
+        }
+    }
+
+    #[test]
+    fn knows_the_start_page_from_each_other_page() {
+        let start_page = parse("tauri://localhost");
+
+        assert!(is_start_page(
+            &parse("tauri://localhost/index.html"),
+            &start_page
+        ));
+
+        for url in [
+            "about:blank",
+            "https://design.example.com/",
+            "http://localhost/",
+            "tauri://evil/",
+        ] {
+            assert!(!is_start_page(&parse(url), &start_page), "{url}");
         }
     }
 }

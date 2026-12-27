@@ -3878,6 +3878,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "ts-rs",
+ "uuid",
 ]
 
 [[package]]

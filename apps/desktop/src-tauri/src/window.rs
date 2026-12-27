@@ -6,24 +6,29 @@ use tauri::utils::config::WindowConfig;
 use tauri::webview::{NewWindowResponse, PermissionResponse};
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{
-    AppHandle, Manager, Runtime, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-    Window, Wry,
+    AppHandle, LogicalPosition, Manager, Runtime, Url, Webview, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, Window, Wry,
 };
+use uuid::Uuid;
 
 use crate::appearance::Appearance;
-use crate::navigation::{BoardPage, NavigationPolicy, decide_policy};
+use crate::navigation::{BoardPages, NavigationPolicy, decide_policy, is_start_page};
 use crate::page_zoom::PageZoom;
 use crate::server::{Server, Servers};
-use crate::window_frame::{Frame, center, fit};
-use crate::{default_browser, opening, start_page, symbols};
+use crate::server_ids::ServerIds;
+use crate::window_frame::{Frame, center, find_free_place, fit};
+use crate::{default_browser, last_view, opening, start_page, symbols};
 
 /// The small window of the start page.
 pub const START_LABEL: &str = "start";
 
-/// The window of a board. The app saves its last place and size under this name.
-const BOARD_LABEL: &str = "main";
+/// The entry of the config that each board window starts from. It is no label of a window.
+const BOARD_TEMPLATE: &str = "board";
 
-/// The rights of a board page, and only at the exact origin of a server in the config. The page's title
+/// The step of a new window that would lie exactly on another one, in logical pixels.
+const CASCADE_STEP: f64 = 28.0;
+
+/// The rights of a board page, and only at the exact origin of its own server. The page's title
 /// bar can move the window, and zoom it on a double click. `WebKit` has no other way to do these from a
 /// web page. It can also change the look of the app, to one of three, get the picture of a symbol, and
 /// end or renew the session on its own server. No call names a server or gives a token to the page.
@@ -41,21 +46,81 @@ pub fn find_start<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
     app.get_webview_window(START_LABEL)
 }
 
-/// The window of the board. It stays hidden, behind the start page, until the board loaded.
-pub fn find_board<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
-    app.get_webview_window(BOARD_LABEL)
+/// The open windows of the boards, with their servers. A window stays hidden, behind the start page, until
+/// its board loaded.
+pub fn find_boards<R: Runtime>(app: &AppHandle<R>) -> Vec<(Server, WebviewWindow<R>)> {
+    app.state::<Servers>()
+        .list()
+        .iter()
+        .filter_map(|server| Some((server.clone(), find_board(app, server)?)))
+        .collect()
 }
 
-/// Gives each board of the config its rights.
-pub fn grant_board_permissions<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let servers = app.state::<Servers>();
+pub fn find_board<R: Runtime>(app: &AppHandle<R>, server: &Server) -> Option<WebviewWindow<R>> {
+    let label = write_label(app.state::<ServerIds>().find(server)?);
 
-    let capability = servers.list().iter().fold(
-        CapabilityBuilder::new("board")
-            .local(false)
-            .window(BOARD_LABEL),
-        |capability, server| capability.remote(server.address.origin().ascii_serialization()),
-    );
+    app.get_webview_window(&label)
+        .filter(|_| app.state::<BoardPages>().is_open(&label))
+}
+
+/// The server and the window of a label. The start page has none.
+pub fn find_labelled_board<R: Runtime>(
+    app: &AppHandle<R>,
+    label: &str,
+) -> Option<(Server, WebviewWindow<R>)> {
+    find_boards(app)
+        .into_iter()
+        .find(|(_, board)| board.label() == label)
+}
+
+/// The board that has the focus. The menu bar belongs to it.
+pub fn find_focused_board<R: Runtime>(app: &AppHandle<R>) -> Option<(Server, WebviewWindow<R>)> {
+    find_boards(app)
+        .into_iter()
+        .find(|(_, board)| board.is_focused().unwrap_or(false))
+}
+
+/// The board that the person used last.
+fn find_last_board<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
+    let last = last_view::read_server(app);
+
+    find_boards(app)
+        .into_iter()
+        .max_by_key(|(server, _)| Some(&server.address) == last.as_ref())
+        .map(|(_, board)| board)
+}
+
+/// The label of the board window of a server.
+fn write_label(id: Uuid) -> String {
+    format!("board-{}", id.simple())
+}
+
+/// Gives the board of a server its rights: in its own window, and at its own origin.
+///
+/// # Errors
+///
+/// Fails when the address does not name one host. As a pattern, it would give the rights to every host that fits.
+pub fn grant_board_permissions<R: Runtime>(
+    app: &AppHandle<R>,
+    server: &Server,
+) -> tauri::Result<()> {
+    let id = app
+        .state::<ServerIds>()
+        .find(server)
+        .ok_or(tauri::Error::WindowNotFound)?;
+
+    let origin = server
+        .board_origin()
+        .ok_or(tauri::Error::InvalidWebviewUrl(
+            "the address of a server names one host",
+        ))?;
+
+    let label = write_label(id);
+
+    let capability = CapabilityBuilder::new(&label)
+        .local(false)
+        .window(&label)
+        .remote(origin);
 
     app.add_capability(
         BOARD_PERMISSIONS
@@ -73,9 +138,9 @@ pub fn open_start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow
 
     config.height = start_page::find_height(app.state::<Servers>().list().len());
 
-    let start = build(app, &config)?;
+    let start = build(app, &config, None)?;
 
-    if let Some(display) = find_board(app).and_then(|board| board.current_monitor().ok()?) {
+    if let Some(display) = find_last_board(app).and_then(|board| board.current_monitor().ok()?) {
         start.set_position(center(start.outer_size()?, *display.work_area()))?;
     }
 
@@ -84,49 +149,139 @@ pub fn open_start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow
     Ok(start)
 }
 
-/// Loads a board in its window. A new one stays hidden, at the place and the size of the last time.
-pub fn load_board<R: Runtime>(app: &AppHandle<R>, url: Url) -> tauri::Result<()> {
-    app.state::<BoardPage>().load();
+/// Opens the window of a server with no page yet, so it can get its cookies first. It stays hidden, at the
+/// place and the size of the last time. A board of another server that still loads closes.
+pub fn open_board<R: Runtime>(
+    app: &AppHandle<R>,
+    server: &Server,
+) -> tauri::Result<WebviewWindow<R>> {
+    let id = app
+        .state::<ServerIds>()
+        .find(server)
+        .ok_or(tauri::Error::WindowNotFound)?;
 
-    if let Some(board) = find_board(app) {
-        return board.navigate(url);
+    let label = write_label(id);
+    let open = find_board(app, server);
+
+    close_hidden_boards(app, |hidden| hidden.address != server.address);
+    app.state::<BoardPages>().load(&label);
+
+    if let Some(board) = open {
+        return Ok(board);
     }
 
-    let mut config = read_config(app, BOARD_LABEL)?;
+    let mut config = read_config(app, BOARD_TEMPLATE)?;
 
-    config.url = WebviewUrl::External(url);
+    config.label = label;
+    config.url = WebviewUrl::External("about:blank".parse().map_err(tauri::Error::InvalidUrl)?);
+    config.data_store_identifier = Some(id.into_bytes());
 
-    let board = build(app, &config)?;
+    let board = build(app, &config, Some(server))?;
 
     fit_to_displays(&board)?;
+    cascade(app, &board)?;
+    board.set_zoom(app.state::<PageZoom>().factor(&config.label))?;
 
-    board.set_zoom(app.state::<PageZoom>().factor())
+    Ok(board)
 }
 
-/// Shows the board that loaded, in place of the start page.
-pub fn show_board<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    if let (Some(start), Some(board)) = (find_start(app), find_board(app)) {
-        board.show()?;
+/// Shows the board that loaded, in place of the start page. A board that is there already leaves the start
+/// page as it is, because the person can load it again behind that page.
+pub fn show_loaded_board<R: Runtime>(board: &WebviewWindow<R>) -> tauri::Result<()> {
+    let pages = board.state::<BoardPages>();
+
+    if pages.is_shown(board.label()) {
+        return Ok(());
+    }
+
+    board.show()?;
+    pages.show(board.label());
+
+    find_start(board.app_handle()).map_or(Ok(()), |start| start.destroy())
+}
+
+/// Brings the board of a server to the front in place of the start page, or answers with `false` when it is
+/// not open.
+pub fn return_to_board<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<bool> {
+    let Some(board) =
+        find_board(app, server).filter(|board| app.state::<BoardPages>().is_shown(board.label()))
+    else {
+        return Ok(false);
+    };
+
+    focus_window(&board)?;
+
+    if let Some(start) = find_start(app) {
         start.destroy()?;
     }
 
-    Ok(())
+    Ok(true)
+}
+
+/// Closes the boards that still load. Without the start page, they would keep the app open and hidden.
+pub fn close_loading_boards<R: Runtime>(app: &AppHandle<R>) {
+    close_hidden_boards(app, |_| true);
+}
+
+fn close_hidden_boards<R: Runtime>(app: &AppHandle<R>, matches: impl Fn(&Server) -> bool) {
+    for (server, board) in find_boards(app) {
+        if !app.state::<BoardPages>().is_shown(board.label()) && matches(&server) {
+            close(&board);
+        }
+    }
+}
+
+pub fn close_board<R: Runtime>(app: &AppHandle<R>, server: &Url) {
+    for (open, board) in find_boards(app) {
+        if open.address == *server {
+            close(&board);
+        }
+    }
+}
+
+fn close<R: Runtime>(board: &WebviewWindow<R>) {
+    board.state::<BoardPages>().close(board.label());
+
+    if let Err(error) = board.destroy() {
+        log::error!("A window did not close: {error}");
+    }
 }
 
 /// Brings the open window to the front.
 pub fn focus<R: Runtime>(app: &AppHandle<R>) {
-    let Some(window) = find_start(app).or_else(|| find_board(app)) else {
+    let Some(window) = find_start(app).or_else(|| find_last_board(app)) else {
         return;
     };
 
-    let focused = window
-        .show()
-        .and_then(|()| window.unminimize())
-        .and_then(|()| window.set_focus());
-
-    if let Err(error) = focused {
+    if let Err(error) = focus_window(&window) {
         log::error!("The window did not come to the front: {error}");
     }
+}
+
+fn focus_window<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+    window.show()?;
+    window.unminimize()?;
+
+    window.set_focus()
+}
+
+/// Moves a new window that lies exactly on another one, so the person sees both.
+fn cascade<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) -> tauri::Result<()> {
+    let taken: Vec<_> = find_boards(app)
+        .iter()
+        .filter(|(_, board)| board.label() != window.label())
+        .filter_map(|(_, board)| board.outer_position().ok())
+        .collect();
+
+    let step = LogicalPosition::new(CASCADE_STEP, CASCADE_STEP).to_physical(window.scale_factor()?);
+    let place = window.outer_position()?;
+    let free = find_free_place(place, step, &taken);
+
+    if free == place {
+        return Ok(());
+    }
+
+    window.set_position(free)
 }
 
 /// The last display can be gone or smaller now.
@@ -167,23 +322,31 @@ fn read_config<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Result<Win
 
 /// Builds a window. The start page and the boards get the symbols, the version of the app and the size of
 /// the title bar. A product page gets none of them, in a frame or alone in the window.
-fn build<R: Runtime>(app: &AppHandle<R>, config: &WindowConfig) -> tauri::Result<WebviewWindow<R>> {
+///
+/// A board window belongs to one server, and shows nothing else. Its title is the name of the server. The window hides
+/// it, and the Window menu and Mission Control tell two boards apart by it.
+fn build<R: Runtime>(
+    app: &AppHandle<R>,
+    config: &WindowConfig,
+    server: Option<&Server>,
+) -> tauri::Result<WebviewWindow<R>> {
     let navigating = app.clone();
-    let name = app.package_info().name.clone();
+    let own_server = server.cloned();
+    let title = server.map_or_else(|| &app.package_info().name, |server| &server.name);
 
     // The config sets the place of the traffic lights on the window too. The builder sets it on the
     // web view alone, and the lights then jump back with each new title.
     WebviewWindowBuilder::from_config(app, config)?
-        .title(&name)
+        .title(title)
         .initialization_script(write_page_script(
-            &app.state::<Servers>(),
+            server,
             &app.package_info().version.to_string(),
         ))
         .initialization_script_for_all_frames(write_call(
             include_str!("../scripts/apply-frame-rules.js"),
             "",
         ))
-        .on_navigation(move |url| follow(&navigating, url))
+        .on_navigation(move |url| follow(&navigating, own_server.as_ref(), url))
         .on_new_window(|url, _| {
             default_browser::open(&url);
 
@@ -192,13 +355,6 @@ fn build<R: Runtime>(app: &AppHandle<R>, config: &WindowConfig) -> tauri::Result
         .on_permission_request(|_, _| PermissionResponse::Deny)
         // A page can start a download with no press of the person, and the board has none.
         .on_download(|_, _| false)
-        .on_document_title_changed(move |window, title| {
-            let title = if title.is_empty() { &name } else { &title };
-
-            if let Err(error) = window.set_title(title) {
-                log::warn!("The window did not take the title: {error}");
-            }
-        })
         .build()
 }
 
@@ -237,10 +393,14 @@ fn require_press_for_new_windows(webview: &Webview) -> tauri::Result<()> {
 }
 
 /// Writes the script that the start page and the boards run before their own code.
-fn write_page_script(servers: &Servers, version: &str) -> String {
+fn write_page_script(server: Option<&Server>, version: &str) -> String {
+    let pages = server
+        .and_then(Server::pages_address)
+        .map(|pages| pages.origin().ascii_serialization());
+
     format!(
-        "if (!{}) {{ {} {} {} {} document.documentElement.dataset.appVersion = {}; }}",
-        write_product_page_test(servers),
+        "if (location.origin !== {}) {{ {} {} {} {} document.documentElement.dataset.appVersion = {}; }}",
+        Value::from(pages),
         write_call(include_str!("../scripts/describe-title-bar.js"), ""),
         write_call(
             include_str!("../scripts/forward-appearance.js"),
@@ -260,18 +420,6 @@ fn write_page_script(servers: &Servers, version: &str) -> String {
         ),
         Value::from(version),
     )
-}
-
-/// Writes the JavaScript expression that tells whether a page is one of the product.
-fn write_product_page_test(servers: &Servers) -> String {
-    let origins: Vec<String> = servers
-        .list()
-        .iter()
-        .filter_map(Server::pages_address)
-        .map(|address| address.origin().ascii_serialization())
-        .collect();
-
-    format!("{}.includes(location.origin)", Value::from(origins))
 }
 
 /// Writes a call of the one function that a script file exports. The web view runs a classic script,
@@ -296,7 +444,7 @@ fn add_material(window: &Window) -> tauri::Result<()> {
 /// Gives the page what its title bar area depends on: the zoom of the page, and whether the window
 /// fills the screen, where the traffic lights hide.
 pub fn update_title_bar_area<R: Runtime>(window: &WebviewWindow<R>) {
-    let zoom = window.state::<PageZoom>().factor();
+    let zoom = window.state::<PageZoom>().factor(window.label());
 
     let updated = window.is_fullscreen().and_then(|is_full_screen| {
         window.eval(format!(
@@ -326,9 +474,9 @@ pub fn update_appearance<R: Runtime>(window: &WebviewWindow<R>, appearance: Appe
     }
 }
 
-/// Tells the open board that the server no longer knows the person.
-pub fn tell_session_end<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    find_board(app).map_or(Ok(()), |board| {
+/// Tells the open board of a server that the server no longer knows the person.
+pub fn tell_session_end<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<()> {
+    find_board(app, server).map_or(Ok(()), |board| {
         board.eval(write_call(
             include_str!("../scripts/send-session-end.js"),
             "",
@@ -336,10 +484,13 @@ pub fn tell_session_end<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     })
 }
 
-/// Answers whether the web view follows the URL.
-fn follow<R: Runtime>(app: &AppHandle<R>, url: &Url) -> bool {
-    let start_page = start_page::find_address(app);
-    let policy = decide_policy(url, &start_page, &app.state::<Servers>());
+/// Answers whether the web view follows the URL. The window of the start page has no server.
+fn follow<R: Runtime>(app: &AppHandle<R>, server: Option<&Server>, url: &Url) -> bool {
+    let Some(server) = server else {
+        return is_start_page(url, &start_page::find_address(app));
+    };
+
+    let policy = decide_policy(url, server);
 
     if policy == NavigationPolicy::Cancel {
         log::warn!(
@@ -350,10 +501,11 @@ fn follow<R: Runtime>(app: &AppHandle<R>, url: &Url) -> bool {
 
     if policy == NavigationPolicy::SignIn {
         let app = app.clone();
+        let server = server.clone();
 
         // A new navigation inside this callback would end in the refused one.
         tauri::async_runtime::spawn(async move {
-            if let Err(error) = opening::check_sign_in(&app).await {
+            if let Err(error) = opening::check_sign_in(&app, &server).await {
                 log::error!("The start page did not open for a sign-in: {error}");
             }
         });
@@ -364,14 +516,11 @@ fn follow<R: Runtime>(app: &AppHandle<R>, url: &Url) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::{BOARD_PERMISSIONS, write_page_script};
 
     #[test]
     fn calls_only_the_commands_that_a_board_may_call() {
-        let servers = serde_json::from_value(json!({ "servers": [] })).expect("reads the servers");
-        let script = write_page_script(&servers, "1.0.0");
+        let script = write_page_script(None, "1.0.0");
 
         let mut calls: Vec<String> = script
             .split("invoke('")

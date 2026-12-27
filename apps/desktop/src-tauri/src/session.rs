@@ -7,7 +7,7 @@ use crate::server::Server;
 use crate::server_check::ServerState;
 use crate::sign_in::RunningSignIn;
 use crate::start_page::{self, Start};
-use crate::{credentials, opening, sign_in};
+use crate::{credentials, opening, sign_in, window};
 
 /// Starts another session for the open board, and leaves the board as it is.
 pub async fn renew<R: Runtime>(app: &AppHandle<R>, server: &Server) -> Result<(), OpenError> {
@@ -39,7 +39,10 @@ pub async fn end<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Resu
     app.state::<RunningSignIn>().cancel().await;
     credentials::delete(app, server).await?;
 
-    start_page::show(app, Start::Servers).await
+    start_page::show(app, Start::Servers).await?;
+    window::close_board(app, &server.address);
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -80,12 +83,37 @@ mod tests {
     async fn ends_on_this_mac_and_leaves_the_board() {
         let server = protect("https://design.example.com");
         let (app, item) = start_signed_in(&server).await;
-        app.open_board(server.address.clone());
+        app.open_board(&server, server.address.clone());
 
         end(app.handle(), &server).await.expect("signs out");
 
         assert!(item.0.read().await.is_none());
         assert_eq!(app.read_start().await, Start::Servers);
+        assert_eq!(app.find_url(&server), None);
+    }
+
+    #[tokio::test]
+    async fn goes_on_at_another_server() {
+        let [server, other] = ["design.example.com", "design.other.com"]
+            .map(|host| protect(&format!("https://{host}")));
+
+        let app = TestApp::start(&[&server, &other]);
+        let _item = TestItem::new(&app, &server);
+        let other_item = TestItem::new(&app, &other);
+
+        other_item
+            .0
+            .write(&write_token(&json!(AUDIENCE)))
+            .await
+            .expect("saves the token");
+
+        app.show_board(&other, other.address.clone());
+        app.show_board(&server, server.address.clone());
+        end(app.handle(), &server).await.expect("signs out");
+
+        assert_eq!(app.find_url(&server), None);
+        assert_eq!(app.find_url(&other), Some(other.address.clone()));
+        assert!(other_item.0.read().await.is_some());
     }
 
     #[tokio::test]
@@ -97,7 +125,7 @@ mod tests {
         let sign_outs = credentials::count_sign_outs(app.handle(), &server).await;
         let session = SessionToken { token, sign_outs };
 
-        app.open_board(server.address.clone());
+        app.open_board(&server, server.address.clone());
         end(app.handle(), &server).await.expect("signs out");
 
         assert_eq!(
@@ -111,7 +139,7 @@ mod tests {
     async fn stays_ended_when_a_renewal_has_read_the_token_before() {
         let server = protect("https://design.example.com");
         let (app, item) = start_signed_in(&server).await;
-        app.open_board(server.address.clone());
+        app.open_board(&server, server.address.clone());
 
         let saved = credentials::read(app.handle(), &server)
             .await
@@ -137,7 +165,7 @@ mod tests {
         let cloudflared = install(&folder, WAIT_FOR_BROWSER);
         let running = app.handle().state::<RunningSignIn>();
 
-        app.open_board(server.address.clone());
+        app.open_board(&server, server.address.clone());
 
         let sign_out = async {
             wait_for_file(&started).await;
@@ -168,7 +196,7 @@ mod tests {
         // No window is open, so nothing can reach the cookies.
         assert!(end(app.handle(), &server).await.is_err());
 
-        app.open_board(server.address.clone());
+        app.open_board(&server, server.address.clone());
         assert!(end(app.handle(), &server).await.is_ok());
         assert!(item.0.read().await.is_none());
     }

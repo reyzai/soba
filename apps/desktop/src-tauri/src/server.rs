@@ -34,6 +34,27 @@ impl Server {
             .filter(|_| self.address.scheme() == "https")
     }
 
+    /// The origin of the boards, when it names one host alone. The rights of a page take a pattern, and the
+    /// parser of an address lets a `*` pass. The settings of a team have the same rule.
+    pub fn board_origin(&self) -> Option<String> {
+        let host = self.address.host_str()?;
+
+        let is_plain = host.split('.').all(|label| {
+            !label.is_empty()
+                && label
+                    .bytes()
+                    .all(|letter| letter.is_ascii_alphanumeric() || letter == b'-')
+        });
+
+        let is_allowed = match self.address.scheme() {
+            "https" => is_plain,
+            "http" => matches!(host, "127.0.0.1" | "localhost"),
+            _ => false,
+        };
+
+        is_allowed.then(|| self.address.origin().ascii_serialization())
+    }
+
     /// The origin of the product pages, which each board shows in its frames.
     pub fn pages_address(&self) -> Option<Url> {
         let mut address = self.address.clone();
@@ -88,17 +109,49 @@ impl Servers {
             .iter()
             .find(|server| server.address == *address)
     }
-
-    /// The server whose board the URL shows.
-    pub fn find_by_board(&self, url: &Url) -> Option<&Server> {
-        self.servers.iter().find(|server| server.serves_board(url))
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Servers;
+    use serde_json::json;
+
+    use super::{Server, Servers};
     use crate::test_app::read_team_section;
+
+    fn find_origin(address: &str) -> Option<String> {
+        let server: Server = serde_json::from_value(json!({ "name": "Team", "address": address }))
+            .expect("reads the server");
+
+        server.board_origin()
+    }
+
+    #[test]
+    fn has_an_origin_only_for_an_address_that_names_one_host() {
+        for origin in [
+            "https://design.example.com",
+            "https://design-2.example.com:8443",
+            "http://localhost:6013",
+            "http://127.0.0.1:6013",
+        ] {
+            assert_eq!(find_origin(origin).as_deref(), Some(origin));
+        }
+
+        for address in [
+            "https://*.example.com",
+            "https://*",
+            "https://design*.example.com",
+            "https://(.*).example.com",
+            "https://{design.}?example.com",
+            "https://design+.example.com",
+            "https://[::1]",
+            "http://*.localhost:6013",
+            "http://design.example.com",
+            "file:///etc/hosts",
+            "tauri://localhost",
+        ] {
+            assert_eq!(find_origin(address), None, "{address}");
+        }
+    }
 
     #[test]
     fn reads_the_servers_that_the_settings_of_a_team_give() {

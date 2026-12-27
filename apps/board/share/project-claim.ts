@@ -35,6 +35,6 @@ export async function readProjectClaim(config: Config | undefined): Promise<Proj
 
   return {
     ...claim,
-    project: { defaultBranch, id, name, publishCommand: commands.publish, symbol },
+    project: { commands, defaultBranch, id, name, symbol },
   };
 }

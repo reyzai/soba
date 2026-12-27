@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import type { AppEnv } from '#server/middleware.ts';
 import type { ProjectError } from '#server/project-store.ts';
+import type { ProjectList } from '#server/project.ts';
 
 import { requirePersonInBrowser, requirePersonWithTool } from '#server/middleware.ts';
 import { ProjectStore } from '#server/project-store.ts';
@@ -49,7 +50,7 @@ function answerChange(context: Context<AppEnv>, error: ProjectError | null): Res
 
 projectApi.get('/', async (context) => {
   const { BOARDS } = context.env;
-  const { projects, uncountedBoards } = await new ProjectStore(context.env).list();
+  const { uncountedBoards, ...list } = await new ProjectStore(context.env).list();
 
   context.executionCtx.waitUntil(
     Promise.all(
@@ -59,7 +60,7 @@ projectApi.get('/', async (context) => {
     ),
   );
 
-  return context.json({ projects });
+  return context.json(list satisfies ProjectList);
 });
 
 projectApi.delete('/:project', requirePersonInBrowser, async (context) => {

@@ -2,7 +2,7 @@ import type { JWTPayload } from 'jose';
 
 import { runDurableObjectAlarm } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { THREAD_PAGE } from '#server/thread.ts';
 
@@ -308,6 +308,59 @@ it('takes a new name from the default branch, and not from the live board of a p
   await requireOk(await publishToProject({ files: PAGE, project: toProject(id, { name: 'Two' }) }));
 
   expect(await findProject(id)).toMatchObject({ name: 'Two' });
+});
+
+describe('Only the default branch that the project has changes it', () => {
+  const OTHER = { defaultBranch: 'feat/menu', name: 'Other', symbol: 'flame' };
+
+  it('and not a branch that calls itself the default one', async () => {
+    const project = toProject('self-named', { name: 'One' });
+    const board = 'self-named:branch:feat/menu';
+
+    await requireOk(await publishToProject({ files: PAGE, project }));
+
+    await requireOk(
+      await publishToProject({ board, files: PAGE, project: toProject('self-named', OTHER) }),
+    );
+
+    expect(await findProject('self-named')).toMatchObject({
+      firstBoard: 'self-named:branch:main',
+      name: 'One',
+      symbol: null,
+    });
+  });
+
+  it.each([
+    ['a branch', 'feat/menu', 'branch:feat/menu', CI],
+    ['a live board', 'main', ALICES_BOARD, ALICE],
+  ])('and not %s, also while the default branch has no board', async (...options) => {
+    const [title, defaultBranch, board, claims] = options;
+    const id = title.replaceAll(' ', '-');
+    const project = toProject(id, { ...OTHER, defaultBranch });
+
+    await requireOk(await publishToProject({ files: PAGE, project: toProject(id) }));
+    await deleteBoard(`${id}:branch:main`);
+
+    await requireOk(
+      await publishToProject({ board: `${id}:${board}`, claims, files: PAGE, project }),
+    );
+
+    expect(await findProject(id)).toMatchObject({ firstBoard: `${id}:branch:main`, name: id });
+  });
+
+  it('which is how a team changes its default branch', async () => {
+    const board = 'switched:branch:master';
+    const project = toProject('switched', { defaultBranch: 'master' });
+    const changed = toProject('switched', { defaultBranch: 'main', name: 'Switched' });
+
+    await requireOk(await publishToProject({ board, files: PAGE, project }));
+    await requireOk(await publishToProject({ board, files: PAGE, project: changed }));
+
+    expect(await findProject('switched')).toMatchObject({
+      firstBoard: 'switched:branch:main',
+      name: 'Switched',
+    });
+  });
 });
 
 it('counts the open comments on all boards of a project', async () => {

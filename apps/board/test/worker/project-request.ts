@@ -13,8 +13,12 @@ import { BOB, CI } from './access-token.ts';
 import { requireOk, toBoardPath, toHash, uploadFile } from './upload.ts';
 import { BOARD_ORIGIN, send } from './worker-request.ts';
 
+const COMMANDS = { publish: 'soba share', texts: 'soba texts' };
+
 const PROJECT = z.strictObject(LISTED_PROJECT.shape);
-const PROJECTS = z.strictObject({ projects: z.array(PROJECT) });
+const SERVICE_UNAVAILABLE = 503;
+
+const PROJECTS = z.strictObject({ projects: z.array(PROJECT), serverName: z.literal('Acme') });
 
 const BOARD = z.object({ name: z.string(), version: z.string() });
 const BOARDS = z.object({ boards: z.array(BOARD) });
@@ -34,7 +38,7 @@ export function toProject(
   id: string,
   settings: Partial<ProjectPublication> = {},
 ): ProjectPublication {
-  return { defaultBranch: 'main', id, name: id, publishCommand: 'soba share', ...settings };
+  return { commands: COMMANDS, defaultBranch: 'main', id, name: id, ...settings };
 }
 
 // Each project has a repository of its own, when a test names none.
@@ -53,6 +57,13 @@ export async function requestProjectVersion(options: ProjectBoard): Promise<Resp
   });
 }
 
+// The clean-up of a deleted board interrupts an upload. The client then sends the file again.
+async function sendFile(claims: JWTPayload, board: string, text: string): Promise<Response> {
+  const response = await uploadFile(claims, board, text);
+
+  return response.status === SERVICE_UNAVAILABLE ? sendFile(claims, board, text) : response;
+}
+
 // What the upload client does for a project. It answers the last request.
 export async function publishToProject(options: ProjectBoard): Promise<Response> {
   const { claims = CI, files = {}, project } = options;
@@ -66,7 +77,7 @@ export async function publishToProject(options: ProjectBoard): Promise<Response>
   const { id } = CREATED_VERSION.parse(await created.json());
 
   await Promise.all(
-    Object.values(files).map(async (text) => requireOk(await uploadFile(claims, board, text))),
+    Object.values(files).map(async (text) => requireOk(await sendFile(claims, board, text))),
   );
 
   return send(claims, `${toBoardPath(board)}/versions/${id}/publish`, {

@@ -1,9 +1,8 @@
 import { createInterface } from 'node:readline';
-import { z } from 'zod';
 
 import type { ListedProject } from '#server/project.ts';
 
-import { LISTED_PROJECT } from '#server/project.ts';
+import { PROJECT_LIST } from '#server/project.ts';
 
 import { openAccessSession } from './access.ts';
 import { readConfigFile } from './config-file.ts';
@@ -12,8 +11,6 @@ import { runAndPrintFailure } from './run-command.ts';
 import { readServerAddress } from './server-address.ts';
 import { ServerClient } from './server-client.ts';
 import { signIn } from './sign-in.ts';
-
-const PROJECTS = z.object({ projects: z.array(LISTED_PROJECT) });
 
 async function askPerson(question: string): Promise<boolean> {
   process.stderr.write(question);
@@ -27,7 +24,7 @@ async function askPerson(question: string): Promise<boolean> {
 }
 
 async function requireProject(server: ServerClient, id: string): Promise<ListedProject> {
-  const { projects } = await server.readJson('/api/projects', PROJECTS);
+  const { projects } = await server.readJson('/api/projects', PROJECT_LIST);
   const project = projects.find((listed) => listed.id === id);
 
   if (project === undefined) {

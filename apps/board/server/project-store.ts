@@ -1,11 +1,14 @@
+import type { ClientConfig } from '@soba/config';
+
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 
 import type {
-  ListedProject,
   ProjectClaim,
+  ProjectList,
   ProjectPublication,
   ProjectRecord,
+  ProjectSettings,
 } from '#server/project.ts';
 import type { PublishedBoard } from '#server/published-board.ts';
 
@@ -20,7 +23,7 @@ import {
   MAX_REPOSITORIES,
   PROJECT_RECORD,
   toProjectName,
-  toProjectRecord,
+  toProjectSettings,
 } from '#server/project.ts';
 
 const PREFIX = 'projects/';
@@ -38,13 +41,19 @@ const ENCODED_TEXT = z.string().transform(decodeURIComponent);
 // What the list shows of a record. R2 gives it without a request for each object.
 const METADATA = z.object({
   branch: ENCODED_TEXT,
+  // Empty for none.
   command: ENCODED_TEXT,
   name: ENCODED_TEXT,
   // Empty for none.
   symbol: z.string(),
 });
 
-type ShownRecord = Omit<ProjectRecord, 'repositories'>;
+interface ShownRecord extends Pick<ProjectRecord, 'defaultBranch' | 'name' | 'symbol'> {
+  readonly publishCommand: string;
+}
+
+// The settings that no version may bring by itself.
+type PageSettings = Pick<ClientConfig, 'commands' | 'defaultBranch' | 'name'>;
 
 export type ProjectError =
   | 'NO_DEFAULT_PROJECT'
@@ -56,8 +65,7 @@ export type ProjectError =
   | 'UNKNOWN_PROJECT'
   | 'WRONG_PROJECT';
 
-interface ProjectList {
-  readonly projects: readonly ListedProject[];
+interface CountedProjects extends ProjectList {
   // The boards from before the counts.
   readonly uncountedBoards: readonly PublishedBoard[];
 }
@@ -70,11 +78,11 @@ interface StoredRecord {
 }
 
 function toMetadata(record: ProjectRecord): z.input<typeof METADATA> {
-  const { defaultBranch, name, publishCommand, symbol } = record;
+  const { commands, defaultBranch, name, symbol } = record;
 
   return {
     branch: encodeURIComponent(defaultBranch),
-    command: encodeURIComponent(publishCommand),
+    command: encodeURIComponent(commands?.publish ?? ''),
     name: encodeURIComponent(name),
     symbol: symbol ?? '',
   };
@@ -123,17 +131,32 @@ export class ProjectStore {
   // The board that the others of its project are compared with.
   public async findBaselineBoard(boardName: string): Promise<string> {
     const id = findProjectId(boardName);
+    const stored = id === null ? null : await this.#read(id);
 
-    if (id === null) {
-      return this.#env.BASELINE_BOARD;
-    }
-
-    const stored = await this.#read(id);
-
-    return toProjectBoard(id, toBranchBoard(stored?.record.defaultBranch ?? 'main'));
+    return this.#toFirstBoard(id, stored?.record.defaultBranch ?? 'main');
   }
 
-  public async list(): Promise<ProjectList> {
+  // A person can publish any settings to a live board. So the commands to run, and what names the project, come
+  // from its record, or from the server.
+  public async readSettings(boardName: string): Promise<PageSettings> {
+    const boardProjectId = findProjectId(boardName);
+
+    const [{ commands, defaultBranch, name }, id] = await Promise.all([
+      readConfig(this.#env),
+      boardProjectId ?? this.readDefaultId(),
+    ]);
+
+    const stored = id === null ? null : await this.#read(id);
+    const record = stored?.record;
+
+    return {
+      commands: { ...commands, ...record?.commands },
+      defaultBranch: (boardProjectId === null ? null : record?.defaultBranch) ?? defaultBranch,
+      name: record?.name ?? toProjectName(name),
+    };
+  }
+
+  public async list(): Promise<CountedProjects> {
     const [defaultId, config, records, boards, openThreadCounts, ends] = await Promise.all([
       this.readDefaultId(),
       readConfig(this.#env),
@@ -180,9 +203,7 @@ export class ProjectStore {
       return [
         {
           endedAt,
-          firstBoard: isDefault
-            ? this.#env.BASELINE_BOARD
-            : toProjectBoard(boardProjectId, toBranchBoard(defaultBranch)),
+          firstBoard: this.#toFirstBoard(boardProjectId, defaultBranch),
           id,
           isDefault,
           name,
@@ -190,7 +211,7 @@ export class ProjectStore {
             (sum, board) => sum + (openThreadCounts.get(board.name) ?? 0),
             0,
           ),
-          publishCommand,
+          publishCommand: publishCommand || config.commands.publish,
           publishedAt:
             ownBoards
               .map(({ publishedAt }) => publishedAt)
@@ -203,6 +224,7 @@ export class ProjectStore {
 
     return {
       projects,
+      serverName: config.server?.name ?? config.name,
       uncountedBoards: boards.filter(({ name }) => !openThreadCounts.has(name)),
     };
   }
@@ -262,15 +284,17 @@ export class ProjectStore {
 
     return this.#change(project.id, async (record) => {
       if (record === null) {
-        return { record: toProjectRecord(project, repositories.slice(0, 1)) };
+        const settings = await this.#toFirstSettings(boardName, project);
+
+        return { record: { ...settings, repositories: repositories.slice(0, 1) } };
       }
 
       if (!hasRepository(record, repositories)) {
         return { error: 'OTHER_REPOSITORY' };
       }
 
-      return (await this.#isNameSource(boardName, record, project))
-        ? { record: toProjectRecord(project, record.repositories) }
+      return boardName === this.#toFirstBoard(findProjectId(boardName), record.defaultBranch)
+        ? { record: { ...toProjectSettings(project), repositories: record.repositories } }
         : { record };
     });
   }
@@ -319,21 +343,30 @@ export class ProjectStore {
     return null;
   }
 
-  // The board of the default branch names the project. Without that board, each publish does.
-  async #isNameSource(
-    boardName: string,
-    record: ProjectRecord,
-    project: ProjectPublication,
-  ): Promise<boolean> {
+  // The board of the default branch, which alone changes the project. The server itself names the one of its
+  // default project.
+  #toFirstBoard(boardProjectId: string | null, defaultBranch: string): string {
+    return boardProjectId === null
+      ? this.#env.BASELINE_BOARD
+      : toProjectBoard(boardProjectId, toBranchBoard(defaultBranch));
+  }
+
+  // The first publish names a new project. From another board than the one of the default branch it brings no
+  // command, and it says nothing about the default project, which the server knows.
+  async #toFirstSettings(boardName: string, project: ProjectPublication): Promise<ProjectSettings> {
     const boardProjectId = findProjectId(boardName);
 
-    if (boardName === toProjectBoard(boardProjectId, toBranchBoard(project.defaultBranch))) {
-      return true;
+    if (boardName === this.#toFirstBoard(boardProjectId, project.defaultBranch)) {
+      return toProjectSettings(project);
     }
 
-    const firstBoard = toProjectBoard(boardProjectId, toBranchBoard(record.defaultBranch));
+    if (boardProjectId !== null) {
+      return { ...toProjectSettings(project), commands: null };
+    }
 
-    return (await this.#stories.head(`${BOARD_PREFIX}${firstBoard}`)) === null;
+    const config = await readConfig(this.#env);
+
+    return { ...toProjectSettings({ ...config, id: project.id }), commands: null };
   }
 
   async #hasBoards(boardProjectId: string | null): Promise<boolean> {

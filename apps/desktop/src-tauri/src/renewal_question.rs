@@ -76,7 +76,7 @@ async fn show_sheet<R: Runtime>(board: &WebviewWindow<R>, server: &Server) -> bo
     let parent = board.clone();
     let title = format!("Sign in to {} again?", server.name);
     let host = server.address.host_str().unwrap_or_default();
-    let text = format!("Your browser opens for the sign-in of {host}. The board stays as it is.");
+    let text = format!("The sign-in of {host} opens in your browser.");
 
     // AppKit gives the window of a view on the main thread alone.
     let shown = board.run_on_main_thread(move || {

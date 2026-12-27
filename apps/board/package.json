@@ -6,6 +6,7 @@
   "license": "MIT",
   "type": "module",
   "imports": {
+    "#package.json": "./package.json",
     "#dev/*": "./dev/*",
     "#server/*": "./server/*",
     "#share/*": "./share/*",

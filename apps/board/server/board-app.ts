@@ -1,3 +1,5 @@
+import type { Config } from '@soba/config';
+
 import { CONFIG_FILE, parseConfig } from '@soba/config';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -8,6 +10,7 @@ import type { Account } from '#server/account.ts';
 import type { Baseline } from '#server/baseline.ts';
 import type { AppEnv } from '#server/middleware.ts';
 
+import packageJson from '#package.json' with { type: 'json' };
 import { listBoards } from '#server/board-list.ts';
 import { canDelete, canPublish } from '#server/board-name.ts';
 import { addConfigToPage } from '#server/config-page.ts';
@@ -47,6 +50,16 @@ const BAD_DIGEST = '(10037)';
 
 export const boardApp = new Hono<AppEnv>();
 
+async function readClientFile({ BOARD_ORIGIN, CLIENT }: Env, path: string): Promise<string> {
+  const file = await CLIENT.fetch(new URL(path, BOARD_ORIGIN));
+
+  return file.text();
+}
+
+async function readConfig(env: Env): Promise<Config> {
+  return parseConfig(await readClientFile(env, `/${CONFIG_FILE}`));
+}
+
 boardApp.use(
   // The answer of the socket comes from the board as it is, and nobody can add a header to it.
   except(
@@ -80,6 +93,14 @@ boardApp.get('/api/account', (context) => {
   };
 
   return context.json(account, OK, { 'cache-control': 'no-store' });
+});
+
+// The Mac app asks it after the sign-in, and takes a server without this answer for another website. So
+// each server keeps both fields.
+boardApp.get('/api/server', async (context) => {
+  const { name, server } = await readConfig(context.env);
+
+  return context.json({ name: server?.name ?? name, version: packageJson.version });
 });
 
 boardApp.get('/api/boards', async (context) => {
@@ -246,15 +267,9 @@ boardApp.post('/api/boards/:board/versions/:version/publish', async (context) =>
 // The client is the same for each team, so the page gets the settings here. The browser asks for the page
 // each time, because the tag of the file does not change with the settings.
 boardApp.get('/', async ({ env, html }) => {
-  const [page = '', config = ''] = await Promise.all(
-    ['/', `/${CONFIG_FILE}`].map(async (path) => {
-      const file = await env.CLIENT.fetch(new URL(path, env.BOARD_ORIGIN));
+  const [page, config] = await Promise.all([readClientFile(env, '/'), readConfig(env)]);
 
-      return file.text();
-    }),
-  );
-
-  return html(addConfigToPage(page, parseConfig(config)), OK, { 'cache-control': 'no-cache' });
+  return html(addConfigToPage(page, config), OK, { 'cache-control': 'no-cache' });
 });
 
 // The file as a whole is for the Worker. The page has the part that the board shows.

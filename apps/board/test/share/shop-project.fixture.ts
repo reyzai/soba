@@ -13,8 +13,7 @@ import { startServerStack } from './server-stack.fixture.ts';
 import { Workspace } from './share-command.fixture.ts';
 
 const BRANCH = 'feat/cart';
-// Deeper than the default, so the folder of the app is not the one above it.
-const BUILD = 'shop/build/storybook';
+const BUILD = 'shop/storybook-static';
 const EARLIER_BUILD = 'earlier/storybook-static';
 
 // No program listens here.
@@ -27,7 +26,7 @@ const CONFIG = {
   commands: { start: START_COMMAND },
   flows: 'shop/flows.json',
   locales: ['en', 'de'],
-  storybooks: [{ app: 'shop', folder: 'build/storybook', prefix: 'shop' }],
+  storybooks: [{ app: 'shop', prefix: 'shop' }],
 };
 
 const FLOWS = [

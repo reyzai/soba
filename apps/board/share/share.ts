@@ -11,13 +11,13 @@ const REST_MS = 10_000;
 const FIRST_RETRY_MS = 5000;
 
 const isDone = await runAndPrintFailure(async () => {
-  const configFile = await readConfigFile();
+  const { config } = await readConfigFile();
 
   await startSharing({
-    address: readServerAddress(configFile.config),
+    address: readServerAddress(config),
     firstRetryMs: FIRST_RETRY_MS,
     restMs: REST_MS,
-    storybooks: listStorybooks(configFile),
+    readApps: async () => listStorybooks(await readConfigFile()),
   });
 });
 

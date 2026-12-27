@@ -32,18 +32,28 @@ const EXECUTABLE = 0o755;
 // The system gives a free port.
 const ANY_PORT = 0;
 
-// Stands in for Storybook. A page with the word `endless` gives a build that ends only when somebody stops
-// it, and the program that runs then is not the one that the command started.
+/*
+ * Stands in for Storybook. A word in the page changes the build:
+ * - `broken`: it fails.
+ * - `elsewhere`: it ends well, and writes nothing into the folder of the variable.
+ * - `endless`: it ends only when somebody stops it, and another program than the first one runs then.
+ * - `moving`: somebody saves the page in the middle.
+ * - `slow`: it ends when the file `finish` is there.
+ */
 const STORYBOOK = [
   '[ "$*" = "build" ] || exit 1',
   '! grep -q broken page.js || exit 1',
   "if grep -q endless page.js; then sh -c 'echo $$ > ../../build.pid; tail -f /dev/null'; fi",
+  '! grep -q elsewhere page.js || exit 0',
   'cp page.js "$SBCONFIG_OUTPUT_DIR/"',
+  'if grep -q slow page.js; then until [ -f ../../finish ]; do sleep 0.05; done; fi',
+  'if grep -q moving page.js; then printf "web, moved" > page.js; fi',
+  String.raw`echo "{\"entries\":{}}" > "$SBCONFIG_OUTPUT_DIR/index.json"`,
   '[ ! -f index.json ] || cp index.json "$SBCONFIG_OUTPUT_DIR/"',
   'echo "<html></html>" > "$SBCONFIG_OUTPUT_DIR/iframe.html"',
 ].join('\n');
 
-const IGNORED_FILES = 'bin\nbuild.pid\nnode_modules\nreports\ntmp\n';
+const IGNORED_FILES = 'bin\nbuild.pid\nfinish\nnode_modules\nreports\ntmp\n';
 
 export interface CommandResult {
   readonly code: number | null;
@@ -59,6 +69,8 @@ interface TextsCommand {
 }
 
 export interface WatchingCommand {
+  // Ends the command with no time to clean up.
+  readonly crash: () => Promise<void>;
   readonly readLine: () => Promise<string>;
   readonly readLines: (words: string) => Promise<string>;
   // Sends the signal of `kill`, and waits for the end.
@@ -263,6 +275,11 @@ export class Workspace {
     return Number(await readFile(path.join(this.#root, 'build.pid'), 'utf-8'));
   }
 
+  // The folders that the board of this computer keeps for an app.
+  public async listKeptBuilds(name: string): Promise<string[]> {
+    return readdir(this.toPath(`node_modules/.cache/soba/${name}`));
+  }
+
   // Where the command works while it runs.
   public async listOutputFolders(): Promise<string[]> {
     const names = await readdir(path.join(this.#root, 'tmp'));
@@ -327,7 +344,12 @@ export class Workspace {
       await once(child, 'close');
     }
 
-    return { readLine, readLines, stop };
+    async function crash(): Promise<void> {
+      child.kill('SIGKILL');
+      await once(child, 'close');
+    }
+
+    return { crash, readLine, readLines, stop };
   }
 
   // Runs the board from its sources with the settings of the workspace, and answers its port. Vite takes the

@@ -8,9 +8,9 @@ import { watchFile } from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 
+import { listBuiltStorybooks } from './dev/built-storybooks.ts';
 import { addConfigToPage, requireConfigPlaceholder } from './server/config-page.ts';
 import { readConfigFile } from './share/config-file.ts';
-import { listStorybooks } from './share/configured-storybooks.ts';
 import { StoryServer } from './share/story-server.ts';
 
 const CHECK_EVERY_MS = 500;
@@ -20,7 +20,7 @@ async function addStories({ middlewares }: ViteDevServer): Promise<void> {
   const configFile = await readConfigFile();
   const stories = new StoryServer(configFile.folder);
 
-  for (const storybook of listStorybooks(configFile)) {
+  for (const storybook of listBuiltStorybooks(configFile)) {
     stories.show(storybook);
 
     // A build can replace the whole folder. A watcher of the folder then stays on the old one, and a

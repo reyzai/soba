@@ -1,19 +1,20 @@
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
-import sirv from 'sirv';
 
 import { addConfigToPage } from '#server/config-page.ts';
 
 import { readConfigFile } from './config-file.ts';
 import { listStorybooks } from './configured-storybooks.ts';
 import { followSources } from './follow-sources.ts';
+import { findGitRepository } from './git-repository.ts';
 import { listenOnNextPort } from './listen-on-free-port.ts';
+import { sendFile } from './send-file.ts';
 import { StoryServer } from './story-server.ts';
 import { StorybookBuilds } from './storybook-builds.ts';
 
-// Git ignores it in each project with packages, and the builds stay for the next start.
+// The builds stay here for the next start.
 const CACHE = 'node_modules/.cache/soba';
 
 interface StartOptions {
@@ -30,30 +31,40 @@ interface StartOptions {
  * runs now, and after each change of the sources, until somebody ends the command.
  */
 export async function startBoard({ client, port, restMs }: StartOptions): Promise<void> {
-  const [configFile, template] = await Promise.all([
+  const [{ config, folder }, repository, template] = await Promise.all([
     readConfigFile(),
+    findGitRepository(),
     readFile(path.join(client, 'index.html'), 'utf-8'),
   ]);
 
-  const serveClient = sirv(client, { dev: true });
-  const stories = new StoryServer(configFile.folder);
+  const outputFolder = path.join(folder, CACHE);
+  const stories = new StoryServer(folder);
 
-  const builds = new StorybookBuilds(listStorybooks(configFile), {
-    onBuild: (storybook): void => {
-      stories.show(storybook);
-      process.stderr.write(`The board shows the build of ${storybook.prefix}.\n`);
+  const builds = new StorybookBuilds({
+    onShow: (build): void => {
+      stories.show(build);
+
+      process.stderr.write(
+        build.isOutdated
+          ? `The board shows the last build of ${build.prefix}. A new one follows.\n`
+          : `The board shows the build of ${build.prefix}.\n`,
+      );
     },
-    outputFolder: path.join(configFile.folder, CACHE),
+    outputFolder,
   });
 
-  let page = addConfigToPage(template, configFile.config);
+  // A build is no source of the next one, also in a project whose Git does not ignore the packages.
+  await mkdir(outputFolder, { recursive: true });
+  await writeFile(path.join(outputFolder, '.gitignore'), '*\n');
+
+  let page = addConfigToPage(template, config);
 
   const server = createServer((request, response) => {
     stories.answer(request, response, () => {
       if (request.url === '/' || request.url?.startsWith('/?') === true) {
         response.setHeader('content-type', 'text/html; charset=utf-8').end(page);
       } else {
-        serveClient(request, response);
+        sendFile(request, response, { file: request.url ?? '/', folder: client });
       }
     });
   });
@@ -62,20 +73,28 @@ export async function startBoard({ client, port, restMs }: StartOptions): Promis
 
   process.stderr.write(`Your board: ${address}\n`);
 
-  const signal = await followSources({
-    builds,
-    restMs,
-    // The names, the sizes and the languages come with the next load of the page.
-    run: async (): Promise<void> => {
-      const { config } = await readConfigFile();
+  const [end] = await Promise.allSettled([
+    followSources({
+      builds,
+      repository,
+      restMs,
+      // The settings can change too. The names, the sizes and the languages come with the next load of the page.
+      run: async (): Promise<void> => {
+        const configFile = await readConfigFile();
 
-      page = addConfigToPage(template, config);
-      await builds.buildChanged();
-    },
-  });
+        page = addConfigToPage(template, configFile.config);
+        await builds.buildChanged(listStorybooks(configFile));
+      },
+    }),
+  ]);
 
   server.closeAllConnections();
   server.close();
   await once(server, 'close');
-  process.kill(process.pid, signal);
+
+  if (end.status === 'rejected') {
+    throw end.reason;
+  }
+
+  process.kill(process.pid, end.value);
 }

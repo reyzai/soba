@@ -4,7 +4,6 @@ import path from 'node:path';
 
 import type { ConfigFile } from '#share/config-file.ts';
 import type { StorybookApp } from '#share/storybook-builds.ts';
-import type { Storybook } from '#share/storybook.ts';
 import type { Flow } from '#src/flow.ts';
 
 import { listStorybooks } from '#share/configured-storybooks.ts';
@@ -133,9 +132,7 @@ export class LocalBoard {
     return flows.flatMap((list) => list ?? []);
   }
 
-  async #findStorybookStates(
-    storybook: Storybook & StorybookApp,
-  ): Promise<readonly LocalState[] | null> {
+  async #findStorybookStates(storybook: StorybookApp): Promise<readonly LocalState[] | null> {
     const names = new StateNames(this.#configFile.config.properNames);
     const index = await this.#findIndex(storybook);
 
@@ -155,7 +152,7 @@ export class LocalBoard {
   }
 
   // A build that failed can leave a file that nobody can read.
-  async #findIndex({ prefix }: Storybook): Promise<z.infer<typeof STORY_INDEX> | null> {
+  async #findIndex({ prefix }: StorybookApp): Promise<z.infer<typeof STORY_INDEX> | null> {
     try {
       return await this.#findFile(`${prefix}/index.json`, STORY_INDEX);
     } catch {

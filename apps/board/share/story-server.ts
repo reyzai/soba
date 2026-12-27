@@ -1,13 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { findBoardOrigin } from '@soba/bridge/origins';
-import sirv from 'sirv';
 
 import { BUILDS_PATH } from '#src/builds-path.ts';
 
 import type { SettingsFolder } from './settings-folder.ts';
 import type { Storybook } from './storybook.ts';
 
+import { answerEmpty, sendFile } from './send-file.ts';
 import { SETTINGS_FOLDER_PATH } from './settings-folder.ts';
 
 const FORBIDDEN = 403;
@@ -20,10 +20,6 @@ const LIST_FILE = /^\/(?:flows|index)\.json(?:$|\?)/u;
 // Another name can lead to this computer too, from a page of somebody else.
 const LOCAL_HOST = /^(?:pages\.)?localhost(?::\d+)?$/u;
 
-function answerEmpty(response: ServerResponse, status: number): void {
-  response.writeHead(status).end();
-}
-
 /*
  * The built Storybooks of this computer, for a server on it. The pages have the hostname `pages.localhost`,
  * so the browser can give them a process of their own.
@@ -31,7 +27,8 @@ function answerEmpty(response: ServerResponse, status: number): void {
 export class StoryServer {
   readonly #boards = new Set<ServerResponse>();
   readonly #settingsFolder: SettingsFolder;
-  readonly #storybooks = new Map<string, ReturnType<typeof sirv>>();
+  // The folder of each build, by its prefix.
+  readonly #storybooks = new Map<string, string>();
 
   // Takes the folder of the settings.
   public constructor(folder: string) {
@@ -40,8 +37,7 @@ export class StoryServer {
 
   // Serves the build from now on, and tells it to each open board.
   public show({ folder, prefix }: Storybook): void {
-    // With `dev`, it looks for a file at each request, and holds none of them.
-    this.#storybooks.set(prefix, sirv(folder, { dev: true }));
+    this.#storybooks.set(prefix, folder);
 
     for (const board of this.#boards) {
       board.write(`data: ${prefix}\n\n`);
@@ -61,16 +57,12 @@ export class StoryServer {
 
     const isForPages = findBoardOrigin(`http://${host}`) !== undefined;
     const [, prefix = '', file = ''] = /^\/(?<prefix>[^/?]*)(?<file>.*)$/u.exec(url) ?? [];
-    const serve = this.#storybooks.get(prefix);
+    const folder = this.#storybooks.get(prefix);
 
-    if (serve !== undefined && (isForPages || LIST_FILE.test(file))) {
+    if (folder !== undefined && (isForPages || LIST_FILE.test(file))) {
       // An origin that asks for it gets a process of its own, also beside a board of the same site.
       response.setHeader('Origin-Agent-Cluster', '?1');
-      request.url = file;
-
-      serve(request, response, () => {
-        answerEmpty(response, NOT_FOUND);
-      });
+      sendFile(request, response, { file, folder });
     } else if (isForPages) {
       answerEmpty(response, NOT_FOUND);
     } else if (url === BUILDS_PATH) {

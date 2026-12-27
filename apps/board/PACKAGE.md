@@ -6,8 +6,9 @@ Soba needs a Storybook 10, Git and Node 26. How you build, and with which packag
 
 ## On your computer
 
-1. Add `@reyzai/soba-bridge` to `addons` in your `.storybook/main.ts`.
-2. Name your Storybook in `soba.config.json`, in the root of your repository. `app` is the folder that has your
+1. Install `@reyzai/soba` and `@reyzai/soba-bridge` in your project.
+2. Add `@reyzai/soba-bridge` to `addons` in your `.storybook/main.ts`.
+3. Name your Storybook in `soba.config.json`, in the root of your repository. `app` is the folder that has your
    `.storybook`:
 
    ```json
@@ -17,7 +18,7 @@ Soba needs a Storybook 10, Git and Node 26. How you build, and with which packag
    }
    ```
 
-3. Run `soba start`. It builds your Storybook, prints the address of your board, and builds again after a change.
+4. Run `soba start`. It builds your Storybook, prints the address of your board, and builds again after a change.
 
 | Command | What it does |
 | --- | --- |
@@ -28,8 +29,21 @@ Soba needs a Storybook 10, Git and Node 26. How you build, and with which packag
 | `soba check-flows` | Fails when a flow names a state that no story has |
 | `soba mcp` | Gives an agent its tools. The agent starts it |
 
-`soba start` keeps the newest build in `node_modules/.cache/soba`, beside `soba.config.json`. The next start shows it
-at once, and builds only what changed.
+`soba start` keeps the newest builds in `node_modules/.cache/soba`, beside `soba.config.json`. The next start shows the
+last one at once. When the sources changed since then, the terminal says so, and the new build shows when it is ready.
+
+### When a task runner builds your Storybook
+
+`build` in `soba.config.json` names your own command. Soba sets the variable `SBCONFIG_OUTPUT_DIR` for it, and Storybook
+writes the build into that folder. A task runner can hide the variable from its tasks. In Turborepo, add it to `env` of
+the task that builds the Storybook:
+
+```json
+{ "tasks": { "storybook:build": { "env": ["SBCONFIG_OUTPUT_DIR"] } } }
+```
+
+Use `env`, and not `passThroughEnv`. Each build has another folder, so with `env` Turborepo runs it. With
+`passThroughEnv` it can take an earlier build from its cache, and then writes nothing into the folder.
 
 ## Let an agent work with it
 
@@ -62,10 +76,31 @@ the skill tells the agent to ask you before it acts on one that is not yours. No
 The server is one Cloudflare Worker with a Durable Object and an R2 bucket, behind Cloudflare Access. The package holds
 it built, so a deployment builds nothing:
 
-1. Copy `node_modules/@reyzai/soba/dist/client` into a folder, and put your `soba.config.json` into the copy.
-2. In your `wrangler.jsonc`, name `node_modules/@reyzai/soba/dist/worker/server.js` as `main`, and the copy as the
-   folder of `assets`.
-3. Run `wrangler deploy --no-bundle`.
+1. Install [Wrangler](https://developers.cloudflare.com/workers/wrangler/). Copy
+   `node_modules/@reyzai/soba/wrangler.example.jsonc` to `wrangler.jsonc`, in the root of your project.
+2. Choose the hostname of your board. The Worker needs two: that one, such as `design.example.com`, and
+   `pages.design.example.com` for the stories.
+3. Make one self-hosted application in Cloudflare Access with both hostnames, and say who may enter. Turn `HttpOnly` on
+   in its cookie settings. It is off by default, and without it the code of a story can read the token of the person who
+   looks at it.
+4. Make an R2 bucket: `wrangler r2 bucket create soba-stories`.
+5. Write your values into `wrangler.jsonc`: the two hostnames, the bucket and the four variables. `ACCESS_AUDIENCE` is the
+   audience tag of the Access application.
+6. Put the address of the board into `soba.config.json`, as `address` in `server`.
+7. Copy the client, and put your settings into the copy. Do it again before each deployment:
+
+   ```sh
+   rm -rf soba-client
+   cp -R node_modules/@reyzai/soba/dist/client soba-client
+   cp soba.config.json soba-client/
+   ```
+
+8. Run `wrangler deploy --no-bundle`. Then open the board, and sign in.
+
+Publish only stories of people that you trust: the code of a story runs in the browser of each person who opens it.
+
+**Keep the names after the first deployment.** The comments and the boards belong to the name of the Worker, the class
+`Board` and the binding `BOARDS`. With another name, the server starts with empty boards.
 
 Keep `server.js.map` beside `server.js`. Wrangler stops without it.
 

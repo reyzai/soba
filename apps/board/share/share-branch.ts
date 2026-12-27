@@ -8,6 +8,7 @@ import type { StorybookApp } from './storybook-builds.ts';
 import { toBoardAddress } from './board-address.ts';
 import { followSources } from './follow-sources.ts';
 import { findGitBranch } from './git-branch.ts';
+import { findGitRepository } from './git-repository.ts';
 import { openLiveBoard } from './open-board.ts';
 import { publishStories } from './publish-stories.ts';
 import { printFailure } from './run-command.ts';
@@ -24,7 +25,8 @@ interface ShareOptions {
   readonly firstRetryMs: number;
   // How long the files rest before a build.
   readonly restMs: number;
-  readonly storybooks: readonly StorybookApp[];
+  // Each build reads the settings again, so a corrected one counts.
+  readonly readApps: () => Promise<readonly StorybookApp[]>;
 }
 
 class BranchShare {
@@ -32,17 +34,19 @@ class BranchShare {
   readonly #builds: StorybookBuilds;
   readonly #firstRetryMs: number;
   #published = '';
+  readonly #readApps: ShareOptions['readApps'];
 
-  public constructor({ address, firstRetryMs }: ShareOptions, builds: StorybookBuilds) {
+  public constructor({ address, firstRetryMs, readApps }: ShareOptions, builds: StorybookBuilds) {
     this.#address = address;
     this.#builds = builds;
     this.#firstRetryMs = firstRetryMs;
+    this.#readApps = readApps;
   }
 
   public async publishChanges(): Promise<void> {
     const branch = await findGitBranch();
 
-    await this.#builds.buildChanged();
+    await this.#builds.buildChanged(await this.#readApps());
 
     const state = `${branch} ${this.#builds.state}`;
 
@@ -88,16 +92,19 @@ class BranchShare {
 
 // Publishes the branch now, and after each change, until somebody ends the command.
 export async function startSharing(options: ShareOptions): Promise<void> {
+  const repository = await findGitRepository();
+
   await findGitBranch();
   await signIn(options.address);
 
   const outputFolder = await mkdtemp(path.join(tmpdir(), 'soba-share-'));
-  const builds = new StorybookBuilds(options.storybooks, { outputFolder });
+  const builds = new StorybookBuilds({ outputFolder });
   const share = new BranchShare(options, builds);
 
   const [end] = await Promise.allSettled([
     followSources({
       builds,
+      repository,
       restMs: options.restMs,
       run: async () => share.publishChanges(),
     }),

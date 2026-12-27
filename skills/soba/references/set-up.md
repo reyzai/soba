@@ -5,12 +5,17 @@ Soba needs three things: a Storybook that builds, the addon of Soba in it, and a
 Soba brings no tool of its own choice into a project. Look first at what the project has: its package manager, how it
 builds the Storybook, how it mocks the network, and how it holds its texts. Use that, and add nothing beside it.
 
-## What is true today
+## The packages
 
-Soba has no release, and no registry has its packages. In a clone of its repository, `bun run pack` builds two tarballs:
-`@reyzai/soba` with the command `soba`, and `@reyzai/soba-bridge`. A project outside the clone installs both. When it has
-neither of them, say this first, and ask how to go on. A Storybook inside the clone, such as `examples/shop`, has
-`@soba/bridge` in place of the second one, and needs no tarball.
+A project needs two packages: `@reyzai/soba` with the command `soba`, and `@reyzai/soba-bridge`. When it has them, go on.
+When it does not, ask the registry with `npm view @reyzai/soba version`:
+
+- It answers a version: install both packages with the package manager of the project.
+- It answers 404: no registry has them yet. In a clone of the Soba repository, `bun run pack` builds both as tarballs.
+  Say this first, and ask how to go on.
+
+A Storybook inside the clone, such as `examples/shop`, has `@soba/bridge` in place of the second one, and needs neither
+package.
 
 ## Steps
 
@@ -22,7 +27,8 @@ neither of them, say this first, and ask how to go on. A Storybook inside the cl
 4. **Settings.** Write `soba.config.json` at the root of the project. Its `$schema` names the JSON Schema with each field,
    its meaning and its default: `./node_modules/@reyzai/soba/config.schema.json`, or `packages/config/config.schema.json`
    in the clone. Read that file now, because the fields can change. Only `storybooks` is necessary. Write a field only when its default is wrong for the project.
-   `app` is the folder with the `.storybook`, and `folder` the place of its build from there.
+   `app` is the folder with the `.storybook`. When a task runner such as Turborepo runs the `build`, it must give
+   `SBCONFIG_OUTPUT_DIR` to its task. Turborepo needs the name in `env` of the task.
 5. **Commands.** `commands` says what the board and the tools tell a person to run. Its defaults start with `soba`, such as
    `soba start`. A project runs the command of an installed package in a way of its own, such as `pnpm exec soba start`.
    So name the commands that work in this project.
@@ -39,7 +45,7 @@ Then tell the person what the board does not have yet: missing states ([states.m
 | You see | Cause and next step |
 | --- | --- |
 | "No board of … runs" | The tools look at the ports 6013 to 6022 for the board of this folder. Another worktree has its own board, so start one here. When the board runs at another port, the person starts the agent with `SOBA_PORT=<port>` |
-| `missingStorybooks` in an answer | These Storybooks have no build. The first one still runs, or it failed: read the output of the board. Until then their states are not on the board, and they are not gone |
+| `missingStorybooks` in an answer | These Storybooks have no build. The first one still runs, or it failed: read the output of the board. When it names `SBCONFIG_OUTPUT_DIR`, see step 4. Until then their states are not on the board, and they are not gone |
 | A state with no picture after 20 seconds | The addon is not in this Storybook, or the board shows an old build. Build again |
 | A picture with an error about the network | The mock of the story did not start. A service worker of a mock must load from the folder of the Storybook, not from the root of the address |
 | `soba.config.json has a wrong setting` | The message names the field. Compare it with the schema |
@@ -49,4 +55,5 @@ Then tell the person what the board does not have yet: missing states ([states.m
 
 Comments, live boards and published texts need one. It is a Worker in the Cloudflare account of the team, with
 Cloudflare Access in front of it. It costs a decision and an account, so the person sets it up.
-`apps/board/README.md` of the Soba repository says how.
+The section "A server for a team" in the `README.md` of `@reyzai/soba` holds the steps, and `apps/board/PACKAGE.md` in
+the clone is the same file.

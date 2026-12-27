@@ -32,6 +32,7 @@ mod start_page;
 mod symbols;
 #[cfg(test)]
 mod test_app;
+mod update_schedule;
 mod update_sheets;
 mod updates;
 mod window;
@@ -45,7 +46,6 @@ use tauri_plugin_log::log::LevelFilter;
 use tauri_plugin_window_state::StateFlags;
 
 use crate::credentials::SignOuts;
-use crate::deep_link::LaunchLink;
 use crate::navigation::{BoardPages, OngoingNavigation};
 use crate::new_server::{CheckedServer, NewServer};
 use crate::opening::SignInChecks;
@@ -58,11 +58,6 @@ use crate::updates::Updates;
 
 fn main() -> tauri::Result<()> {
     let app = add_commands(tauri::Builder::default())
-        // A second copy would delete the files of a sign-in that runs in the first one, and would not know
-        // of its sign-outs. So it ends before it does anything.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            window::focus(app);
-        }))
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(LevelFilter::Info)
@@ -84,6 +79,14 @@ fn main() -> tauri::Result<()> {
             PageLoadEvent::Finished => finish_load(webview, load.url()),
         })
         .setup(|app| {
+            // A second copy would delete the files of a sign-in that runs in the first one, and would not know
+            // of its sign-outs. So it ends here, before it reads or writes a file of the app. macOS gave it its
+            // link by now.
+            app.handle()
+                .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+                    answer_second_copy(app);
+                }))?;
+
             prepare(app.handle())?;
 
             if let Err(error) = cloudflared::delete_files(app.handle()) {
@@ -99,7 +102,7 @@ fn main() -> tauri::Result<()> {
             app_menu::list_servers(app.handle(), &app.state::<Servers>().list());
             start_page::launch(app.handle())?;
 
-            if let Some(link) = app.state::<LaunchLink>().take() {
+            if let Some(link) = deep_link::take_waiting(app.handle()) {
                 follow_link(app.handle(), link);
             }
 
@@ -130,7 +133,7 @@ fn main() -> tauri::Result<()> {
 /// Opens the link that a person pressed in another app. macOS gives the first one before the setup.
 fn follow_link<R: Runtime>(app: &AppHandle<R>, link: Url) {
     if app.try_state::<Servers>().is_none() {
-        app.state::<LaunchLink>().save(link);
+        deep_link::save_waiting(app, &link);
 
         return;
     }
@@ -142,6 +145,15 @@ fn follow_link<R: Runtime>(app: &AppHandle<R>, link: Url) {
             log::error!("The link did not open: {error}");
         }
     });
+}
+
+/// Comes to the front in place of a second copy that ended, with the link that macOS gave to that one.
+fn answer_second_copy<R: Runtime>(app: &AppHandle<R>) {
+    window::focus(app);
+
+    if let Some(link) = deep_link::take_waiting(app) {
+        follow_link(app, link);
+    }
 }
 
 /// The config, the icons and the access list of the build. The macro embeds a symbol, so it stands
@@ -171,7 +183,6 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         ])
         .manage(CheckedServer::default())
         .manage(CurrentStart::default())
-        .manage(LaunchLink::default())
         .manage(NewServer::default())
         .manage(SignOuts::default())
         .manage(BoardPages::default())
@@ -272,6 +283,7 @@ fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
 #[cfg(test)]
 mod tests {
     use std::future::ready;
+    use std::time::Duration;
 
     use serde_json::{Value, json};
     use tauri::ipc::{CallbackFn, InvokeBody};
@@ -279,8 +291,9 @@ mod tests {
     use tauri::webview::InvokeRequest;
     use tauri::{App, Manager, WebviewWindow, WindowEvent};
     use tempfile::TempDir;
+    use tokio::time::sleep;
 
-    use super::{follow_window, new_server, window};
+    use super::{answer_second_copy, deep_link, follow_link, follow_window, new_server, window};
     use crate::access_token::tests::protect;
     use crate::cloudflared::tests::{WAIT_FOR_BROWSER, install, wait_for_file};
     use crate::navigation::BoardPages;
@@ -288,7 +301,8 @@ mod tests {
     use crate::server::Server;
     use crate::server_list::Servers;
     use crate::sign_in::RunningSignIn;
-    use crate::test_app::{build_app, end_soon, read_team_section};
+    use crate::start_page::Start;
+    use crate::test_app::{TestApp, build_app, end_soon, read_team_section};
 
     const APP_COMMANDS: [&str; 11] = [
         "add_server",
@@ -491,6 +505,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[tokio::test]
+    async fn opens_the_link_of_a_second_copy_in_the_first_one() {
+        let first = TestApp::start(&[]);
+        let second = first.start_second_copy();
+        let link = "soba://design.example.com/?board=cards";
+
+        follow_link(second.handle(), link.parse().expect("parses the link"));
+        answer_second_copy(first.handle());
+
+        let start = end_soon(async {
+            loop {
+                match first.read_start().await {
+                    Start::Servers => sleep(Duration::from_millis(5)).await,
+                    start => return start,
+                }
+            }
+        })
+        .await;
+
+        let view = "https://design.example.com/?board=cards";
+
+        assert_eq!(
+            start,
+            Start::Invitation(view.parse().expect("parses the view"))
+        );
+        assert_eq!(deep_link::take_waiting(first.handle()), None);
     }
 
     #[tokio::test]

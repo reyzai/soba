@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use tauri::{Manager, Runtime, WebviewWindow};
 
 use crate::server::Server;
-use crate::sheet::{self, Sheet};
+use crate::sheet::{self, Answer, Sheet};
 
 /// A sheet blocks its window. After each one, the person has this long to close the window of a page that asks
 /// without end.
@@ -65,11 +65,11 @@ pub async fn ask<R: Runtime>(board: &WebviewWindow<R>, server: &Server) -> bool 
         cancel: Some("Cancel"),
     };
 
-    let is_confirmed = sheet::show(board, question).await;
+    let answer = sheet::show(board, question).await;
 
     questions.close(board.label(), Instant::now());
 
-    is_confirmed
+    answer == Answer::Confirmed
 }
 
 #[cfg(test)]

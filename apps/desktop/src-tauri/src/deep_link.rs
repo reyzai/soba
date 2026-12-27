@@ -1,7 +1,8 @@
 //! The links `soba://<host>/`, which open a server in the app. Any website can hold one, so a link adds no
 //! server, asks no host and signs nobody in.
 
-use std::sync::{Mutex, PoisonError};
+use std::fs;
+use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager, Runtime, Url};
 
@@ -16,18 +17,37 @@ const SCHEME: &str = "soba";
 /// The app saves the view of a link. A link of the board is far shorter.
 const LONGEST_LINK: usize = 4096;
 
-/// The link that started the app. macOS gives it before the app is set up.
-#[derive(Default)]
-pub struct LaunchLink(Mutex<Option<Url>>);
+/// The file of a link that waits for an app that is set up. macOS gives the link that starts the app before the
+/// setup, and it can start a second copy for it, which ends and leaves the link to the first one.
+const WAITING_LINK: &str = "waiting-link.txt";
 
-impl LaunchLink {
-    pub fn save(&self, link: Url) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(link);
+pub fn save_waiting<R: Runtime>(app: &AppHandle<R>, link: &Url) {
+    let saved = find_waiting(app).and_then(|file| {
+        if let Some(folder) = file.parent() {
+            fs::create_dir_all(folder)?;
+        }
+
+        Ok(fs::write(file, link.as_str())?)
+    });
+
+    if let Err(error) = saved {
+        log::error!("The app lost a link that came before its setup: {error}");
+    }
+}
+
+pub fn take_waiting<R: Runtime>(app: &AppHandle<R>) -> Option<Url> {
+    let file = find_waiting(app).ok()?;
+    let link = fs::read_to_string(&file).ok()?;
+
+    if let Err(error) = fs::remove_file(file) {
+        log::warn!("The app will open this link once more: {error}");
     }
 
-    pub fn take(&self) -> Option<Url> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
-    }
+    link.parse().ok()
+}
+
+fn find_waiting<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<PathBuf> {
+    Ok(app.path().app_data_dir()?.join(WAITING_LINK))
 }
 
 /// Opens the board of a link. For a server that is not in the list, it shows the form of a new one.
@@ -207,6 +227,31 @@ mod tests {
 
         assert_eq!(app.read_start().await, Start::Servers);
         assert!(app.find_url(&team).is_some());
+    }
+
+    #[tokio::test]
+    async fn shows_the_view_of_a_link_in_the_open_board() {
+        let team = protect("https://design.example.com");
+        let app = TestApp::start(&[&team]);
+
+        app.show_board(&team, team.address.clone());
+
+        open(app.handle(), &parse("soba://design.example.com/"))
+            .await
+            .expect("opens the link");
+
+        assert_eq!(app.read_board_scripts(), Vec::<String>::new());
+
+        open(app.handle(), &write_link(VIEW))
+            .await
+            .expect("opens the link");
+
+        let scripts = app.read_board_scripts();
+        let script = scripts.first().expect("runs a script");
+
+        assert_eq!(scripts.len(), 1);
+        assert!(script.contains("function openView"), "{script}");
+        assert!(script.ends_with(&format!("(\"{VIEW}\");")), "{script}");
     }
 
     #[tokio::test]

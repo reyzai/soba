@@ -17,6 +17,7 @@ const CLEAR = [0, 0, 0, 0];
 const IN_MARGIN = { x: 10, y: 10 };
 const IN_BOX = { x: 30, y: 60 };
 const AT_END_OF_CHART = { x: 210, y: 60 };
+const AT_END_OF_CANVAS = { x: 210, y: 140 };
 const CHART_WIDTH = 200;
 
 // JPEG changes each colour a little.
@@ -106,6 +107,29 @@ it('waits for a chart that still draws itself', async () => {
   expectColor(await readColor(await takePicture(), AT_END_OF_CHART), RED);
 });
 
+it('waits for a canvas that still draws itself', async () => {
+  showPage(`${toBox('background: red')}<canvas height="100" width="${CHART_WIDTH}"></canvas>`);
+
+  const chart = document.querySelector('canvas');
+  const context = chart?.getContext('2d');
+  const startedAt = performance.now();
+
+  const timer = setInterval(() => {
+    const drawn = Math.min(1, (performance.now() - startedAt) / DRAW_MS);
+
+    if (chart && context) {
+      context.fillStyle = 'blue';
+      context.fillRect(0, 0, drawn * CHART_WIDTH, chart.height / 2);
+    }
+
+    if (drawn === 1) {
+      clearInterval(timer);
+    }
+  }, DRAW_EVERY_MS);
+
+  expectColor(await readColor(await takePicture(), AT_END_OF_CANVAS), BLUE);
+});
+
 it('keeps a page without a background transparent', async () => {
   showPage(toBox('background: red; width: 100px'), 'none');
 
@@ -126,6 +150,25 @@ describe('A page that no picture shows as it is', () => {
     ['has a canvas that gives nothing back', `${box}<canvas width="50" height="50"></canvas>`],
   ])('gives none when it %s', async (_name, html) => {
     showPage(html);
+
+    expect(await takePicture()).toBeNull();
+  });
+
+  it('gives none when the browser refuses to read a canvas', async () => {
+    showPage(`${box}<canvas width="50" height="50"></canvas>`);
+
+    // The browser refuses to read a canvas with an element of the page from a file in it.
+    const file = `<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><foreignObject width="50" height="50"/></svg>`;
+    const image = document.createElement('img');
+
+    image.src = URL.createObjectURL(new Blob([file], { type: 'image/svg+xml' }));
+    await image.decode();
+
+    const canvas = document.querySelector('canvas');
+
+    canvas?.getContext('2d')?.drawImage(image, 0, 0);
+
+    expect(() => canvas?.toDataURL()).toThrow('Tainted');
 
     expect(await takePicture()).toBeNull();
   });

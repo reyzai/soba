@@ -7,6 +7,8 @@ const LONGEST_WAIT_MS = 8000;
 // drawing. So a long time without a frame counts only as this much.
 const LONGEST_FRAME_MS = 50;
 
+const COPY_SIDE = 256;
+
 function isInView(element: Element): boolean {
   const { bottom, left, right, top } = element.getBoundingClientRect();
 
@@ -31,15 +33,50 @@ function isWorking(): boolean {
   );
 }
 
+// A small copy is enough to see whether something moves. A canvas with a part of another origin has none.
+function copyCanvas(canvas: HTMLCanvasElement): string {
+  const copy = document.createElement('canvas');
+
+  copy.width = COPY_SIDE;
+  copy.height = COPY_SIDE;
+  copy.getContext('2d')?.drawImage(canvas, 0, 0, COPY_SIDE, COPY_SIDE);
+
+  try {
+    return copy.toDataURL();
+  } catch {
+    return '';
+  }
+}
+
+// A canvas draws without any other change of the page.
+function readCanvases(): string {
+  const canvases = [...document.querySelectorAll('canvas')].filter(
+    (canvas) => canvas.width > 0 && canvas.height > 0 && isInView(canvas),
+  );
+
+  return canvases.map((canvas) => copyCanvas(canvas)).join(' ');
+}
+
 // Waits until the page stops to change. False when it does not, such as a page with a clock.
 export async function waitForRest(): Promise<boolean> {
   const { promise, resolve } = Promise.withResolvers<boolean>();
+  let canvases = '';
   let quietMs = 0;
   let shownAt = performance.now();
   let waitedMs = 0;
 
   function restart(): void {
     quietMs = 0;
+  }
+
+  // Says so also for the first look at a canvas, and the page is then quiet once more before the answer.
+  function hasNewDrawing(): boolean {
+    const before = canvases;
+
+    canvases = readCanvases();
+    restart();
+
+    return canvases !== before;
   }
 
   function checkFrame(now: number): void {
@@ -49,10 +86,10 @@ export async function waitForRest(): Promise<boolean> {
     waitedMs += frameMs;
     quietMs = isWorking() ? 0 : quietMs + frameMs;
 
-    if (quietMs >= QUIET_MS) {
-      resolve(true);
-    } else if (waitedMs >= LONGEST_WAIT_MS) {
-      resolve(false);
+    const isTooLate = waitedMs >= LONGEST_WAIT_MS;
+
+    if (isTooLate || (quietMs >= QUIET_MS && !hasNewDrawing())) {
+      resolve(!isTooLate);
     } else {
       requestAnimationFrame(checkFrame);
     }

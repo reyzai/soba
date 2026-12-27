@@ -1,0 +1,26 @@
+{
+  "name": "@soba/notices",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The licences of the code of others that Soba ships, for the notices of a release.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./metafile": "./src/metafile.ts"
+  },
+  "scripts": {
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@tailwindcss/node": "4.3.5",
+    "spdx-satisfies": "6.0.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/spdx-satisfies": "6.0.0",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

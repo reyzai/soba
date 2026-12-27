@@ -7,6 +7,7 @@ import { setupServer } from 'msw/node';
 import { expect } from 'vitest';
 import { z } from 'zod';
 
+import type { Account } from '#server/account.ts';
 import type { ServerMessage } from '#server/board-messages.ts';
 import type { TextLock } from '#server/text-edit.ts';
 import type { Author, Thread } from '#server/thread.ts';
@@ -38,6 +39,13 @@ export const BOB = {
   kind: 'person',
   name: 'Bob Brown',
 } as const satisfies Author;
+
+// The account of the person at the board.
+export const ACCOUNT: Account = {
+  email: 'alice@example.com',
+  expiresAt: '2026-12-28T10:05:00.000Z',
+  name: ALICE.name,
+};
 
 const WELCOME = {
   id: 'alice',
@@ -80,7 +88,7 @@ function lockText(message: MessageAddress, participantId: string): void {
   textLock = { id: `lock-${lockCount}`, message, participantId };
 }
 
-// A test adds the answers of the REST routes with `server.use`.
+// A test adds the answers of the other REST routes with `server.use`.
 export const server = setupServer(
   boardSocket.addEventListener('connection', ({ client }) => {
     send = (message): void => {
@@ -124,6 +132,7 @@ export const server = setupServer(
     send(WELCOME);
   }),
   http.get(STORY_URL, () => HttpResponse.html('')),
+  http.get('/api/account', () => HttpResponse.json(ACCOUNT)),
   // The room asks before each new try whether the session goes on.
   http.get('/api/boards', () => HttpResponse.json({ boards: [] })),
 );

@@ -1,0 +1,34 @@
+// The server of a team, for Cloudflare. Copy this file, and write your own values in place of the examples.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // A Worker with another name starts with empty boards. The comments stay with the old one.
+  "name": "soba",
+  "main": "./node_modules/@reyzai/soba/dist/worker/server.js",
+  "compatibility_date": "2026-10-06",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "upload_source_maps": true,
+  // The board, and `pages.` before its hostname for the stories.
+  "routes": [
+    { "pattern": "design.example.com", "custom_domain": true },
+    { "pattern": "pages.design.example.com", "custom_domain": true },
+  ],
+  // No other address leads around Cloudflare Access.
+  "workers_dev": false,
+  "preview_urls": false,
+  // `directory` is your copy of `dist/client` of the package, with your `soba.config.json` in it. The Worker checks
+  // the token of each request, so it runs before the files too.
+  "assets": { "binding": "CLIENT", "directory": "./soba-client", "run_worker_first": true },
+  "vars": {
+    // The audience tag of your Access application, and the address of your team there.
+    "ACCESS_AUDIENCE": "<audience tag>",
+    "ACCESS_TEAM_DOMAIN": "https://<team>.cloudflareaccess.com",
+    // The board of your default branch.
+    "BASELINE_BOARD": "branch:main",
+    "BOARD_ORIGIN": "https://design.example.com",
+  },
+  // Keep these names. Another class or binding does not find the boards that are there.
+  "exports": { "Board": { "type": "durable-object", "storage": "sqlite" } },
+  "durable_objects": { "bindings": [{ "name": "BOARDS", "class_name": "Board" }] },
+  "r2_buckets": [{ "binding": "STORIES", "bucket_name": "soba-stories" }],
+}

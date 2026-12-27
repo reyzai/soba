@@ -14,6 +14,8 @@ the Storybooks of the product. `apps/board/README.md` holds what it does, and `a
 | Check the Mac app's Rust code | `bun run verify:rust` |
 | Fix lint and format | `bun run fix` |
 | Start the board with the example shop | `bun run start` |
+| Work on the code of the board, with a fast reload | `bun run dev` |
+| Build the two packages of a release into `dist/` | `bun run pack` |
 | Start the board as a team has it, on the real Worker | `bun run start:worker` |
 | Start the Mac app | `bun run --filter @soba/desktop start` |
 
@@ -37,6 +39,7 @@ builds the Mac app when a file of the app changed. The job `changes` lists those
 | `skills/soba` | The skill that teaches an agent to use Soba. `.claude-plugin`, `plugin.json` and `mcp.json` make the repo a plugin |
 | `packages/bridge` | The messages between the board and a page in its frame. It is a Storybook addon |
 | `packages/config` | The schema of `soba.config.json` |
+| `packages/notices` | The licences of the code of others in a release. The build stops at an unknown one |
 | `packages/ui`, `packages/theme` | The components, and the look that the board and the start page share |
 
 - A package never imports an app. The linter checks it.
@@ -48,7 +51,8 @@ builds the Mac app when a file of the app changed. The job `changes` lists those
 
 Look in this order: a Bun built-in or a `node:` module, then a maintained package with a license that allows a public
 repo, then our own code. Pin the exact version. A component comes from shadcn/ui, Base UI or the free part of ReUI. Add
-its notice to `packages/ui/THIRD-PARTY-NOTICES.md`.
+its notice to `packages/ui/third-party-notices.json`. [`packages/notices`](packages/notices) finds the notice of every
+other part.
 
 ## Code
 

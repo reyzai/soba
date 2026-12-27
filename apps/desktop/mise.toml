@@ -1,7 +1,8 @@
-# The sign-in tool that Soba ships, and the Go that lists its licences. Only this folder knows them, so no
-# other package downloads them.
+# The sign-in tool that Soba ships, the Go that lists its licences, and the tool that lists the licences of the
+# crates. Only this folder knows them, so no other package downloads them.
 # After a version change, run `mise lock --platform macos-arm64,macos-x64` in this folder and commit
 # mise.lock. The build installs with `--locked`, so a stale entry fails it.
 [tools]
 cloudflared = "2026.12.2"
 go = "1.27.5"
+"github:EmbarkStudios/cargo-about" = "0.9.3"

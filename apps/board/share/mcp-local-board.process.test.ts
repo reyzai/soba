@@ -66,8 +66,8 @@ it('is the one of the worktree of the agent, whatever port it has', async () => 
   const cart = await createWorktree('Cart');
   const orders = await createWorktree('Orders');
 
-  await cart.startBoard(LOCAL_PORT);
-  await orders.startBoard(LOCAL_PORT);
+  await cart.startDevServer(LOCAL_PORT);
+  await orders.startDevServer(LOCAL_PORT);
 
   const agents = await Promise.all([startAgent(cart), startAgent(orders)]);
   const answers = await Promise.all(agents.map(async (agent) => agent.readJson('search_board')));
@@ -78,7 +78,7 @@ it('is the one of the worktree of the agent, whatever port it has', async () => 
 it('is never the one of another worktree, and the failure names that one', async () => {
   const cart = await createWorktree('Cart');
   const orders = await createWorktree('Orders');
-  const agent = await startAgent(cart, await orders.startBoard());
+  const agent = await startAgent(cart, await orders.startDevServer());
 
   const failure = await agent.readFailure('search_board');
 
@@ -94,7 +94,7 @@ it('is no other program on the port', async () => {
 
 it('shows the built Storybooks, and names the one that is not built', async () => {
   const workspace = await createWorktree('Cart');
-  const agent = await startAgent(workspace, await workspace.startBoard());
+  const agent = await startAgent(workspace, await workspace.startDevServer());
 
   const answer = PAGES.parse(await agent.readJson('search_board'));
 

@@ -1,5 +1,6 @@
 {
   "name": "soba",
+  "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "workspaces": {
@@ -35,11 +36,13 @@
   "type": "module",
   "scripts": {
     "build": "bun run --filter @soba/board build",
+    "dev": "bun run example && bun run --filter @soba/board dev",
     "example": "bun run --filter @soba/shop storybook:build",
     "fix": "bun lint --fix && bun fmt",
+    "pack": "node scripts/pack.ts",
     "prepare": "git config core.hooksPath .githooks",
     "share": "bun run --filter @soba/board share",
-    "start": "bun run example && bun run --filter @soba/board start",
+    "start": "bun run build && node apps/board/share/soba.ts start",
     "start:worker": "bun run example && bun run build && bun run --filter @soba/board start:worker",
     "test": "bun run --sequential --workspaces --if-present test",
     "test:browser": "bun run --sequential --workspaces --if-present test:browser",
@@ -59,13 +62,16 @@
     "verify:unused": "knip"
   },
   "devDependencies": {
+    "@soba/config": "workspace:*",
     "@soba/lint-config": "workspace:*",
+    "@soba/notices": "workspace:*",
     "@tsconfig/node-ts": "23.6.5",
     "@tsconfig/node26": "26.0.2",
     "@tsconfig/strictest": "2.0.9",
     "@types/node": "catalog:",
     "jscpd": "5.4.3",
-    "knip": "6.45.1"
+    "knip": "6.45.1",
+    "zod": "catalog:"
   },
   "engines": {
     "bun": ">=1.5.0",

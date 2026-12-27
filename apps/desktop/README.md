@@ -218,13 +218,19 @@ release for each architecture. The build fetches the release, and stops when the
 version change, run `mise lock --platform macos-arm64,macos-x64` from this folder. `mise install-into` installs a
 tool also when the lock has no hash, so the script runs `mise lock --check` first.
 
-The build also writes the licence of the tool and of each Go module inside it, and the app ships them as
-`Contents/Resources/cloudflared-licenses.txt`. Go lists the modules of the program and downloads their sources, so a
-build needs Go. `mise.toml` pins it too, and the build runs it with `mise exec`. `go-licenses` reads the source of a
-Go program, not a finished one. It would need a clone of `cloudflared`, and could then list other modules than the
-ones in the release. It also leaves out Go itself.
-
 Cloudflare supports a version for one year. The tool starts Sentry at each run, and no option turns it off. In
 2026.12.2 only the `tunnel` commands and the updater report an error to it, and `access login` reports none. A login
 that fails, watched through a proxy, called the address of the server alone. Look for `sentry.` in
 `cmd/cloudflared/access` and `token` of a new version.
+
+### The notices of the other parts
+
+The app ships the licence of each part that somebody else wrote, as `Contents/Resources/THIRD-PARTY-NOTICES.txt`. The
+build writes it from the files of the window, from `Cargo.lock` and from the released `cloudflared`, and stops at a
+part with an unknown licence. [`@soba/notices`](../../packages/notices) says what to do then.
+
+- `cargo-about` reads the crates with `about.toml`. `mise.toml` pins it, for a Mac with an Apple chip.
+- Go lists the modules inside `cloudflared` and downloads their sources. Google's `licenseclassifier` finds the name of
+  each licence, because a Go module names it nowhere. `go-licenses` reads the source of a program, not a finished one.
+  It would need a clone of `cloudflared`, and could then list other modules than the ones in the release.
+- It takes about 10 seconds. `bun run start` in this folder writes the file only when it is missing.

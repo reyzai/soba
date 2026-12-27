@@ -1,9 +1,7 @@
 node_modules/
 dist/
 storybook-static/
-storybook-next/
 .wrangler/
-.turbo/
 reports/
 target/
 *.tsbuildinfo
@@ -12,7 +10,4 @@ target/
 .dev.vars*
 apps/desktop/src-tauri/binaries/
 apps/desktop/src-tauri/gen/
-examples/*/src/paraglide/
-project.inlang/*
-!project.inlang/settings.json
 **/.storybook/storybook.lock

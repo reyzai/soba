@@ -2,7 +2,7 @@ export type { CanvasAction, CanvasKeyOptions } from './canvas-action.ts';
 export { isApplePlatform, KEY_ACTIONS, SHIFT_ACTIONS, takeCanvasKey } from './canvas-action.ts';
 export type { PageFit, Point, Size } from './fit-page.ts';
 export { fitPage } from './fit-page.ts';
-export type { MessageEdit } from './mark-message.ts';
+export type { MessageEdit } from './marks.ts';
 export type {
   Anchor,
   AnchorPoint,

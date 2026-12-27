@@ -1,0 +1,86 @@
+import { createHash } from 'node:crypto';
+import { lstat } from 'node:fs/promises';
+import path from 'node:path';
+
+import { runProgram } from './run-program.ts';
+
+const SEPARATOR = '\0';
+
+// The pattern of Git for each file of the repository.
+const WHOLE_REPOSITORY = [':/'];
+
+// A line of the index: the mode, the hash, the stage, and then the path.
+const INDEX_LINE = /^\d+ (?<hash>[\da-f]+) \d\t(?<file>.+)$/su;
+
+export interface SourceOptions {
+  // The patterns start in this folder.
+  readonly app: string;
+  readonly sources?: readonly string[] | undefined;
+}
+
+async function isFile(file: string): Promise<boolean> {
+  try {
+    const stats = await lstat(file);
+
+    return stats.isFile();
+  } catch {
+    return false;
+  }
+}
+
+/*
+ * One hash of the paths and the contents of the files that Git does not ignore. It is the same before and
+ * after a commit of them. Git keeps the hash of each file that nobody changed, so it reads only the others.
+ */
+export async function hashSources({
+  app,
+  sources = WHOLE_REPOSITORY,
+}: SourceOptions): Promise<string> {
+  // The paths start at the root of the repository, because `hash-object` reads them from there.
+  async function listFiles(...options: readonly string[]): Promise<string[]> {
+    const output = await runProgram(
+      'git',
+      ['ls-files', '-z', '--full-name', ...options, '--', ...sources],
+      { cwd: app },
+    );
+
+    return output.split(SEPARATOR).filter((line) => line !== '');
+  }
+
+  const [root, index, changed] = await Promise.all([
+    runProgram('git', ['rev-parse', '--show-toplevel'], { cwd: app }),
+    listFiles('--stage'),
+    listFiles('--modified', '--others', '--exclude-standard'),
+  ]);
+
+  const hashes = new Map(
+    index.map((line) => {
+      const { file = '', hash = '' } = INDEX_LINE.exec(line)?.groups ?? {};
+
+      return [file, hash];
+    }),
+  );
+
+  // A deleted file is a changed one too.
+  const kept = await Promise.all(changed.map(async (file) => isFile(path.join(root, file))));
+  const files = changed.filter((_file, place) => kept[place] === true);
+
+  for (const file of changed) {
+    hashes.delete(file);
+  }
+
+  if (files.length > 0) {
+    const output = await runProgram('git', ['hash-object', '--stdin-paths'], {
+      cwd: root,
+      input: files.join('\n'),
+    });
+
+    for (const [place, hash] of output.split('\n').entries()) {
+      hashes.set(files[place] ?? '', hash);
+    }
+  }
+
+  return createHash('sha256')
+    .update(JSON.stringify([...hashes].toSorted(([one], [other]) => (one < other ? -1 : 1))))
+    .digest('hex');
+}

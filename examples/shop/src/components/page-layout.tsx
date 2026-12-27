@@ -1,7 +1,7 @@
 import type { JSX, ReactNode } from 'react';
 
 import { PageLink } from '#src/components/page-link.tsx';
-import { m } from '#src/paraglide/messages.js';
+import { translate } from '#src/messages.ts';
 
 interface PageLayoutProps {
   readonly cartCount?: number;
@@ -15,19 +15,19 @@ export function PageLayout({ cartCount = 0, children, title }: PageLayoutProps):
       <header className="border-b border-line bg-surface">
         <nav className="mx-auto flex w-full max-w-5xl items-center gap-6 px-6 py-4 text-sm">
           <PageLink className="text-lg font-semibold" page="products">
-            {m.shopName()}
+            {translate('shopName')}
           </PageLink>
 
           <PageLink className="text-quiet hover:text-ink" page="products">
-            {m.navigationProducts()}
+            {translate('navigationProducts')}
           </PageLink>
 
           <PageLink className="text-quiet hover:text-ink" page="orders">
-            {m.navigationOrders()}
+            {translate('navigationOrders')}
           </PageLink>
 
           <PageLink className="ml-auto flex items-center gap-2 font-medium" page="cart">
-            {m.navigationCart()}
+            {translate('navigationCart')}
 
             {cartCount > 0 && (
               <span className="grid size-5 place-items-center rounded-full bg-action text-xs text-on-action tabular-nums">

@@ -167,20 +167,6 @@ function isPluginFactory({ value }: NamedFunction): boolean {
   return PLUGIN_TYPES.has(readTypeName(value?.returnType));
 }
 
-// A Paraglide message names a value: a member typed `MessageFunction`, or a function type that
-// returns Paraglide's `LocalizedString`, with or without inputs.
-function isMessageField({ key }: NamedFunction): boolean {
-  const field = key.parent;
-  const annotation = field.type === 'TSPropertySignature' ? field.typeAnnotation : null;
-  const type = annotation?.typeAnnotation;
-
-  if (type?.type === 'TSFunctionType') {
-    return readTypeName(type.returnType) === 'LocalizedString';
-  }
-
-  return readTypeName(annotation) === 'MessageFunction';
-}
-
 function isClassMethod({ key }: NamedFunction): boolean {
   return key.parent.type === 'MethodDefinition' || key.parent.type === 'TSAbstractMethodDefinition';
 }
@@ -193,7 +179,6 @@ function isExempt(word: string, named: NamedFunction): boolean {
   return (
     named.isCallArgumentMember ||
     isPluginFactory(named) ||
-    isMessageField(named) ||
     FIXED_FUNCTION_NAMES.has(named.name) ||
     EXEMPT_FIRST_WORDS.has(word) ||
     isVerb(word, named)

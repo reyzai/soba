@@ -1,6 +1,6 @@
-import type { MarkedPiece, MessageEdit, ShownMessage } from './mark-message.ts';
+import type { MarkedPiece, MessageEdit, ShownMessage } from './marks.ts';
 
-import { hasMarks, readMarks } from './mark-message.ts';
+import { hasMarks, readMarks } from './marks.ts';
 
 // The attributes that hold a text for a person.
 const TEXT_ATTRIBUTES = [

@@ -100,12 +100,7 @@ export function cn(...names: readonly string[]): string {
   return names.join(' ');
 }
 
-type LocalizedString = string & { readonly __brand: 'LocalizedString' };
-type MessageFunction = (inputs?: Record<string, never>) => LocalizedString;
-
 export interface NavLink {
-  readonly label: MessageFunction;
-  readonly heading: (inputs: { count: number }) => LocalizedString;
   readonly title: (locale: string) => string;
   readonly counter: () => number;
   readonly status: () => Promise<string>;

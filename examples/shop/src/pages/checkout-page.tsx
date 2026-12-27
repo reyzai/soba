@@ -7,13 +7,13 @@ import { ActionButton } from '#src/components/action-button.tsx';
 import { FormField } from '#src/components/form-field.tsx';
 import { PageLayout } from '#src/components/page-layout.tsx';
 import { formatPrice } from '#src/format.ts';
-import { m } from '#src/paraglide/messages.js';
+import { translate } from '#src/messages.ts';
 
 const FIELDS = [
-  { autoComplete: 'name', label: m.checkoutName, name: 'name' },
-  { autoComplete: 'street-address', label: m.checkoutStreet, name: 'street' },
-  { autoComplete: 'address-level2', label: m.checkoutCity, name: 'city' },
-  { autoComplete: 'cc-number', label: m.checkoutCard, name: 'card' },
+  { autoComplete: 'name', labelKey: 'checkoutName', name: 'name' },
+  { autoComplete: 'street-address', labelKey: 'checkoutStreet', name: 'street' },
+  { autoComplete: 'address-level2', labelKey: 'checkoutCity', name: 'city' },
+  { autoComplete: 'cc-number', labelKey: 'checkoutCard', name: 'card' },
 ] as const;
 
 interface CheckoutPageProps {
@@ -28,13 +28,13 @@ export function CheckoutPage({ isCardRefused = false }: CheckoutPageProps): JSX.
   }
 
   return (
-    <PageLayout cartCount={3} title={m.checkoutTitle()}>
-      <p className="-mt-6 text-quiet">{m.checkoutDescription()}</p>
+    <PageLayout cartCount={3} title={translate('checkoutTitle')}>
+      <p className="-mt-6 text-quiet">{translate('checkoutDescription')}</p>
 
       {isCardRefused && (
         <div className="rounded-xl border border-problem p-4" role="alert">
-          <p className="font-medium text-problem">{m.checkoutRefusedTitle()}</p>
-          <p>{m.checkoutRefusedDescription()}</p>
+          <p className="font-medium text-problem">{translate('checkoutRefusedTitle')}</p>
+          <p>{translate('checkoutRefusedDescription')}</p>
         </div>
       )}
 
@@ -46,18 +46,18 @@ export function CheckoutPage({ isCardRefused = false }: CheckoutPageProps): JSX.
           findMissingFields(new FormData(event.currentTarget));
         }}
       >
-        {FIELDS.map(({ autoComplete, label, name }) => (
+        {FIELDS.map(({ autoComplete, labelKey, name }) => (
           <FormField
             autoComplete={autoComplete}
             isMissing={missingNames.includes(name)}
             key={name}
-            label={label()}
+            label={translate(labelKey)}
             name={name}
           />
         ))}
 
         <ActionButton submitsForm>
-          {m.checkoutPay({ total: formatPrice(addUp(CART)) })}
+          {translate('checkoutPay', { total: formatPrice(addUp(CART)) })}
         </ActionButton>
       </form>
     </PageLayout>

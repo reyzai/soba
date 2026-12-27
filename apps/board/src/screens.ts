@@ -66,7 +66,7 @@ interface StorybookBuild {
   readonly prefix: string;
 }
 
-class StoriesError extends Error {
+export class StoriesError extends Error {
   public override readonly name = 'StoriesError';
   public readonly problem: StoriesProblem;
 

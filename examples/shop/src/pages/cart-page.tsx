@@ -10,7 +10,7 @@ import { CartRow } from '#src/components/cart-row.tsx';
 import { EmptyNote } from '#src/components/empty-note.tsx';
 import { PageLayout } from '#src/components/page-layout.tsx';
 import { formatPrice } from '#src/format.ts';
-import { m } from '#src/paraglide/messages.js';
+import { translate } from '#src/messages.ts';
 
 interface CartPageProps {
   readonly initialItems: readonly CartItem[];
@@ -33,14 +33,19 @@ export function CartPage({ initialItems }: CartPageProps): JSX.Element {
   }
 
   return (
-    <PageLayout cartCount={itemCount} title={m.cartTitle()}>
+    <PageLayout cartCount={itemCount} title={translate('cartTitle')}>
       {itemCount === 0 ? (
-        <EmptyNote description={m.cartEmptyDescription()} title={m.cartEmptyTitle()}>
-          <ActionButton>{m.cartSeeProducts()}</ActionButton>
+        <EmptyNote
+          description={translate('cartEmptyDescription')}
+          title={translate('cartEmptyTitle')}
+        >
+          <ActionButton>{translate('cartSeeProducts')}</ActionButton>
         </EmptyNote>
       ) : (
         <>
-          <p className="-mt-6 text-quiet">{m.cartItems({ count: itemCount })}</p>
+          <p className="-mt-6 text-quiet">
+            {translate(itemCount === 1 ? 'cartItemsOne' : 'cartItemsOther', { count: itemCount })}
+          </p>
 
           <ul className="divide-y divide-line border-y border-line">
             {items.map((item) => (
@@ -56,10 +61,10 @@ export function CartPage({ initialItems }: CartPageProps): JSX.Element {
 
           <div className="flex flex-wrap items-center justify-end gap-6">
             <p className="text-lg font-medium tabular-nums">
-              {m.cartTotal()} {formatPrice(addUp(items))}
+              {translate('cartTotal')} {formatPrice(addUp(items))}
             </p>
 
-            <ActionButton>{m.cartCheckOut()}</ActionButton>
+            <ActionButton>{translate('cartCheckOut')}</ActionButton>
           </div>
         </>
       )}

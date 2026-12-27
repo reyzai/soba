@@ -14,15 +14,16 @@ It is a Storybook addon. Load the page's side with one line in `.storybook/main.
 addons: ['@soba/bridge'],
 ```
 
-It works in any Storybook 10 preview and needs no option. In a tab of its own, in the frame of
+It works in any Storybook 10 preview, with every framework and bundler. It needs no option. In a tab of its own, in the frame of
 Storybook, or in the frame of another site, it only removes the marks of the texts.
 
 | Export | What it holds |
 | --- | --- |
 | `.` | The messages with their schemas, and the keys of the canvas |
+| `./mark-text` | `markText`, which marks the text of a message. `markSegments` does it for a text in pieces |
 | `./message-texts` | The schema of `texts.json`, and how a text splits at its variables, also for the server |
 | `./origins` | The rule for the two hostnames, also for the server |
-| `./paraglide` | The Vite plugin that marks the messages of [Paraglide](https://inlang.com/m/gerre34r/library-inlang-paraglideJs) |
+| `./preset` | The options of the addon, which Storybook loads by itself |
 | `./preview` | The script of the page, which Storybook loads for the addon |
 
 ## The two origins
@@ -76,22 +77,60 @@ Each side reads a message with a Zod schema. Add a message in `src/messages.ts`.
 ## The message of a text
 
 A page can tell which message a text on it shows. Two messages can have the same text, so the text alone
-does not tell it. Add the plugin to the Vite config of the Storybook, never to the one of the app:
+does not tell it. This works with each library for translations, in two steps.
+
+**1. Mark each text.** Call `markText` with the text that your library gives, and the name of its message. Do so
+only in the Storybook, never in the app:
 
 ```ts
-plugins: [markParaglideMessages()],
+import { markText } from '@soba/bridge/mark-text';
+
+markText(text, { catalog: 'web', key });
 ```
 
-1. The plugin works only in a build. It puts a mark behind each text that a compiled message gives. The
-   mark has 16 characters without a width, U+200C for 0 and U+200D for 1. They are a number, and the page
-   keeps the message and its values under this number.
+Most libraries have a place for it. In i18next it is a post-processor:
+
+```ts
+i18next.use({
+  name: 'soba',
+  process: (text, key, { i18nResolved }) =>
+    markText(text, { catalog: 'web', key: i18nResolved.exactUsedKey }),
+  type: 'postProcessor',
+});
+
+i18next.init({ postProcess: 'soba', postProcessPassResolved: true });
+```
+
+In a library with one function, such as `formatMessage` of react-intl or `_` of Lingui, wrap that function. When a
+component writes the parts around an element itself, `markSegments` marks all the parts of the message.
+
+**2. Name the message files.** The addon reads them during the build. The paths start at the folder of `main.ts`:
+
+```ts
+addons: [
+  {
+    name: '@soba/bridge',
+    options: {
+      catalogs: [{ name: 'web', files: { en: '../messages/en.json', de: '../messages/de.json' } }],
+    },
+  },
+],
+```
+
+- A file is JSON, flat or in groups. The key of a message in a group has dots, such as `cart.title`.
+- A variable in one or two braces, a plural of ICU, and a tag such as `<b>` or `<0>` are placeholders. A person can move
+  them, and cannot lose them.
+- For another format, let your own build write `texts.json` beside `iframe.html`. `CATALOGS` in `./message-texts` is
+  its schema: for each catalog the file of each locale, and for each message its texts with their paths in these files.
+
+This is how a mark works:
+
+1. It stands behind the text. It has 16 characters without a width, U+200C for 0 and U+200D for 1. They are a number,
+   and the page keeps the message and its values under this number.
 2. The same text of the same message always has the same mark. So the presses of a story still find an
    element by its message.
 3. After the presses, the page takes the marks out of its texts, labels and fields and remembers the
    message of each one. It does the same with each later change, before the browser paints it.
-4. The build gets a `texts.json`: for each folder of messages the file of each locale, and for each
-   message its texts with their paths in these files. The rest of Soba needs to know nothing about
-   Paraglide.
 
 The presses of a story see the marks, so they follow three rules:
 

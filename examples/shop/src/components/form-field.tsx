@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 
 import { useId } from 'react';
 
-import { m } from '#src/paraglide/messages.js';
+import { translate } from '#src/messages.ts';
 
 interface FormFieldProps {
   readonly autoComplete: string;
@@ -32,7 +32,7 @@ export function FormField({ autoComplete, isMissing, label, name }: FormFieldPro
 
       {isMissing && (
         <p className="text-sm text-problem" id={errorId}>
-          {m.checkoutFieldMissing()}
+          {translate('checkoutFieldMissing')}
         </p>
       )}
     </div>

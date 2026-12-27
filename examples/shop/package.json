@@ -6,20 +6,18 @@
   "license": "MIT",
   "type": "module",
   "imports": {
+    "#messages/*": "./messages/*",
     "#src/*": "./src/*"
   },
   "scripts": {
-    "codegen": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy baseLocale",
     "storybook": "storybook dev -p 6012 --no-open",
-    "storybook:build": "OUT=${OUTPUT_DIR:-.} && storybook build --disable-telemetry -o \"$OUT/storybook-next\" && rm -rf \"$OUT/storybook-static\" && mv \"$OUT/storybook-next\" \"$OUT/storybook-static\""
+    "storybook:build": "storybook build --disable-telemetry"
   },
   "dependencies": {
     "react": "catalog:",
     "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@inlang/paraglide-js": "2.29.3",
-    "@inlang/plugin-message-format": "4.6.4",
     "@soba/bridge": "workspace:*",
     "@storybook/react-vite": "10.6.11",
     "@tailwindcss/vite": "catalog:",

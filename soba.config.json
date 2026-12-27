@@ -4,10 +4,15 @@
   "storybooks": [
     {
       "prefix": "shop",
-      "folder": "examples/shop/storybook-static",
-      "buildTask": "@soba/shop#storybook:build"
+      "app": "examples/shop",
+      "sources": [".", "../../packages/bridge"]
     }
   ],
+  "commands": {
+    "publish": "bun run share",
+    "start": "bun run start",
+    "texts": "bun run texts"
+  },
   "flows": "examples/shop/.storybook/flows.json",
   "locales": ["en", "de"],
   "texts": { "messageFolders": ["examples/shop/messages"] },

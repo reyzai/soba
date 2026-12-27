@@ -21,9 +21,6 @@
     },
     "apps/desktop": {
       "entry": ["src/app.css", "src-tauri/scripts/*.js"]
-    },
-    "examples/shop": {
-      "ignoreDependencies": ["@inlang/plugin-message-format"]
     }
   }
 }

@@ -87,6 +87,12 @@ async function run(install: readonly string[] = INSTALL): Promise<CommandResult>
   return result;
 }
 
+async function runWithoutGitHub(): Promise<CommandResult> {
+  const variables = await workspace.leaveOnlyGit();
+
+  return workspace.runTexts({ address: edge.address, board: BOARD, install: [] }, variables);
+}
+
 async function listPullRequests(): Promise<PullRequest[]> {
   return readPullRequests(workspace.toPath('github.json'));
 }
@@ -189,6 +195,39 @@ it('installs nothing when the settings name no command for it', async () => {
   expect(code).toBe(0);
   expect(output).not.toContain('Installing the packages');
   expect(await readBranchFile(EN)).toContain('"Ask"');
+});
+
+describe('without the program of GitHub', () => {
+  it('leaves the texts on a branch, and says how to go on', async () => {
+    await publish({ key: 'invite', texts: { en: 'Ask' } });
+
+    const { code, output } = await runWithoutGitHub();
+
+    await workspace.runGit('fetch', 'origin');
+
+    expect(code).toBe(0);
+
+    expect(output).toContain(
+      'New texts on the branch soba/texts: 1. Open a pull request into main for it.',
+    );
+
+    expect(await readBranchFile(EN)).toContain('"Ask"');
+    expect(await listPullRequests()).toStrictEqual([]);
+
+    expect(await readTexts(edge, BOARD)).toMatchObject([{ publication: { pullRequest: null } }]);
+  });
+
+  it('keeps an earlier branch that nobody merged', async () => {
+    await workspace.runGit('push', 'origin', 'main:refs/heads/soba/texts');
+    await pushCommit('soba/texts', EN, ENGLISH.replace('"Invite"', '"Ask a person"'));
+    await publish({ key: 'invite', texts: { en: 'Ask' } });
+
+    const { code, output } = await runWithoutGitHub();
+
+    expect(code).toBe(1);
+    expect(output).toContain('Merge it, or delete it, and run the command again.');
+    expect(await readBranchFile(EN)).toContain('"Ask a person"');
+  });
 });
 
 it('names the languages that keep the old text', async () => {

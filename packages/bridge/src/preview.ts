@@ -3,8 +3,8 @@ import type { PageMessage } from './messages.ts';
 
 import { allowFocus } from './allow-focus.ts';
 import { holdFocus } from './hold-focus.ts';
-import { hasMarkedMessages } from './mark-message.ts';
 import { MarkedTexts } from './marked-texts.ts';
+import { hasMarkedMessages } from './marks.ts';
 import { BOARD_MESSAGE, PAGE_OPENED } from './messages.ts';
 import { findBoardOrigin } from './origins.ts';
 import { PageAnchors } from './page-anchors.ts';

@@ -1,17 +1,21 @@
 import { afterEach, expect, it } from 'vitest';
 
-import { markMessage } from './mark-message.ts';
+import { markText } from './mark-text.ts';
 import { MarkedTexts } from './marked-texts.ts';
 
 const SOURCE = { catalog: 'apps/web', key: 'cancel' };
 
-const cancel = markMessage(() => 'Vazgeç', SOURCE);
-const close = markMessage(() => 'Vazgeç', { catalog: 'apps/web', key: 'close' });
+function cancel(): string {
+  return markText('Vazgeç', SOURCE);
+}
 
-const heading = markMessage((inputs?: { readonly name: string }) => `Join ${inputs?.name}`, {
-  catalog: 'packages/panels',
-  key: 'heading',
-});
+function close(): string {
+  return markText('Vazgeç', { catalog: 'apps/web', key: 'close' });
+}
+
+function writeHeading(name: string): string {
+  return markText(`Join ${name}`, { catalog: 'packages/panels', key: 'heading' });
+}
 
 const JOIN_EDIT = {
   catalog: 'packages/panels',
@@ -159,7 +163,7 @@ it('keeps a joined emoji', () => {
 });
 
 it('shows a new text at once, with the values of the shown one', () => {
-  const title = addButton(`1 · ${heading({ name: 'Acme' })}`);
+  const title = addButton(`1 · ${writeHeading('Acme')}`);
   const button = addButton(cancel());
 
   texts.watch(document);
@@ -172,13 +176,13 @@ it('shows a new text at once, with the values of the shown one', () => {
 it('shows a new text in what the page writes later, and in labels and fields', async () => {
   const input = document.createElement('input');
 
-  input.setAttribute('aria-label', heading({ name: 'Acme' }));
-  input.value = heading({ name: 'Acme' });
+  input.setAttribute('aria-label', writeHeading('Acme'));
+  input.value = writeHeading('Acme');
   document.body.append(input);
   texts.watch(document);
   texts.showEdits([JOIN_EDIT]);
 
-  const title = addButton(heading({ name: 'Ada' }));
+  const title = addButton(writeHeading('Ada'));
 
   await waitForObserver();
 
@@ -188,7 +192,7 @@ it('shows a new text in what the page writes later, and in labels and fields', a
 });
 
 it('brings the text of the message back', () => {
-  const title = addButton(heading({ name: 'Acme' }));
+  const title = addButton(writeHeading('Acme'));
 
   texts.watch(document);
   texts.showEdits([JOIN_EDIT]);
@@ -200,7 +204,7 @@ it('brings the text of the message back', () => {
 it('leaves the text that a person typed into a field', () => {
   const input = document.createElement('input');
 
-  input.value = heading({ name: 'Acme' });
+  input.value = writeHeading('Acme');
   document.body.append(input);
   texts.watch(document);
   input.value = 'Ada';
@@ -210,8 +214,8 @@ it('leaves the text that a person typed into a field', () => {
 });
 
 it('shows a new text inside another message', () => {
-  const app = markMessage(() => 'Claude', { catalog: 'apps/web', key: 'claude' });
-  const title = addButton(heading({ name: app() }));
+  const app = markText('Claude', { catalog: 'apps/web', key: 'claude' });
+  const title = addButton(writeHeading(app));
 
   texts.watch(document);
 
@@ -224,28 +228,17 @@ it('shows a new text inside another message', () => {
 });
 
 it('shows a new text around a tag', () => {
-  const signIn = markMessage(
-    Object.assign(() => 'Sign in as bob@example.com', {
-      parts: () => [
-        { type: 'text', value: 'Sign in as ' },
-        { name: 'address', type: 'markup-start' },
-        { type: 'text', value: 'bob@example.com' },
-        { name: 'address', type: 'markup-end' },
-      ],
-    }),
-    { catalog: 'apps/web', key: 'signIn' },
-  );
+  const button = addButton('');
 
-  const [before, , address, , after] = signIn.parts?.() ?? [];
-  const button = addButton(before?.value ?? '');
-  const bold = document.createElement('b');
+  // The component of a library reads the tag out of the text, and makes an element of it.
+  button.innerHTML = markText('Sign in as <b>bob@example.com</b>', {
+    catalog: 'apps/web',
+    key: 'signIn',
+  });
 
-  bold.append(address?.value ?? '');
-  button.append(bold, after?.value ?? '');
   texts.watch(document);
 
   expect(button.innerHTML).toBe('Sign in as <b>bob@example.com</b>');
-  expect(texts.findMessages(bold)[0]?.key).toBe('signIn');
 
   texts.showEdits([
     {
@@ -253,13 +246,13 @@ it('shows a new text around a tag', () => {
       key: 'signIn',
       texts: [
         {
-          from: 'Sign in as {#address}{email}{/address}',
+          from: 'Sign in as <b>{email}</b>',
           placeholders: [
-            { isTag: true, text: '{#address}' },
+            { isTag: true, text: '<b>' },
             { isTag: false, text: '{email}' },
-            { isTag: true, text: '{/address}' },
+            { isTag: true, text: '</b>' },
           ],
-          to: '{#address}{email}{/address} signs in',
+          to: '<b>{email}</b> signs in',
         },
       ],
     },
@@ -269,5 +262,5 @@ it('shows a new text around a tag', () => {
 });
 
 it('gives the same text for the same message, so a story finds it', () => {
-  expect(heading({ name: 'Acme' })).toBe(heading({ name: 'Acme' }));
+  expect(writeHeading('Acme')).toBe(writeHeading('Acme'));
 });

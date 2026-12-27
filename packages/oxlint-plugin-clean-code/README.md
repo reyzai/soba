@@ -46,8 +46,6 @@ These pass:
   and `use`.
 - A member of an object literal passed straight to a call, such as a library options object.
 - A resolver typed by GraphQL Code Generator's `…Resolvers`, which keeps its SDL field name.
-- A Paraglide message field: a member typed `MessageFunction`, or a function type that returns
-  Paraglide's `LocalizedString`, with or without inputs. A plain `() => string` still needs a verb.
 - A Vite or Rollup plugin factory whose declared return type is `Plugin` or `PluginOption`, such
   as `markdown()`. An inferred return type does not count.
 - A name a library or an idiom fixes. `FIXED_FUNCTION_NAMES` lists each one with its source, such

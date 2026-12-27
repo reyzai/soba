@@ -153,11 +153,11 @@ _Avoid_: transition, edge, connection
 
 **Catalog**:
 The messages of one app or package, with their file in each locale. A Storybook brings its catalogs in
-`texts.json`, and the name of a catalog is its folder in the repo, such as `apps/web`.
+`texts.json`. The settings of its addon give a catalog its name, such as `shop`.
 _Avoid_: namespace, dictionary, bundle
 
 **Placeholder**:
-The place of a variable or a tag in a message, such as `{count}` or `{#link}`. The code fills it in, so a new
+The place of a variable or a tag in a message, such as `{count}` or `<b>`. The code fills it in, so a new
 text keeps each one. The board calls it a variable, because the people there write no code.
 _Avoid_: token, parameter
 

@@ -23,7 +23,6 @@
     "apps/*/vite.config.ts",
     "apps/*/vitest.*.config.ts",
     "apps/*/GLOSSARY.md",
-    "examples/*/src/paraglide/**",
     "examples/*/messages/*.json",
     "packages/oxlint-plugin-anti-slop/src/**",
     "packages/oxlint-plugin-*/src/fixtures.test.ts"

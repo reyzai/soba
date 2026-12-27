@@ -89,7 +89,7 @@ Each person has a live board for each git branch. The team opens it in the brows
 4. Send the address that the command prints.
 
 The command runs until you press Ctrl+C. After each change it waits until the files rest for 10
-seconds. A file that git ignores is no change. Then it builds the Storybook that changed and publishes it. An open board shows the new version
+seconds. A file that git ignores is no change. Then it builds each Storybook whose sources changed and publishes it. An open board shows the new version
 by itself, and the page, the picked state and the zoom stay. Each story in view loads again, so a text
 that somebody typed in a story goes.
 
@@ -300,8 +300,9 @@ It has these rules:
 
 The server takes a new text only from a person at the board. A page cannot write, lock or publish one.
 
-`texts` in `soba.config.json` turns the mode on. The Storybooks then need the plugin that writes
-`texts.json`, as [`@soba/bridge`](../../packages/bridge) says.
+`texts` in `soba.config.json` turns the mode on. Without it, the board has no Text mode. Soba needs no library for
+translations: mark the texts with one function, and name the message files, as
+[`@soba/bridge`](../../packages/bridge#the-message-of-a-text) says. A Storybook without marks has no text to change.
 
 ## A team, on this computer
 
@@ -424,15 +425,27 @@ the smallest file:
 
 ```json
 {
-  "storybooks": [
-    {
-      "prefix": "shop",
-      "folder": "apps/shop/storybook-static",
-      "buildTask": "@acme/shop#storybook:build"
-    }
-  ]
+  "storybooks": [{ "prefix": "shop", "app": "apps/shop" }]
 }
 ```
+
+A Storybook has these fields. Every path starts at `app`:
+
+| Field | What it holds | Without it |
+| --- | --- | --- |
+| `prefix` | The first part of the path of its pages | Required |
+| `app` | The folder that has the `.storybook` | Required |
+| `folder` | The built Storybook, which the board on your computer shows | `storybook-static` |
+| `build` | The program and its arguments that build it, for `soba share` | `["storybook", "build"]` |
+| `sources` | What a build reads, as path patterns of Git | Each file of the repository |
+
+- `build` can be a script of your package manager or a task runner. It runs in `app`, and finds the programs in the
+  `node_modules/.bin` there and above. `soba share` sets `SBCONFIG_OUTPUT_DIR` to the folder for the result.
+  Storybook reads this variable itself, so your command needs no change. A task runner that hides variables from its
+  tasks must let this one through.
+- `soba share` builds a Storybook only when its sources have another content. In a repository with several apps,
+  name the sources, so that a change of one app does not build the others:
+  `"sources": [".", "../../packages", ":!*.md"]`.
 
 Each other field has a default or turns a part of Soba on:
 
@@ -447,7 +460,7 @@ Each other field has a default or turns a part of Soba on:
 | `properNames` | The words that keep their capitals in the names of the pages | Only the first letter is a capital |
 | `defaultBranch` | The git branch whose board opens first, and that new texts go into | `main` |
 | `name` | The title of the window | `Soba` |
-| `commands` | What the board tells a person to run | The scripts of this repo |
+| `commands` | What the board tells a person to run | `soba share`, `soba start` and `soba texts` |
 
 - An editor shows each field and its values. `$schema` names the JSON Schema of
   [`@soba/config`](../../packages/config), which also holds the check and the defaults.
@@ -467,7 +480,7 @@ Each other field has a default or turns a part of Soba on:
 
 The board has the neutral greys of macOS, in `src/theme.css` and `@soba/theme`. To show another Storybook:
 
-1. Add it to `storybooks`: its folder, the first part of its path, and the Turborepo task that builds it.
+1. Add it to `storybooks`.
 2. Add `'@soba/bridge'` to `addons` in its `.storybook/main.ts`.
 3. Give its stories the globals `theme` and `locale`.
 

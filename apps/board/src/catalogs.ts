@@ -3,7 +3,7 @@ import type { Catalogs } from '@soba/bridge/message-texts';
 import { CATALOGS, TEXTS_FILE } from '@soba/bridge/message-texts';
 
 import { ExternalStore, useExternalStore } from './external-store.ts';
-import { readJson } from './screens.ts';
+import { readJson, StoriesError } from './screens.ts';
 
 // The messages of each Storybook that a person opened in the Text mode, by the address of the file. A file
 // that did not load has none.
@@ -15,6 +15,15 @@ function toCatalogsUrl(storyUrl: string): string {
   return new URL(TEXTS_FILE, storyUrl).href;
 }
 
+// A Storybook without the file has no texts to change, and that is no failure.
+async function readCatalogs(url: string): Promise<Catalogs | null> {
+  try {
+    return await readJson(url, CATALOGS);
+  } catch (error) {
+    return error instanceof StoriesError && error.problem === 'missing' ? {} : null;
+  }
+}
+
 export async function loadCatalogs(storyUrl: string): Promise<void> {
   const url = toCatalogsUrl(storyUrl);
 
@@ -24,7 +33,7 @@ export async function loadCatalogs(storyUrl: string): Promise<void> {
 
   loading.add(url);
 
-  const catalogs = await readJson(url, CATALOGS).catch(() => null);
+  const catalogs = await readCatalogs(url);
 
   loading.delete(url);
   store.update(new Map(store.state).set(url, catalogs));

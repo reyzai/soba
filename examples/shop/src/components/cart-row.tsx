@@ -4,7 +4,7 @@ import type { CartItem } from '#src/catalog.ts';
 
 import { ProductPicture } from '#src/components/product-picture.tsx';
 import { formatPrice } from '#src/format.ts';
-import { m } from '#src/paraglide/messages.js';
+import { translate } from '#src/messages.ts';
 
 const STEP_BUTTON =
   'grid size-8 place-items-center rounded-full border border-line hover:bg-line focus-visible:outline-2';
@@ -21,10 +21,10 @@ export function CartRow({ item: { count, product }, onChange }: CartRowProps): J
         <ProductPicture product={product} />
       </div>
 
-      <span className="flex-1 font-medium">{product.readName()}</span>
+      <span className="flex-1 font-medium">{translate(product.nameKey)}</span>
 
       <button
-        aria-label={m.cartRemoveOne({ product: product.readName() })}
+        aria-label={translate('cartRemoveOne', { product: translate(product.nameKey) })}
         className={STEP_BUTTON}
         onClick={() => {
           onChange(count - 1);
@@ -37,7 +37,7 @@ export function CartRow({ item: { count, product }, onChange }: CartRowProps): J
       <span className="tabular-nums">{count}</span>
 
       <button
-        aria-label={m.cartAddOne({ product: product.readName() })}
+        aria-label={translate('cartAddOne', { product: translate(product.nameKey) })}
         className={STEP_BUTTON}
         onClick={() => {
           onChange(count + 1);

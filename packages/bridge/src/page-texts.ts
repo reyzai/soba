@@ -1,6 +1,6 @@
 import type { Point } from './fit-page.ts';
-import type { ShownMessage } from './mark-message.ts';
 import type { MarkedTexts } from './marked-texts.ts';
+import type { ShownMessage } from './marks.ts';
 import type { FoundText } from './messages.ts';
 
 interface PlacedText {

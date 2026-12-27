@@ -1,27 +1,14 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
-import { markMessage } from './mark-message.ts';
+import { markSegments, markText } from './mark-text.ts';
 import { MarkedTexts } from './marked-texts.ts';
 import { PageTexts } from './page-texts.ts';
 
 const POINT = { x: 50, y: 120 };
 const TEXT_BOX = { height: 20, width: 60, x: 20, y: 110 };
 
-const invite = markMessage(() => 'Invite', { catalog: 'apps/web', key: 'invite' });
-const close = markMessage(() => 'Close', { catalog: 'apps/web', key: 'close' });
-
-const sentTo = markMessage(
-  Object.assign(() => 'Sent to ada@example.com.', {
-    parts: () => [
-      { type: 'text', value: 'Sent to ' },
-      { type: 'markup-start' },
-      { type: 'text', value: 'ada@example.com' },
-      { type: 'markup-end' },
-      { type: 'text', value: '.' },
-    ],
-  }),
-  { catalog: 'apps/web', key: 'sentTo' },
-);
+const invite = markText('Invite', { catalog: 'apps/web', key: 'invite' });
+const close = markText('Close', { catalog: 'apps/web', key: 'close' });
 
 // The address starts on the first line, and the text ends on the second one.
 const BOXES = new Map([
@@ -71,21 +58,21 @@ afterEach(() => {
 });
 
 it('finds the message of the text at a point', () => {
-  showPage(`<p>${invite()}</p>`, 'p');
+  showPage(`<p>${invite}</p>`, 'p');
   marked.watch(document);
 
   expect(texts.findText(POINT)).toStrictEqual(INVITE);
 });
 
 it('finds the text of a button in its padding', () => {
-  showPage(`<button><svg></svg><span>${invite()}</span></button>`, 'button');
+  showPage(`<button><svg></svg><span>${invite}</span></button>`, 'button');
   marked.watch(document);
 
   expect(texts.findText(POINT)).toStrictEqual(INVITE);
 });
 
 it('finds the label of a button that shows only an icon', () => {
-  showPage(`<button aria-label="${close()}"><svg><path></path></svg></button>`, 'button');
+  showPage(`<button aria-label="${close}"><svg><path></path></svg></button>`, 'button');
   marked.watch(document);
   topElement = document.querySelector('path');
 
@@ -98,7 +85,7 @@ it('finds the label of a button that shows only an icon', () => {
 });
 
 it('finds nothing in the name of a person, and in a part of the page with several texts', () => {
-  showPage(`<main><p>Ada</p><p>${invite()}</p><p>${close()}</p></main>`, 'p');
+  showPage(`<main><p>Ada</p><p>${invite}</p><p>${close}</p></main>`, 'p');
   marked.watch(document);
 
   expect(texts.findText(POINT)).toBeNull();
@@ -109,10 +96,13 @@ it('finds nothing in the name of a person, and in a part of the page with severa
 });
 
 it('gives one box to all parts of a message with a tag', () => {
-  const [before, , address, , after] = (sentTo.parts?.() ?? []).map(({ value }) => value);
+  const [before, address, after] = markSegments(['Sent to ', 'ada@example.com', '.'], {
+    catalog: 'apps/web',
+    key: 'sentTo',
+  });
 
   showPage(
-    `<main><p>${before}<strong>${address}</strong>${after}</p><p>${invite()}</p></main>`,
+    `<main><p>${before}<strong>${address}</strong>${after}</p><p>${invite}</p></main>`,
     'strong',
   );
 
@@ -127,7 +117,7 @@ it('gives one box to all parts of a message with a tag', () => {
 });
 
 it('gives the words of the message, also while the page shows a new text', () => {
-  showPage(`<p>${invite()}</p>`, 'p');
+  showPage(`<p>${invite}</p>`, 'p');
   marked.watch(document);
 
   marked.showEdits([

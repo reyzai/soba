@@ -1,12 +1,11 @@
 import type { CartItem } from '#src/catalog.ts';
 
 import { CART, MUG } from '#src/catalog.ts';
-import { m } from '#src/paraglide/messages.js';
 
 export const STATUS_NAMES = {
-  delivered: m.orderDelivered,
-  onItsWay: m.orderOnItsWay,
-  paid: m.orderPaid,
+  delivered: 'orderDelivered',
+  onItsWay: 'orderOnItsWay',
+  paid: 'orderPaid',
 } as const;
 
 export interface Order {

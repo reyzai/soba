@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { addUp, CART } from '#src/catalog.ts';
 import { formatPrice } from '#src/format.ts';
-import { m } from '#src/paraglide/messages.js';
+import { translate } from '#src/messages.ts';
 
 import { CheckoutPage } from './checkout-page.tsx';
 
@@ -16,7 +16,7 @@ export const EmptyForm: Story = {};
 
 export const MissingFields: Story = {
   play: async ({ canvas, userEvent }) => {
-    const name = m.checkoutPay({ total: formatPrice(addUp(CART)) });
+    const name = translate('checkoutPay', { total: formatPrice(addUp(CART)) });
 
     await userEvent.click(canvas.getByRole('button', { name }));
   },

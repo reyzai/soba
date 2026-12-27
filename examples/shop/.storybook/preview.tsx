@@ -1,20 +1,27 @@
 import type { Preview } from '@storybook/react-vite';
 
-import { isLocale, overwriteGetLocale } from '#src/paraglide/runtime.js';
+import { markText } from '@soba/bridge/mark-text';
+
+import { onTranslate, setLocale } from '#src/messages.ts';
 import '#src/app.css';
+
+const LOCALES = ['en', 'de'] as const;
+
+// Tells the board which message each text shows, so a person can change it there.
+onTranslate((text, key) => markText(text, { catalog: 'shop', key }));
 
 const preview: Preview = {
   beforeEach: ({ globals: { locale, theme } }) => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
 
-    if (isLocale(locale)) {
-      overwriteGetLocale(() => locale);
-      document.documentElement.lang = locale;
-    }
+    const shown = LOCALES.find((name) => name === locale) ?? 'en';
+
+    setLocale(shown);
+    document.documentElement.lang = shown;
   },
 
   globalTypes: {
-    locale: { toolbar: { icon: 'globe', items: ['en', 'de'], title: 'Language' } },
+    locale: { toolbar: { icon: 'globe', items: [...LOCALES], title: 'Language' } },
     theme: { toolbar: { icon: 'mirror', items: ['light', 'dark'], title: 'Theme' } },
   },
 

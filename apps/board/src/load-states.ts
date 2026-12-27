@@ -333,7 +333,11 @@ class StateLoader implements StateLoads {
       return;
     }
 
-    this.#dropIdlePages();
+    // Until the mock of a new page runs, the service worker asks another page for its answers. When that page
+    // is gone in between, the request of the new page never ends.
+    if (this.#busyCount === 0) {
+      this.#dropIdlePages();
+    }
 
     const needs = this.#findNeeds();
     const isDone = this.#busyCount === 0 && this.#findNext(needs) === undefined;
@@ -386,15 +390,21 @@ class StateLoader implements StateLoads {
 
   // The picture stands in the place of the page.
   #dropIdlePages(): void {
-    const { liveNames } = this.#findNeeds();
-
-    for (const name of this.#loaded) {
-      const isIdle = !liveNames.has(name) && !this.#draws.has(name);
-
-      if (isIdle && this.#options.readPicture(name) === 'shown') {
+    for (const name of this.#listIdleNames(this.#findNeeds())) {
+      if (this.#options.readPicture(name) === 'shown') {
         this.#dropPage(name);
       }
     }
+  }
+
+  // The loaded pages that gave their picture, and that nobody uses.
+  #listIdleNames({ liveNames }: PageNeeds): readonly string[] {
+    return [...this.#loaded].filter(
+      (name) =>
+        !liveNames.has(name) &&
+        !this.#draws.has(name) &&
+        this.#options.readPicture(name) !== 'none',
+    );
   }
 
   // A story that began before the person writes would take the next keys. It loads again after that.
@@ -519,8 +529,15 @@ class StateLoader implements StateLoads {
       return false;
     }
 
+    const isUrgent = this.#isUrgent(state);
+
+    // The idle pages go first, or they would add to the memory of the new ones.
+    if (!isUrgent && this.#listIdleNames(needs).length > 0) {
+      return false;
+    }
+
     if (!hasPresses) {
-      const limit = this.#isUrgent(state) ? LOADS_AT_ONCE + 1 : LOADS_AT_ONCE;
+      const limit = isUrgent ? LOADS_AT_ONCE + 1 : LOADS_AT_ONCE;
 
       return this.#busyCount < limit && running.every((load) => !load.state.hasPresses);
     }

@@ -153,6 +153,8 @@ interface CanvasOptions {
   readonly namesWithPicture?: readonly string[];
   // The pages can draw themselves, and only these can not.
   readonly namesWithoutPicture?: readonly string[];
+  // This page does not end its load.
+  readonly slowName?: string;
   // The width of the window onto the row.
   readonly width?: number;
 }
@@ -166,6 +168,7 @@ class Canvas {
   readonly #picturedNames: Set<string>;
   // The zoom at which a page is larger than its picture.
   public isZoomedIn = false;
+  public slowName: string;
   // The most pages that the board held at one time.
   public largestCount = 0;
   #left = 0;
@@ -181,6 +184,7 @@ class Canvas {
     this.#namesWithoutPicture = namesWithoutPicture ?? [];
     this.#picturedNames = new Set(namesWithPicture);
     this.#width = width;
+    this.slowName = options.slowName ?? '';
 
     for (const name of NAMES) {
       this.#mount(name);
@@ -268,7 +272,7 @@ class Canvas {
   #answer(name: string): void {
     const frame = this.#frames.get(name);
 
-    if (frame === undefined) {
+    if (frame === undefined || name === this.slowName) {
       return;
     }
 
@@ -810,6 +814,24 @@ describe('A canvas whose pages give a picture', () => {
     expect(canvas.loadedNames).toStrictEqual([]);
     expect(canvas.unloadedNames).toStrictEqual([]);
     expect(canvas.largestCount).toBeLessThanOrEqual(FEW_LOADS);
+  });
+
+  // The mock of one page can still answer for another one that starts.
+  it('keeps a page beside its picture while another one loads, and starts no third one', () => {
+    const canvas = new Canvas({
+      namesWithoutPicture: [],
+      slowName: SECOND,
+      width: PAGE_SIZE * 2,
+    });
+
+    canvas.wait(LONG_THOUGHT_MS);
+
+    expect(canvas.loadedNames).toStrictEqual([FIRST, SECOND]);
+
+    canvas.slowName = '';
+    canvas.wait(LONG_COVER_MS);
+
+    expect(canvas.loadedNames).toStrictEqual([]);
   });
 
   it('starts no page that has a picture from before', () => {

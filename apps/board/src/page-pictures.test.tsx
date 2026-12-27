@@ -32,6 +32,8 @@ const LOAD_END: LoadEnd = {
   type: 'load-end',
 };
 
+const openedFrames = new WeakSet<HTMLIFrameElement>();
+
 async function startPage(state: string): Promise<StoryPage> {
   await waitFor(() => {
     expect(findFrame(state).src).not.toBe('');
@@ -39,6 +41,7 @@ async function startPage(state: string): Promise<StoryPage> {
 
   const page = openStoryPage(findFrame(state));
 
+  openedFrames.add(page.frame);
   await page.send(LOAD_END);
   await page.send({ type: 'rest' });
 
@@ -121,6 +124,19 @@ afterEach(async () => {
   });
 });
 
+// No page goes while another one loads.
+async function endOtherLoads(state: string): Promise<void> {
+  const frames = [...document.querySelectorAll('iframe')].filter(
+    (frame) => frame !== findFrame(state) && frame.src !== '' && !openedFrames.has(frame),
+  );
+
+  await Promise.all(
+    frames.map(async (frame) => {
+      await openStoryPage(frame).send({ ...LOAD_END, canTakePicture: false });
+    }),
+  );
+}
+
 async function waitForUnload(state: string): Promise<void> {
   await waitFor(() => {
     expect(findFrame(state).src).toBe('');
@@ -131,6 +147,7 @@ async function waitForUnload(state: string): Promise<void> {
 async function replacePage(state: string, picture?: Partial<PagePicture>): Promise<StoryPage> {
   const page = await showPicture(state, picture);
 
+  await endOtherLoads(state);
   await waitForUnload(state);
 
   return page;
@@ -253,8 +270,9 @@ describe('A page that gave its picture', () => {
   it('comes back for a new text of the team, and only when it shows that text', async () => {
     await openRoom();
     renderBoard();
-    await replacePage('Full', { messages: [{ catalog: INVITE.catalog, key: INVITE.key }] });
+    await showPicture('Full', { messages: [{ catalog: INVITE.catalog, key: INVITE.key }] });
     await replacePage('Empty');
+    await waitForUnload('Full');
     await sendTextEdits([toTextEdit()]);
 
     const page = await startPage('Full');

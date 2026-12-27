@@ -281,6 +281,25 @@ mod tests {
     }
 
     #[test]
+    fn moves_a_server_to_the_place_that_the_person_sees() {
+        let [removed, first, second, third] = [1, 2, 3, 4].map(StandIn::name_server);
+        let app = TestApp::start(&[&removed, &first, &second, &third]);
+
+        app.handle()
+            .state::<Servers>()
+            .change(app.handle(), |servers| {
+                servers.edit(removed.id, |server| server.is_removed = true);
+                servers.move_to(third.id, 1);
+            })
+            .expect("moves the server");
+
+        assert_eq!(
+            list(&app, |server| server.id),
+            [first.id, third.id, second.id]
+        );
+    }
+
+    #[test]
     fn starts_without_a_saved_server_that_it_cannot_take() {
         let good = StandIn::name_server(1);
         let mut pattern = serde_json::to_value(&good).expect("writes the server");

@@ -54,6 +54,29 @@
   anchor-name: --board-header;
 }
 
+/*
+ * A text on one line that fades out where it has no more room. An ellipsis leaves a gap behind it, as wide as the
+ * letter that does not fit. Only a text that is too long can scroll, so a short one keeps its end.
+ */
+@utility fade-overflow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  @supports (animation-timeline: scroll()) {
+    text-overflow: clip;
+    animation: fade-overflow linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+@keyframes fade-overflow {
+  from,
+  to {
+    mask-image: linear-gradient(to left, transparent, black 1.25rem);
+  }
+}
+
 /* A browser without anchors takes the height of one row. The header of the full view is one row too. */
 @utility top-below-header {
   top: 3.5rem;

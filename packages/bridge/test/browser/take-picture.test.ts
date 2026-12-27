@@ -25,6 +25,8 @@ const COLOR_ERROR = 6;
 
 const LONG_WAIT_MS = 20_000;
 const DRAW_MS = 700;
+// Just after the page rested for the first time.
+const DRAW_LATER_MS = 330;
 const DRAW_EVERY_MS = 20;
 const TICK_MS = 100;
 
@@ -86,16 +88,19 @@ it('shows a scrolled part where it stands', async () => {
   expectColor(await readColor(await takePicture(), IN_BOX), BLUE);
 });
 
-it('waits for a chart that still draws itself', async () => {
-  showPage(toBox('background: red; width: 0px'));
+it.each([
+  ['still draws itself', 0],
+  ['begins to draw itself while the library reads the page', DRAW_LATER_MS],
+])('waits for a chart that %s', async (_name, delay) => {
+  showPage(`${toBox('background: red; width: 0px')}${toBox('background: blue')}`);
 
   const bar = document.querySelector<HTMLElement>('div');
-  const startedAt = performance.now();
+  const startAt = performance.now() + delay;
 
   const timer = setInterval(() => {
-    const drawn = Math.min(1, (performance.now() - startedAt) / DRAW_MS);
+    const drawn = Math.min(1, Math.max(0, performance.now() - startAt) / DRAW_MS);
 
-    if (bar !== null) {
+    if (bar !== null && drawn > 0) {
       bar.style.width = `${drawn * CHART_WIDTH}px`;
     }
 

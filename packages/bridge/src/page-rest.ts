@@ -55,6 +55,11 @@ function readCanvases(): string {
   return canvases.map((canvas) => copyCanvas(canvas)).join(' ');
 }
 
+// What the page shows now, to compare with a later moment.
+export function readPage(): string {
+  return `${document.documentElement.outerHTML} ${readCanvases()}`;
+}
+
 // Waits until the page stops to change. False when it does not, such as a page with a clock.
 export async function waitForRest(longestWaitMs: number): Promise<boolean> {
   const { promise, resolve } = Promise.withResolvers<boolean>();

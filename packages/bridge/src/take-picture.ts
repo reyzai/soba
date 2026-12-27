@@ -1,11 +1,12 @@
 import type { PagePicture } from './messages.ts';
 
 import { MAX_PICTURE_BYTES } from './messages.ts';
-import { waitForRest } from './page-rest.ts';
+import { readPage, waitForRest } from './page-rest.ts';
 
 type DrawnPicture = Omit<PagePicture, 'messages'>;
 
 const LONGEST_WAIT_MS = 8000;
+const MOST_DRAWS = 3;
 const JPEG_QUALITY = 0.85;
 
 // The library draws these wrong, and it does not say so.
@@ -111,14 +112,19 @@ async function drawPage(): Promise<DrawnPicture | null> {
   return bytes === undefined || bytes.byteLength > MAX_PICTURE_BYTES ? null : { bytes, page, type };
 }
 
-// Null also for a page that does not come to rest.
-export async function takePicture(): Promise<DrawnPicture | null> {
-  if (!(await waitForRest(LONGEST_WAIT_MS))) {
+// Null also for a page that does not come to rest. An animation can begin while the library reads the page, for
+// example on a busy computer. The picture then shows the middle of it, so the page draws itself again.
+export async function takePicture(drawsLeft = MOST_DRAWS): Promise<DrawnPicture | null> {
+  if (drawsLeft === 0 || !(await waitForRest(LONGEST_WAIT_MS))) {
     return null;
   }
 
+  const before = readPage();
+
   try {
-    return isPageDrawable() ? await drawPage() : null;
+    const picture = isPageDrawable() ? await drawPage() : null;
+
+    return readPage() === before ? picture : await takePicture(drawsLeft - 1);
   } catch {
     // A canvas with a part of another origin gives nothing back.
     return null;

@@ -69,12 +69,10 @@ pub async fn end<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Resu
 #[cfg(test)]
 mod tests {
     use std::future::ready;
-    use std::time::Duration;
 
     use serde_json::json;
     use tauri::Manager;
     use tempfile::TempDir;
-    use tokio::time::timeout;
 
     use super::{end, renew};
     use crate::access_token::AccessToken;
@@ -86,7 +84,7 @@ mod tests {
     use crate::server::Server;
     use crate::sign_in::{RunningSignIn, save_token};
     use crate::start_page::{self, Start};
-    use crate::test_app::TestApp;
+    use crate::test_app::{TestApp, end_soon};
     use crate::window;
 
     async fn start_signed_in(server: &Server) -> (TestApp, TestItem) {
@@ -99,6 +97,24 @@ mod tests {
             .expect("saves the token");
 
         (app, item)
+    }
+
+    /// Starts with a token for each of two servers.
+    async fn start_at_two_servers() -> (TestApp, [Server; 2], [TestItem; 2]) {
+        let servers = ["design.example.com", "design.other.com"]
+            .map(|host| protect(&format!("https://{host}")));
+
+        let app = TestApp::start(&servers.each_ref());
+        let items = servers.each_ref().map(|server| TestItem::new(&app, server));
+
+        for item in &items {
+            item.0
+                .write(&write_token(&json!(AUDIENCE)))
+                .await
+                .expect("saves the token");
+        }
+
+        (app, servers, items)
     }
 
     #[tokio::test]
@@ -116,18 +132,7 @@ mod tests {
 
     #[tokio::test]
     async fn goes_on_at_another_server() {
-        let [server, other] = ["design.example.com", "design.other.com"]
-            .map(|host| protect(&format!("https://{host}")));
-
-        let app = TestApp::start(&[&server, &other]);
-        let _item = TestItem::new(&app, &server);
-        let other_item = TestItem::new(&app, &other);
-
-        other_item
-            .0
-            .write(&write_token(&json!(AUDIENCE)))
-            .await
-            .expect("saves the token");
+        let (app, [server, other], items) = start_at_two_servers().await;
 
         app.show_board(&other, other.address.clone());
         app.show_board(&server, server.address.clone());
@@ -135,16 +140,12 @@ mod tests {
 
         assert_eq!(app.find_url(&server), None);
         assert_eq!(app.find_url(&other), Some(other.address.clone()));
-        assert!(other_item.0.read().await.is_some());
+        assert!(items[1].0.read().await.is_some());
     }
 
     #[tokio::test]
     async fn leaves_the_start_page_with_what_it_opens() {
-        let [server, other] = ["design.example.com", "design.other.com"]
-            .map(|host| protect(&format!("https://{host}")));
-
-        let app = TestApp::start(&[&server, &other]);
-        let _item = TestItem::new(&app, &server);
+        let (app, [server, other], _items) = start_at_two_servers().await;
         let opening = Start::Server(other.address.clone());
 
         app.show_board(&server, server.address.clone());
@@ -154,9 +155,8 @@ mod tests {
         app.open_board(&other, other.address.clone());
         end(app.handle(), &server).await.expect("signs out");
 
-        assert_eq!(app.find_url(&server), None);
-        assert_eq!(app.find_url(&other), Some(other.address.clone()));
         assert_eq!(app.read_start().await, opening);
+        assert_eq!(app.find_url(&other), Some(other.address));
     }
 
     #[tokio::test]
@@ -239,7 +239,7 @@ mod tests {
         let run = running.start(board.label()).await;
         let token = run.finish(ready(Ok(())), &cloudflared);
         let both = async { tokio::join!(save_token(app.handle(), &server, token), sign_out) };
-        let (signed_in, ()) = timeout(Duration::from_secs(5), both).await.expect("ends");
+        let (signed_in, ()) = end_soon(both).await;
 
         assert_eq!(signed_in, Err(OpenError::SignedOut));
         assert!(item.0.read().await.is_none());

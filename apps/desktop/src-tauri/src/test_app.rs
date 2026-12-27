@@ -3,12 +3,14 @@
 use std::error::Error;
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_builder};
 use tauri::utils::config::AppDirectoriesOverride;
 use tauri::{App, AppHandle, Context, Manager, Url};
 use tempfile::TempDir;
+use tokio::time::timeout;
 
 use crate::navigation::BoardPages;
 use crate::server::{Server, Servers};
@@ -77,6 +79,11 @@ pub fn read_team_section() -> Value {
     let config: Value = serde_json::from_str(&text).expect("parses the config of a team");
 
     config["plugins"]["boards"].clone()
+}
+
+/// Waits for a future that ends soon, so a test that hangs fails.
+pub async fn end_soon<End>(future: impl Future<Output = End>) -> End {
+    timeout(Duration::from_secs(5), future).await.expect("ends")
 }
 
 impl TestApp {

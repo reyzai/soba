@@ -220,7 +220,6 @@ fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
 #[cfg(test)]
 mod tests {
     use std::future::ready;
-    use std::time::Duration;
 
     use serde_json::{Value, json};
     use tauri::ipc::{CallbackFn, InvokeBody};
@@ -228,7 +227,6 @@ mod tests {
     use tauri::webview::InvokeRequest;
     use tauri::{App, Manager, WebviewWindow, WindowEvent};
     use tempfile::TempDir;
-    use tokio::time::timeout;
 
     use super::{follow_window, window};
     use crate::cloudflared::tests::{WAIT_FOR_BROWSER, install, wait_for_file};
@@ -236,7 +234,7 @@ mod tests {
     use crate::open_error::OpenError;
     use crate::server::Servers;
     use crate::sign_in::RunningSignIn;
-    use crate::test_app::build_app;
+    use crate::test_app::{build_app, end_soon};
 
     const APP_COMMANDS: [&str; 5] = [
         "cancel_sign_in",
@@ -437,7 +435,7 @@ mod tests {
 
         let both = async { tokio::join!(run.finish(ready(Ok(())), &cloudflared), close_windows) };
 
-        let (end, ()) = timeout(Duration::from_secs(5), both).await.expect("ends");
+        let (end, ()) = end_soon(both).await;
 
         assert_eq!(end.err(), Some(OpenError::SignedOut));
     }

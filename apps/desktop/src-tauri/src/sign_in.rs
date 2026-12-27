@@ -167,12 +167,10 @@ pub async fn save_token<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use std::future::{pending, ready};
-    use std::time::Duration;
 
     use serde_json::json;
     use tauri::Manager;
     use tempfile::TempDir;
-    use tokio::time::timeout;
 
     use super::{RunningSignIn, confirm_access, save_token, sign_in};
     use crate::access_metadata::MetadataError;
@@ -184,7 +182,7 @@ mod tests {
     use crate::open_error::OpenError;
     use crate::server::Access;
     use crate::start_page::{self, Start};
-    use crate::test_app::TestApp;
+    use crate::test_app::{TestApp, end_soon};
     use crate::window::{self, START_LABEL};
 
     /// Runs a sign-in of the start page, for a server that passes the check.
@@ -248,9 +246,7 @@ mod tests {
                 running.cancel(START_LABEL)
             )
         };
-        let (cancelled, ()) = timeout(Duration::from_secs(5), cancelled)
-            .await
-            .expect("ends");
+        let (cancelled, ()) = end_soon(cancelled).await;
 
         assert_eq!(cancelled.err(), Some(OpenError::SignedOut));
         assert!(!started.exists());
@@ -262,9 +258,7 @@ mod tests {
         let mut run = running.start("first").await;
 
         // A cancel waits for the end of the run.
-        timeout(Duration::from_secs(5), running.cancel("second"))
-            .await
-            .expect("leaves the run");
+        end_soon(running.cancel("second")).await;
 
         let end = async {
             let end = (&mut run.cancelled).await;
@@ -275,7 +269,7 @@ mod tests {
         };
 
         let own = async { tokio::join!(running.cancel("first"), end) };
-        let ((), end) = timeout(Duration::from_secs(5), own).await.expect("ends");
+        let ((), end) = end_soon(own).await;
 
         assert!(end.is_err());
     }
@@ -339,7 +333,7 @@ mod tests {
         };
 
         let all = async { tokio::join!(run(&running, &first), press_twice) };
-        let (first, (second, newest)) = timeout(Duration::from_secs(5), all).await.expect("ends");
+        let (first, (second, newest)) = end_soon(all).await;
 
         assert_eq!(first.err(), Some(OpenError::SignedOut));
         assert_eq!(second.err(), Some(OpenError::SignedOut));
@@ -364,7 +358,7 @@ mod tests {
         };
 
         let both = async { tokio::join!(run(&running, &cloudflared), show_servers) };
-        let (end, ()) = timeout(Duration::from_secs(5), both).await.expect("ends");
+        let (end, ()) = end_soon(both).await;
 
         assert_eq!(end.err(), Some(OpenError::SignedOut));
     }

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "plugins": {
+    "boards": {
+      "thisMac": { "startCommand": "npx @reyzai/soba start" }
+    },
+    "updater": {
+      "endpoints": ["https://github.com/reyzai/soba/releases/latest/download/latest.json"],
+      "pubkey": "",
+      "requireSignedVersion": true
+    }
+  }
+}

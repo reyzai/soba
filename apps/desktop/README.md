@@ -17,16 +17,13 @@ fetches the sign-in tool. Run each command from the root of the repo:
 
 `bun run --filter @soba/desktop bundle:debug` writes `target/debug/bundle/macos/Soba.app`,
 which starts with a double-click. It has no Developer ID signature, so it is for the Mac that built
-it. The app has no update of its own yet, and no release build. Before the first one:
-
-- It ships the licence notices of its crates and packages.
-- Those notices have an entry for `objc2-exception-helper`. The crate compiles Objective-C code into the app, and
-  the crate graph alone does not show that.
-- The app and the sign-in tool inside it get a Developer ID signature and the notarization of Apple.
+it. The workflow `release` builds the app that people get, with the signature, the notarization and the updates.
+[`docs/release.md`](../../docs/release.md) says how.
 
 A build of the app needs `--config` for `src-tauri/tauri.bundle.conf.json` and `src-tauri/gen/team.conf.json`, as
 the scripts above have it. The first file puts the sign-in tool and the credits into the app, and the second one
-the board of this Mac and the screen sizes. The checks and the tests of the crate run without the tool.
+the board of this Mac and the screen sizes. A release adds `src-tauri/tauri.release.conf.json`, with the address and the
+public key of the updates. The checks and the tests of the crate run without the tool.
 
 ## The windows
 

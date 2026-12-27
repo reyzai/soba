@@ -3,6 +3,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { once } from 'node:events';
 import { stdin } from 'node:process';
 
+import packageJson from '#package.json' with { type: 'json' };
 import { printFailure } from '#share/run-command.ts';
 
 import { addCommentTools } from './comment-tools.ts';
@@ -26,7 +27,7 @@ export async function serveTools(localPorts: readonly number[]): Promise<void> {
   serveStdio(
     () => {
       const server = new McpServer(
-        { name: 'soba', version: '0.0.0' },
+        { name: 'soba', version: packageJson.version },
         { instructions: INSTRUCTIONS },
       );
 

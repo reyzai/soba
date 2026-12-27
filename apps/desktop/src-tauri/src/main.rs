@@ -19,6 +19,7 @@ mod removal;
 mod renewal_question;
 mod server;
 mod server_check;
+mod server_file;
 mod server_list;
 mod session;
 mod sign_in;
@@ -240,7 +241,8 @@ mod tests {
     use tauri::{App, Manager, WebviewWindow, WindowEvent};
     use tempfile::TempDir;
 
-    use super::{follow_window, window};
+    use super::{follow_window, new_server, window};
+    use crate::access_token::tests::protect;
     use crate::cloudflared::tests::{WAIT_FOR_BROWSER, install, wait_for_file};
     use crate::navigation::BoardPages;
     use crate::open_error::OpenError;
@@ -390,6 +392,27 @@ mod tests {
             ] {
                 assert!(!may_call(board, url, command), "{url} calls {command}");
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn lets_the_board_of_a_new_server_use_its_commands_at_once() {
+        let folder = TempDir::new().expect("makes a folder");
+        let app = build_app(folder.path(), None, &json!({}));
+        let address = TEAM.parse().expect("parses the address");
+
+        let access = protect(TEAM).access().expect("has an application").clone();
+
+        new_server::check(app.handle(), TEAM, |_| ready(Ok(access))).await;
+        new_server::add(app.handle(), &address).expect("adds the server");
+
+        let servers = app.state::<Servers>().list();
+        let board = window::open_board(app.handle(), &servers[0]).expect("opens the board");
+
+        app.state::<BoardPages>().show(board.label());
+
+        for command in BOARD_COMMANDS {
+            assert!(may_call(&board, TEAM, command), "{command}");
         }
     }
 

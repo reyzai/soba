@@ -70,6 +70,14 @@ export function describeOpenError(
       };
     }
 
+    case 'notProtected': {
+      return {
+        action: 'tryAgain',
+        text: `Cloudflare Access no longer protects ${host} for your team, so Soba opened nothing. Ask your team, then try again.`,
+        title: `${server.name} is not protected`,
+      };
+    }
+
     case 'signInFailed': {
       return {
         action: 'signIn',

@@ -6,31 +6,18 @@ use serde::Deserialize;
 use tauri::Url;
 
 use crate::access_token::AccessToken;
+use crate::open_error::OpenError;
 use crate::server::{self, Server};
 
 /// The app holds an answer in memory. A list of boards and the keys of a team are far smaller.
 const MAX_BODY_BYTES: usize = 1024 * 1024;
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum ServerState {
-    AccountRefused,
-    Failing {
-        status: u16,
-    },
-    /// `boards` holds the names of the boards. A board that runs on this Mac lists none.
-    Ready {
-        boards: Option<Vec<String>>,
-    },
-    SignedOut,
-    Unreachable,
-}
 
 /// Why a server gave no name.
 #[derive(Debug, PartialEq, Eq)]
 pub enum NameError {
     /// Something answered that is no server of Soba.
     NotSoba,
-    /// The server fails, does not answer or refuses the person, so it says nothing about itself.
+    /// The server fails, does not answer, refuses the person or is from before the name.
     Unknown,
 }
 
@@ -58,67 +45,63 @@ pub fn build_client() -> reqwest::Result<Client> {
         .build()
 }
 
-/// Asks the server for its boards. The web view reports no failed load, so the app asks first.
-pub async fn check(server: &Server, token: Option<&AccessToken>) -> ServerState {
+/// Asks the server for the names of its boards. A board that runs on this Mac lists none. The web view reports no
+/// failed load, so the app asks first.
+pub async fn check(
+    server: &Server,
+    token: Option<&AccessToken>,
+) -> Result<Option<Vec<String>>, OpenError> {
     let token = token.and_then(|token| token.expose(server));
 
-    let Ok(client) = build_client() else {
-        return ServerState::Unreachable;
-    };
-
-    let request = server
-        .address
-        .join("api/boards")
-        .ok()
-        .and_then(|url| build_request(&client, url, token));
-
-    let Some(request) = request else {
-        return ServerState::Unreachable;
-    };
-
-    let Ok(answer) = client.execute(request).await else {
-        return ServerState::Unreachable;
-    };
+    let answer = send(server, "api/boards", token)
+        .await
+        .ok_or(OpenError::Unreachable)?;
 
     if let Some(refusal) = read_refusal(server, token, answer.status()) {
-        return refusal;
+        return Err(refusal);
     }
 
-    ServerState::Ready {
-        boards: read_boards(answer).await,
-    }
+    Ok(read_boards(answer).await)
 }
 
-/// Asks the server for the name that its team gave it.
+/// Asks the server for the name that its team gave it. A server from before the name still lists its boards.
 pub async fn read_name(server: &Server, token: Option<&AccessToken>) -> Result<String, NameError> {
-    let token = token.and_then(|token| token.expose(server));
-    let client = build_client().map_err(|_| NameError::Unknown)?;
-    let url = server
-        .address
-        .join("api/server")
-        .map_err(|_| NameError::Unknown)?;
+    let answer = send(
+        server,
+        "api/server",
+        token.and_then(|token| token.expose(server)),
+    )
+    .await
+    .ok_or(NameError::Unknown)?;
 
-    let request = build_request(&client, url, token).ok_or(NameError::Unknown)?;
+    let is_missing = answer.status() == StatusCode::NOT_FOUND;
 
-    let answer = client
-        .execute(request)
-        .await
-        .map_err(|_| NameError::Unknown)?;
-
-    if answer.status() == StatusCode::NOT_FOUND {
-        return Err(NameError::NotSoba);
-    }
-
-    if !answer.status().is_success() {
+    if !is_missing && !answer.status().is_success() {
         return Err(NameError::Unknown);
     }
 
-    let body = read_body(answer).await.ok_or(NameError::NotSoba)?;
+    if let Some(name) = read_info(answer).await {
+        return Ok(name);
+    }
 
-    serde_json::from_slice(&body)
-        .ok()
-        .and_then(|ServerInfo { name }| server::read_name(&name))
-        .ok_or(NameError::NotSoba)
+    match check(server, token).await {
+        Ok(None) => Err(NameError::NotSoba),
+        Ok(Some(_)) | Err(_) => Err(NameError::Unknown),
+    }
+}
+
+async fn read_info(answer: Response) -> Option<String> {
+    let ServerInfo { name } = serde_json::from_slice(&read_body(answer).await?).ok()?;
+
+    server::read_name(&name)
+}
+
+/// Sends a request, or gives nothing when no answer comes back.
+async fn send(server: &Server, path: &str, token: Option<&str>) -> Option<Response> {
+    let client = build_client().ok()?;
+    let request = build_request(&client, server.address.join(path).ok()?, token)?;
+
+    client.execute(request).await.ok()
 }
 
 fn build_request(client: &Client, url: Url, token: Option<&str>) -> Option<Request> {
@@ -132,20 +115,20 @@ fn build_request(client: &Client, url: Url, token: Option<&str>) -> Option<Reque
     request.build().ok()
 }
 
-/// The state that a status stands for, unless the server lets the person in.
-fn read_refusal(server: &Server, token: Option<&str>, status: StatusCode) -> Option<ServerState> {
+/// The error that a status stands for, unless the server lets the person in.
+fn read_refusal(server: &Server, token: Option<&str>, status: StatusCode) -> Option<OpenError> {
     let is_forbidden = matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN);
     let is_refused = is_forbidden || status.is_redirection();
 
     if is_refused && server.access().is_some() {
         return Some(if is_forbidden && token.is_some() {
-            ServerState::AccountRefused
+            OpenError::AccountRefused
         } else {
-            ServerState::SignedOut
+            OpenError::SignedOut
         });
     }
 
-    (is_refused || status.is_server_error()).then_some(ServerState::Failing {
+    (is_refused || status.is_server_error()).then_some(OpenError::Failing {
         status: status.as_u16(),
     })
 }
@@ -178,9 +161,10 @@ mod tests {
     use serde_json::json;
     use tokio::net::TcpListener;
 
-    use super::{MAX_BODY_BYTES, ServerState, build_request, check, read_refusal};
+    use super::{MAX_BODY_BYTES, build_request, check, read_refusal};
     use crate::access_token::AccessToken;
     use crate::access_token::tests::{AUDIENCE, protect, write_token};
+    use crate::open_error::OpenError;
     use crate::stand_in::{StandIn, write_answer};
 
     #[tokio::test]
@@ -195,9 +179,7 @@ mod tests {
 
         assert_eq!(
             check(&stand_in.server(), None).await,
-            ServerState::Ready {
-                boards: Some(vec!["main".to_owned(), "cards".to_owned()])
-            }
+            Ok(Some(vec!["main".to_owned(), "cards".to_owned()]))
         );
 
         let requests = stand_in.requests();
@@ -209,10 +191,7 @@ mod tests {
     async fn takes_a_server_with_no_board_list_as_ready() {
         let stand_in = StandIn::start(|_| write_answer("404 Not Found", "")).await;
 
-        assert_eq!(
-            check(&stand_in.server(), None).await,
-            ServerState::Ready { boards: None }
-        );
+        assert_eq!(check(&stand_in.server(), None).await, Ok(None));
     }
 
     #[tokio::test]
@@ -228,10 +207,7 @@ mod tests {
             let list = write_list(size);
             let stand_in = StandIn::start(move |_| write_answer("200 OK", &list)).await;
 
-            assert_eq!(
-                check(&stand_in.server(), None).await,
-                ServerState::Ready { boards }
-            );
+            assert_eq!(check(&stand_in.server(), None).await, Ok(boards));
         }
     }
 
@@ -246,7 +222,9 @@ mod tests {
         .await;
         let token = AccessToken::parse(&write_token(&json!(AUDIENCE))).expect("parses the token");
 
-        check(&protect(stand_in.server().address.as_str()), Some(&token)).await;
+        check(&protect(stand_in.server().address.as_str()), Some(&token))
+            .await
+            .expect_err("refuses");
 
         let requests = stand_in.requests();
 
@@ -275,7 +253,7 @@ mod tests {
         ] {
             assert_eq!(
                 read_refusal(&server, None, status),
-                Some(ServerState::SignedOut)
+                Some(OpenError::SignedOut)
             );
         }
     }
@@ -287,7 +265,7 @@ mod tests {
         for status in [StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN] {
             assert_eq!(
                 read_refusal(&server, Some("a.valid.token"), status),
-                Some(ServerState::AccountRefused)
+                Some(OpenError::AccountRefused)
             );
         }
     }
@@ -298,7 +276,7 @@ mod tests {
             let stand_in = StandIn::start(move |_| write_answer(status, "")).await;
             let state = check(&stand_in.server(), None).await;
 
-            assert!(matches!(state, ServerState::Failing { .. }), "{status}");
+            assert!(matches!(state, Err(OpenError::Failing { .. })), "{status}");
         }
     }
 
@@ -308,7 +286,7 @@ mod tests {
 
         assert_eq!(
             check(&stand_in.server(), None).await,
-            ServerState::Failing { status: 502 }
+            Err(OpenError::Failing { status: 502 })
         );
     }
 
@@ -324,7 +302,7 @@ mod tests {
 
         assert_eq!(
             check(&StandIn::name_server(port), None).await,
-            ServerState::Unreachable
+            Err(OpenError::Unreachable)
         );
     }
 }

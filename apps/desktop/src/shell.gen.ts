@@ -10,9 +10,9 @@ defaultName: string, address: string,
  */
 startCommand: string | null, };
 
-export type OpenError = { "kind": "accountRefused" } | { "kind": "boardDeleted", board: string, } | { "kind": "failing", status: number, } | { "kind": "notSoba" } | { "kind": "signInFailed" } | { "kind": "signedOut" } | { "kind": "teamChanged", teamHost: string, } | { "kind": "unreachable" };
+export type OpenError = { "kind": "accountRefused" } | { "kind": "boardDeleted", board: string, } | { "kind": "failing", status: number, } | { "kind": "notProtected" } | { "kind": "notSoba" } | { "kind": "signInFailed" } | { "kind": "signedOut" } | { "kind": "teamChanged", teamHost: string, } | { "kind": "unreachable" };
 
-export type ServerStatus = "accountRefused" | "failing" | "ready" | "signedOut" | "unreachable";
+export type ServerStatus = "accountRefused" | "failing" | "notProtected" | "ready" | "signedOut" | "teamChanged" | "unreachable";
 
 export type AddressCheck = { "kind": "invalidAddress" } | { "kind": "invalidSignIn" } | { "kind": "known", address: string, } | { "kind": "new", address: string, teamHost: string, } | { "kind": "notProtected" } | { "kind": "unreachable", address: string, };
 

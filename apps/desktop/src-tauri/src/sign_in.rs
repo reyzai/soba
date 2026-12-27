@@ -1,7 +1,7 @@
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 use tokio::sync::{Mutex, oneshot};
 
-use crate::access_metadata::{self, MetadataError};
+use crate::access_metadata::{self, confirm_access};
 use crate::access_token::AccessToken;
 use crate::cloudflared::Cloudflared;
 use crate::credentials::{self, SessionToken};
@@ -127,19 +127,7 @@ pub async fn sign_in<R: Runtime>(
             let answer = access_metadata::read(server.address.clone()).await;
             let current = confirm_access(answer, access)?;
 
-            if current == *access {
-                return Ok(());
-            }
-
-            app.state::<Servers>()
-                .change(app, |servers| {
-                    servers.edit(server.id, |server| server.change_access(current));
-                })
-                .map_err(|error| {
-                    log::error!("The app did not save the new application: {error}");
-
-                    OpenError::SignInFailed
-                })
+            save_access(app, server, current)
         };
 
         run.finish(check, &cloudflared).await
@@ -148,27 +136,25 @@ pub async fn sign_in<R: Runtime>(
     save_token(app, server, token).await
 }
 
-/// Gives the application of the host when it still belongs to the team that the app knows. A team can make its
-/// application again, which gives it another audience. A host can also go to another owner, and a sign-in there
-/// would name the person to a stranger.
-fn confirm_access(
-    answer: Result<Access, MetadataError>,
-    known: &Access,
-) -> Result<Access, OpenError> {
-    match answer {
-        Ok(access) if access.team_host == known.team_host => Ok(access),
-        Ok(Access { team_host, .. }) => {
-            log::error!("The server now has the team {team_host}");
-
-            Err(OpenError::TeamChanged { team_host })
-        }
-        Err(MetadataError::Unreachable) => Err(OpenError::Unreachable),
-        Err(error) => {
-            log::error!("Access did not prove the application of the server: {error:?}");
-
-            Err(OpenError::SignInFailed)
-        }
+/// Saves the application of a server when its team has made another one.
+fn save_access<R: Runtime>(
+    app: &AppHandle<R>,
+    server: &Server,
+    current: Access,
+) -> Result<(), OpenError> {
+    if server.access() == Some(&current) {
+        return Ok(());
     }
+
+    app.state::<Servers>()
+        .change(app, |servers| {
+            servers.edit(server.id, |server| server.change_access(current));
+        })
+        .map_err(|error| {
+            log::error!("The app did not save the new application: {error}");
+
+            OpenError::SignInFailed
+        })
 }
 
 /// Runs a sign-in and saves its token. A sign-out that comes meanwhile wins.
@@ -199,8 +185,7 @@ mod tests {
     use tauri::Manager;
     use tempfile::TempDir;
 
-    use super::{RunningSignIn, confirm_access, save_token, sign_in};
-    use crate::access_metadata::MetadataError;
+    use super::{RunningSignIn, save_access, save_token, sign_in};
     use crate::access_token::AccessToken;
     use crate::access_token::tests::{AUDIENCE, protect, write_token};
     use crate::cloudflared::Cloudflared;
@@ -208,6 +193,7 @@ mod tests {
     use crate::keychain_item::tests::TestItem;
     use crate::open_error::OpenError;
     use crate::server::Access;
+    use crate::server_list::Servers;
     use crate::start_page::{self, Start};
     use crate::test_app::{TestApp, end_soon};
     use crate::window::{self, START_LABEL};
@@ -303,36 +289,21 @@ mod tests {
     }
 
     #[test]
-    fn goes_on_only_with_the_team_that_it_knows() {
-        let name = |team_host: &str, audience: &str| Access {
-            team_host: team_host.to_owned(),
-            audience: audience.to_owned(),
+    fn saves_the_new_application_of_the_same_team() {
+        let server = protect("https://design.example.com");
+        let app = TestApp::start(&[&server]);
+
+        let current = Access {
+            audience: "another".to_owned(),
+            ..server.access().expect("has an application").clone()
         };
 
-        let known = name("acme.cloudflareaccess.com", "one");
-        let confirm = |answer| confirm_access(answer, &known);
+        save_access(app.handle(), &server, current.clone()).expect("saves the application");
 
-        for audience in ["one", "two"] {
-            let access = name("acme.cloudflareaccess.com", audience);
+        let app = app.restart();
+        let servers = app.handle().state::<Servers>().list();
 
-            assert_eq!(confirm(Ok(access.clone())), Ok(access));
-        }
-
-        assert_eq!(
-            confirm(Ok(name("other.cloudflareaccess.com", "one"))),
-            Err(OpenError::TeamChanged {
-                team_host: "other.cloudflareaccess.com".to_owned()
-            })
-        );
-
-        for error in [MetadataError::Invalid, MetadataError::NotProtected] {
-            assert_eq!(confirm(Err(error)), Err(OpenError::SignInFailed));
-        }
-
-        assert_eq!(
-            confirm(Err(MetadataError::Unreachable)),
-            Err(OpenError::Unreachable)
-        );
+        assert_eq!(servers[0].access(), Some(&current));
     }
 
     #[tokio::test]

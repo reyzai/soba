@@ -12,6 +12,7 @@ use reqwest::Client;
 use serde::Deserialize;
 use tauri::Url;
 
+use crate::open_error::OpenError;
 use crate::server::{Access, find_pages_address};
 use crate::server_check::{build_client, read_body};
 
@@ -37,6 +38,29 @@ struct Claims {
     iat: u64,
     #[serde(rename = "type")]
     kind: String,
+}
+
+/// Gives the application of the host when it still belongs to the team that the app knows. A team can make its
+/// application again, which gives it another audience. A host can also go to another owner, and a sign-in or a
+/// token there would name the person to a stranger.
+pub fn confirm_access(
+    answer: Result<Access, MetadataError>,
+    known: &Access,
+) -> Result<Access, OpenError> {
+    match answer {
+        Ok(access) if access.team_host == known.team_host => Ok(access),
+        Ok(Access { team_host, .. }) => {
+            log::error!("The server now has the team {team_host}");
+
+            Err(OpenError::TeamChanged { team_host })
+        }
+        Err(MetadataError::Unreachable) => Err(OpenError::Unreachable),
+        Err(error) => {
+            log::error!("Access did not prove the application of the server: {error:?}");
+
+            Err(OpenError::NotProtected)
+        }
+    }
 }
 
 /// Reads the application that protects the boards at an address and their pages.
@@ -171,8 +195,10 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{
-        MetadataError, fetch_metadata, find_access, find_common, read_signed_claims, read_team_host,
+        MetadataError, confirm_access, fetch_metadata, find_access, find_common,
+        read_signed_claims, read_team_host,
     };
+    use crate::open_error::OpenError;
     use crate::server::Access;
     use crate::server_check::build_client;
     use crate::stand_in::{StandIn, write_answer};
@@ -221,6 +247,13 @@ mod tests {
 
     fn verify(token: &str, keys: &JwkSet) -> Option<Access> {
         find_access(read_signed_claims(token, keys)?, HOST, NOW)
+    }
+
+    fn name(team_host: &str, audience: &str) -> Access {
+        Access {
+            team_host: team_host.to_owned(),
+            audience: audience.to_owned(),
+        }
     }
 
     fn write_claims() -> Value {
@@ -312,11 +345,6 @@ mod tests {
 
     #[test]
     fn takes_the_boards_and_their_pages_of_one_application_alone() {
-        let name = |team_host: &str, audience: &str| Access {
-            team_host: team_host.to_owned(),
-            audience: audience.to_owned(),
-        };
-
         let board = || name("acme.cloudflareaccess.com", "one");
 
         assert_eq!(find_common(Ok(board()), Ok(board())), Ok(board()));
@@ -335,6 +363,34 @@ mod tests {
                 Err(MetadataError::Unreachable)
             ),
             Err(MetadataError::NotProtected)
+        );
+    }
+
+    #[test]
+    fn goes_on_only_with_the_team_that_it_knows() {
+        let known = name("acme.cloudflareaccess.com", "one");
+        let confirm = |answer| confirm_access(answer, &known);
+
+        for audience in ["one", "two"] {
+            let access = name("acme.cloudflareaccess.com", audience);
+
+            assert_eq!(confirm(Ok(access.clone())), Ok(access));
+        }
+
+        assert_eq!(
+            confirm(Ok(name("other.cloudflareaccess.com", "one"))),
+            Err(OpenError::TeamChanged {
+                team_host: "other.cloudflareaccess.com".to_owned()
+            })
+        );
+
+        for error in [MetadataError::Invalid, MetadataError::NotProtected] {
+            assert_eq!(confirm(Err(error)), Err(OpenError::NotProtected));
+        }
+
+        assert_eq!(
+            confirm(Err(MetadataError::Unreachable)),
+            Err(OpenError::Unreachable)
         );
     }
 

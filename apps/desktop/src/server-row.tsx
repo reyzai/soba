@@ -6,8 +6,10 @@ import type { RowDragHandlers } from './use-row-drag.ts';
 const STATUS_TEXTS = {
   accountRefused: 'No access',
   failing: 'Server fails',
+  notProtected: 'Not protected',
   ready: 'Ready',
   signedOut: 'Signed out',
+  teamChanged: 'Another team',
   unreachable: 'Not reachable',
 } as const satisfies Record<ServerStatus, string>;
 
@@ -52,9 +54,18 @@ export function ServerRow({
       type="button"
     >
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-medium">{server.name}</span>
         {/* Until the first sign-in, the host is the name. */}
-        {server.name !== host && <span className="truncate text-xs text-text-quiet">{host}</span>}
+        {server.name !== host && (
+          <span className="truncate text-sm font-medium">{server.name}</span>
+        )}
+
+        {/* The end of a host names its owner. From right to left, a long one loses its start instead. */}
+        <span
+          className="truncate text-xs text-text-quiet first:text-sm first:font-medium first:text-text"
+          dir="rtl"
+        >
+          <bdi dir="ltr">{host}</bdi>
+        </span>
       </span>
 
       {status !== undefined && (

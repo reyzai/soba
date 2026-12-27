@@ -10,7 +10,6 @@ use crate::new_server::{self, AddressCheck};
 use crate::open_error::OpenError;
 use crate::opening::{self, BoardChoice};
 use crate::server::Server;
-use crate::server_check::ServerState;
 use crate::server_list::{ServerList, Servers};
 use crate::sign_in::{self, RunningSignIn};
 use crate::start_page::{CurrentStart, ROW_HEIGHT, Start};
@@ -50,9 +49,26 @@ pub struct StartState {
 pub enum ServerStatus {
     AccountRefused,
     Failing,
+    NotProtected,
     Ready,
     SignedOut,
+    TeamChanged,
     Unreachable,
+}
+
+impl From<OpenError> for ServerStatus {
+    fn from(error: OpenError) -> Self {
+        match error {
+            OpenError::AccountRefused => Self::AccountRefused,
+            OpenError::Failing { .. } => Self::Failing,
+            OpenError::NotProtected => Self::NotProtected,
+            OpenError::SignInFailed | OpenError::SignedOut => Self::SignedOut,
+            OpenError::TeamChanged { .. } => Self::TeamChanged,
+            OpenError::BoardDeleted { .. } | OpenError::NotSoba | OpenError::Unreachable => {
+                Self::Unreachable
+            }
+        }
+    }
 }
 
 impl From<Server> for ListedServer {
@@ -94,15 +110,9 @@ pub async fn check_server<R: Runtime>(app: AppHandle<R>, address: Url) -> Server
         return ServerStatus::Unreachable;
     };
 
-    let (state, _) = opening::check_with_token(&app, &server).await;
-
-    match state {
-        ServerState::AccountRefused => ServerStatus::AccountRefused,
-        ServerState::Failing { .. } => ServerStatus::Failing,
-        ServerState::Ready { .. } => ServerStatus::Ready,
-        ServerState::SignedOut => ServerStatus::SignedOut,
-        ServerState::Unreachable => ServerStatus::Unreachable,
-    }
+    opening::check_with_token(&app, &server)
+        .await
+        .map_or_else(ServerStatus::from, |_| ServerStatus::Ready)
 }
 
 /// Loads a board behind this page, or answers why it cannot. The board takes the place of the page.
@@ -139,12 +149,12 @@ pub async fn check_address<R: Runtime>(app: AppHandle<R>, address: String) -> Ad
     new_server::check(&app, &address, access_metadata::read).await
 }
 
-/// Adds the server that the last check found.
+/// Adds the server that the last check found, or answers with `false` when the app cannot save it.
 #[tauri::command]
-pub async fn add_server<R: Runtime>(app: AppHandle<R>, address: Url) {
-    if let Err(error) = new_server::add(&app, &address) {
-        log::error!("The app did not add the server: {error}");
-    }
+pub async fn add_server<R: Runtime>(app: AppHandle<R>, address: Url) -> bool {
+    new_server::add(&app, &address)
+        .inspect_err(|error| log::error!("The app did not add the server: {error}"))
+        .is_ok()
 }
 
 #[tauri::command]
@@ -188,7 +198,7 @@ pub async fn remove_server<R: Runtime>(app: AppHandle<R>, address: Url) {
         return;
     };
 
-    if let Err(error) = removal::mark(&app, &server) {
+    if let Err(error) = removal::start(&app, &server).await {
         log::error!("The app did not remove the server: {error}");
     }
 
@@ -251,12 +261,16 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    use serde_json::json;
+    use tauri::Manager;
     use ts_rs::TS;
 
-    use super::{ListedServer, ServerStatus, StartState};
+    use super::{ListedServer, ServerStatus, StartState, remove_server};
     use crate::new_server::AddressCheck;
     use crate::open_error::OpenError;
     use crate::opening::BoardChoice;
+    use crate::server_list::Servers;
+    use crate::test_app::{TestApp, read_team_section};
 
     /// `UPDATE_SHELL_TYPES=1` writes the file again.
     #[test]
@@ -288,5 +302,16 @@ mod tests {
             types,
             "run `UPDATE_SHELL_TYPES=1 cargo test -p soba-desktop` to write the types again"
         );
+    }
+
+    #[tokio::test]
+    async fn never_removes_the_board_of_this_mac() {
+        let app = TestApp::start_with(&json!([]), &read_team_section());
+        let servers = app.handle().state::<Servers>();
+        let address = servers.list()[0].address.clone();
+
+        remove_server(app.handle().clone(), address.clone()).await;
+
+        assert!(servers.find(&address).is_some());
     }
 }

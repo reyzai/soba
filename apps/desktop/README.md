@@ -57,21 +57,29 @@ refused. The servers, the last board of each one, the appearance and the places 
 
 The app is the same for each team, so no build names a server. A person adds the server of the team with its address,
 and the board of this Mac is there from the first start. `src-tauri/src/server_list.rs` keeps the list in
-`servers.json`, in the order of the person. No secret stands in it.
+`servers.json`, in the order of the person. No secret stands in it. `src-tauri/src/server_file.rs` writes the file as a
+whole and then puts it in the place of the old one, so a stop in the middle leaves the old list.
 
 1. **Add Server** takes an address such as `design.acme.com`, and always asks it over `https`.
    `src-tauri/src/access_metadata.rs` reads who signs the people in, and `src-tauri/src/new_server.rs` keeps the answer.
 2. The app shows the host of the team, and saves the server only after a press on "Add".
-3. The sign-in starts. After it, the app asks `GET /api/server` for the name of the server. A website that is not Soba goes
-   out of the list again.
+3. The sign-in starts. After it, the app asks `GET /api/server` for the name of the server. An older server has no such
+   route and still lists its boards at `GET /api/boards`, so it stays under the name of its host. A website with neither of
+   them is not Soba, and goes out of the list again.
 
 - An address with a `*` or another sign of a pattern is refused, because a right for it would open to every host that
-  fits. The app skips such an address in `servers.json` and writes a line to the log.
+  fits. The app skips such an address in `servers.json`, and so an entry that it cannot read or that stands twice. It
+  then keeps the old file as `servers.backup-<time>.json` beside it, because the ID and the address in an entry lead to
+  the web data and the token.
+- A name loses each sign without a picture and each one that changes the direction of the text, so it cannot look like
+  another name. The list shows the end of a long host, and "Add Server" shows the whole one.
 - The menu of a row has Rename, Move Up, Move Down and Remove. A drag moves a row too. The order is the one of
   File > Open Server, where Command-1 to Command-9 open the first nine. A new name is for this Mac only.
 - When the same team makes a new application in Access, its audience tag changes. The next sign-in saves the new one. When
   the address belongs to another team, the app stops and asks the person to remove the server and to add it again.
-- **Remove** closes the window, and deletes the token, the last board, the web data and then the entry.
+  Without any Access in front of it, the app opens nothing.
+- **Remove** closes the window, and deletes the token, the last board, the web data and then the entry. The token goes
+  before the row, so a server that comes back at once needs a new sign-in.
   `src-tauri/src/removal.rs` goes on at the next start when the app ends in the middle. The boards and the comments stay
   on the server.
 
@@ -210,6 +218,10 @@ to macOS, so quit an installed Soba before it. `tauri-plugin-single-instance` do
 - Before each sign-in the app asks both hosts of the server for the signed answer of Access, as the tool itself does. It
   names the team and the audience of the application. When the team is not the known one, no sign-in starts.
   `src-tauri/src/access_metadata.rs` holds the checks.
+- The app asks the same before each request with a token: at an open, at a reload, for each row of the list and after a
+  sign-in. So a host that went to another owner gets no token. It took about 0.4 seconds on one Mac, and it replaced a
+  request without a token of 0.2 seconds. Each step waits 8 seconds at most. When no answer comes, the server counts
+  as not reachable, and an open board stays as it is until a reload.
 - The app takes the token from the output of the tool, and saves it in the login keychain. The item has the
   bundle ID as its name, and the address of the server as its account.
 - The tool writes its tokens to files, and one of them opens each application of the team. So it gets a home

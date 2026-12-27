@@ -74,7 +74,7 @@ export function ServerForm({
 
       <p
         aria-live="polite"
-        className="mt-2 text-xs text-pretty text-text-quiet data-fault:text-destructive"
+        className="mt-2 text-xs text-pretty wrap-anywhere text-text-quiet data-fault:text-destructive"
         data-fault={fault === null ? undefined : ''}
         id={hintId}
       >

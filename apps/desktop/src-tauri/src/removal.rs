@@ -17,15 +17,18 @@ use crate::{credentials, last_view, window};
 const DATA_ATTEMPTS: u8 = 10;
 const DATA_PAUSE: Duration = Duration::from_millis(200);
 
-/// Closes the window of a server and takes the server out of the list. `finish_all` deletes the rest.
-pub fn mark<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri_plugin_store::Result<()> {
+/// Closes the window of a server, takes the server out of the list and deletes its token. `finish_all` deletes the
+/// rest. The person can add the server again before that, and signs in again too.
+pub async fn start<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<()> {
     // A board that is about to open stays closed.
     app.state::<OngoingNavigation>().start();
     window::close_board(app, &server.address);
 
     app.state::<Servers>().change(app, |servers| {
         servers.edit(server.id, |server| server.is_removed = true);
-    })
+    })?;
+
+    credentials::delete_token(app, server).await
 }
 
 /// Deletes what belongs to each server that is out of the list. A failed part waits for the next start.
@@ -48,9 +51,7 @@ async fn finish<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Resul
 
     delete_web_data(app, server.id).await?;
 
-    servers
-        .change(app, |servers| servers.delete(server.id))
-        .map_err(|error| tauri::Error::Anyhow(error.into()))
+    servers.change(app, |servers| servers.delete(server.id))
 }
 
 /// Deletes the cookies and the storage of a server. One whose board never opened has none.
@@ -85,7 +86,7 @@ async fn delete_web_data<R: Runtime>(app: &AppHandle<R>, id: Uuid) -> tauri::Res
 mod tests {
     use tauri::Manager;
 
-    use super::{finish_all, mark};
+    use super::{finish_all, start};
     use crate::access_token::tests::protect;
     use crate::keychain_item::tests::TestItem;
     use crate::last_view;
@@ -102,9 +103,12 @@ mod tests {
 
         app.show_board(server, server.address.clone());
         last_view::save(app.handle(), &server.address, server.address.clone());
-        mark(app.handle(), server).expect("marks the server");
+        start(app.handle(), server)
+            .await
+            .expect("starts the removal");
 
         assert!(app.handle().state::<Servers>().list().is_empty());
+        assert!(item.0.read().await.is_none());
 
         (app, item)
     }
@@ -135,6 +139,8 @@ mod tests {
         let server = protect("https://design.example.com");
         let (app, item) = start_removal(&server).await;
 
+        item.save_token().await;
+
         let app = app.restart();
 
         finish_all(app.handle()).await;
@@ -153,6 +159,7 @@ mod tests {
         servers
             .change(app.handle(), |servers| servers.add(again.clone()))
             .expect("adds the server");
+        item.save_token().await;
 
         finish_all(app.handle()).await;
 

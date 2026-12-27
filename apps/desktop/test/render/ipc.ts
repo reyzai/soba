@@ -11,11 +11,18 @@ export interface Invocation {
 }
 
 type Answer =
-  Promise<OpenError> | AddressCheck | OpenError | Pick<StartState, 'servers'> | ServerStatus | null;
+  | Promise<OpenError>
+  | AddressCheck
+  | OpenError
+  | Pick<StartState, 'servers'>
+  | ServerStatus
+  | boolean
+  | null;
 
 // What each command answers, from what the page sent with it. Every other command answers nothing.
 interface Answers {
   readonly [command: string]: ((args?: InvokeArgs) => Answer) | undefined;
+  readonly add_server?: () => boolean;
   readonly check_address?: () => AddressCheck;
   readonly check_server?: (args?: InvokeArgs) => ServerStatus;
   readonly get_start?: () => Pick<StartState, 'servers'>;

@@ -13,7 +13,8 @@ import { checkAddress } from './shell.ts';
 interface AddServerProps {
   /** The host of the last sign-in, when it turned out to be a website of something else. */
   readonly notSoba: string | null;
-  readonly onAdd: (address: string) => Promise<void>;
+  /** Answers with `false` when the app cannot save the server. */
+  readonly onAdd: (address: string) => Promise<boolean>;
   readonly onCancel: () => void;
   readonly onOpen: (server: Server) => void;
   readonly servers: readonly Server[];
@@ -52,16 +53,19 @@ export function AddServer({
     notSoba === null ? null : 'This is not a Soba server.',
   );
 
-  const [, add, isAdding] = useActionState(async () => {
-    if (found !== null) {
-      await onAdd(found.address);
-    }
-  }, undefined);
+  const [addFault, add, isAdding] = useActionState(async (): Promise<string | null> => {
+    const isAdded = found === null || (await onAdd(found.address));
+
+    return isAdded
+      ? null
+      : 'Soba could not save the server. Check the free space on this Mac, then try again.';
+  }, null);
 
   if (found !== null) {
     return (
       <form action={add}>
         <Notice
+          fault={isAdding ? null : addFault}
           text={`You sign in with ${found.teamHost}.
 Add this server only when you know this team. It can see your email address.`}
           title={new URL(found.address).host}

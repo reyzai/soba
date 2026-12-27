@@ -1,18 +1,13 @@
-//! The servers that the person sees, in the order of the person. They stand in a file of the app.
+//! The servers that the person sees, in the order of the person. `server_file` keeps them for the next start.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::Deserialize;
-use serde_json::Value;
 use tauri::{AppHandle, Runtime, Url};
-use tauri_plugin_store::StoreExt;
 use uuid::Uuid;
 
 use crate::server::Server;
-use crate::{app_menu, window};
-
-const FILE: &str = "servers.json";
-const KEY: &str = "servers";
+use crate::{app_menu, server_file, window};
 
 /// The section `plugins.boards`, which the settings of the team fill at the build.
 #[derive(Default, Deserialize)]
@@ -35,8 +30,6 @@ struct ThisMac {
 pub struct ServerList(Vec<Server>);
 
 pub struct Servers(Mutex<ServerList>);
-
-type StoreResult<Value> = tauri_plugin_store::Result<Value>;
 
 impl ServerList {
     /// Adds a server at the end, but in front of the board of this Mac when that one is the last.
@@ -80,8 +73,8 @@ impl ServerList {
 
 impl Servers {
     /// Reads the saved servers. The board of this Mac is always one of them, and is the last one at first.
-    pub fn read<R: Runtime>(app: &AppHandle<R>) -> StoreResult<Self> {
-        let mut servers = read_saved(app)?;
+    pub fn read<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Self> {
+        let mut servers = server_file::read(app)?;
 
         let section: BoardSection = app.config().plugins.0.get("boards").map_or_else(
             || Ok(BoardSection::default()),
@@ -92,7 +85,7 @@ impl Servers {
             add_this_mac(&mut servers, this_mac);
         }
 
-        write(app, &servers)?;
+        server_file::write(app, &servers)?;
 
         Ok(Self(Mutex::new(ServerList(servers))))
     }
@@ -127,12 +120,12 @@ impl Servers {
         &self,
         app: &AppHandle<R>,
         change: impl FnOnce(&mut ServerList),
-    ) -> StoreResult<()> {
+    ) -> tauri::Result<()> {
         let mut servers = self.lock();
         let mut changed = servers.clone();
 
         change(&mut changed);
-        write(app, &changed.0)?;
+        server_file::write(app, &changed.0)?;
         *servers = changed;
         drop(servers);
 
@@ -150,32 +143,6 @@ impl Servers {
     }
 }
 
-/// Reads each entry by itself, so a broken one does not take the others away.
-fn read_saved<R: Runtime>(app: &AppHandle<R>) -> StoreResult<Vec<Server>> {
-    let saved = app.store(FILE)?.get(KEY);
-    let entries = saved.as_ref().and_then(Value::as_array);
-
-    Ok(entries
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| read_entry(entry.clone()))
-        .collect())
-}
-
-fn read_entry(entry: Value) -> Option<Server> {
-    let server: Server = serde_json::from_value(entry)
-        .inspect_err(|error| log::error!("The app cannot read a saved server: {error}"))
-        .ok()?;
-
-    if server.board_origin().is_none() {
-        log::error!("A saved server does not name one host: {}", server.address);
-
-        return None;
-    }
-
-    Some(server)
-}
-
 fn add_this_mac(servers: &mut Vec<Server>, this_mac: ThisMac) {
     let index = servers
         .iter()
@@ -188,14 +155,6 @@ fn add_this_mac(servers: &mut Vec<Server>, this_mac: ThisMac) {
 
     servers[index].team_name = Some(this_mac.name);
     servers[index].start_command = Some(this_mac.start_command);
-}
-
-fn write<R: Runtime>(app: &AppHandle<R>, servers: &[Server]) -> StoreResult<()> {
-    let store = app.store(FILE)?;
-
-    store.set(KEY, serde_json::to_value(servers)?);
-
-    store.save()
 }
 
 #[cfg(test)]
@@ -297,18 +256,5 @@ mod tests {
             list(&app, |server| server.id),
             [first.id, third.id, second.id]
         );
-    }
-
-    #[test]
-    fn starts_without_a_saved_server_that_it_cannot_take() {
-        let good = StandIn::name_server(1);
-        let mut pattern = serde_json::to_value(&good).expect("writes the server");
-
-        pattern["address"] = json!("https://*.example.com");
-
-        let saved = json!([pattern, { "address": "https://design.example.com" }, good]);
-        let app = TestApp::start_with(&saved, &json!({}));
-
-        assert_eq!(list(&app, Server::name), ["127.0.0.1:1"]);
     }
 }

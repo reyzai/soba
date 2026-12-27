@@ -211,6 +211,7 @@ it('goes back to the servers from an error', async () => {
 
 it('adds a server only after the person sees its team, and then signs in', async () => {
   const invocations = installShell({
+    add_server: () => true,
     check_address: () => ({
       address: TEAM.address,
       kind: 'new',
@@ -240,6 +241,35 @@ it('adds a server only after the person sees its team, and then signs in', async
   expect(await screen.findByText('Opening Team')).toBeDefined();
   expect(listCalls(invocations, 'add_server')).toStrictEqual([{ address: TEAM.address }]);
   expect(listCalls(invocations, 'sign_in')).toStrictEqual([{ address: TEAM.address }]);
+});
+
+it('says that the app could not save the new server, and adds it at the next press', async () => {
+  let presses = 0;
+
+  const invocations = installShell({
+    add_server: () => {
+      presses += 1;
+
+      return presses > 1;
+    },
+    check_address: () => ({
+      address: TEAM.address,
+      kind: 'new',
+      teamHost: 'acme.cloudflareaccess.com',
+    }),
+    get_start: () => START,
+  });
+
+  render(<StartPage start={{ ...START, servers: [THIS_MAC] }} />);
+  await writeAddress('design.example.com');
+  await userEvent.click(await screen.findByRole('button', { name: 'Add' }));
+
+  expect(await screen.findByText(/could not save the server/u)).toBeDefined();
+  expect(listCalls(invocations, 'sign_in')).toStrictEqual([]);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+  expect(await screen.findByText('Opening Team')).toBeDefined();
 });
 
 it.for([

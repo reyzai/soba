@@ -10,7 +10,7 @@ use crate::keychain_item::KeychainItem;
 use crate::navigation::{BoardPages, OngoingNavigation};
 use crate::open_error::OpenError;
 use crate::server::Server;
-use crate::server_check::{ServerState, check};
+use crate::server_check::check;
 use crate::start_page::{self, Start};
 use crate::{last_view, window};
 
@@ -48,22 +48,15 @@ impl SignInChecks {
     }
 }
 
-/// Asks a server for its state. When Access wants a sign-in, it tries the token of an earlier one.
+/// Asks a server for the names of its boards, with the token of the last sign-in. It gives that token too.
 pub async fn check_with_token<R: Runtime>(
     app: &AppHandle<R>,
     server: &Server,
-) -> (ServerState, Option<SessionToken>) {
-    let state = check(server, None).await;
+) -> Result<(Option<Vec<String>>, Option<SessionToken>), OpenError> {
+    let saved = credentials::read(app, server).await?;
+    let boards = check(server, saved.as_ref().map(|saved| &saved.token)).await?;
 
-    if state != ServerState::SignedOut {
-        return (state, None);
-    }
-
-    let Some(saved) = credentials::read(app, server).await else {
-        return (state, None);
-    };
-
-    (check(server, Some(&saved.token)).await, Some(saved))
+    Ok((boards, saved))
 }
 
 /// Loads a board of the server behind the start page, or says why it cannot. A board that is open already
@@ -80,15 +73,7 @@ pub async fn open<R: Runtime>(
         return Ok(());
     }
 
-    let (state, saved) = check_with_token(app, server).await;
-
-    let boards = match state {
-        ServerState::AccountRefused => return Err(OpenError::AccountRefused),
-        ServerState::Failing { status } => return Err(OpenError::Failing { status }),
-        ServerState::Ready { boards } => boards,
-        ServerState::SignedOut => return Err(OpenError::SignedOut),
-        ServerState::Unreachable => return Err(OpenError::Unreachable),
-    };
+    let (boards, saved) = check_with_token(app, server).await?;
 
     let last = last_view::read(app, &server.address)
         .filter(|url| board == BoardChoice::Last && server.serves_board(url));
@@ -143,21 +128,20 @@ pub async fn reload<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::R
     let ongoing = app.state::<OngoingNavigation>();
     let navigation = ongoing.id();
 
-    let (state, saved) = check_with_token(app, server).await;
+    let checked = check_with_token(app, server)
+        .await
+        .and_then(|(boards, saved)| {
+            find_deleted(&url, boards)
+                .map_or(Ok(saved), |board| Err(OpenError::BoardDeleted { board }))
+        });
 
-    let start = match state {
-        ServerState::Ready { boards } => find_deleted(&url, boards)
-            .map(|board| Start::Error(server.address.clone(), OpenError::BoardDeleted { board })),
-        _ => Some(Start::Server(server.address.clone())),
+    let saved = match checked {
+        Ok(saved) => saved,
+        Err(error) if ongoing.id() == navigation => {
+            return start_page::show(app, Start::Error(server.address.clone(), error)).await;
+        }
+        Err(_) => return Ok(()),
     };
-
-    if let Some(start) = start {
-        return if ongoing.id() == navigation {
-            start_page::show(app, start).await
-        } else {
-            Ok(())
-        };
-    }
 
     if let Some(saved) = saved {
         match credentials::set_cookies(app, server, &saved).await {
@@ -183,7 +167,7 @@ pub async fn check_sign_in<R: Runtime>(app: &AppHandle<R>, server: &Server) -> t
         return Ok(());
     };
 
-    let check = async { check_with_token(app, server).await.0 };
+    let check = async { check_with_token(app, server).await.err() };
 
     if app.state::<BoardPages>().is_committed(board.label()) {
         let may_check = app.state::<SignInChecks>().start(server, Instant::now());
@@ -195,13 +179,13 @@ pub async fn check_sign_in<R: Runtime>(app: &AppHandle<R>, server: &Server) -> t
         };
     }
 
-    let state = check.await;
+    let error = check.await;
 
     if app.state::<OngoingNavigation>().id() != navigation {
         return Ok(());
     }
 
-    start_page::show(app, find_start_after_sign_in_page(server, &state)).await
+    start_page::show(app, find_start_after_sign_in_page(server, error.as_ref())).await
 }
 
 /// Whether the server no longer knows the person. The answer is about the token from before the check, so
@@ -209,20 +193,22 @@ pub async fn check_sign_in<R: Runtime>(app: &AppHandle<R>, server: &Server) -> t
 async fn has_session_ended<R: Runtime>(
     app: &AppHandle<R>,
     server: &Server,
-    check: impl Future<Output = ServerState>,
+    check: impl Future<Output = Option<OpenError>>,
 ) -> bool {
     let keychain_item = KeychainItem::new(app, server);
     let token = keychain_item.read().await;
-    let state = check.await;
+    let error = check.await;
 
-    matches!(state, ServerState::AccountRefused | ServerState::SignedOut)
-        && keychain_item.read().await == token
+    matches!(
+        error,
+        Some(OpenError::AccountRefused | OpenError::SignedOut)
+    ) && keychain_item.read().await == token
 }
 
 /// What the start page shows when the board that it opened wants a sign-in.
-fn find_start_after_sign_in_page(server: &Server, state: &ServerState) -> Start {
+fn find_start_after_sign_in_page(server: &Server, error: Option<&OpenError>) -> Start {
     // The app has just opened the board with this token, and Access did not take it as a cookie.
-    if matches!(state, ServerState::Ready { .. }) {
+    if error.is_none() {
         return Start::Error(server.address.clone(), OpenError::AccountRefused);
     }
 
@@ -254,7 +240,6 @@ mod tests {
     use crate::keychain_item::tests::TestItem;
     use crate::last_view;
     use crate::open_error::OpenError;
-    use crate::server_check::ServerState;
     use crate::stand_in::{StandIn, write_answer};
     use crate::start_page::{self, Start};
     use crate::test_app::TestApp;
@@ -423,7 +408,10 @@ mod tests {
         app.show_board(&bad.server(), bad.server().address);
         reload(app.handle(), &bad.server()).await.expect("reloads");
 
-        assert_eq!(app.read_start().await, Start::Server(bad.server().address));
+        assert_eq!(
+            app.read_start().await,
+            Start::Error(bad.server().address, OpenError::Failing { status: 502 })
+        );
         assert_eq!(app.find_url(&bad.server()), None);
         assert_eq!(app.find_url(&good.server()), Some(good.server().address));
     }
@@ -523,7 +511,9 @@ mod tests {
         let app = TestApp::start(&[&server]);
         let item = TestItem::new(&app, &server);
 
-        assert!(has_session_ended(app.handle(), &server, async { ServerState::SignedOut }).await);
+        assert!(
+            has_session_ended(app.handle(), &server, async { Some(OpenError::SignedOut) }).await
+        );
 
         let sign_in_during_check = async {
             item.0
@@ -531,12 +521,15 @@ mod tests {
                 .await
                 .expect("saves the token");
 
-            ServerState::SignedOut
+            Some(OpenError::SignedOut)
         };
 
         assert!(!has_session_ended(app.handle(), &server, sign_in_during_check).await);
         assert!(
-            has_session_ended(app.handle(), &server, async { ServerState::AccountRefused }).await
+            has_session_ended(app.handle(), &server, async {
+                Some(OpenError::AccountRefused)
+            })
+            .await
         );
     }
 
@@ -580,15 +573,15 @@ mod tests {
     fn opens_the_board_again_after_a_sign_in_page_or_asks_for_another_account() {
         let server = protect("https://design.example.com");
 
-        for state in [ServerState::SignedOut, ServerState::AccountRefused] {
+        for error in [OpenError::SignedOut, OpenError::AccountRefused] {
             assert_eq!(
-                find_start_after_sign_in_page(&server, &state),
+                find_start_after_sign_in_page(&server, Some(&error)),
                 Start::Server(server.address.clone())
             );
         }
 
         assert_eq!(
-            find_start_after_sign_in_page(&server, &ServerState::Ready { boards: None }),
+            find_start_after_sign_in_page(&server, None),
             Start::Error(server.address.clone(), OpenError::AccountRefused)
         );
     }

@@ -39,8 +39,9 @@ export async function checkAddress(address: string): Promise<AddressCheck> {
   return invoke<AddressCheck>('check_address', { address });
 }
 
-export async function addServer(address: string): Promise<void> {
-  await invoke('add_server', { address });
+// Answers with `false` when the app cannot save the server.
+export async function addServer(address: string): Promise<boolean> {
+  return invoke<boolean>('add_server', { address });
 }
 
 // Gives a server another name on this Mac. With an empty one, it has the name of its team again.

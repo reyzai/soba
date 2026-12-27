@@ -170,14 +170,27 @@ fn write_host(address: &Url) -> String {
 
 /// Reads a name for the list, or nothing when no letter is left. A server can send any text.
 pub fn read_name(text: &str) -> Option<String> {
-    let name: String = text
-        .trim()
+    let visible: String = text
         .chars()
-        .filter(|letter| !letter.is_control())
-        .take(LONGEST_NAME)
+        .filter(|letter| !letter.is_control() && !is_invisible(*letter))
         .collect();
 
+    let name: String = visible.trim().chars().take(LONGEST_NAME).collect();
+
     (!name.is_empty()).then_some(name)
+}
+
+/// Whether a sign has no picture of its own, or changes the direction of the text around it. A name with one could look
+/// like another name.
+const fn is_invisible(letter: char) -> bool {
+    matches!(
+        letter,
+        '\u{ad}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{feff}'
+    )
 }
 
 #[cfg(test)]
@@ -279,5 +292,22 @@ mod tests {
         assert_eq!(read_name(" Acme\n design "), Some("Acme design".to_owned()));
         assert_eq!(read_name(&"é".repeat(100)), Some("é".repeat(40)));
         assert_eq!(read_name(" \n "), None);
+    }
+
+    #[test]
+    fn takes_no_sign_that_makes_a_name_look_like_another_one() {
+        assert_eq!(
+            read_name("\u{202e}Acme\u{ad} \u{2066}design\u{2069}\u{200b}"),
+            Some("Acme design".to_owned())
+        );
+
+        for sign in [
+            '\u{ad}', '\u{200b}', '\u{200f}', '\u{2028}', '\u{202e}', '\u{2060}', '\u{2069}',
+            '\u{feff}',
+        ] {
+            assert_eq!(read_name(&format!(" {sign} ")), None, "{sign:?}");
+        }
+
+        assert_eq!(read_name("Çığ 設計"), Some("Çığ 設計".to_owned()));
     }
 }

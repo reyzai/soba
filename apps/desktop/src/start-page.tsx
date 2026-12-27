@@ -105,7 +105,7 @@ export function StartPage({ start }: StartPageProps): JSX.Element {
         )}
 
         {view.kind === 'opening' && (
-          <output className="mt-1 text-body text-text-quiet motion-safe:animate-appear-late">
+          <output className="mt-1 text-center text-body wrap-anywhere text-text-quiet motion-safe:animate-appear-late">
             {`Opening ${view.server.name}`}
           </output>
         )}

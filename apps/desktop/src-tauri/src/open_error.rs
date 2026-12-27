@@ -13,6 +13,8 @@ pub enum OpenError {
     Failing {
         status: u16,
     },
+    /// Access no longer protects the host, or not as it protects a server of Soba.
+    NotProtected,
     /// Access let the person in, and the website behind it is none of Soba.
     NotSoba,
     SignInFailed,

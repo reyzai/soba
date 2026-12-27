@@ -19,7 +19,8 @@ type StartView =
   | { readonly kind: 'servers' };
 
 interface StartViewState {
-  readonly add: (address: string) => Promise<void>;
+  /** Answers with `false` when the app cannot save the server. */
+  readonly add: (address: string) => Promise<boolean>;
   readonly cancelSignIn: () => void;
   readonly open: (server: Server, board?: BoardChoice) => void;
   readonly show: (view: StartView) => void;
@@ -111,7 +112,11 @@ export function useStartView(
 
   return {
     add: async (address) => {
-      await addServer(address);
+      const isAdded = await addServer(address);
+
+      if (!isAdded) {
+        return false;
+      }
 
       const current = await readServers();
       const added = current.find((server) => server.address === address);
@@ -119,6 +124,8 @@ export function useStartView(
       if (added !== undefined) {
         startSignIn(added);
       }
+
+      return true;
     },
     cancelSignIn: () => {
       startTransition(cancelSignIn);

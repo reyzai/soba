@@ -218,7 +218,7 @@ fn write_server_items<R: Runtime>(
 
     for (server, number) in servers.iter().zip(1..) {
         let id = format!("{OPEN_SERVER_PREFIX}{}", server.address);
-        let mut item = MenuItemBuilder::with_id(id, server.name());
+        let mut item = MenuItemBuilder::with_id(id, write_item_text(&server.name()));
 
         if number <= 9 {
             item = item.accelerator(format!("CmdOrCtrl+{number}"));
@@ -228,6 +228,11 @@ fn write_server_items<R: Runtime>(
     }
 
     Ok(())
+}
+
+/// The text of an item reads one `&` as the mark of a key, and drops it.
+fn write_item_text(name: &str) -> String {
+    name.replace('&', "&&")
 }
 
 fn build_appearance_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
@@ -387,4 +392,14 @@ pub fn change_appearance<R: Runtime>(
     }
 
     mark_appearance(app, appearance)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_item_text;
+
+    #[test]
+    fn keeps_each_sign_of_a_name() {
+        assert_eq!(write_item_text("Design & Build"), "Design && Build");
+    }
 }

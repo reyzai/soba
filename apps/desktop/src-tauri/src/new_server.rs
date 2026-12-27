@@ -87,7 +87,7 @@ impl CheckedServer {
     }
 }
 
-/// Adds the server that the last check found at the address.
+/// Adds the server that the last check found at the address. After a failure, the person can press again.
 pub fn add<R: Runtime>(app: &AppHandle<R>, address: &Url) -> tauri::Result<()> {
     let Some(server) = app.state::<CheckedServer>().take(address) else {
         return Ok(());
@@ -96,8 +96,8 @@ pub fn add<R: Runtime>(app: &AppHandle<R>, address: &Url) -> tauri::Result<()> {
     window::grant_board_permissions(app, &server)?;
 
     app.state::<Servers>()
-        .change(app, |servers| servers.add(server))
-        .map_err(|error| tauri::Error::Anyhow(error.into()))
+        .change(app, |servers| servers.add(server.clone()))
+        .inspect_err(|_| app.state::<CheckedServer>().save(server))
 }
 
 /// Reads the name of a server after a sign-in. A server that never gave one is a website of something else, so
@@ -105,20 +105,18 @@ pub fn add<R: Runtime>(app: &AppHandle<R>, address: &Url) -> tauri::Result<()> {
 ///
 /// # Errors
 ///
-/// `NotSoba` for such a website. A server with a name stays, because its fault can pass.
+/// `NotSoba` for such a website. A server with a name stays, because its fault can pass. It also fails when the app has
+/// no token for the server.
 pub async fn confirm<R: Runtime>(app: &AppHandle<R>, server: &Server) -> Result<(), OpenError> {
-    let saved = credentials::read(app, server).await;
+    let saved = credentials::read(app, server).await?;
     let token = saved.as_ref().map(|saved| &saved.token);
 
     let ended = match server_check::read_name(server, token).await {
-        Ok(name) => app
-            .state::<Servers>()
-            .change(app, |servers| {
-                servers.edit(server.id, |server| server.team_name = Some(name));
-            })
-            .map_err(|error| tauri::Error::Anyhow(error.into())),
+        Ok(name) => app.state::<Servers>().change(app, |servers| {
+            servers.edit(server.id, |server| server.team_name = Some(name));
+        }),
         Err(NameError::NotSoba) if server.team_name.is_none() => {
-            if let Err(error) = removal::mark(app, server) {
+            if let Err(error) = removal::start(app, server).await {
                 log::error!("The app did not remove the website: {error}");
             }
 
@@ -148,6 +146,7 @@ mod tests {
 
     use super::{AddressCheck, add, check, confirm};
     use crate::access_metadata::MetadataError;
+    use crate::access_token::tests::protect;
     use crate::open_error::OpenError;
     use crate::server::{Access, Server};
     use crate::server_list::Servers;
@@ -214,6 +213,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn adds_the_server_at_the_next_press_after_a_failed_save() {
+        let app = TestApp::start(&[]);
+        let address = parse("https://design.example.com");
+
+        check(app.handle(), "design.example.com", |_| {
+            ready(Ok(name_access()))
+        })
+        .await;
+
+        app.lock_data_folder(|| {
+            assert!(add(app.handle(), &address).is_err());
+        });
+
+        assert!(list(&app).is_empty());
+
+        add(app.handle(), &address).expect("adds the server");
+
+        assert_eq!(list(&app).len(), 1);
+    }
+
+    #[tokio::test]
     async fn says_why_an_address_is_no_server() {
         let app = TestApp::start(&[]);
         let address = parse("https://design.example.com");
@@ -265,6 +285,39 @@ mod tests {
             );
             assert!(list(&app).is_empty());
         }
+    }
+
+    #[tokio::test]
+    async fn keeps_an_older_server_that_has_boards_and_no_name() {
+        let older = StandIn::start(|request| {
+            if request.starts_with("GET /api/boards ") {
+                write_answer("200 OK", r#"{"boards":[{"name":"main"}]}"#)
+            } else {
+                write_answer("404 Not Found", "")
+            }
+        })
+        .await;
+
+        let app = TestApp::start(&[&older.server()]);
+
+        assert_eq!(confirm(app.handle(), &older.server()).await, Ok(()));
+
+        let servers = list(&app);
+
+        assert_eq!(servers.len(), 1);
+        assert_eq!(servers[0].team_name, None);
+    }
+
+    #[tokio::test]
+    async fn asks_no_server_for_its_name_without_access() {
+        let server = protect("https://localhost:1");
+        let app = TestApp::start(&[&server]);
+
+        assert_eq!(
+            confirm(app.handle(), &server).await,
+            Err(OpenError::Unreachable)
+        );
+        assert_eq!(list(&app).len(), 1);
     }
 
     #[tokio::test]

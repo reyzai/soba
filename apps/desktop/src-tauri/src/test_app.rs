@@ -1,6 +1,7 @@
 //! The app of the tests, with windows that load nothing and a data folder of its own.
 
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Duration;
 
@@ -8,7 +9,6 @@ use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_builder};
 use tauri::utils::config::AppDirectoriesOverride;
 use tauri::{App, AppHandle, Context, Manager, Url};
-use tauri_plugin_store::StoreExt;
 use tempfile::TempDir;
 use tokio::time::timeout;
 
@@ -51,10 +51,11 @@ pub fn build_app(folder: &Path, saved: Option<&Value>, section: &Value) -> App<M
         .expect("builds the app");
 
     if let Some(saved) = saved {
-        let store = app.store("servers.json").expect("opens the file");
+        let folder = app.path().app_data_dir().expect("finds the folder");
+        let text = json!({ "servers": saved }).to_string();
 
-        store.set("servers", saved.clone());
-        store.save().expect("saves the servers");
+        fs::create_dir_all(&folder).expect("makes the folder");
+        fs::write(folder.join("servers.json"), text).expect("saves the servers");
     }
 
     prepare(app.handle()).expect("starts the app");
@@ -96,6 +97,23 @@ impl TestApp {
         let app = build_app(folder.path(), None, &json!({}));
 
         Self { app, folder }
+    }
+
+    /// Runs an action while the app can save no file.
+    pub fn lock_data_folder(&self, action: impl FnOnce()) {
+        let folder = self
+            .handle()
+            .path()
+            .app_data_dir()
+            .expect("finds the folder");
+
+        let set_mode = |mode| {
+            fs::set_permissions(&folder, Permissions::from_mode(mode)).expect("sets the mode");
+        };
+
+        set_mode(0o500);
+        action();
+        set_mode(0o700);
     }
 
     pub fn handle(&self) -> &AppHandle<MockRuntime> {

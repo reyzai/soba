@@ -35,6 +35,9 @@
   --spacing-row-start: var(--row-start);
   --spacing-titlebar-row: var(--titlebar-row);
   --spacing-titlebar-start: var(--titlebar-start);
+
+  /* A part that goes stays until the end of the time, and one that comes shows at once. */
+  --transition-property-visibility: visibility;
 }
 
 /*

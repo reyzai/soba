@@ -8,7 +8,7 @@ import { readJson, StoriesError } from './screens.ts';
 // The messages of each Storybook that a person opened in the Text mode, by the address of the file. A file
 // that did not load has none.
 const store = new ExternalStore<ReadonlyMap<string, Catalogs | null>>(new Map());
-const loading = new Set<string>();
+const loading = new Map<string, Promise<Catalogs | null>>();
 
 // The build puts the file beside the page of the stories.
 function toCatalogsUrl(storyUrl: string): string {
@@ -24,19 +24,27 @@ async function readCatalogs(url: string): Promise<Catalogs | null> {
   }
 }
 
-export async function loadCatalogs(storyUrl: string): Promise<void> {
+// Null when the file did not load.
+export async function loadCatalogs(storyUrl: string): Promise<Catalogs | null> {
   const url = toCatalogsUrl(storyUrl);
+  const known = store.state.get(url);
 
-  if (loading.has(url) || store.state.get(url)) {
-    return;
+  if (known) {
+    return known;
   }
 
-  loading.add(url);
+  const reading = loading.get(url) ?? readCatalogs(url);
 
-  const catalogs = await readCatalogs(url);
+  loading.set(url, reading);
 
-  loading.delete(url);
-  store.update(new Map(store.state).set(url, catalogs));
+  const catalogs = await reading;
+
+  // Two cards can wait for the same file.
+  if (loading.delete(url)) {
+    store.update(new Map(store.state).set(url, catalogs));
+  }
+
+  return catalogs;
 }
 
 // Undefined until the file is here, and null when it did not load.

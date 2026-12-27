@@ -19,4 +19,5 @@ export type {
 export { ANCHOR, MIRROR_EVENT, PAGE_MESSAGE, PAGE_OPENED, PAGE_START } from './messages.ts';
 export { onPersonInput } from './person-input.ts';
 export { POINTER_INTERVAL_MS } from './send-person-input.ts';
+export { TaskQueue } from './task-queue.ts';
 export { Throttle } from './throttle.ts';

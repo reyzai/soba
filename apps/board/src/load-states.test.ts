@@ -120,6 +120,7 @@ function loadStory(hasPresses: boolean, priorityNames: readonly string[]): Loade
     isBoardVisible: () => isBoardVisible,
     isInPartnerView: () => false,
     isInUse: () => false,
+    isLargerThanPicture: () => false,
     measureCanvas: () => new DOMRect(0, 0, innerWidth, innerHeight),
     onEnd: (_name, { error, pressError }) => {
       errors.push(error);
@@ -129,6 +130,7 @@ function loadStory(hasPresses: boolean, priorityNames: readonly string[]): Loade
     onUnload: () => {
       frame.removeAttribute('src');
     },
+    readPicture: () => 'none',
     readPriorityNames: () => priorityNames,
     signal: untilTestEnd.signal,
   });
@@ -143,6 +145,10 @@ function loadStoryWithPresses(priorityNames: readonly string[]): HTMLIFrameEleme
 interface CanvasOptions {
   readonly namesInPartnerView?: readonly string[];
   readonly namesInUse?: readonly string[];
+  // These states have a picture from an earlier visit.
+  readonly namesWithPicture?: readonly string[];
+  // The pages can draw themselves, and only these can not.
+  readonly namesWithoutPicture?: readonly string[];
   // The width of the window onto the row.
   readonly width?: number;
 }
@@ -150,7 +156,14 @@ interface CanvasOptions {
 // The pages of `NAMES`, from left to right. Each one answers as soon as it loads.
 class Canvas {
   readonly #frames = new Map<string, HTMLIFrameElement>();
+  readonly #canTakePictures: boolean;
   readonly #loads: StateLoads;
+  readonly #namesWithoutPicture: readonly string[];
+  readonly #picturedNames: Set<string>;
+  // The zoom at which a page is larger than its picture.
+  public isZoomedIn = false;
+  // The most pages that the board held at one time.
+  public largestCount = 0;
   #left = 0;
   #priorityName = '';
   #width: number;
@@ -158,8 +171,11 @@ class Canvas {
 
   public constructor(options: CanvasOptions = {}) {
     const { namesInPartnerView = [], namesInUse = [] } = options;
-    const { width = WIDTH_OF_ALL } = options;
+    const { namesWithPicture = [], namesWithoutPicture, width = WIDTH_OF_ALL } = options;
 
+    this.#canTakePictures = namesWithoutPicture !== undefined;
+    this.#namesWithoutPicture = namesWithoutPicture ?? [];
+    this.#picturedNames = new Set(namesWithPicture);
     this.#width = width;
 
     for (const name of NAMES) {
@@ -174,6 +190,7 @@ class Canvas {
         isBoardVisible: () => isBoardVisible,
         isInPartnerView: (name) => namesInPartnerView.includes(name),
         isInUse: (name) => namesInUse.includes(name),
+        isLargerThanPicture: () => this.isZoomedIn,
         measureCanvas: () => new DOMRect(0, 0, this.#width, PAGE_SIZE),
         onEnd: () => undefined,
         onUnloadedChange: (names) => {
@@ -182,6 +199,7 @@ class Canvas {
         onUnload: (name) => {
           this.#mount(name);
         },
+        readPicture: (name) => (this.#picturedNames.has(name) ? 'shown' : 'none'),
         readPriorityNames: () => [this.#priorityName],
         signal: untilTestEnd.signal,
       },
@@ -217,6 +235,11 @@ class Canvas {
     this.#loads.followMovement();
   }
 
+  // The pointer rests on the picture of a page.
+  public wake(name: string): void {
+    this.#loads.wake(name, 'point');
+  }
+
   // The person presses something in a page.
   public use(name: string): void {
     const frame = this.#frames.get(name);
@@ -230,11 +253,28 @@ class Canvas {
   public wait(time: number): void {
     for (let passed = 0; passed < time; passed += NEXT_CHECK_MS) {
       vi.advanceTimersByTime(NEXT_CHECK_MS);
+      this.largestCount = Math.max(this.largestCount, this.loadedNames.length);
 
-      for (const frame of this.#frames.values()) {
-        sendFromPage(frame, LOAD_END);
+      for (const name of this.loadedNames) {
+        this.#answer(name);
       }
     }
+  }
+
+  #answer(name: string): void {
+    const frame = this.#frames.get(name);
+
+    if (frame === undefined) {
+      return;
+    }
+
+    sendFromPage(frame, { ...LOAD_END, canTakePicture: this.#canTakePictures });
+
+    if (this.#canTakePictures && !this.#namesWithoutPicture.includes(name)) {
+      this.#picturedNames.add(name);
+    }
+
+    sendFromPage(frame, { id: name, picture: null, type: 'picture' });
   }
 
   #mount(name: string): void {
@@ -749,5 +789,129 @@ describe('A full board', () => {
 
     expect(canvas.loadedNames).toStrictEqual(FIRST_NAMES);
     expect(canvas.unloadedNames).toStrictEqual([]);
+  });
+});
+
+const FEW_LOADS = 3;
+const LIVE_LIMIT = 3;
+const [FIRST = '', SECOND = '', THIRD = '', FOURTH = '', FIFTH = ''] = NAMES;
+
+describe('A canvas whose pages give a picture', () => {
+  it('keeps no page once each one gave its picture, also of more states than it holds pages', () => {
+    const canvas = new Canvas({ namesWithoutPicture: [] });
+
+    canvas.wait(LONG_COVER_MS);
+
+    expect(canvas.loadedNames).toStrictEqual([]);
+    expect(canvas.unloadedNames).toStrictEqual([]);
+    expect(canvas.largestCount).toBeLessThanOrEqual(FEW_LOADS);
+  });
+
+  it('starts no page that has a picture from before', () => {
+    const canvas = new Canvas({ namesWithPicture: NAMES, namesWithoutPicture: [] });
+
+    canvas.wait(LONG_THOUGHT_MS);
+
+    expect(canvas.largestCount).toBe(0);
+  });
+
+  it('keeps a page that no picture shows as it is', () => {
+    const canvas = new Canvas({ namesWithoutPicture: [SECOND] });
+
+    canvas.wait(LONG_COVER_MS);
+
+    expect(canvas.loadedNames).toStrictEqual([SECOND]);
+  });
+});
+
+describe('A page beside its picture', () => {
+  it('loads once the person points at it, and stays', () => {
+    const canvas = new Canvas({ namesWithPicture: NAMES, namesWithoutPicture: [] });
+
+    canvas.wake(THIRD);
+    canvas.wait(LONG_COVER_MS);
+
+    expect(canvas.loadedNames).toStrictEqual([THIRD]);
+  });
+
+  it('gives up the oldest page that the person did not change first', () => {
+    const canvas = new Canvas({ namesWithPicture: NAMES, namesWithoutPicture: [] });
+
+    canvas.wake(FIRST);
+    canvas.wait(LONG_THOUGHT_MS);
+    canvas.use(FIRST);
+
+    for (const name of [SECOND, THIRD, FOURTH]) {
+      canvas.wake(name);
+      canvas.wait(LONG_THOUGHT_MS);
+    }
+
+    expect(canvas.loadedNames).toStrictEqual([FIRST, THIRD, FOURTH]);
+  });
+
+  it('keeps the page that the person used last, whatever they point at', () => {
+    const canvas = new Canvas({
+      namesInUse: [SECOND, THIRD, FOURTH],
+      namesWithPicture: NAMES,
+      namesWithoutPicture: [],
+    });
+
+    canvas.wake(FIRST);
+    canvas.wait(LONG_THOUGHT_MS);
+
+    expect(canvas.loadedNames).toStrictEqual([SECOND, THIRD, FOURTH]);
+
+    canvas.pick(FIRST);
+    canvas.wait(LONG_THOUGHT_MS);
+    canvas.use(FIRST);
+    canvas.pick('');
+    canvas.wake(FIFTH);
+    canvas.wait(LONG_THOUGHT_MS);
+
+    expect(canvas.loadedNames).toStrictEqual([FIRST, SECOND, THIRD, FOURTH]);
+  });
+
+  it('shows the pages nearest to the middle themselves, once the zoom needs more than a picture', () => {
+    const canvas = new Canvas({
+      namesWithPicture: NAMES,
+      namesWithoutPicture: [],
+      width: PAGE_SIZE * (LIVE_LIMIT + 2),
+    });
+
+    canvas.isZoomedIn = true;
+    canvas.move(0);
+    canvas.wait(LONG_THOUGHT_MS);
+
+    expect(canvas.loadedNames).toStrictEqual([SECOND, THIRD, FOURTH]);
+
+    canvas.isZoomedIn = false;
+    canvas.move(0);
+    canvas.wait(LONG_THOUGHT_MS);
+
+    expect(canvas.loadedNames).toStrictEqual([]);
+  });
+
+  it('gives up the pages that nobody changed, once other windows cover the board for a minute', () => {
+    const canvas = new Canvas({ namesWithPicture: NAMES, namesWithoutPicture: [] });
+
+    canvas.pick(FIRST);
+    canvas.wake(SECOND);
+    canvas.wake(THIRD);
+    canvas.wait(LONG_THOUGHT_MS);
+    canvas.use(THIRD);
+    setIsCovered(true);
+    canvas.wait(LONG_THOUGHT_MS);
+
+    const namesAtFirst = canvas.loadedNames;
+
+    canvas.wait(LONG_COVER_MS);
+
+    expect(namesAtFirst).toStrictEqual([FIRST, SECOND, THIRD]);
+    expect(canvas.loadedNames).toStrictEqual([THIRD]);
+
+    setIsCovered(false);
+    canvas.wait(LONG_THOUGHT_MS);
+
+    expect(canvas.loadedNames).toStrictEqual([FIRST, THIRD]);
   });
 });

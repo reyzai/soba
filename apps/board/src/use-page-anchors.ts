@@ -68,6 +68,7 @@ export function usePageAnchors(options: PageAnchorsOptions): AnchorPoints {
     }
   }, [frame, openPinName]);
 
-  // A new build or another view gives the state a new page.
-  return told.frame === frame ? told.points : NO_POINTS;
+  // A new build or another view gives the state a new page. The picture of a page has the pins where the page had
+  // them.
+  return told.frame === frame || frame === undefined ? told.points : NO_POINTS;
 }

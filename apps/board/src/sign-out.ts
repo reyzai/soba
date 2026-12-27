@@ -1,5 +1,8 @@
+import { startTransition } from 'react';
+
 import { isDesktopApp } from './is-desktop-app.ts';
 import { showDialog } from './open-dialog.ts';
+import { pictures } from './pictures.ts';
 
 // Cloudflare Access has this path on each address that it protects.
 const SIGN_OUT_PATH = '/cdn-cgi/access/logout';
@@ -17,19 +20,25 @@ export function startSignOut(): void {
   if (isDesktopApp()) {
     showDialog('sign-out');
   } else {
-    location.assign(SIGN_OUT_PATH);
+    startTransition(async () => {
+      await pictures.deleteAll();
+      location.assign(SIGN_OUT_PATH);
+    });
   }
 }
 
 // Asks the Mac app to forget the person. An answer comes only when the person is still signed in.
 export function requestSignOut(onFail: () => void): void {
-  globalThis.dispatchEvent(
-    new CustomEvent<(hasEnded: boolean) => void>(REQUEST_EVENT, {
-      detail: (hasEnded): void => {
-        if (!hasEnded) {
-          onFail();
-        }
-      },
-    }),
-  );
+  const request = new CustomEvent<(hasEnded: boolean) => void>(REQUEST_EVENT, {
+    detail: (hasEnded): void => {
+      if (!hasEnded) {
+        onFail();
+      }
+    },
+  });
+
+  startTransition(async () => {
+    await pictures.deleteAll();
+    globalThis.dispatchEvent(request);
+  });
 }

@@ -172,6 +172,9 @@ would else delete the files of a sign-in that runs, and not know of a sign-out. 
 to macOS, so quit an installed Soba before it. `tauri-plugin-single-instance` does this with the socket
 `/tmp/ai_reyz_soba_si.sock`.
 
+- Before each sign-in the app asks both hosts of the server for the signed answer of Access, as the tool itself does. It
+  names the team and the audience of the application. When one of them is not the known one, no sign-in starts.
+  `src-tauri/src/access_metadata.rs` holds the checks.
 - The app takes the token from the output of the tool, and saves it in the login keychain. The item has the
   bundle ID as its name, and the address of the server as its account.
 - The tool writes its tokens to files, and one of them opens each application of the team. So it gets a home

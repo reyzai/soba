@@ -44,9 +44,11 @@ pub async fn end<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Resu
 
 #[cfg(test)]
 mod tests {
+    use std::future::ready;
     use std::time::Duration;
 
     use serde_json::json;
+    use tauri::Manager;
     use tempfile::TempDir;
     use tokio::time::timeout;
 
@@ -58,7 +60,7 @@ mod tests {
     use crate::keychain_item::tests::TestItem;
     use crate::open_error::OpenError;
     use crate::server::Server;
-    use crate::sign_in::sign_in_with;
+    use crate::sign_in::{RunningSignIn, save_token};
     use crate::start_page::Start;
     use crate::test_app::TestApp;
 
@@ -133,6 +135,7 @@ mod tests {
         let item = TestItem::new(&app, &server);
 
         let cloudflared = install(&folder, WAIT_FOR_BROWSER);
+        let running = app.handle().state::<RunningSignIn>();
 
         app.open_board(server.address.clone());
 
@@ -141,8 +144,16 @@ mod tests {
             end(app.handle(), &server).await.expect("signs out");
         };
 
-        let both =
-            async { tokio::join!(sign_in_with(app.handle(), &server, &cloudflared), sign_out) };
+        let both = async {
+            tokio::join!(
+                save_token(
+                    app.handle(),
+                    &server,
+                    running.run(ready(Ok(())), &cloudflared)
+                ),
+                sign_out
+            )
+        };
         let (signed_in, ()) = timeout(Duration::from_secs(5), both).await.expect("ends");
 
         assert_eq!(signed_in, Err(OpenError::SignedOut));

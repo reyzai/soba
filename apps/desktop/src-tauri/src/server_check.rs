@@ -31,17 +31,20 @@ struct Board {
     name: String,
 }
 
+/// Builds the client of each request to a server. It follows no redirect, so no other host gets an answer or a token.
+pub fn build_client() -> reqwest::Result<Client> {
+    Client::builder()
+        .redirect(Policy::none())
+        // A server on another continent answers in well under a second.
+        .timeout(Duration::from_secs(8))
+        .build()
+}
+
 /// Asks the server for its boards. The web view reports no failed load, so the app asks first.
 pub async fn check(server: &Server, token: Option<&AccessToken>) -> ServerState {
     let token = token.and_then(|token| token.expose(server));
 
-    // A server on another continent answers in well under a second.
-    let client = Client::builder()
-        .redirect(Policy::none())
-        .timeout(Duration::from_secs(8))
-        .build();
-
-    let Ok(client) = client else {
+    let Ok(client) = build_client() else {
         return ServerState::Unreachable;
     };
 

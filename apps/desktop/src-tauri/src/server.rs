@@ -17,7 +17,7 @@ pub struct Server {
 }
 
 /// The Cloudflare Access application in front of a server.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Access {
     /// The host of the team's sign-in page.

@@ -1,4 +1,5 @@
 mod access_cookies;
+mod access_metadata;
 mod access_token;
 mod app_menu;
 mod appearance;

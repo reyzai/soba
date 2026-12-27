@@ -114,8 +114,8 @@ You need the certificate "Developer ID Application" of an [Apple Developer](http
 
 ### 5. A trial with the real secrets
 
-This builds, signs and notarizes the app from `main`, and publishes nothing. A wrong secret shows here, before it uses up a
-version:
+This builds, signs and notarizes the app from `main`, and publishes nothing. A wrong secret shows here, before it uses
+up a version:
 
 ```sh
 gh workflow run release-build.yml --ref main --field sign=true

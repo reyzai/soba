@@ -81,7 +81,7 @@ jobs:
     if: needs.tag.outputs.created == 'true'
     permissions:
       contents: read # the jobs clone
-    uses: ./.github/workflows/release-build.yml
+    uses: $/.github/workflows/release-build.yml
     with:
       notes: ${{ needs.tag.outputs.notes }}
       sign: true

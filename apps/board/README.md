@@ -75,7 +75,8 @@ does not know has no row:
 - Only a board that CI published has a commit. Your live board shows saves that no commit holds yet.
 - Only the Mac app has a version.
 
-The Account pane and the menu under your face have **Sign out**. In a browser, a sign-out of Cloudflare Access
+The Account pane and the menu under your face have **Sign out**. It also deletes the pictures of the pages from the
+browser. In a browser, a sign-out of Cloudflare Access
 ends the session of every application of the team. In the Mac app it ends the session of the app alone, and the
 browser stays signed in.
 
@@ -209,28 +210,61 @@ Press the play button in the toolbar. The states of the page then fill the windo
 
 ## Memory
 
-Each page is a whole app, and ten large pages take about 4 GB in WebKit. So the board holds at most ten
-pages, also when more are in view:
+Each page is a whole app, and one large page takes about 220 MB in WebKit. So the board keeps few pages. Once a
+page is loaded and rests, it gives a picture of itself, and the picture takes its place on the card.
 
-- These pages come first, in this order:
-  1. the page in the full view, the picked state, and the page with the open comment
-  2. the page that you used last, a page with a comment or a reply that is not sent, a page that fills the
-     window of a person who follows you or whom you follow, and the state before and after the one in full
-     screen
-  3. the pages in view, from the middle of the canvas outwards
-- The nearest pages out of view load too, while there is room.
-- A line on the canvas says how many pages in view are empty. They load when you zoom in on them or move to
-  them.
-- A page that comes into view of a full board takes the place of the one that is needed least. This
-  happens only once the canvas rests, and only for a page that is clearly nearer. A small movement
-  changes nothing.
-- Behind other windows and in a tab in the background, no page starts to load, because the browser slows
-  the stories there. A story that fails in that time loads again once the board shows.
-- A page that lost its place stands at its first state when it loads again. The presses of a person in it
-  are gone.
-- A page that is not loaded shows a skeleton with its name.
-- Once every page that has to load is there, the board looks at the pages again only when the canvas
-  moves or changes. The stories themselves can still work, such as an animation in one.
+- In the Interact mode a card is as good as live. The page loads when the pointer rests on its card, and it
+  takes the press that woke it. Until the page is there, the picture stays.
+- Three pages at most stay beside the pictures, in this order. Only the first group can be larger:
+  1. the page in the full view, the picked state, the page with the open comment, the page that you used last, a
+     page with a comment or a text that is not saved, and a page that a follow needs
+  2. the pages that you changed, and those that you pointed at. The one that nobody changed goes first
+  3. the pages in view, when the zoom makes them clearly larger than their pictures. A picture has one pixel for
+     each pixel of the page
+- Two pages load at the same time, from the middle of the canvas outwards, and one more when a person waits for it.
+- A page goes only while no other page loads or draws. The service worker of a new page can ask another page for its
+  mocked answers, and a page that is gone never answers.
+- A page that nobody can draw right stays live, such as one with a video. The
+  [bridge](../../packages/bridge#the-channel) says which. The board then holds ten pages at most, and a line on
+  the canvas says how many pages in view are empty.
+- A picture is right for one version, size, language and theme, and for the new texts of the team. When a text
+  changes, only the pages with that text load again.
+- A page that lost its place stands at its first state when it loads again. The presses of a person in it are gone.
+- Behind other windows and in a tab in the background, no page starts to load, because the browser slows the stories
+  there. The pictures show there too. After a minute, only the pages that a person changed or uses stay.
+
+### Where the pictures are
+
+The window keeps up to 50 MB of them. With a server, the browser also keeps up to 200 MB for the next visit, in the
+Cache API of the board's own address. The pictures of an old version go first. No server gets a picture.
+
+A picture shows a page of your product, so it is private to one person. Each person has a cache of their own. A
+sign-in of another person deletes the one before, and **Sign out** deletes all of them. A session that only runs out
+deletes nothing. The files of the pages are in the browser's own HTTP cache as before, and a sign-out leaves them
+there.
+
+A board without a server keeps the pictures in the window alone, because its pages change with each build.
+
+### What it needs
+
+These are the numbers of a product with large pages: ten cards of 1440 x 1000 on a Retina screen, in WebKit, with
+all processes of the window together.
+
+| Case | Memory |
+| --- | --- |
+| Ten live pages, before the board had pictures | 2.7 to 3.0 GB, with a peak of 4.0 GB |
+| The first visit, while the pages load and draw | a peak of 2.8 GB |
+| Pictures only, right after the first visit | 0.6 to 1.4 GB |
+| Pictures only, in the next visit | 0.4 GB |
+| One live page, two, and three | 0.9 to 1.1 GB, 1.4 GB, and 1.6 GB |
+
+The first visit takes about 23 seconds for ten large pages, and the next one 0.3 seconds. Three or four loads at the
+same time are not faster, because all pages share one thread in WebKit.
+
+A known limit: WebKit does not give the memory of a page back when the page goes. Of ten pages that the board had
+removed, some were still there after 30 seconds, and their memory went only with the next clean-up of WebKit. So the
+memory after a first visit, or after many changes of the screen, can be 1 GB higher than the pages in use need. It does
+not grow without an end: a walk through ten pages stayed between 1.0 and 1.3 GB.
 
 ## Working together
 

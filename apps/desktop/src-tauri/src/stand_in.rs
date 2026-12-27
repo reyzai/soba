@@ -105,3 +105,8 @@ pub fn write_answer(status: &str, body: &str) -> String {
         body.len()
     )
 }
+
+/// Writes an answer whose connection ends before its body does.
+pub fn break_off(body: &str) -> String {
+    format!("HTTP/1.1 200 OK\r\ncontent-length: 4096\r\nconnection: close\r\n\r\n{body}")
+}

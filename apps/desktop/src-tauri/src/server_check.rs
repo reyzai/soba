@@ -61,7 +61,11 @@ pub async fn check(
         return Err(refusal);
     }
 
-    Ok(read_boards(answer).await)
+    let body = read_body(answer)
+        .await
+        .map_err(|_| OpenError::Unreachable)?;
+
+    Ok(body.and_then(|body| read_boards(&body)))
 }
 
 /// Asks the server for the name that its team gave it. A server from before the name still lists its boards.
@@ -74,14 +78,14 @@ pub async fn read_name(server: &Server, token: Option<&AccessToken>) -> Result<S
     .await
     .ok_or(NameError::Unknown)?;
 
-    let is_missing = answer.status() == StatusCode::NOT_FOUND;
+    if answer.status().is_success() {
+        let body = read_body(answer).await.map_err(|_| NameError::Unknown)?;
 
-    if !is_missing && !answer.status().is_success() {
+        if let Some(name) = body.and_then(|body| read_info(&body)) {
+            return Ok(name);
+        }
+    } else if answer.status() != StatusCode::NOT_FOUND {
         return Err(NameError::Unknown);
-    }
-
-    if let Some(name) = read_info(answer).await {
-        return Ok(name);
     }
 
     match check(server, token).await {
@@ -90,8 +94,8 @@ pub async fn read_name(server: &Server, token: Option<&AccessToken>) -> Result<S
     }
 }
 
-async fn read_info(answer: Response) -> Option<String> {
-    let ServerInfo { name } = serde_json::from_slice(&read_body(answer).await?).ok()?;
+fn read_info(body: &[u8]) -> Option<String> {
+    let ServerInfo { name } = serde_json::from_slice(body).ok()?;
 
     server::read_name(&name)
 }
@@ -128,29 +132,37 @@ fn read_refusal(server: &Server, token: Option<&str>, status: StatusCode) -> Opt
         });
     }
 
-    (is_refused || status.is_server_error()).then_some(OpenError::Failing {
+    (is_refused || is_fault(status)).then_some(OpenError::Failing {
         status: status.as_u16(),
     })
 }
 
-/// Reads the body of an answer, or nothing when it breaks off or is too large.
-pub async fn read_body(mut answer: Response) -> Option<Vec<u8>> {
+/// Whether the server fails or limits the requests, so its answer says nothing about what it is.
+pub fn is_fault(status: StatusCode) -> bool {
+    status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS
+}
+
+/// Reads the body of an answer, or nothing when it is too large.
+///
+/// # Errors
+///
+/// Fails when the body breaks off.
+pub async fn read_body(mut answer: Response) -> reqwest::Result<Option<Vec<u8>>> {
     let mut body = Vec::new();
 
-    while let Some(chunk) = answer.chunk().await.ok()? {
+    while let Some(chunk) = answer.chunk().await? {
         if body.len() + chunk.len() > MAX_BODY_BYTES {
-            return None;
+            return Ok(None);
         }
 
         body.extend_from_slice(&chunk);
     }
 
-    Some(body)
+    Ok(Some(body))
 }
 
-async fn read_boards(answer: Response) -> Option<Vec<String>> {
-    let body = read_body(answer).await?;
-    let list: BoardList = serde_json::from_slice(&body).ok()?;
+fn read_boards(body: &[u8]) -> Option<Vec<String>> {
+    let list: BoardList = serde_json::from_slice(body).ok()?;
 
     Some(list.boards.into_iter().map(|board| board.name).collect())
 }
@@ -165,7 +177,7 @@ mod tests {
     use crate::access_token::AccessToken;
     use crate::access_token::tests::{AUDIENCE, protect, write_token};
     use crate::open_error::OpenError;
-    use crate::stand_in::{StandIn, write_answer};
+    use crate::stand_in::{StandIn, break_off, write_answer};
 
     #[tokio::test]
     async fn names_the_boards_of_a_ready_server() {
@@ -192,6 +204,16 @@ mod tests {
         let stand_in = StandIn::start(|_| write_answer("404 Not Found", "")).await;
 
         assert_eq!(check(&stand_in.server(), None).await, Ok(None));
+    }
+
+    #[tokio::test]
+    async fn is_unreachable_when_the_answer_breaks_off() {
+        let stand_in = StandIn::start(|_| break_off(r#"{"boards":[{"name":"#)).await;
+
+        assert_eq!(
+            check(&stand_in.server(), None).await,
+            Err(OpenError::Unreachable)
+        );
     }
 
     #[tokio::test]
@@ -282,12 +304,14 @@ mod tests {
 
     #[tokio::test]
     async fn reports_the_status_of_a_failing_server() {
-        let stand_in = StandIn::start(|_| write_answer("502 Bad Gateway", "")).await;
+        for (answer, status) in [("429 Too Many Requests", 429), ("502 Bad Gateway", 502)] {
+            let stand_in = StandIn::start(move |_| write_answer(answer, "")).await;
 
-        assert_eq!(
-            check(&stand_in.server(), None).await,
-            Err(OpenError::Failing { status: 502 })
-        );
+            assert_eq!(
+                check(&stand_in.server(), None).await,
+                Err(OpenError::Failing { status })
+            );
+        }
     }
 
     #[tokio::test]

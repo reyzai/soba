@@ -39,6 +39,7 @@ jobs:
             .github \
             apps/desktop \
             packages/config \
+            packages/notices \
             packages/theme \
             bun.lock \
             bunfig.toml \

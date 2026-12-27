@@ -200,9 +200,10 @@ version change, run `mise lock --platform macos-arm64,macos-x64` from this folde
 tool also when the lock has no hash, so the script runs `mise lock --check` first.
 
 The build also writes the licence of the tool and of each Go module inside it, and the app ships them as
-`Contents/Resources/cloudflared-licenses.txt`. Go lists the modules of the program and downloads their sources,
-so a build needs Go. `go-licenses` reads the source of a Go program, not a finished one. It would need a clone of
-`cloudflared`, and could then list other modules than the ones in the release. It also leaves out Go itself.
+`Contents/Resources/cloudflared-licenses.txt`. Go lists the modules of the program and downloads their sources, so a
+build needs Go. `mise.toml` pins it too, and the build runs it with `mise exec`. `go-licenses` reads the source of a
+Go program, not a finished one. It would need a clone of `cloudflared`, and could then list other modules than the
+ones in the release. It also leaves out Go itself.
 
 Cloudflare supports a version for one year. The tool starts Sentry at each run, and no option turns it off. In
 2026.12.2 only the `tunnel` commands and the updater report an error to it, and `access login` reports none. A login

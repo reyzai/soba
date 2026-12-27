@@ -9,6 +9,8 @@
 | `./worker-network` | `installWorkerNetwork`, which answers each `fetch` of a Worker from MSW | Vitest in workerd |
 | `./browser` | `createBrowserConfig`, for tests that need a real layout. It starts Chromium without a window. | Vitest |
 
+`bun run --filter @soba/test-config install:browser` installs that Chromium. Playwright has one for each of its versions.
+
 A file `*.reduced-motion.test.tsx` runs in a Chromium that asks for reduced motion.
 
 Bun runs most tests. Three kinds need another runtime, so they stay on Vitest: the Worker runs in workerd, the

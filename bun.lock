@@ -215,6 +215,7 @@
         "@vitejs/plugin-react": "catalog:",
         "@vitest/browser-playwright": "catalog:",
         "msw": "catalog:",
+        "playwright": "1.66.1",
         "vitest": "catalog:",
       },
       "devDependencies": {

@@ -1,0 +1,76 @@
+import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
+
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import path from 'node:path';
+import { execPath } from 'node:process';
+import { z } from 'zod';
+
+import type { Workspace } from './share-command.fixture.ts';
+
+const MCP_COMMAND = path.resolve(import.meta.dirname, '../../share/mcp.ts');
+
+type ToolInput = Readonly<Record<string, z.core.util.JSONType>>;
+
+// A coding agent that a person started in a workspace. It is a real client of the protocol.
+export class Agent {
+  readonly #client: Client;
+
+  private constructor(client: Client) {
+    this.#client = client;
+  }
+
+  public static async start(workspace: Workspace, port: number): Promise<Agent> {
+    const client = new Client({ name: 'test-agent', version: '0.0.0' });
+
+    await client.connect(
+      new StdioClientTransport({
+        args: [MCP_COMMAND, '--port', String(port)],
+        command: execPath,
+        cwd: workspace.toPath('.'),
+        env: workspace.environment,
+      }),
+    );
+
+    return new Agent(client);
+  }
+
+  public get instructions(): string | undefined {
+    return this.#client.getInstructions();
+  }
+
+  public async listTools(): Promise<readonly Tool[]> {
+    const { tools } = await this.#client.listTools();
+
+    return tools;
+  }
+
+  public async callTool(name: string, input: ToolInput = {}): Promise<CallToolResult> {
+    return this.#client.callTool({ arguments: input, name });
+  }
+
+  public async readJson(name: string, input?: ToolInput): Promise<z.core.util.JSONType> {
+    const { content, isError } = await this.callTool(name, input);
+    const text = this.#readText(content);
+
+    if (isError === true) {
+      throw new Error(text);
+    }
+
+    return z.json().parse(JSON.parse(text));
+  }
+
+  public async readFailure(name: string, input?: ToolInput): Promise<string> {
+    const { content, isError } = await this.callTool(name, input);
+
+    return isError === true ? this.#readText(content) : 'The tool did not fail.';
+  }
+
+  public async stop(): Promise<void> {
+    await this.#client.close();
+  }
+
+  #readText([first]: CallToolResult['content']): string {
+    return first?.type === 'text' ? first.text : '';
+  }
+}

@@ -1,51 +1,43 @@
-import pRetry, { AbortError } from 'p-retry';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
 import type { PullRequestReport, ReportedText, TextEdit } from '#server/text-edit.ts';
+import type { ReplyDraft, Thread, ThreadPage, ThreadQuery } from '#server/thread.ts';
 import type { CreatedVersion } from '#server/version.ts';
 
 import { MAX_TEXT_BODY_BYTES, TEXT_EDIT } from '#server/text-edit.ts';
+import { THREAD, THREAD_PAGE } from '#server/thread.ts';
 import { CREATED_VERSION } from '#server/version.ts';
 
-import { UnavailableError } from './unavailable-error.ts';
+import type { ServerClientOptions } from './server-client.ts';
 
-const MULTIPLE_CHOICES = 300;
-const BAD_REQUEST = 400;
-const TOO_MANY_REQUESTS = 429;
-const INTERNAL_SERVER_ERROR = 500;
+import { ServerClient } from './server-client.ts';
 
 const TEXT_LIST = z.object({ edits: z.array(TEXT_EDIT) });
+const CHANGED_THREAD = z.object({ thread: THREAD });
 
 // The other half of a body has room for the address of the pull request and for the signs between the texts.
 const MAX_REPORT_BYTES = MAX_TEXT_BODY_BYTES / 2;
 
-const RETRIES = 3;
-const FIRST_RETRY_MS = 300;
-
-interface BoardClientOptions {
-  readonly address: string;
+interface BoardClientOptions extends ServerClientOptions {
   readonly board: string;
   // The git commit of the stories, where the caller knows it.
   readonly commit?: string | undefined;
-  readonly headers: Headers;
   // What people call the board. The board of a branch needs none.
   readonly title?: string;
 }
 
-// The API of one board. Each call can run twice with the same result, so each call has retries.
+// The API of one board.
 export class BoardClient {
-  readonly #address: string;
-  readonly #calls = new AbortController();
   readonly #commit: string | undefined;
-  readonly #headers: Headers;
   readonly #path: string;
+  readonly #server: ServerClient;
   readonly #title: string | undefined;
 
   public constructor({ address, board, commit, headers, title }: BoardClientOptions) {
-    this.#address = address;
     this.#commit = commit;
-    this.#headers = headers;
     this.#path = `/api/boards/${encodeURIComponent(board)}`;
+    this.#server = new ServerClient({ address, headers });
     this.#title = title;
   }
 
@@ -85,8 +77,32 @@ export class BoardClient {
     );
   }
 
+  // One part of the threads, in the order of their creation.
+  public async listThreads({ after, status }: ThreadQuery): Promise<ThreadPage> {
+    const query = new URLSearchParams({ after: String(after), ...(status && { status }) });
+
+    return this.#server.readJson(`${this.#path}/threads?${query}`, THREAD_PAGE);
+  }
+
+  public async addReply(threadId: number, text: string): Promise<Thread> {
+    // A repeated request carries the same ID, so the thread gets the reply once.
+    const draft: ReplyDraft = { requestId: randomUUID(), text };
+
+    return this.#changeThread('POST', `/${threadId}/comments`, JSON.stringify(draft));
+  }
+
+  public async resolveThread(threadId: number): Promise<Thread> {
+    return this.#changeThread('PATCH', `/${threadId}`, JSON.stringify({ status: 'resolved' }));
+  }
+
   public close(): void {
-    this.#calls.abort();
+    this.#server.close();
+  }
+
+  async #changeThread(method: string, path: string, change: string): Promise<Thread> {
+    const response = await this.#send(method, `/threads${path}`, this.#toBody(change));
+
+    return CHANGED_THREAD.parse(await response.json()).thread;
   }
 
   #splitTexts(texts: readonly ReportedText[]): ReportedText[][] {
@@ -113,50 +129,6 @@ export class BoardClient {
   }
 
   async #send(method: string, path: string, body?: Blob): Promise<Response> {
-    return pRetry(async () => this.#sendOnce(method, path, body), {
-      minTimeout: FIRST_RETRY_MS,
-      retries: RETRIES,
-      signal: this.#calls.signal,
-    });
-  }
-
-  async #sendOnce(method: string, path: string, body?: Blob): Promise<Response> {
-    const url = new URL(`${this.#path}${path}`, this.#address);
-
-    // Access answers a request without a sign-in with a redirect to its login page.
-    const response = await this.#fetchAnswer(url, {
-      body: body ?? null,
-      headers: this.#headers,
-      method,
-      redirect: 'manual',
-      signal: this.#calls.signal,
-    });
-
-    if (response.ok) {
-      return response;
-    }
-
-    const { status } = response;
-
-    if (status >= MULTIPLE_CHOICES && status < BAD_REQUEST) {
-      throw new AbortError(
-        `Cloudflare Access refused the sign-in. A person runs: cloudflared access login ${this.#address}`,
-      );
-    }
-
-    const isJson = response.headers.get('content-type')?.startsWith('application/json') ?? false;
-    const reason = isJson ? await response.text() : '';
-    const message = `${method} ${url.pathname} answered ${status} ${reason}`.trimEnd();
-    const canRetry = status >= INTERNAL_SERVER_ERROR || status === TOO_MANY_REQUESTS;
-
-    throw canRetry ? new UnavailableError(message) : new AbortError(message);
-  }
-
-  async #fetchAnswer(url: URL, request: RequestInit): Promise<Response> {
-    try {
-      return await fetch(url, request);
-    } catch (error) {
-      throw new UnavailableError(`${this.#address} gives no answer.`, { cause: error });
-    }
+    return this.#server.send(method, `${this.#path}${path}`, body);
   }
 }

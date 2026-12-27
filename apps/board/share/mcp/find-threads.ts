@@ -1,0 +1,42 @@
+import type { Thread, ThreadQuery } from '#server/thread.ts';
+
+import type { TeamBoard } from './team-server.ts';
+
+interface ThreadSearch extends ThreadQuery {
+  readonly isWanted: (thread: Thread) => boolean;
+  // The search ends after more threads than this.
+  readonly maxCount: number;
+}
+
+// The threads in the order of their creation. The server gives them in parts.
+export async function findThreads(
+  board: TeamBoard,
+  search: ThreadSearch,
+): Promise<readonly Thread[]> {
+  const { after, isWanted, maxCount, status } = search;
+  const { next, threads } = await board.client.listThreads({ after, status });
+  const found = threads.filter((thread) => isWanted(thread));
+
+  if (next === null || found.length > maxCount) {
+    return found;
+  }
+
+  const others = await findThreads(board, {
+    ...search,
+    after: next,
+    maxCount: maxCount - found.length,
+  });
+
+  return [...found, ...others];
+}
+
+export async function findThread(board: TeamBoard, id: number): Promise<Thread> {
+  const { threads } = await board.client.listThreads({ after: id - 1 });
+  const thread = threads.find((candidate) => candidate.id === id);
+
+  if (thread === undefined) {
+    throw new Error(`The board ${board.name} has no thread ${id}.`);
+  }
+
+  return thread;
+}

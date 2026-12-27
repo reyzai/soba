@@ -1,0 +1,12 @@
+{
+  "name": "soba",
+  "description": "The plugin of Soba, one board with every state of every page of a product.",
+  "owner": { "name": "Soba" },
+  "plugins": [
+    {
+      "name": "soba",
+      "source": "./",
+      "description": "Lets an agent read the board of a product, see its states, and answer the comments of the team."
+    }
+  ]
+}

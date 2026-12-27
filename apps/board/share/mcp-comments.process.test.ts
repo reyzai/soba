@@ -1,0 +1,218 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+
+import { CART_PLACE, LIVE_BOARD, ShopProject, toLink } from '#test/share/shop-project.fixture.ts';
+
+const START_TIMEOUT_MS = 60_000;
+const LONGEST_ANSWER = 25_000;
+const THREADS_OF_ONE_ANSWER = 20;
+const LONGEST_TEXT = 4000;
+const LONG_TEXT = 'a'.repeat(LONGEST_TEXT);
+
+const THREAD = z.looseObject({ id: z.number() });
+
+const THREAD_PART = z.object({
+  board: z.string(),
+  nextCursor: z.number().nullable(),
+  threads: z.array(THREAD),
+});
+
+const COMMENTS = z.array(z.object({ text: z.string() }));
+const LONG_THREAD = z.object({ comments: COMMENTS, omittedCommentCount: z.number() });
+
+type ThreadPart = z.infer<typeof THREAD_PART>;
+
+let project: ShopProject;
+
+async function listComments(
+  input: Readonly<Record<string, number | string>> = {},
+): Promise<ThreadPart> {
+  return THREAD_PART.parse(await project.agent.readJson('list_comments', input));
+}
+
+async function readIds(board: string, cursor = 0): Promise<readonly number[]> {
+  const { nextCursor, threads } = await listComments({ board, cursor });
+  const ids = threads.map(({ id }) => id);
+
+  return nextCursor === null ? ids : [...ids, ...(await readIds(board, nextCursor))];
+}
+
+beforeAll(async () => {
+  project = await ShopProject.start();
+}, START_TIMEOUT_MS);
+
+afterAll(async () => {
+  await project.close();
+});
+
+describe('A list of comments', () => {
+  it('tells the state, the view, and who wrote each comment', async () => {
+    const threadId = await project.openThread({
+      text: 'Make it red',
+      token: project.edge.teammateToken,
+    });
+
+    const { board, threads } = await listComments({ threadId });
+
+    expect(board).toBe(LIVE_BOARD);
+
+    expect(threads).toMatchObject([
+      {
+        comments: [{ author: 'bob', isAgent: false, isYou: false, text: 'Make it red' }],
+        element: '#pay',
+        id: threadId,
+        link: toLink(`${project.edge.address}/?board=${encodeURIComponent(LIVE_BOARD)}`, {
+          screen: 'Shop / Cart',
+          state: 'With items',
+        }),
+        page: 'Shop / Cart',
+        state: 'With items',
+        stateId: 'shop/shop-cart--with-items',
+        status: 'open',
+        view: CART_PLACE.view,
+      },
+    ]);
+  });
+
+  it('marks the comments of the person that the agent works for', async () => {
+    const { threads } = await listComments({ threadId: await project.openThread() });
+
+    expect(threads).toMatchObject([{ comments: [{ isAgent: false, isYou: true }] }]);
+  });
+
+  it('can hold the threads of one state alone', async () => {
+    const id = await project.openThread({
+      place: { screen: 'Account / Orders', state: 'No orders' },
+    });
+
+    // Another state of the same page.
+    await project.openThread({ place: { screen: 'Account / Orders', state: 'Late orders' } });
+
+    const { threads } = await listComments({ stateId: 'shop/account-orders--no-orders' });
+
+    expect(threads.map((thread) => thread.id)).toStrictEqual([id]);
+  });
+
+  it('has at most 20 threads', async () => {
+    const board = 'branch:many-threads';
+
+    await project.publishAsCi(board);
+
+    const ids = await Promise.all(
+      Array.from({ length: 25 }, async () => project.openThread({ board })),
+    );
+
+    const { threads } = await listComments({ board });
+
+    expect(threads).toHaveLength(THREADS_OF_ONE_ANSWER);
+    expect(new Set(await readIds(board))).toStrictEqual(new Set(ids));
+  });
+
+  it('comes in parts of less than 25,000 characters', async () => {
+    const board = 'branch:long-texts';
+
+    await project.publishAsCi(board);
+
+    const ids = await Promise.all(
+      Array.from({ length: 10 }, async () => project.openThread({ board, text: LONG_TEXT })),
+    );
+
+    const text = JSON.stringify(await project.agent.readJson('list_comments', { board }));
+
+    expect(text.length).toBeLessThan(LONGEST_ANSWER);
+    expect(new Set(await readIds(board))).toStrictEqual(new Set(ids));
+  });
+
+  it('comes from the board of the default branch, when the git branch has none', async () => {
+    await project.withBranch('feat/alone', async () => {
+      expect(await listComments()).toMatchObject({ board: 'branch:main' });
+    });
+  });
+
+  it('has the names of the state without its ID, when no board runs on this computer', async () => {
+    const threadId = await project.openThread();
+
+    await project.withClosedBoard(async (agent) => {
+      expect(await agent.readJson('list_comments', { threadId })).toMatchObject({
+        threads: [{ page: 'Shop / Cart', state: 'With items', stateId: null }],
+      });
+    });
+  });
+});
+
+describe('A thread that is too long for one answer', () => {
+  it('keeps its first comment and its newest ones, and says how many are left out', async () => {
+    const threadId = await project.openThread({ text: 'The first one' });
+    const replies = Array.from({ length: 8 }, () => LONG_TEXT);
+
+    await Promise.all(
+      replies.map(async (text) => project.agent.readJson('reply_to_comment', { text, threadId })),
+    );
+
+    const answer = await listComments({ threadId });
+    const { comments, omittedCommentCount } = LONG_THREAD.parse(answer.threads[0]);
+
+    expect(JSON.stringify(answer).length).toBeLessThan(LONGEST_ANSWER);
+    expect(comments[0]).toStrictEqual({ text: 'The first one' });
+    expect(omittedCommentCount).toBeGreaterThan(0);
+    expect(comments.length + omittedCommentCount).toBe(replies.length + 1);
+  });
+});
+
+describe('An answer of the agent', () => {
+  it('stands on the board with the mark of an agent', async () => {
+    const threadId = await project.openThread();
+    const input = { text: 'Moved it up.', threadId };
+    const reply = await project.agent.readJson('reply_to_comment', input);
+    const { threads } = await listComments({ threadId });
+
+    expect(reply).toMatchObject({
+      comment: { isAgent: true, isYou: true, text: 'Moved it up.' },
+      link: threads[0]?.['link'],
+    });
+
+    expect(threads).toMatchObject([{ comments: [{ isAgent: false }, { text: 'Moved it up.' }] }]);
+  });
+
+  it('has at most 4,000 characters', async () => {
+    const threadId = await project.openThread();
+    const text = `${LONG_TEXT}!`;
+
+    expect(await project.agent.readFailure('reply_to_comment', { text, threadId })).toContain(
+      '4000',
+    );
+
+    const { threads } = await listComments({ threadId });
+
+    expect(threads).toMatchObject([{ comments: [{ text: 'Too low' }] }]);
+  });
+
+  it('can resolve the thread, which then leaves the open ones', async () => {
+    const board = 'branch:resolve';
+
+    await project.publishAsCi(board);
+
+    const threadId = await project.openThread({ board });
+    const answer = await project.agent.readJson('resolve_comment', { board, threadId });
+
+    expect(answer).toStrictEqual({ board, status: 'resolved', threadId });
+    expect(await listComments({ board })).toMatchObject({ threads: [] });
+
+    expect(await listComments({ board, status: 'resolved' })).toMatchObject({
+      threads: [{ id: threadId }],
+    });
+  });
+});
+
+describe('The token of the person', () => {
+  it('is never in a failure, also when the server refuses it', async () => {
+    const { agent, edge } = project;
+
+    await project.withToken(edge.teammateToken, async () => {
+      const failure = await agent.readFailure('list_comments');
+
+      expect(failure).toContain(`cloudflared access login ${edge.address}`);
+      expect(failure).not.toContain(edge.teammateToken);
+    });
+  });
+});

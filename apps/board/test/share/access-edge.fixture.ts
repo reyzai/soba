@@ -39,6 +39,7 @@ interface AccessEdgeOptions {
   readonly personToken: string;
   readonly publicKeys: string;
   readonly server: Server;
+  readonly teammateToken: string;
   readonly worker: Promise<Worker>;
 }
 
@@ -51,6 +52,8 @@ export class AccessEdge {
   // The address of each request to the Worker, in order.
   public readonly addresses: string[] = [];
   public readonly personToken: string;
+  // The token of another person of the team.
+  public readonly teammateToken: string;
   // The IDs of the versions that the Worker published, in order.
   public readonly published: string[] = [];
   // The hashes of the uploads that reached the Worker, in order.
@@ -68,6 +71,7 @@ export class AccessEdge {
     this.#ciToken = options.ciToken;
     this.#publicKeys = options.publicKeys;
     this.#server = options.server;
+    this.teammateToken = options.teammateToken;
     this.#worker = options.worker;
   }
 
@@ -88,6 +92,10 @@ export class AccessEdge {
       publicKeys,
       personToken: await signToken(address, { email: 'alice@example.com', sub: PERSON_ID }),
       server,
+      teammateToken: await signToken(address, {
+        email: 'bob@example.com',
+        sub: 'c0a8f3de-1f43-4d3c-9f1e-5c2f6f0f7b11',
+      }),
       worker: startWorker(address),
     });
 

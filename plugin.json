@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "soba",
+  "version": "0.0.0",
+  "description": "Lets an agent read the board of a product, see its states, and answer the comments of the team.",
+  "author": { "name": "Soba" },
+  "license": "MIT",
+  "keywords": ["storybook", "design", "mcp"]
+}

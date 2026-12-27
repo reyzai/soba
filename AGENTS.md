@@ -29,6 +29,7 @@ tests of what you change: `bun test <file>` in the folder of the package.
 | `apps/board/dev` | The server on one computer, with people to sign in as |
 | `apps/desktop` | The Mac app. `src` is its start page, and `src-tauri` is Rust |
 | `examples/shop` | A product with six pages, for the tests, the board on your computer and the pictures |
+| `skills/soba` | The skill that teaches an agent to use Soba. `.claude-plugin`, `plugin.json` and `mcp.json` make the repo a plugin |
 | `packages/bridge` | The messages between the board and a page in its frame. It is a Storybook addon |
 | `packages/config` | The schema of `soba.config.json` |
 | `packages/ui`, `packages/theme` | The components, and the look that the board and the start page share |

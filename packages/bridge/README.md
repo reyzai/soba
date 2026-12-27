@@ -21,6 +21,7 @@ Storybook, or in the frame of another site, it only removes the marks of the tex
 | --- | --- |
 | `.` | The messages with their schemas, and the keys of the canvas |
 | `./message-texts` | The schema of `texts.json`, and how a text splits at its variables, also for the server |
+| `./page-load` | The first message of a page and the end of its load, also for Node |
 | `./origins` | The rule for the two hostnames, also for the server |
 | `./paraglide` | The Vite plugin that marks the messages of [Paraglide](https://inlang.com/m/gerre34r/library-inlang-paraglideJs) |
 | `./preview` | The script of the page, which Storybook loads for the addon |

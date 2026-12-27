@@ -3,13 +3,16 @@ import { z } from 'zod';
 
 import type { Flow } from './flow.ts';
 
+import { config } from './config.ts';
 import { FLOWS } from './flow.ts';
 import { needsSignIn } from './needs-sign-in.ts';
-import { toSentenceCase } from './to-sentence-case.ts';
+import { StateNames } from './state-names.ts';
 
 export const PAGES_ORIGIN = toPagesOrigin(location.origin);
 
 const NOT_FOUND = 404;
+
+const names = new StateNames(config.properNames);
 
 const STORY = z.object({
   id: z.string(),
@@ -105,16 +108,6 @@ async function fetchFile(address: string): Promise<Response> {
   }
 }
 
-// The title of a story is the place of its screen in the sidebar, as in Storybook.
-function toPath(title: string, titles: readonly string[]): readonly string[] {
-  const path = title.split('/').map((name) => toSentenceCase(name));
-
-  // Storybook shortens `apps/apps` to `apps`. A screen with the title of a folder goes back into it.
-  return titles.some((other) => other.startsWith(`${title}/`))
-    ? [...path, ...path.slice(-1)]
-    : path;
-}
-
 // The hostname of the pages knows the person by a cookie, and a page of another origin sends it on request.
 export async function readJson<Schema extends z.ZodType>(
   address: string,
@@ -138,11 +131,11 @@ async function readScreens(storybook: StorybookBuild): Promise<readonly Screen[]
 
   return [...stories].map(([title, states]) => ({
     build,
-    path: toPath(title, [...stories.keys()]),
+    path: names.toPath(title, [...stories.keys()]),
     states: states.map(({ id, name, tags }) => ({
       hasPresses: tags.includes('play-fn'),
       id: `${prefix}/${id}`,
-      name: toSentenceCase(name),
+      name: names.toSentenceCase(name),
       url: `${pagesUrl}/iframe.html?viewMode=story&id=${id}`,
     })),
   }));

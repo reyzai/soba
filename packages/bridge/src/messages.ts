@@ -2,9 +2,9 @@ import { z } from 'zod';
 
 import { CANVAS_ACTIONS } from './canvas-action.ts';
 import { MESSAGE_ADDRESS, TEXT_REPLACEMENT } from './message-texts.ts';
+import { LOAD_END } from './page-load.ts';
 
-// The first message of a page. It carries the port for all the others.
-export const PAGE_OPENED = 'page-opened';
+export { PAGE_OPENED } from './page-load.ts';
 
 const PAGE_MODE = z.enum(['comment', 'full-screen', 'hand', 'interact', 'text']);
 
@@ -131,15 +131,7 @@ export const PAGE_MESSAGE = z.discriminatedUnion('type', [
   z.object({ points: ANCHOR_POINTS, type: z.literal('anchor-points') }),
   // The person pressed, typed or scrolled in the page.
   z.object({ type: z.literal('input') }),
-  z.object({
-    // The error of the story. A story that shows its state has none.
-    error: z.string().nullable(),
-    // The page marked its messages during the presses, and a press can fail because of a mark.
-    hasMarks: z.boolean().default(false),
-    // Why a press of the story failed. The page then shows a state before the one of the story.
-    pressError: z.string().nullable().default(null),
-    type: z.literal('load-end'),
-  }),
+  LOAD_END,
   z.object({ event: MIRROR_EVENT, type: z.literal('mirror') }),
   // The first one comes before `load-end`. A Storybook that was built before this message sends none.
   PAGE_HEIGHT.extend({ type: z.literal('page-height') }),

@@ -11,6 +11,8 @@ import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
+const BOARD_FOLDER = path.resolve(import.meta.dirname, '../..');
+const VITE = path.join(BOARD_FOLDER, 'node_modules/vite/bin/vite.js');
 const PUBLISH_COMMAND = path.resolve(import.meta.dirname, '../../share/publish.ts');
 const SHARE_COMMAND = fileURLToPath(import.meta.resolve('./share-branch.fixture.ts'));
 const TEXTS_COMMAND = fileURLToPath(import.meta.resolve('./text-pull-request.fixture.ts'));
@@ -77,6 +79,14 @@ export class Workspace {
     await workspace.runGit('init', '--initial-branch', branch);
 
     return workspace;
+  }
+
+  // The programs of the workspace stand before those of this computer.
+  public get environment(): Record<'PATH' | 'TMPDIR', string> {
+    return {
+      PATH: [path.join(this.#root, 'bin'), REPO_PROGRAMS, env['PATH']].join(':'),
+      TMPDIR: path.join(this.#root, 'tmp'),
+    };
   }
 
   // Answers what git prints.
@@ -277,6 +287,21 @@ export class Workspace {
     return { readLine, readLines, stop };
   }
 
+  // Runs the board of this computer with the settings of the workspace, and answers its port.
+  public async startBoard(): Promise<number> {
+    const child = this.#spawn([VITE, BOARD_FOLDER, '--port', '0'], { NO_COLOR: '1' });
+
+    for await (const line of createInterface({ input: child.stdout })) {
+      const port = /localhost:(?<port>\d+)/u.exec(line)?.groups?.['port'];
+
+      if (port !== undefined) {
+        return Number(port);
+      }
+    }
+
+    throw new Error('The board did not start.');
+  }
+
   public async remove(): Promise<void> {
     await Promise.all(
       this.#processes
@@ -296,11 +321,7 @@ export class Workspace {
   ): ChildProcessByStdio<null, Readable, Readable> {
     const child = spawn(process.execPath, args, {
       cwd: this.#root,
-      env: {
-        PATH: [path.join(this.#root, 'bin'), REPO_PROGRAMS, env['PATH']].join(':'),
-        TMPDIR: path.join(this.#root, 'tmp'),
-        ...variables,
-      },
+      env: { ...this.environment, ...variables },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 

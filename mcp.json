@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "soba": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/apps/board/share/mcp.ts"]
+    }
+  }
+}

@@ -7,6 +7,7 @@ import { REFUSAL_TEXTS } from '#src/refusal-texts.ts';
 import type { ChangeOutcome } from './message-files.ts';
 
 import { openAccessSession } from './access.ts';
+import { toBoardAddress } from './board-address.ts';
 import { BoardClient } from './board-client.ts';
 import { describeTexts } from './describe-texts.ts';
 import { writeTexts } from './message-files.ts';
@@ -140,7 +141,7 @@ class TextPullRequest {
   ): Promise<string> {
     const { address, board, branch, title } = this.#options;
     const files = new Set(edits.map(({ file }) => file));
-    const boardUrl = `${address}/?board=${encodeURIComponent(board)}`;
+    const boardUrl = toBoardAddress(address, board);
     const description = await describeTexts(edits, { boardUrl, root });
 
     await this.#installPackages(root);

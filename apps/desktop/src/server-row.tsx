@@ -19,6 +19,13 @@ function describeStatus(server: Server, status: ServerStatus): string {
   return status === 'unreachable' && isLocal ? 'Not running' : STATUS_TEXTS[status];
 }
 
+const LONGEST_HOST = 32;
+
+/** Cuts a long host at its start, because its end names its owner. */
+function shortenHost(host: string): string {
+  return host.length > LONGEST_HOST ? `…${host.slice(1 - LONGEST_HOST)}` : host;
+}
+
 interface ServerRowProps {
   readonly drag: RowDragHandlers;
   readonly onPick: () => void;
@@ -59,12 +66,12 @@ export function ServerRow({
           <span className="truncate text-sm font-medium">{server.name}</span>
         )}
 
-        {/* The end of a host names its owner. From right to left, a long one loses its start instead. */}
+        {/* When it is still too wide, it runs over the left edge. */}
         <span
-          className="truncate text-xs text-text-quiet first:text-sm first:font-medium first:text-text"
-          dir="rtl"
+          className="flex justify-end overflow-clip text-xs text-text-quiet first:text-sm first:font-medium first:text-text"
+          title={host}
         >
-          <bdi dir="ltr">{host}</bdi>
+          <span className="mr-auto whitespace-nowrap">{shortenHost(host)}</span>
         </span>
       </span>
 

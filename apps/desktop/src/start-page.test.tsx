@@ -96,6 +96,20 @@ it('shows the host once when the server has no name yet', () => {
   expect(screen.getAllByText('design.example.com')).toHaveLength(1);
 });
 
+it('shows the end of a host that is too long for its row', () => {
+  const host = 'design.acme.com.boards-of-the-design-team.sign-in.example.com';
+
+  installShell();
+
+  render(
+    <StartPage
+      start={{ ...START, servers: [{ ...TEAM, address: `https://${host}/`, name: host }] }}
+    />,
+  );
+
+  expect(screen.getByText('…design-team.sign-in.example.com')).toBeDefined();
+});
+
 it('opens the last place of the picked server', async () => {
   const invocations = installShell();
 

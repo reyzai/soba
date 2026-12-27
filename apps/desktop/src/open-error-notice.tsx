@@ -31,18 +31,30 @@ export function OpenErrorNotice({
   const isOnline = useIsOnline();
   const { action, command, text, title } = describeOpenError(error, server, isOnline);
 
+  // A removal is never the default button.
+  const isRemoval = action === 'remove';
+
+  const actionButton = (
+    <PushButton
+      isDefault={!isRemoval}
+      isDestructive={isRemoval}
+      onPress={() => {
+        onAction(action);
+      }}
+    >
+      {ACTION_LABELS[action]}
+    </PushButton>
+  );
+
   return (
     <Notice command={command} text={text} title={title}>
-      <PushButton
-        isDefault
-        onPress={() => {
-          onAction(action);
-        }}
-      >
-        {ACTION_LABELS[action]}
+      {!isRemoval && actionButton}
+
+      <PushButton isDefault={isRemoval} onPress={onLeave}>
+        Show All Servers
       </PushButton>
 
-      <PushButton onPress={onLeave}>Show All Servers</PushButton>
+      {isRemoval && actionButton}
     </Notice>
   );
 }

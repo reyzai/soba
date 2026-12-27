@@ -54,7 +54,7 @@ export function ServerForm({
           autoCapitalize="off"
           autoComplete="off"
           autoCorrect="off"
-          className="h-8 w-full rounded-lg bg-raised px-2.5 text-body font-normal text-text shadow-raised -outline-offset-1 outline-accent-ring placeholder:text-text-quiet/70 focus:outline-2 aria-invalid:outline-destructive"
+          className="h-8 w-full rounded-lg bg-raised px-2.5 text-body font-normal text-text shadow-raised -outline-offset-1 outline-accent-ring placeholder:text-text-quiet/70 focus:outline-2 aria-invalid:outline-2 aria-invalid:outline-destructive"
           maxLength={maxLength}
           onChange={(event) => {
             onChange(event.target.value);

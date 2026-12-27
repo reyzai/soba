@@ -1,0 +1,28 @@
+diff --git a/lib/fetch/Fetch.js b/lib/fetch/Fetch.js
+index 31208bf9846355ae4ce0840540a3d19ee9b5272c..09ce8235784084643f9532a5129cb6165af8d2e4 100644
+--- a/lib/fetch/Fetch.js
++++ b/lib/fetch/Fetch.js
+@@ -535,6 +535,10 @@ export default class Fetch {
+      * @param error Error.
+      */
+     onError(error) {
++        // An aborted request already settled. Its destroyed socket then reports a hang up, which a browser never prints.
++        if (this.request[PropertySymbol.aborted]) {
++            return;
++        }
+         this.finalizeRequest();
+         this.#browserFrame.page.console.error(error);
+         this.reject(new this.#window.DOMException(`Failed to execute "fetch()" on "Window" with URL "${this.request.url}": ${error.message}`, DOMExceptionNameEnum.networkError));
+diff --git a/lib/nodes/html-form-element/HTMLFormElement.js b/lib/nodes/html-form-element/HTMLFormElement.js
+index cff46aabe4b5f2694b08861a6a905ce853231048..c6ce67b823be11d717b1581086928a10636ee84a 100644
+--- a/lib/nodes/html-form-element/HTMLFormElement.js
++++ b/lib/nodes/html-form-element/HTMLFormElement.js
+@@ -357,7 +357,7 @@ export default class HTMLFormElement extends HTMLElement {
+             const event = new SubmitEvent('submit', {
+                 bubbles: true,
+                 cancelable: true,
+-                submitter: submitter || this[PropertySymbol.proxy]
++                submitter: submitter || null
+             });
+             this.dispatchEvent(event);
+             if (!event.defaultPrevented) {

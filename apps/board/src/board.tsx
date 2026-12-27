@@ -1,0 +1,112 @@
+import type { JSX } from 'react';
+
+import { SidebarInset } from '@soba/ui/components/ui/sidebar';
+import { ReactFlowProvider } from '@xyflow/react';
+import { useRef } from 'react';
+
+import type { PublishedBoard } from '#server/published-board.ts';
+
+import type { WatchStories } from './use-stories.ts';
+
+import { BoardDialogs } from './board-dialogs.tsx';
+import { BoardHeader } from './board-header.tsx';
+import { BoardLayout } from './board-layout.tsx';
+import { BoardProvider } from './board-provider.tsx';
+import { BoardSidebar } from './board-sidebar.tsx';
+import { CommentList } from './comment-list.tsx';
+import { EmptyBoard } from './empty-board.tsx';
+import { FollowLayer } from './follow-layer.tsx';
+import { MenuCommands } from './menu-commands.tsx';
+import { closeCommentList, useIsCommentListOpen } from './open-comment-list.ts';
+import { FLOWS_TITLE, toPlaceHref } from './place.ts';
+import { StateCanvas } from './state-canvas.tsx';
+import { useDraftGuard } from './use-draft-guard.ts';
+import { useOpenCanvas } from './use-open-canvas.ts';
+import { useStateChanges } from './use-state-changes.ts';
+import { useStories } from './use-stories.ts';
+import { useView } from './use-view.ts';
+
+interface BoardProps {
+  // The boards of the server. A board with no server has none.
+  readonly boards: readonly PublishedBoard[];
+  readonly openBoard: string | undefined;
+  readonly watchStories: WatchStories;
+}
+
+export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Element {
+  const stories = useStories(watchStories);
+  const screens = stories?.screens ?? [];
+  const { changeView, resetView, view } = useView();
+  const main = useRef<HTMLElement>(null);
+  const isCommentListOpen = useIsCommentListOpen();
+  const { changes, haveChangesFailed } = useStateChanges(stories);
+  const { canvas, pickedState, screen } = useOpenCanvas({ changes, stories, view });
+
+  useDraftGuard();
+
+  if (stories === undefined || screen === undefined || canvas === undefined) {
+    return <EmptyBoard hasServer={openBoard !== undefined} stories={stories} />;
+  }
+
+  return (
+    <BoardProvider
+      changes={changes}
+      changeView={changeView}
+      haveChangesFailed={haveChangesFailed}
+      openBoard={openBoard}
+      resetView={resetView}
+      view={view}
+    >
+      <BoardLayout
+        onSkip={() => {
+          main.current?.focus();
+        }}
+      >
+        <BoardSidebar
+          openFlow={canvas.addressFlow}
+          openScreen={screen}
+          pickedState={pickedState}
+          stories={stories}
+        />
+
+        <SidebarInset className="min-w-0 overflow-clip bg-panel md:rounded-panel! md:shadow-panel!">
+          <div className="@container/header shrink-0">
+            <BoardHeader
+              boards={boards}
+              sideBySide={canvas.sideBySide}
+              path={canvas.addressFlow === null ? screen.path : [FLOWS_TITLE, canvas.addressFlow]}
+              state={pickedState}
+              stateHref={
+                screens.includes(screen)
+                  ? toPlaceHref({
+                      flow: canvas.addressFlow,
+                      screen: canvas.screen,
+                      sideBySide: null,
+                      state: pickedState,
+                    })
+                  : null
+              }
+            />
+          </div>
+
+          {/* `clip` leaves nothing to scroll, so a focus in a story never moves the canvas. */}
+          <div className="flex min-h-0 flex-1">
+            <main className="min-w-0 flex-1 overflow-clip outline-none" ref={main} tabIndex={-1}>
+              <ReactFlowProvider key={canvas.name}>
+                <StateCanvas canvas={canvas} view={view} />
+              </ReactFlowProvider>
+            </main>
+
+            {isCommentListOpen && (
+              <CommentList canvas={canvas} screens={screens} onClose={closeCommentList} />
+            )}
+          </div>
+        </SidebarInset>
+
+        <FollowLayer />
+        <BoardDialogs stories={stories} />
+        <MenuCommands />
+      </BoardLayout>
+    </BoardProvider>
+  );
+}

@@ -1,0 +1,33 @@
+/* The board in the Mac app, on the material of the window. The app sets `data-desktop-app` and the size of
+   the title bar. A browser sets neither, so nothing here applies there. */
+
+@layer base {
+  html {
+    --titlebar-row: 2.25rem;
+    --titlebar-start: 0.5rem;
+  }
+}
+
+html[data-desktop-app='macos'] {
+  /* Both sizes are 0 while the window fills the screen. */
+  --titlebar-row: max(2.25rem, var(--titlebar-area-height));
+  --titlebar-start: max(0.5rem, var(--titlebar-area-x));
+
+  /* The material of the window shows. In the dark, a white window behind it makes it a middle grey. It is
+     dimmed there, so white text keeps its contrast. The strongest tint still lets some of it through. */
+  body {
+    --dim: transparent;
+    --glass-tint: color-mix(in srgb, var(--tint-window) 85%, transparent);
+
+    background: color-mix(in srgb, var(--dim), var(--glass-tint) var(--tint));
+
+    @media (prefers-color-scheme: dark) {
+      --dim: rgb(0 0 0 / 20%);
+    }
+  }
+
+  /* The toggle of the sidebar stands in front of the title while the sidebar is closed. */
+  [data-slot='sidebar'][data-state='collapsed'] ~ [data-slot='sidebar-inset'] {
+    --title-shift: calc(var(--titlebar-start) + 1rem);
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.react.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "types": ["node", "vite/client"]
+  },
+  "include": ["scripts", "src", "src-tauri/scripts", "test", "vite.config.ts"]
+}

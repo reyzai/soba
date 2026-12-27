@@ -1,0 +1,385 @@
+import type { Catalogs } from '@soba/bridge/message-texts';
+
+import { CATALOGS, dropPrototype, TEXTS_FILE } from '@soba/bridge/message-texts';
+import { DurableObject } from 'cloudflare:workers';
+
+import type { Identity } from '#server/identity.ts';
+import type { Publication } from '#server/publication.ts';
+import type { TextEditOutcome } from '#server/text-edit-store.ts';
+import type { Editor, PullRequestReport, TextDraft, TextEdit } from '#server/text-edit.ts';
+import type { CommentAddress, DeletionOutcome, ThreadOutcome } from '#server/thread-store.ts';
+import type {
+  Author,
+  ReplyDraft,
+  ThreadDraft,
+  ThreadPage,
+  ThreadQuery,
+  ThreadStatus,
+} from '#server/thread.ts';
+import type { PublishOutcome, Upload, UploadOutcome } from '#server/version-store.ts';
+import type { CreatedVersion, Manifest } from '#server/version.ts';
+
+import { addBoardToList, removeBoardFromList } from '#server/board-list.ts';
+import { verifyAccessToken } from '#server/identity.ts';
+import { InUseMark } from '#server/in-use-mark.ts';
+import { LastUse } from '#server/last-use.ts';
+import { migrate } from '#server/migrations.ts';
+import { Room } from '#server/room.ts';
+import { TextEditStore } from '#server/text-edit-store.ts';
+import { ThreadStore } from '#server/thread-store.ts';
+import { VersionStore } from '#server/version-store.ts';
+
+const SWITCHING_PROTOCOLS = 101;
+const UNAUTHORIZED = 401;
+
+const ROOM_CHECK_MS = 60_000;
+
+// Somebody who loads the page again leaves the board for a moment.
+const ARRIVAL_DELAY_MS = 5000;
+
+// Five minutes.
+const NEXT_TRY_MS = 300_000;
+
+export class Board extends DurableObject<Env> {
+  // The Worker reaches a board by its name alone, so the ID always carries it.
+  readonly #name = this.ctx.id.name ?? '';
+  readonly #inUseMark = new InUseMark(this.ctx.storage, this.env.STORIES, this.#name);
+  readonly #lastUse = new LastUse(this.ctx.storage, this.#name);
+  readonly #room: Room;
+  readonly #textEdits: TextEditStore;
+  readonly #threads: ThreadStore;
+  readonly #versions: VersionStore;
+
+  public constructor(state: DurableObjectState, env: Env) {
+    super(state, env);
+
+    migrate(state.storage.sql);
+    this.#textEdits = new TextEditStore(state.storage.sql);
+    this.#threads = new ThreadStore(state.storage.sql);
+    this.#versions = new VersionStore(state.storage, env.STORIES, this.#name);
+    this.#room = new Room(state, this.#threads);
+  }
+
+  public async createVersion(manifest: Manifest): Promise<CreatedVersion> {
+    const version = this.#versions.createVersion(manifest);
+
+    await this.#scheduleAlarm();
+
+    return version;
+  }
+
+  public startUpload(hash: string): Upload | undefined {
+    return this.#versions.startUpload(hash);
+  }
+
+  public async completeUpload(hash: string, generation: string): Promise<UploadOutcome> {
+    return this.ctx.blockConcurrencyWhile(async () =>
+      this.#versions.completeUpload(hash, generation),
+    );
+  }
+
+  public findFileKey(versionId: string, path: string): string | undefined {
+    return this.#versions.findFileKey(versionId, path);
+  }
+
+  public async publishVersion(
+    id: string,
+    publisher: Identity,
+    publication: Publication,
+  ): Promise<PublishOutcome> {
+    // The list of boards is in R2. No deletion runs between the version and its entry there.
+    const outcome = await this.ctx.blockConcurrencyWhile(async () =>
+      this.#publishAndList(id, publisher, publication),
+    );
+
+    await this.#scheduleAlarm();
+    await this.#settleTexts();
+
+    return outcome;
+  }
+
+  // A live board of the time before the last use was kept has none, and would stay for ever.
+  public async startRetention(): Promise<void> {
+    if (this.#lastUse.readExpiry() === undefined) {
+      this.#saveLastUse();
+      await this.#scheduleAlarm();
+    }
+  }
+
+  public hasVersion(id: string): boolean {
+    return this.#versions.hasVersion(id);
+  }
+
+  public readCurrentVersion(): string | undefined {
+    return this.#versions.readCurrentVersion();
+  }
+
+  public findPreviousVersion(id: string): string | undefined {
+    return this.#versions.findPreviousVersion(id);
+  }
+
+  public listThreads(query: ThreadQuery): ThreadPage {
+    return this.#threads.listThreads(query);
+  }
+
+  // A board without a version is new or deleted, so a page that stays open adds nothing to it.
+  public async createThread(draft: ThreadDraft, author: Author): Promise<ThreadOutcome> {
+    if (this.#versions.readCurrentVersion() === undefined) {
+      return { error: 'UNKNOWN_BOARD' };
+    }
+
+    const outcome = this.#announceOutcome(this.#threads.createThread(draft, author));
+
+    await this.#scheduleAlarm();
+
+    return outcome;
+  }
+
+  public async addReply(
+    threadId: number,
+    draft: ReplyDraft,
+    author: Author,
+  ): Promise<ThreadOutcome> {
+    const outcome = this.#announceOutcome(this.#threads.addReply(threadId, draft, author));
+
+    await this.#scheduleAlarm();
+
+    return outcome;
+  }
+
+  public setThreadStatus(threadId: number, status: ThreadStatus): ThreadOutcome {
+    return this.#announceOutcome(this.#threads.setStatus(threadId, status));
+  }
+
+  public editComment(address: CommentAddress, text: string, personId: string): ThreadOutcome {
+    return this.#announceOutcome(this.#threads.editComment(address, text, personId));
+  }
+
+  public deleteComment(address: CommentAddress, personId: string): DeletionOutcome {
+    const outcome = this.#threads.deleteComment(address, personId);
+
+    if ('error' in outcome) {
+      return outcome;
+    }
+
+    if (outcome.thread === null) {
+      this.#room.announce({ id: address.threadId, type: 'thread-deleted' });
+
+      return outcome;
+    }
+
+    return this.#announceOutcome({ thread: outcome.thread });
+  }
+
+  // The person has to hold the lock of the message.
+  public async saveTexts(draft: TextDraft, person: Editor): Promise<TextEditOutcome> {
+    const version = this.#versions.readCurrentVersion();
+
+    if (version === undefined) {
+      return { error: 'UNKNOWN_BOARD' };
+    }
+
+    const catalogs = await this.#readCatalogs(version);
+
+    if (!this.#room.hasTextLock(draft, person.id)) {
+      return { error: 'LOCK_LOST' };
+    }
+
+    const outcome = this.#announceTexts(this.#textEdits.saveTexts(draft, person, catalogs));
+
+    if ('edits' in outcome) {
+      this.#room.endTextLock(draft.lockId);
+    }
+
+    return outcome;
+  }
+
+  public publishTexts(ids: readonly number[], person: Editor): TextEditOutcome {
+    return this.#announceTexts(this.#textEdits.publishEdits(ids, person));
+  }
+
+  public listTexts(): readonly TextEdit[] {
+    return this.#textEdits.listEdits();
+  }
+
+  public takeReport(report: PullRequestReport): TextEditOutcome {
+    return this.#announceTexts(this.#textEdits.takeReport(report));
+  }
+
+  public dropText(id: number): TextEditOutcome {
+    return this.#announceTexts(this.#textEdits.dropEdit(id));
+  }
+
+  public async delete(): Promise<void> {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      await removeBoardFromList(this.env.STORIES, this.#name);
+      this.#versions.expireVersions();
+    });
+
+    this.#lastUse.delete();
+    this.#room.close();
+    this.#textEdits.deleteEdits();
+    this.#threads.deleteThreads();
+    // A clean-up that breaks off starts again at this alarm.
+    await this.#scheduleAlarm();
+    await this.#deleteExpiredVersions();
+  }
+
+  // Opens a socket for the person of the token. The Worker passes the request on as it came.
+  public override async fetch(request: Request): Promise<Response> {
+    const identity = await verifyAccessToken(request);
+
+    if (identity?.kind !== 'person') {
+      return Response.json({ error: 'UNAUTHENTICATED' }, { status: UNAUTHORIZED });
+    }
+
+    const webSocket = this.#room.join(identity, {
+      textEdits: this.#textEdits.listEdits(),
+      version: this.#versions.readCurrentVersion() ?? null,
+    });
+
+    this.#saveLastUse();
+    await this.#scheduleAlarm();
+
+    return new Response(null, { status: SWITCHING_PROTOCOLS, webSocket });
+  }
+
+  public override webSocketMessage(socket: WebSocket, frame: ArrayBuffer | string): void {
+    this.#room.receive(socket, frame);
+  }
+
+  public override webSocketClose(socket: WebSocket): void {
+    this.#room.leave(socket);
+  }
+
+  public override webSocketError(socket: WebSocket): void {
+    this.#room.leave(socket);
+  }
+
+  public override async alarm(): Promise<void> {
+    // A failure of R2 ends the jobs below, and the runtime tries them again six times at most.
+    await this.ctx.storage.setAlarm(Date.now() + NEXT_TRY_MS);
+
+    // So the last use is the end of a visit too.
+    if (!this.#room.isEmpty()) {
+      this.#saveLastUse();
+    }
+
+    this.#room.dropExpiredMembers();
+    this.#room.dropSilentMembers();
+    this.#room.dropExpiredTextLocks();
+    this.#threads.deleteExpiredRequests();
+    await this.#inUseMark.save(!this.#room.isEmpty());
+
+    if ((this.#lastUse.readExpiry() ?? Infinity) <= Date.now()) {
+      await this.delete();
+    }
+
+    await this.#deleteExpiredVersions();
+
+    const next = this.#findNextAlarm();
+
+    await (next === Infinity ? this.ctx.storage.deleteAlarm() : this.ctx.storage.setAlarm(next));
+  }
+
+  async #publishAndList(
+    id: string,
+    publisher: Identity,
+    publication: Publication,
+  ): Promise<PublishOutcome> {
+    const previousId = this.#versions.readCurrentVersion();
+    const outcome = this.#versions.publishVersion(id);
+
+    if (outcome !== 'published') {
+      return outcome;
+    }
+
+    if (id !== previousId) {
+      this.#room.announce({ id, type: 'version' });
+    }
+
+    this.#lastUse.save();
+    await addBoardToList(this.env.STORIES, this.#name, { ...publication, publisher, version: id });
+
+    return outcome;
+  }
+
+  #announceOutcome(outcome: ThreadOutcome): ThreadOutcome {
+    if ('thread' in outcome) {
+      this.#room.announce({ thread: outcome.thread, type: 'thread' });
+    }
+
+    return outcome;
+  }
+
+  #announceTexts(outcome: TextEditOutcome): TextEditOutcome {
+    if ('edits' in outcome) {
+      this.#room.announce({ edits: [...outcome.edits], type: 'text-edits' });
+    }
+
+    return outcome;
+  }
+
+  // The messages of every Storybook of the version. One without the plugin has none.
+  async #readCatalogs(versionId: string): Promise<Catalogs> {
+    const keys = this.#versions.listFileKeys(versionId, TEXTS_FILE);
+
+    const files = await Promise.all(
+      keys.map(async (key) => {
+        const file = await this.env.STORIES.get(key);
+
+        return CATALOGS.safeParse(await file?.json()).data ?? {};
+      }),
+    );
+
+    return dropPrototype(Object.fromEntries(files.flatMap((catalogs) => Object.entries(catalogs))));
+  }
+
+  async #settleTexts(): Promise<void> {
+    const version = this.#versions.readCurrentVersion();
+
+    if (version === undefined || this.#textEdits.listEdits().length === 0) {
+      return;
+    }
+
+    this.#announceTexts(this.#textEdits.settleEdits(await this.#readCatalogs(version)));
+  }
+
+  // A board without a version has nothing to keep, such as a deleted one that somebody opens.
+  #saveLastUse(): void {
+    if (this.#versions.readCurrentVersion() !== undefined) {
+      this.#lastUse.save();
+    }
+  }
+
+  async #deleteExpiredVersions(): Promise<void> {
+    await this.ctx.blockConcurrencyWhile(async () => this.#versions.deleteExpiredVersions());
+  }
+
+  // A board has one alarm for all jobs. An alarm that finds nothing to do sets the next one.
+  async #scheduleAlarm(): Promise<void> {
+    const next = this.#findNextAlarm();
+    const current = await this.ctx.storage.getAlarm();
+
+    if (next < (current ?? Infinity)) {
+      await this.ctx.storage.setAlarm(next);
+    }
+  }
+
+  #findNextAlarm(): number {
+    return Math.min(
+      this.#findNextRoomCheck(),
+      this.#lastUse.readExpiry() ?? Infinity,
+      this.#threads.readNextRequestExpiry() ?? Infinity,
+      this.#versions.readNextVersionExpiry() ?? Infinity,
+    );
+  }
+
+  #findNextRoomCheck(): number {
+    if (this.#inUseMark.isSet) {
+      return Date.now() + ROOM_CHECK_MS;
+    }
+
+    return this.#room.isEmpty() ? Infinity : Date.now() + ARRIVAL_DELAY_MS;
+  }
+}

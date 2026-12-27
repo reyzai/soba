@@ -1,0 +1,315 @@
+import type { ChildProcess, ChildProcessByStdio } from 'node:child_process';
+import type { Readable } from 'node:stream';
+
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { env } from 'node:process';
+import { createInterface } from 'node:readline';
+import { text } from 'node:stream/consumers';
+import { fileURLToPath } from 'node:url';
+
+const PUBLISH_COMMAND = path.resolve(import.meta.dirname, '../../share/publish.ts');
+const SHARE_COMMAND = fileURLToPath(import.meta.resolve('./share-branch.fixture.ts'));
+const TEXTS_COMMAND = fileURLToPath(import.meta.resolve('./text-pull-request.fixture.ts'));
+const REPO_PROGRAMS = path.resolve(import.meta.dirname, '../../../../node_modules/.bin');
+const EXECUTABLE = 0o755;
+
+// A page with the word `endless` gives a build that ends only when somebody stops it.
+const BUILD = [
+  'echo $$ > ../../build.pid',
+  '! grep -q broken page.js',
+  'if grep -q endless page.js; then tail -f /dev/null; fi',
+  'mkdir -p "$OUTPUT_DIR/storybook-next"',
+  'cp page.js "$OUTPUT_DIR/storybook-next/"',
+  'echo "<html></html>" > "$OUTPUT_DIR/storybook-next/iframe.html"',
+  'rm -rf "$OUTPUT_DIR/storybook-static"',
+  'mv "$OUTPUT_DIR/storybook-next" "$OUTPUT_DIR/storybook-static"',
+].join(' && ');
+
+const APP = { scripts: { 'storybook:build': BUILD }, version: '0.0.0' };
+const REPO = { packageManager: 'npm@11.0.0', private: true, workspaces: ['apps/*'] };
+
+const TURBO = {
+  agentGuidance: false,
+  tasks: { 'storybook:build': { cache: false, passThroughEnv: ['OUTPUT_DIR'] } },
+};
+
+const IGNORED_FILES = '.turbo\nbin\nbuild.pid\nreports\nstorybook-*\ntmp\n';
+
+export interface CommandResult {
+  readonly code: number | null;
+  // What the command printed, on both streams.
+  readonly output: string;
+}
+
+interface TextsCommand {
+  readonly address: string;
+  readonly board: string;
+  // The program and its arguments that install the packages.
+  readonly install: readonly string[];
+}
+
+export interface WatchingCommand {
+  readonly readLine: () => Promise<string>;
+  readonly readLines: (words: string) => Promise<string>;
+  // Sends the signal of `kill`, and waits for the end.
+  readonly stop: () => Promise<void>;
+}
+
+// A git repo with the builds of two Storybooks, and with a `cloudflared` of the person's computer.
+export class Workspace {
+  readonly #processes: ChildProcess[] = [];
+  readonly #root: string;
+
+  private constructor(root: string) {
+    this.#root = root;
+  }
+
+  public static async create(branch: string): Promise<Workspace> {
+    const root = await mkdtemp(path.join(tmpdir(), 'soba-share-'));
+    const workspace = new Workspace(root);
+
+    await mkdir(path.join(root, 'tmp'));
+    await workspace.signOut();
+    await workspace.runGit('init', '--initial-branch', branch);
+
+    return workspace;
+  }
+
+  // Answers what git prints.
+  public async runGit(...args: readonly string[]): Promise<string> {
+    const git = spawn('git', args, { cwd: this.#root, stdio: ['ignore', 'pipe', 'ignore'] });
+    const [output] = await Promise.all([text(git.stdout), once(git, 'close')]);
+
+    return output;
+  }
+
+  // Checks out a commit in place of the branch.
+  public async leaveBranch(): Promise<void> {
+    const author = ['-c', 'user.name=Alice', '-c', 'user.email=alice@example.com'];
+
+    await this.runGit(...author, 'commit', '--no-gpg-sign', '--allow-empty', '--message', 'Start');
+    await this.runGit('switch', '--detach');
+  }
+
+  // Builds aside and renames, so a complete folder appears at once.
+  public async build(name: string, files: Readonly<Record<string, string>>): Promise<void> {
+    const folder = path.join(this.#root, name);
+    const next = `${folder}-next`;
+    const entries = Object.entries({ 'iframe.html': '<html></html>', ...files });
+
+    await Promise.all(
+      entries.map(async ([file, content]) => {
+        await mkdir(path.dirname(path.join(next, file)), { recursive: true });
+        await writeFile(path.join(next, file), content);
+      }),
+    );
+
+    await rm(folder, { force: true, recursive: true });
+    await rename(next, folder);
+  }
+
+  // Writes into the folder of the last build, as a build in place does, one file after the other.
+  public async writeInPlace(name: string, file: string, content: string): Promise<void> {
+    await writeFile(path.join(this.#root, name, file), content);
+  }
+
+  public async writeFiles(files: Readonly<Record<string, string>>): Promise<void> {
+    await Promise.all(
+      Object.entries(files).map(async ([file, content]) => {
+        await mkdir(path.dirname(path.join(this.#root, file)), { recursive: true });
+        await writeFile(path.join(this.#root, file), content);
+      }),
+    );
+  }
+
+  // A shell script that stands in for a program of the person's computer.
+  public async writeProgram(file: string, script: string): Promise<void> {
+    await this.writeFiles({ [file]: `#!/bin/sh\n${script}\n` });
+    await chmod(this.toPath(file), EXECUTABLE);
+  }
+
+  public toPath(file: string): string {
+    return path.join(this.#root, file);
+  }
+
+  public async signIn(address: string, token: string): Promise<void> {
+    await this.#writeCloudflared(
+      `[ "$*" = "access token -app=${address}" ] && echo "${token}" || exit 1`,
+    );
+  }
+
+  // Like the real one, the login prints the token.
+  public async signInOnLogin(address: string, token: string): Promise<void> {
+    await this.#writeCloudflared(
+      [
+        'case "$*" in',
+        `"access login --quiet ${address}") touch "$0.token"; echo "${token}" ;;`,
+        `"access token -app=${address}") [ -f "$0.token" ] && echo "${token}" || exit 1 ;;`,
+        '*) exit 1 ;;',
+        'esac',
+      ].join('\n'),
+    );
+  }
+
+  // The person switches the branch while the command asks for the token after a build. The first
+  // question for the token comes before it.
+  public async switchDuringSignIn(address: string, token: string, branch: string): Promise<void> {
+    await this.#writeCloudflared(
+      [
+        'echo call >> "$0.calls"',
+        `[ $(wc -l < "$0.calls") -ne 2 ] || git switch --quiet --orphan ${branch}`,
+        `[ "$*" = "access token -app=${address}" ] && echo "${token}" || exit 1`,
+      ].join('\n'),
+    );
+  }
+
+  public async signOut(): Promise<void> {
+    await this.#writeCloudflared(
+      'echo "Unable to find token for provided application." >&2; exit 1',
+    );
+  }
+
+  public async run(
+    args: readonly string[],
+    variables: Readonly<Record<string, string>> = {},
+  ): Promise<CommandResult> {
+    return this.#runCommand([PUBLISH_COMMAND, ...args], variables);
+  }
+
+  // Opens the pull request for the published texts of a board.
+  public async runTexts({ address, board, install }: TextsCommand): Promise<CommandResult> {
+    return this.#runCommand([TEXTS_COMMAND, address, board, ...install]);
+  }
+
+  public startTexts({ address, board, install }: TextsCommand): WatchingCommand {
+    return this.#watchLines([TEXTS_COMMAND, address, board, ...install]);
+  }
+
+  async #runCommand(
+    args: readonly string[],
+    variables: Readonly<Record<string, string>> = {},
+  ): Promise<CommandResult> {
+    const child = this.#spawn(args, variables);
+
+    const [stdout, stderr] = await Promise.all([
+      text(child.stdout),
+      text(child.stderr),
+      once(child, 'close'),
+    ]);
+
+    return { code: child.exitCode, output: `${stdout}${stderr}` };
+  }
+
+  public watch(args: readonly string[]): WatchingCommand {
+    return this.#watchLines([PUBLISH_COMMAND, '--watch', ...args]);
+  }
+
+  // Adds an app whose Storybook is a copy of its one source file.
+  public async addApp(name: string, page: string): Promise<void> {
+    const folder = path.join(this.#root, 'apps', name);
+
+    await mkdir(folder, { recursive: true });
+
+    await Promise.all([
+      this.savePage(name, page),
+      writeFile(path.join(folder, 'package.json'), JSON.stringify({ ...APP, name })),
+      writeFile(path.join(this.#root, '.gitignore'), IGNORED_FILES),
+      writeFile(path.join(this.#root, 'package.json'), JSON.stringify(REPO)),
+      writeFile(path.join(this.#root, 'turbo.json'), JSON.stringify(TURBO)),
+    ]);
+  }
+
+  public async savePage(name: string, page: string): Promise<void> {
+    await writeFile(path.join(this.#root, 'apps', name, 'page.js'), page);
+  }
+
+  public toAppFolder(name: string): string {
+    return path.join(this.#root, 'apps', name);
+  }
+
+  // The process of the last build.
+  public async readBuildPid(): Promise<number> {
+    return Number(await readFile(path.join(this.#root, 'build.pid'), 'utf-8'));
+  }
+
+  // Where the command works while it runs.
+  public async listOutputFolders(): Promise<string[]> {
+    const names = await readdir(path.join(this.#root, 'tmp'));
+
+    return names.filter((name) => name.startsWith('soba-'));
+  }
+
+  public startSharing(address: string, ...apps: readonly string[]): WatchingCommand {
+    return this.#watchLines([SHARE_COMMAND, address, ...apps]);
+  }
+
+  #watchLines(args: readonly string[]): WatchingCommand {
+    const child = this.#spawn(args);
+    const lines = createInterface({ input: child.stderr });
+    const iterator = lines[Symbol.asyncIterator]();
+
+    async function readLine(): Promise<string> {
+      const line = await iterator.next();
+
+      return line.done === true ? 'The command ended.' : line.value;
+    }
+
+    // Answers the lines up to the first one with the text.
+    async function readLines(words: string): Promise<string> {
+      const line = await readLine();
+
+      if (line.includes(words) || line === 'The command ended.') {
+        return line;
+      }
+
+      return `${line}\n${await readLines(words)}`;
+    }
+
+    async function stop(): Promise<void> {
+      child.kill();
+      await once(child, 'close');
+    }
+
+    return { readLine, readLines, stop };
+  }
+
+  public async remove(): Promise<void> {
+    await Promise.all(
+      this.#processes
+        .filter(({ exitCode, signalCode }) => exitCode === null && signalCode === null)
+        .map(async (child) => {
+          child.kill();
+          await once(child, 'close');
+        }),
+    );
+
+    await rm(this.#root, { force: true, recursive: true });
+  }
+
+  #spawn(
+    args: readonly string[],
+    variables: Readonly<Record<string, string>> = {},
+  ): ChildProcessByStdio<null, Readable, Readable> {
+    const child = spawn(process.execPath, args, {
+      cwd: this.#root,
+      env: {
+        PATH: [path.join(this.#root, 'bin'), REPO_PROGRAMS, env['PATH']].join(':'),
+        TMPDIR: path.join(this.#root, 'tmp'),
+        ...variables,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    this.#processes.push(child);
+
+    return child;
+  }
+
+  async #writeCloudflared(script: string): Promise<void> {
+    await this.writeProgram('bin/cloudflared', script);
+  }
+}

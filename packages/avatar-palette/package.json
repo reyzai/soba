@@ -1,0 +1,22 @@
+{
+  "name": "@soba/avatar-palette",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The avatar palettes, and the pick of one palette from an id.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "codegen": "node scripts/generate-avatar-palettes.ts"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.0"
+  },
+  "devDependencies": {
+    "@types/culori": "4.0.1",
+    "@types/node": "catalog:",
+    "culori": "4.0.2"
+  }
+}

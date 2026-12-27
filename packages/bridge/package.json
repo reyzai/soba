@@ -1,0 +1,35 @@
+{
+  "name": "@soba/bridge",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The messages between the board of Soba and the Storybook pages in its frames.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./message-texts": "./src/message-texts.ts",
+    "./origins": "./src/origins.ts",
+    "./paraglide": "./src/paraglide.ts",
+    "./preview": "./src/preview.ts"
+  },
+  "scripts": {
+    "test": "bun test --parallel"
+  },
+  "dependencies": {
+    "@medv/finder": "4.0.2",
+    "@rrweb/record": "2.4.2",
+    "@rrweb/replay": "2.4.2",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@soba/test-config": "workspace:*",
+    "@types/node": "catalog:",
+    "happy-dom": "catalog:",
+    "storybook": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "storybook": "^10.0.0"
+  }
+}

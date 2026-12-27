@@ -1,0 +1,47 @@
+[install]
+exact = true
+linker = "isolated"
+# Three days. A bad release is usually found and removed by then.
+minimumReleaseAge = 259200
+
+[fmt]
+printWidth = 100
+semi = true
+singleQuote = true
+sortPackageJson = true
+ignorePatterns = ["**/*.md", "**/*.gen.ts", "apps/*/worker-configuration.d.ts", "bun.lock"]
+
+[fmt.sortImports]
+groups = [
+  "type-import",
+  ["value-builtin", "value-external"],
+  "type-internal",
+  "value-internal",
+  ["type-parent", "type-sibling", "type-index"],
+  ["value-parent", "value-sibling", "value-index"],
+  "unknown",
+]
+
+[fmt.sortTailwindcss]
+stylesheet = "apps/board/src/app.css"
+functions = ["cn", "clsx", "cva", "tv", "twMerge"]
+
+[[fmt.overrides]]
+files = ["apps/desktop/**"]
+options = { sortTailwindcss = { stylesheet = "apps/desktop/src/app.css", functions = [
+  "cn",
+  "clsx",
+  "cva",
+  "tv",
+  "twMerge",
+] } }
+
+[[fmt.overrides]]
+files = ["examples/shop/**"]
+options = { sortTailwindcss = { stylesheet = "examples/shop/src/app.css", functions = [
+  "cn",
+  "clsx",
+  "cva",
+  "tv",
+  "twMerge",
+] } }

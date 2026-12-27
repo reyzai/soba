@@ -1,0 +1,87 @@
+import type { JWTPayload } from 'jose';
+
+import { env } from 'cloudflare:workers';
+import { expect, it } from 'vitest';
+
+import { ALICE, ALICES_BOARD, CI } from './access-token.ts';
+import { openBoard } from './board-socket.ts';
+import {
+  createVersion,
+  publishVersion,
+  toBoardPath,
+  toHash,
+  toStoryUrl,
+  uploadFile,
+  uploadVersion,
+} from './upload.ts';
+import { send } from './worker-request.ts';
+
+const NO_CONTENT = 204;
+const FORBIDDEN = 403;
+const NOT_FOUND = 404;
+
+// The private range of WebSocket close codes, after HTTP 410 Gone.
+const GONE = 4410;
+
+const MERGED = 'branch:merged';
+
+async function deleteBoard(claims: JWTPayload, board: string): Promise<Response> {
+  return send(claims, toBoardPath(board), { method: 'DELETE' });
+}
+
+it('deletes the board of a branch with its files, and starts anew after it', async () => {
+  const id = await uploadVersion(CI, MERGED, { 'a.html': 'one' });
+  const response = await deleteBoard(CI, MERGED);
+
+  expect(response.status).toBe(NO_CONTENT);
+
+  const file = await send(ALICE, toStoryUrl(MERGED, id, 'a.html'));
+  const list = await send(ALICE, '/api/boards');
+  const stored = await env.STORIES.list({ prefix: `files/${MERGED}/` });
+  const next = await createVersion(CI, MERGED, { 'a.html': 'one' });
+
+  expect(file.status).toBe(NOT_FOUND);
+  expect(await list.json()).toStrictEqual({ boards: [] });
+  expect(stored.objects).toStrictEqual([]);
+  expect(next.missing).toStrictEqual([toHash('one')]);
+});
+
+it.each([
+  ['a publish and then its deletion', 'branch:published-first', [publishVersion, deleteBoard]],
+  ['its deletion and then a publish', 'branch:deleted-first', [deleteBoard, publishVersion]],
+])('lists no deleted board after %s at the same time', async (_title, board, requests) => {
+  const { id } = await createVersion(CI, board, { 'a.html': 'one' });
+
+  await uploadFile(CI, board, 'one');
+  await Promise.all(requests.map(async (request) => request(CI, board, id)));
+
+  const { version } = await openBoard(ALICE, board);
+  const list = await send(ALICE, '/api/boards');
+
+  expect(version).toBeNull();
+  expect(await list.json()).toStrictEqual({ boards: [] });
+});
+
+it('closes the open pages for good', async () => {
+  const { socket } = await openBoard(ALICE, 'branch:closed');
+
+  await deleteBoard(CI, 'branch:closed');
+
+  expect(await socket.waitForClose()).toBe(GONE);
+});
+
+it('answers the same for a board that is gone already', async () => {
+  const response = await deleteBoard(CI, 'branch:gone');
+
+  expect(response.status).toBe(NO_CONTENT);
+});
+
+it.each([
+  ['a person the board of a branch', ALICE, MERGED],
+  ['a person their own live board', ALICE, ALICES_BOARD],
+  ['CI a live board', CI, ALICES_BOARD],
+])('refuses %s', async (_title, claims, board) => {
+  const response = await deleteBoard(claims, board);
+
+  expect(response.status).toBe(FORBIDDEN);
+});

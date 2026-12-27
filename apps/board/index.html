@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- The board would flash in the grey look of the system before its code runs. `settings.ts` holds the rest, and the same limits. -->
+    <script>
+      try {
+        const { dataset, style } = document.documentElement;
+
+        const { appearance, hue, tintPercent } =
+          JSON.parse(localStorage.getItem('soba-settings')) ?? {};
+
+        if (appearance === 'dark' || appearance === 'light') {
+          dataset.appearance = appearance;
+        }
+
+        const isIn = (value, max) => Number.isFinite(value) && value >= 0 && value <= max;
+
+        if (isIn(hue, 360)) {
+          dataset.tinted = '';
+          style.setProperty('--hue', hue);
+          style.setProperty('--tint', `${isIn(tintPercent, 100) ? tintPercent : 60}%`);
+        }
+      } catch {
+        // The browser blocks the data of the site, or the text is damaged. The board follows the system.
+      }
+    </script>
+    <title>Soba</title>
+    <!-- soba.config.json -->
+    <link rel="stylesheet" href="/src/app.css" />
+    <script type="module" src="/src/main.tsx"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

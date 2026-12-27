@@ -1,0 +1,73 @@
+# Rules for agents in this repository
+
+Soba is a macOS app and a server for teams. It shows every state of every page of a product on one board, live, from
+the Storybooks of the product. `apps/board/README.md` holds what it does, and `apps/board/GLOSSARY.md` its terms.
+
+## Commands
+
+| Job | Command |
+| --- | --- |
+| Install the packages, and the git hooks | `bun install` |
+| Check everything except Rust | `bun run verify` |
+| Check quickly: format, lint, types, `bun test` | `bun run verify:quick` |
+| Check the Mac app's Rust code | `bun run verify:rust` |
+| Fix lint and format | `bun run fix` |
+| Start the board with the example shop | `bun run start` |
+| Start the board as a team has it, on the real Worker | `bun run start:worker` |
+| Start the Mac app | `bun run --filter @soba/desktop start` |
+
+A commit runs `verify:quick`, and a push runs `verify`. So do not run them yourself before. While you work, run only the
+tests of what you change: `bun test <file>` in the folder of the package.
+
+## Where things go
+
+| Folder | What it holds |
+| --- | --- |
+| `apps/board/src` | The board in the browser engine of the app: React, React Flow, Tailwind |
+| `apps/board/server` | The Cloudflare Worker, with one Durable Object for each board |
+| `apps/board/share` | The commands of a person and of CI |
+| `apps/board/dev` | The server on one computer, with people to sign in as |
+| `apps/desktop` | The Mac app. `src` is its start page, and `src-tauri` is Rust |
+| `examples/shop` | A product with six pages, for the tests, the board on your computer and the pictures |
+| `packages/bridge` | The messages between the board and a page in its frame. It is a Storybook addon |
+| `packages/config` | The schema of `soba.config.json` |
+| `packages/ui`, `packages/theme` | The components, and the look that the board and the start page share |
+
+- A package never imports an app. The linter checks it.
+- A file that names a team, a host, a product or a Storybook is `soba.config.json`, a test or the example. The two
+  exceptions name the maker of Soba: `LICENSE` and `apps/desktop/src-tauri/Credits.html`.
+- Everything that somebody can choose goes into `soba.config.json`, with a default in `packages/config`.
+
+## Use what exists
+
+Look in this order: a Bun built-in or a `node:` module, then a maintained package with a license that allows a public
+repo, then our own code. Pin the exact version. A component comes from shadcn/ui, Base UI or the free part of ReUI. Add
+its notice to `packages/ui/THIRD-PARTY-NOTICES.md`.
+
+## Code
+
+- Every lint rule is an error. Do not turn off a rule to make code pass.
+- A function starts with a verb. A name uses the word of the glossary, or the term that the industry uses most.
+- A comment says only what the code cannot show.
+- The icons are SF Symbols, which macOS draws while the app runs. Apple allows them only on its own platforms, so no file
+  of the repo holds one. A new symbol of the board goes into `apps/desktop/src-tauri/src/symbols.rs`.
+- A page in a frame is untrusted. The board checks each message from it, and it alone talks to the server.
+
+## Tests
+
+- Test behaviour through a public entry: a component on a page, a request to the Worker, a command. If a refactoring
+  breaks a test, the test is wrong.
+- Use real files, real processes and the real Worker. Answer the network with MSW. Module mocks are forbidden.
+- A test lives beside the thing that it tests.
+
+| Kind | Runner | Command |
+| --- | --- | --- |
+| `*.test.ts`, `*.test.tsx` | Bun with happy-dom. The rule tester of Oxlint needs Node, so `oxlint-plugin-anti-slop` has Vitest | `bun run test` |
+| `test/worker/*.test.ts` | Vitest in workerd | `bun run test:worker` |
+| `*.process.test.ts` | Vitest on Node | `bun run test:process` |
+| `test/browser/*.test.tsx` | Vitest in Chromium, for what only a real layout shows | `bun run test:browser` |
+
+## Text
+
+Write short sentences with simple words, in the active voice. Do not use em dashes or emojis. The app is only for
+macOS, so do not write for other systems.

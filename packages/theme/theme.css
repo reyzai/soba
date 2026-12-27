@@ -1,0 +1,92 @@
+/*
+ * A raised part, such as the selected row, the search field or a button, has a thin fill. So it takes the
+ * colour and the brightness of what is under it, and the light on its edge makes it stand out.
+ *
+ * A person can give the app a colour. `--hue` holds its angle, and `--tint` how strongly it goes into the
+ * window, so 0% leaves the greys of macOS. The lightness and the chroma are ours, because a text needs a
+ * contrast of 4.5 on every hue. A window has a chroma that a screen can show for each of them.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  --text: #000;
+  --text-quiet: rgb(0 0 0 / 72%);
+  --divider: rgb(0 0 0 / 9%);
+  --accent-fill: #0067d6;
+  --accent-ring: #0045a0;
+
+  --surface-raised: rgb(255 255 255 / 40%);
+  --surface-raised-hover: rgb(0 0 0 / 5%);
+  --surface-raised-pressed: rgb(0 0 0 / 10%);
+  --shadow-raised-edge: rgb(0 0 0 / 6%);
+  --shadow-raised-light: rgb(255 255 255 / 60%);
+  --shadow-raised-top: rgb(255 255 255 / 90%);
+  --shadow-raised-drop: rgb(0 0 0 / 10%);
+
+  /* A row under the pointer. It stays weaker than a raised part. */
+  --surface-hover: rgb(0 0 0 / 4%);
+
+  /* What a tint of 100% makes of the window, and of the panel that lies on it. */
+  --hue: 255;
+  --tint: 0%;
+  --tint-window: oklch(0.85 0.072 var(--hue));
+  --tint-panel: oklch(0.94 0.026 var(--hue));
+}
+
+:root {
+  @variant dark {
+    --text: #fff;
+    --text-quiet: rgb(255 255 255 / 85%);
+    --divider: rgb(255 255 255 / 10%);
+    --accent-ring: #7cc0ff;
+
+    --surface-raised: rgb(255 255 255 / 10%);
+    --surface-raised-hover: rgb(255 255 255 / 15%);
+    --surface-raised-pressed: rgb(255 255 255 / 5%);
+    --shadow-raised-edge: rgb(0 0 0 / 30%);
+    --shadow-raised-light: rgb(255 255 255 / 7%);
+    --shadow-raised-top: rgb(255 255 255 / 16%);
+    --shadow-raised-drop: rgb(0 0 0 / 25%);
+    --surface-hover: rgb(255 255 255 / 5%);
+
+    --tint-window: oklch(0.28 0.046 var(--hue));
+    --tint-panel: oklch(0.24 0.036 var(--hue));
+  }
+}
+
+/* The app has a colour, so the accent takes it too, at any tint. */
+:root[data-tinted] {
+  --accent-fill: oklch(0.5 0.13 var(--hue));
+  --accent-ring: oklch(0.4 0.11 var(--hue));
+
+  @variant dark {
+    --accent-ring: oklch(0.82 0.1 var(--hue));
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --text-quiet: var(--text);
+    --divider: currentcolor;
+    --shadow-raised-edge: currentcolor;
+  }
+}
+
+@theme inline {
+  --font-sans: system-ui;
+  --font-mono: ui-monospace;
+
+  --color-hover: var(--surface-hover);
+  --color-raised: var(--surface-raised);
+  --color-raised-hover: var(--surface-raised-hover);
+  --color-raised-pressed: var(--surface-raised-pressed);
+
+  /* A sample of a hue. It takes the `--hue` of its own element. */
+  --color-swatch: oklch(0.65 var(--swatch-chroma, 0.14) var(--hue));
+
+  /* A hairline around the part, light along its inner side, and a soft shadow under it. */
+  --shadow-raised:
+    0 0 0 0.5px var(--shadow-raised-edge), 0 1px 3px var(--shadow-raised-drop),
+    inset 0 0.5px 0 0.5px var(--shadow-raised-top), inset 0 0 0 0.5px var(--shadow-raised-light);
+}

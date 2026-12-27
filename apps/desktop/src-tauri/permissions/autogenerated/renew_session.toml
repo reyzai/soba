@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-renew-session"
+description = "Enables the renew_session command without any pre-configured scope."
+commands.allow = ["renew_session"]
+
+[[permission]]
+identifier = "deny-renew-session"
+description = "Denies the renew_session command without any pre-configured scope."
+commands.deny = ["renew_session"]

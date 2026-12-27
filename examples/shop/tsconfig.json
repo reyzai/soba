@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.react.json",
+  "compilerOptions": { "allowJs": true, "types": ["node", "vite/client"] },
+  "include": [".storybook/*.ts", ".storybook/*.tsx", "src"]
+}

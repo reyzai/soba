@@ -1,0 +1,4 @@
+#!/bin/sh
+# Git tells a hook which repository it works on. The tests have repositories of their own.
+unset $(git rev-parse --local-env-vars)
+exec bun run verify

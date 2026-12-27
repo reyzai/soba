@@ -1,0 +1,375 @@
+import type { JsonBodyType } from 'msw';
+
+import { screen, waitFor, within } from '@testing-library/react';
+import { delay, http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+
+import type { RenderedBoard } from '#test/render/render-board.tsx';
+
+import { BOARD as MAIN, openRoom, server } from '#test/render/board-server.ts';
+import { user } from '#test/render/commands.ts';
+import { answerBaseline, answerStories } from '#test/render/published-stories.ts';
+import {
+  findCard,
+  findFrame,
+  loadInOrder,
+  loadPage,
+  renderBoard,
+  toBoard,
+  toScreen,
+  toStateId,
+} from '#test/render/render-board.tsx';
+import { toThread } from '#test/render/threads.ts';
+
+import type { Flow } from './flow.ts';
+import type { BoardVersion, Screen } from './screens.ts';
+
+const TITLE = 'Settings/Members';
+const BASELINE: BoardVersion = { board: MAIN, version: 'main' };
+const BRANCH: BoardVersion = { board: 'branch:feat/invites', version: 'one' };
+const NEXT: BoardVersion = { ...BRANCH, version: 'two' };
+const BASELINE_PATH = '/api/boards/:board/versions/:version/baseline';
+
+function toStates(names: readonly string[]): Screen['states'] {
+  return toScreen(
+    1,
+    names.map((name) => ({ hasPresses: false, name })),
+  ).states;
+}
+
+function toFlow(name: string, [from, to]: readonly [string, string]): Flow {
+  return { name, steps: [{ action: 'Go', from: toStateId(from), to: toStateId(to) }] };
+}
+
+interface ComparedBoard {
+  readonly baseline?: BoardVersion;
+  readonly baselineFlows?: JsonBodyType;
+  readonly baselineStates: readonly string[];
+  readonly flows?: readonly Flow[];
+  readonly states: readonly string[];
+  readonly version?: BoardVersion;
+}
+
+async function openCompared(board: ComparedBoard): Promise<RenderedBoard> {
+  const { baseline = BASELINE, baselineFlows, baselineStates, version = BRANCH } = board;
+  const { flows = [], states } = board;
+
+  server.use(
+    answerBaseline(version, baseline),
+    ...answerStories({
+      ...baseline,
+      flows: baselineFlows,
+      states: baselineStates,
+      title: TITLE,
+    }),
+  );
+
+  await openRoom();
+
+  return renderBoard({
+    boards: [toBoard(version.board)],
+    flows,
+    states: toStates(states),
+    version,
+  });
+}
+
+// The board of a branch that added one state and removed one.
+async function openBranch(): Promise<RenderedBoard> {
+  const board = await openCompared({
+    baselineStates: ['Full', 'Empty', 'Trial'],
+    states: ['Full', 'Empty', 'Invited'],
+  });
+
+  await screen.findByRole('button', { name: 'New and removed 2' });
+
+  return board;
+}
+
+async function filterChanges(): Promise<void> {
+  await user.click(await screen.findByRole('button', { name: /^New and removed/u }));
+}
+
+// The one state that the baseline does not have.
+async function expectInvitedAlone(): Promise<void> {
+  expect(await screen.findByRole('button', { name: 'New and removed 1' })).toBeTruthy();
+  expect(within(findCard('Invited')).getByText('New')).toBeTruthy();
+}
+
+function listTreeRows(): readonly (string | null)[] {
+  const tree = screen.getByRole('navigation', { name: 'Screens' });
+
+  return within(tree)
+    .getAllByRole('link')
+    .map((link) => link.textContent);
+}
+
+function listPageNames(): readonly string[] {
+  return [...document.querySelectorAll('iframe')].map(({ title }) => title);
+}
+
+async function waitForPages(...names: readonly string[]): Promise<void> {
+  await waitFor(() => {
+    expect(listPageNames()).toStrictEqual(names);
+  });
+}
+
+async function showVersions(state: string): Promise<void> {
+  await user.click(screen.getByRole('button', { name: `More for ${state}` }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Versions' }));
+  await waitForPages('Before', 'Now');
+}
+
+describe('The board of a branch', () => {
+  it('marks each state that main does not have', async () => {
+    await openBranch();
+
+    expect(listTreeRows()).toStrictEqual(['Members3 states', 'Full', 'Empty', 'InvitedNew']);
+    expect(within(findCard('Invited')).getByText('New')).toBeTruthy();
+    expect(within(findCard('Full')).queryByText('New')).toBeNull();
+  });
+
+  it('shows the new and the removed states alone, and still each page on the canvas', async () => {
+    await openBranch();
+    await filterChanges();
+
+    expect(listTreeRows()).toStrictEqual(['Members2 states', 'InvitedNew', 'TrialRemoved']);
+    expect(listPageNames()).toStrictEqual(['Full', 'Empty', 'Invited']);
+  });
+
+  it('shows each state again after a second press on the filter', async () => {
+    await openBranch();
+    await filterChanges();
+
+    expect(screen.getByRole('button', { name: 'New and removed 2', pressed: true })).toBeTruthy();
+
+    await filterChanges();
+
+    expect(screen.getByRole('button', { name: 'New and removed 2', pressed: false })).toBeTruthy();
+    expect(listTreeRows()).toStrictEqual(['Members3 states', 'Full', 'Empty', 'InvitedNew']);
+  });
+
+  it('counts the open comments of a state that is gone', async () => {
+    await openBranch();
+    await filterChanges();
+    await openRoom([toThread({ id: 72, state: 'Trial' })]);
+
+    expect(await screen.findByRole('link', { name: 'Trial Removed 1 open comment' })).toBeTruthy();
+  });
+
+  it('marks the new states also when the flows of main are not valid', async () => {
+    await openCompared({
+      baselineFlows: [{ name: 'Setup' }],
+      baselineStates: ['Full'],
+      states: ['Full', 'Invited'],
+    });
+
+    await expectInvitedAlone();
+  });
+
+  it('keeps the flows with a new state and the open flow beside the new states', async () => {
+    location.hash = '#flow=Open';
+
+    await openCompared({
+      baselineStates: ['Full', 'Empty'],
+      flows: [
+        toFlow('Changed', ['Full', 'Invited']),
+        toFlow('Same', ['Full', 'Empty']),
+        toFlow('Open', ['Empty', 'Full']),
+      ],
+      states: ['Full', 'Empty', 'Invited'],
+    });
+
+    await filterChanges();
+
+    const flows = within(screen.getByRole('tabpanel', { name: 'Flows' })).getAllByRole('link');
+
+    expect(flows.map(({ textContent }) => textContent)).toStrictEqual(['Changed', 'Open']);
+    expect(listTreeRows()).toEqual(expect.arrayContaining(['Members1 state', 'InvitedNew']));
+  });
+
+  it('has no filter when main has the same states', async () => {
+    await openCompared({ baselineStates: ['Full'], states: ['Full'] });
+    await waitForPages('Full');
+
+    expect(screen.queryByRole('button', { name: /^New and removed/u })).toBeNull();
+  });
+
+  it('keeps the marks of the comparison before until the new one is here', async () => {
+    const { publish } = await openBranch();
+
+    server.use(
+      http.get(BASELINE_PATH.replace(':version', NEXT.version), async () => delay('infinite')),
+    );
+
+    await filterChanges();
+    await publish(undefined, NEXT);
+
+    expect(listTreeRows()).toStrictEqual(['Members2 states', 'InvitedNew', 'TrialRemoved']);
+  });
+
+  it('says so when the comparison does not load, and offers another try', async () => {
+    server.use(http.get(BASELINE_PATH, () => HttpResponse.error()));
+    await openRoom();
+    renderBoard({ boards: [toBoard(BRANCH.board)], version: BRANCH });
+
+    expect(await screen.findByText('The new and removed states did not load.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('marks no state as new when a Storybook of main does not load', async () => {
+    server.use(
+      http.get('*/versions/main/web/index.json', () => HttpResponse.error()),
+      answerBaseline(BRANCH, BASELINE),
+      ...answerStories({ ...BASELINE, states: ['Full'], title: TITLE }),
+    );
+
+    await openRoom();
+    renderBoard({ boards: [toBoard(BRANCH.board)], version: BRANCH });
+
+    expect(await screen.findByText('The new and removed states did not load.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^New and removed/u })).toBeNull();
+  });
+});
+
+describe('A state of a branch beside its page on main', () => {
+  it('shows the page before and the page now', async () => {
+    await openBranch();
+    await showVersions('Empty');
+    await loadInOrder(['Before', 'Now']);
+
+    expect(findFrame('Before').src).toContain('/versions/main/web/iframe.html');
+    expect(findFrame('Before').src).toContain('id=settings-members--empty&globals=theme:light');
+    expect(findFrame('Now').src).toContain('iframe.html?Empty');
+  });
+
+  it('shows the new page before once main has another version', async () => {
+    const { publish } = await openBranch();
+
+    await showVersions('Empty');
+    await loadInOrder(['Before', 'Now']);
+
+    const baseline = { ...BASELINE, version: 'next' };
+
+    server.use(
+      answerBaseline(NEXT, baseline),
+      ...answerStories({ ...baseline, states: ['Empty'], title: TITLE }),
+    );
+
+    await publish(undefined, NEXT);
+
+    await waitFor(() => {
+      expect(findFrame('Before').src).toContain('/versions/next/web/iframe.html');
+    });
+
+    await loadPage('Before');
+
+    expect(findFrame('Now').src).toContain('iframe.html?Empty');
+  });
+
+  it('shows the page now as soon as a new version has the state again', async () => {
+    const { publish } = await openBranch();
+    const untilCompared = Promise.withResolvers<null>();
+
+    server.use(
+      http.get(BASELINE_PATH.replace(':version', NEXT.version), async () => {
+        await untilCompared.promise;
+
+        return HttpResponse.json({ baseline: BASELINE });
+      }),
+    );
+
+    await filterChanges();
+    await user.click(screen.getByRole('link', { name: 'Trial Removed' }));
+    await waitForPages('Before');
+    await publish(toStates(['Full', 'Empty', 'Trial']), NEXT);
+    await loadPage('Before');
+    untilCompared.resolve(null);
+    await waitForPages('Before', 'Now');
+    await loadPage('Now');
+  });
+
+  it('keeps the comments on the page now', async () => {
+    await openBranch();
+    await openRoom([toThread({ id: 71, state: 'Empty' })]);
+    await showVersions('Empty');
+
+    const pin = await screen.findByRole('button', { name: /^Comment by .*Wrong colour/u });
+
+    expect(pin.closest('article')?.dataset['cardName']).toBe('Now');
+
+    await user.keyboard('c');
+
+    expect(await screen.findByRole('button', { name: 'Comment on Empty, Now' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Comment on Empty, Before' })).toBeNull();
+  });
+
+  it('is not there for a state that main does not have', async () => {
+    await openBranch();
+    await user.click(screen.getByRole('button', { name: 'More for Invited' }));
+
+    expect(await screen.findByRole('menuitem', { name: 'Themes' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Versions' })).toBeNull();
+  });
+
+  it('shows the old page alone of a state that is gone', async () => {
+    await openBranch();
+    await filterChanges();
+    await user.click(screen.getByRole('link', { name: 'Trial Removed' }));
+    await waitForPages('Before');
+
+    expect(within(findCard('Before')).getByText('Removed')).toBeTruthy();
+  });
+
+  it('shows the old page of a screen that is gone', async () => {
+    const other = { ...toScreen(1), path: ['Settings', 'Billing'] };
+
+    server.use(
+      answerBaseline(BRANCH, BASELINE),
+      ...answerStories({ ...BASELINE, states: ['Trial'], title: TITLE }),
+    );
+
+    await openRoom();
+    renderBoard({ boards: [toBoard(BRANCH.board)], screens: [other], version: BRANCH });
+    await filterChanges();
+    await user.click(screen.getByRole('link', { name: 'Trial Removed' }));
+    await waitForPages('Before');
+
+    expect(screen.getByRole('heading', { name: 'Trial' })).toBeTruthy();
+    // The board has no page of that screen, so the breadcrumb leads nowhere.
+    expect(screen.queryByRole('link', { name: 'Members' })).toBeNull();
+  });
+});
+
+describe('The board of main', () => {
+  it('is compared with the version before', async () => {
+    await openCompared({
+      baseline: { board: MAIN, version: 'zero' },
+      baselineStates: ['Full'],
+      states: ['Full', 'Invited'],
+      version: BASELINE,
+    });
+
+    await expectInvitedAlone();
+  });
+
+  it('marks nothing in its first version', async () => {
+    const untilAsked = Promise.withResolvers<null>();
+
+    server.use(
+      http.get(BASELINE_PATH, () => {
+        untilAsked.resolve(null);
+
+        return HttpResponse.json({ baseline: null });
+      }),
+    );
+
+    await openRoom();
+    renderBoard({ version: BASELINE });
+    await untilAsked.promise;
+    await loadInOrder(['Full', 'Empty']);
+
+    expect(screen.queryByRole('button', { name: /^New and removed/u })).toBeNull();
+    expect(screen.queryByText('The new and removed states did not load.')).toBeNull();
+  });
+});

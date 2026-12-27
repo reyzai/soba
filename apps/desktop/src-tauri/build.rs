@@ -1,0 +1,22 @@
+/// The commands of the app. `BOARD_PERMISSIONS` of `window.rs` grants some of them to the boards, and
+/// `capabilities/start-page.json` grants the others to the start page.
+const COMMANDS: &[&str] = &[
+    "cancel_sign_in",
+    "check_server",
+    "draw_symbol",
+    "get_start",
+    "open_board",
+    "renew_session",
+    "set_appearance",
+    "sign_in",
+    "sign_out",
+];
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // With this manifest, Tauri refuses each command that no capability grants.
+    let commands = tauri_build::AppManifest::new().commands(COMMANDS);
+
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))?;
+
+    Ok(())
+}

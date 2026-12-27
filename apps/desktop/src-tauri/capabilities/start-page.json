@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "start-page",
+  "description": "The app's own start page: the servers, their state, the sign-in and the board to open. No remote page gets one of these commands.",
+  "windows": ["start"],
+  "permissions": [
+    "allow-cancel-sign-in",
+    "allow-check-server",
+    "allow-get-start",
+    "allow-open-board",
+    "allow-sign-in",
+    "core:window:allow-start-dragging"
+  ]
+}

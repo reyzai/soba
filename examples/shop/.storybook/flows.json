@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Buy a lamp",
+    "steps": [
+      {
+        "from": "shop/shop-products--all-products",
+        "action": "Pick a product",
+        "to": "shop/shop-product--in-stock"
+      },
+      {
+        "from": "shop/shop-product--in-stock",
+        "action": "Add to cart",
+        "to": "shop/shop-cart--with-items"
+      },
+      {
+        "from": "shop/shop-cart--with-items",
+        "action": "Check out",
+        "to": "shop/shop-checkout--empty-form"
+      },
+      {
+        "from": "shop/shop-checkout--empty-form",
+        "action": "Pay",
+        "to": "shop/account-order--paid"
+      },
+      {
+        "from": "shop/shop-checkout--empty-form",
+        "action": "Leave fields empty",
+        "to": "shop/shop-checkout--missing-fields"
+      },
+      {
+        "from": "shop/shop-checkout--empty-form",
+        "action": "Use a refused card",
+        "to": "shop/shop-checkout--card-refused"
+      },
+      {
+        "from": "shop/shop-checkout--card-refused",
+        "action": "Go back",
+        "to": "shop/shop-cart--with-items"
+      }
+    ]
+  }
+]

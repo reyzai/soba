@@ -1,0 +1,216 @@
+import type { Node, NodeProps } from '@xyflow/react';
+import type { JSX } from 'react';
+
+import { Badge } from '@soba/ui/components/ui/badge';
+import { Frame, FramePanel } from '@soba/ui/components/ui/frame';
+import { Skeleton } from '@soba/ui/components/ui/skeleton';
+import { cn } from '@soba/ui/lib/utils';
+import { memo, useEffect } from 'react';
+
+import type { CardHeaderProps } from './card-header.tsx';
+import type { LoadResult } from './load-states.ts';
+import type { CanvasMode } from './use-canvas-mode.ts';
+import type { SideBySide } from './view.ts';
+
+import { useBoard } from './board-context.ts';
+import { CanvasNote } from './canvas-note.tsx';
+import { CardHeader } from './card-header.tsx';
+import { CardOverlays } from './card-overlays.tsx';
+import { PageCursors } from './page-cursors.tsx';
+import { sendMode } from './page-messages.ts';
+import { PressErrorMark } from './press-error-mark.tsx';
+import { findLeader } from './room-state.ts';
+import { useRoom } from './room.ts';
+import { SizableCard } from './sizable-card.tsx';
+import { StateChangeBadge } from './state-change-badge.tsx';
+import { StepHandles } from './step-handles.tsx';
+import { StoryError } from './story-error.tsx';
+import { usePageMirror } from './use-page-mirror.ts';
+
+interface StateNodeData extends Record<string, unknown>, Omit<CardHeaderProps, 'children'> {
+  readonly canvasName: string;
+  // Set while one state stands side by side.
+  readonly sideBySide: SideBySide | null;
+  // A new key gives the state a new frame. A second load of a frame adds a step to the Back button.
+  readonly frameKey: string;
+  // The page keeps this width in the full view. Undefined for the page of a desktop, which fills the window.
+  readonly maxPageWidth: number | undefined;
+  readonly mode: CanvasMode;
+  // The keyboard places the next comment or finds the next text on this page.
+  readonly isCoverTarget: boolean;
+  readonly isFullView: boolean;
+  // The cards of a flow come from several screens, so each one says which.
+  readonly isInFlow: boolean;
+  // The picked card has handles that change the size of its page.
+  readonly isResizable: boolean;
+  // The board holds only so many pages, so this one waits for its turn.
+  readonly isUnloaded: boolean;
+  // Undefined while the state loads.
+  readonly result: LoadResult | undefined;
+  readonly setFrame: (frameKey: string, frame: HTMLIFrameElement | null) => void;
+  // Says which page comes next in the full view, while it loads.
+  readonly slideNote: string | null;
+}
+
+export type StateFlowNode = Node<StateNodeData, 'state'>;
+
+function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
+  const {
+    canvasName,
+    card,
+    sideBySide,
+    frameKey,
+    href,
+    isCoverTarget,
+    isFullView,
+    isInFlow,
+    isResizable,
+    isUnloaded,
+    maxPageWidth,
+    mode,
+  } = data;
+
+  const { isInPresentation, onSideBySide, onFullView, onPresentationChange, result } = data;
+  const { setFrame, slideNote } = data;
+
+  const board = useBoard();
+  const { hasComments } = board;
+  const { id, name, screen, view } = card;
+  const change = board.changes?.states.get(id);
+  const page = { canvas: canvasName, card: name, viewport: board.view.viewport.name };
+  const { error = null, pressError = null } = result ?? {};
+  const isLive = result !== undefined;
+  const isMirror = usePageMirror(page, result?.frame);
+  const leaderName = useRoom((room) => findLeader(room)?.name);
+
+  const mirrorBadge = isMirror && leaderName !== undefined && (
+    <Badge variant="secondary">{`Mirror of ${leaderName}`}</Badge>
+  );
+
+  const overlays = (
+    <CardOverlays
+      card={card}
+      frame={result?.frame}
+      isCoverTarget={isCoverTarget}
+      isFullView={isFullView}
+      mode={mode}
+      sideBySide={sideBySide}
+    />
+  );
+
+  useEffect(() => {
+    if (result !== undefined) {
+      sendMode(result.frame, { hasComments, mode });
+    }
+  }, [hasComments, mode, result]);
+
+  return (
+    <SizableCard
+      card={card}
+      hasHandles={isResizable && !isFullView && !['comment', 'text'].includes(mode)}
+      isBusy={!isLive && !isUnloaded}
+    >
+      {isInFlow && <StepHandles card={name} />}
+
+      <CardHeader
+        card={card}
+        href={href}
+        isInPresentation={isInPresentation}
+        onSideBySide={onSideBySide}
+        onFullView={onFullView}
+        onPresentationChange={onPresentationChange}
+      >
+        {isInFlow && (
+          <span className="max-w-fit min-w-0 flex-1 basis-0 truncate text-sm text-muted-foreground">
+            {screen}
+          </span>
+        )}
+
+        {change !== undefined && (!card.isBaseline || change === 'removed') && (
+          <StateChangeBadge change={change} />
+        )}
+
+        {pressError !== null && <PressErrorMark error={pressError} />}
+        {mirrorBadge}
+      </CardHeader>
+
+      <Frame
+        className="size-full"
+        spacing="xs"
+        variant={error === null ? 'default' : 'destructive'}
+      >
+        <FramePanel className="p-0">
+          <div className="flex size-full justify-center open:bg-background not-data-loading:open:top-titlebar-row not-data-loading:open:h-auto data-loading:pointer-events-none data-loading:opacity-0">
+            {/* While the canvas moves, each page keeps the layer it has, so nothing paints again. After
+                that the browser paints it sharp at the new zoom. Safari gives the frame each turn of the
+                wheel that its story does not use, and `nowheel` keeps it from the canvas. It also leaves a page
+                white at times when the frame has no layer of its own, and `transform-gpu` gives it one. */}
+            {/* oxlint-disable-next-line react/iframe-missing-sandbox -- the frame shows only our own stories, and a story needs its scripts and its service worker. */}
+            <iframe
+              allow="clipboard-write"
+              className={cn('nowheel size-full', {
+                // Each layer takes memory, so an empty frame gets none.
+                'transform-gpu in-data-moving:will-change-transform': isLive,
+              })}
+              key={frameKey}
+              ref={(frame) => {
+                setFrame(frameKey, frame);
+              }}
+              style={{ colorScheme: view.theme, maxWidth: isFullView ? maxPageWidth : undefined }}
+              tabIndex={mode === 'interact' ? undefined : -1}
+              title={name}
+            />
+
+            {isFullView && (
+              <div className="pointer-events-none absolute inset-0 flex justify-center">
+                <PageCursors maxPageWidth={maxPageWidth} page={page} />
+
+                <div
+                  className="absolute inset-y-0 w-full"
+                  style={{ '--zoom': 1, maxWidth: maxPageWidth }}
+                >
+                  {overlays}
+                </div>
+
+                <span className="absolute right-4 bottom-4 flex flex-col items-end gap-2">
+                  <CanvasNote text={slideNote} />
+
+                  <span className="rounded-full bg-toolbar shadow-raised backdrop-blur-xl empty:hidden">
+                    {mirrorBadge}
+                  </span>
+                </span>
+              </div>
+            )}
+          </div>
+
+          {!isLive && (
+            <div className="absolute inset-0 bg-card">
+              <Skeleton
+                className={cn('size-full rounded-none', { 'motion-safe:animate-none': isUnloaded })}
+              />
+            </div>
+          )}
+
+          {error !== null && <StoryError error={error} />}
+        </FramePanel>
+      </Frame>
+
+      {/* A frame takes the wheel and the pointer. This cover gives them to the canvas in the Hand
+          mode, and in each mode while the canvas moves. In the Comment and the Text mode, it stands under the
+          cover that takes the presses. */}
+      <div className="absolute inset-0 hidden cursor-grab active:cursor-grabbing in-data-moving:block in-data-[mode=comment]:block in-data-[mode=hand]:block in-data-[mode=text]:block" />
+      {/* The page inside its card. A pin at the edge of the page stands over the card. */}
+      {!isFullView && <div className="pointer-events-none absolute inset-1.25">{overlays}</div>}
+    </SizableCard>
+  );
+}
+
+function hasSameData(
+  { data: before }: NodeProps<StateFlowNode>,
+  { data: after }: NodeProps<StateFlowNode>,
+): boolean {
+  return Object.entries(after).every(([key, value]) => value === before[key]);
+}
+
+// React Flow gives a card new props with each change of the canvas, and most of them are about another card.
+export const StateNode = memo(StateNodeCard, hasSameData);

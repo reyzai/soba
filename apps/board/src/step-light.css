@@ -1,0 +1,25 @@
+/* A light runs once along each highlighted step, towards the state that it leads to. The keyframes hold no
+   start and no end, so the light is gone before and after its run. */
+.step-light {
+  display: none;
+
+  @media (prefers-reduced-motion: no-preference) {
+    display: inline;
+    stroke: var(--text);
+    stroke-dasharray: 0.12 2;
+    stroke-dashoffset: 0.13;
+    opacity: 0;
+    animation: step-light 800ms cubic-bezier(0.4, 0, 0.3, 1) 100ms;
+  }
+}
+
+@keyframes step-light {
+  15%,
+  80% {
+    opacity: 0.9;
+  }
+
+  to {
+    stroke-dashoffset: -1;
+  }
+}

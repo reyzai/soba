@@ -1,0 +1,20 @@
+{
+  "name": "@soba/oxlint-plugin-anti-slop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lint rules against the type-level shapes a model reaches for.",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@oxlint/plugins": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "oxlint": "catalog:",
+    "vitest": "catalog:"
+  }
+}

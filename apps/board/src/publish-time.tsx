@@ -1,0 +1,29 @@
+import type { JSX } from 'react';
+
+const MS_PER_SECOND = 1000;
+
+const FORMAT = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+
+// From long to short, in seconds.
+const UNITS = [
+  { seconds: 86_400, unit: 'day' },
+  { seconds: 3600, unit: 'hour' },
+  { seconds: 60, unit: 'minute' },
+] as const;
+
+function toAge(time: string): string {
+  const seconds = (Date.now() - Date.parse(time)) / MS_PER_SECOND;
+  const step = UNITS.find((unit) => seconds >= unit.seconds);
+
+  return step === undefined
+    ? 'just now'
+    : FORMAT.format(-Math.floor(seconds / step.seconds), step.unit);
+}
+
+interface PublishTimeProps {
+  readonly time: string;
+}
+
+export function PublishTime({ time }: PublishTimeProps): JSX.Element {
+  return <time dateTime={time}>{toAge(time)}</time>;
+}

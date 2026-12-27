@@ -1,0 +1,22 @@
+{
+  "$schema": "./packages/config/config.schema.json",
+  "name": "Shop",
+  "storybooks": [
+    {
+      "prefix": "shop",
+      "folder": "examples/shop/storybook-static",
+      "buildTask": "@soba/shop#storybook:build"
+    }
+  ],
+  "flows": "examples/shop/.storybook/flows.json",
+  "locales": ["en", "de"],
+  "texts": { "messageFolders": ["examples/shop/messages"] },
+  "pageIcons": {
+    "Shop / Products": "square.grid.2x2",
+    "Shop / Product": "lamp.table",
+    "Shop / Cart": "cart",
+    "Shop / Checkout": "creditcard",
+    "Account / Orders": "list.bullet",
+    "Account / Order": "shippingbox"
+  }
+}

@@ -1,0 +1,79 @@
+/* A new width lays out the canvas and each page on it, and WebKit is slow as soon as the layout moves a
+   page. So the panel has one place in the layout, beside a closed sidebar, and only a `translate` moves it.
+   While the sidebar moves, the panel also keeps its widest size, and the window cuts off its right side.
+
+   An aligned part always has a `translate` of its own, which moves with the one of the panel. At rest a
+   `transform` takes it back. So no part jumps when a motion starts, turns back or ends. */
+
+[data-slot='sidebar-gap'] {
+  width: 0;
+  transition: none;
+}
+
+[data-slot='sidebar-inset'] {
+  --open-panel-shift: calc(var(--sidebar-width) - 0.5rem);
+  --panel-shift: 0px;
+
+  translate: var(--panel-shift);
+
+  @media (width >= 48rem) {
+    margin-right: calc(var(--panel-shift) + 0.5rem);
+    margin-left: 0.5rem;
+  }
+}
+
+@media (width >= 48rem) {
+  [data-slot='sidebar'][data-state='expanded'] ~ [data-slot='sidebar-inset'] {
+    --panel-shift: var(--open-panel-shift);
+  }
+}
+
+[data-panel-align='start'] {
+  padding-right: var(--title-shift, 0px);
+  translate: calc(var(--panel-shift) + var(--title-shift, 0px));
+  transform: translateX(calc(var(--panel-shift) * -1));
+}
+
+[data-panel-align='center'] {
+  margin-left: calc(var(--panel-shift) / 2 + 1rem);
+  translate: calc(var(--panel-shift) / -2);
+}
+
+[data-panel-align='end'] {
+  translate: calc(var(--panel-shift) * -1);
+  transform: translateX(var(--panel-shift));
+}
+
+[data-sidebar-motion] {
+  [data-slot='sidebar-inset'] {
+    margin-right: 0.5rem;
+  }
+
+  /* The header keeps the room that it has beside the open sidebar, so its parts never meet. */
+  header[data-panel-align='end'] {
+    margin-left: var(--open-panel-shift);
+  }
+
+  [data-panel-align='start'] {
+    transform: translateX(calc(var(--open-panel-shift) * -1));
+  }
+
+  [data-panel-align='center'] {
+    margin-left: 1rem;
+  }
+
+  [data-panel-align='end'] {
+    transform: none;
+  }
+}
+
+/* The time and the curve of the sidebar in `@soba/ui`. */
+[data-sidebar-motion='animation']
+  :is([data-slot='sidebar-inset'], [data-panel-align], [role='separator']) {
+  transition: translate var(--transition-duration-sidebar) linear;
+}
+
+/* A drag has no delay behind the pointer. */
+[data-sidebar-motion='drag'] [data-slot='sidebar-container'] {
+  transition: none;
+}

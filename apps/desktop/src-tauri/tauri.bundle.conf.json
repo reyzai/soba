@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "bun run build && bun run fetch:cloudflared \"$TAURI_ENV_TARGET_TRIPLE\""
+  },
+  "bundle": {
+    "externalBin": ["binaries/cloudflared"],
+    "resources": {
+      "binaries/cloudflared-licenses.txt": "cloudflared-licenses.txt",
+      "Credits.html": "Credits.html"
+    }
+  }
+}

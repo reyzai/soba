@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-start"
+description = "Enables the get_start command without any pre-configured scope."
+commands.allow = ["get_start"]
+
+[[permission]]
+identifier = "deny-get-start"
+description = "Denies the get_start command without any pre-configured scope."
+commands.deny = ["get_start"]

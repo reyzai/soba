@@ -1,0 +1,191 @@
+/*
+ * The colours of the board: the light and the dark greys of macOS, with the tint that the person picked.
+ * The cards stay grey, so a page keeps its colours. `@soba/theme` holds the text, the lines, the
+ * accent and the tint. In the Mac app the material of the window takes the place of `--window`, as
+ * `desktop-app.css` says. The names of the parts below `Parts` are those of the shared components.
+ */
+
+:root[data-appearance='light'] {
+  color-scheme: light;
+}
+
+:root[data-appearance='dark'] {
+  color-scheme: dark;
+}
+
+:root {
+  /* The window, the panel on it, and the cards on the panel. */
+  --window: color-mix(in oklab, #e8e8e8, var(--tint-window) var(--tint));
+  --surface-panel: color-mix(in oklab, #f6f6f6, var(--tint-panel) var(--tint));
+  --surface-card: #fff;
+  --surface-toolbar: color-mix(
+    in oklab,
+    color-mix(in oklab, #fafafa, var(--tint-panel) var(--tint)) 60%,
+    transparent
+  );
+
+  --surface-control: rgb(0 0 0 / 6%);
+  --surface-control-hover: rgb(0 0 0 / 10%);
+  --edge: rgb(0 0 0 / 8%);
+
+  --icon: rgb(0 0 0 / 78%);
+
+  /* The line of a step in a flow, from its start to its end. */
+  --step-start: #cfcfcf;
+  --step: #6e6e6e;
+
+  /* A new state carries the accent. */
+  --info: var(--accent-fill);
+  --info-foreground: var(--accent-ring);
+}
+
+:root {
+  @variant dark {
+    --window: color-mix(in oklab, #282828, var(--tint-window) var(--tint));
+    --surface-panel: color-mix(in oklab, #1e1e1e, var(--tint-panel) var(--tint));
+    --surface-card: #2c2c2c;
+    --surface-toolbar: color-mix(
+      in oklab,
+      color-mix(in oklab, #2c2c2c, var(--tint-window) var(--tint)) 72%,
+      transparent
+    );
+
+    --surface-control: rgb(255 255 255 / 10%);
+    --surface-control-hover: rgb(255 255 255 / 16%);
+    --edge: rgb(0 0 0 / 35%);
+
+    --icon: rgb(255 255 255 / 82%);
+
+    --step-start: #454545;
+    --step: #a6a6a6;
+
+    /* The status colours of the shared components for a dark board. */
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: var(--color-red-300);
+    --success-foreground: var(--color-emerald-500);
+  }
+}
+
+/* Parts */
+:root {
+  --background: var(--surface-panel);
+  --foreground: var(--text);
+  --card: var(--surface-card);
+  --card-foreground: var(--text);
+  --popover: var(--surface-panel);
+  --popover-foreground: var(--text);
+  --primary: var(--accent-fill);
+  --primary-foreground: #fff;
+  --secondary: var(--surface-control);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface-control);
+  --muted-foreground: var(--text-quiet);
+  --accent: var(--surface-control-hover);
+  --accent-foreground: var(--text);
+  --border: var(--divider);
+  --input: var(--divider);
+  --ring: var(--accent-ring);
+  --sidebar: transparent;
+  --sidebar-foreground: var(--text);
+  --sidebar-accent: var(--surface-hover);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--divider);
+  --sidebar-ring: var(--accent-ring);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --edge: currentcolor;
+    --step-start: var(--text);
+    --step: var(--text);
+
+    /* The shared components also fill with it, so it stays translucent under their text. */
+    --input: color-mix(in srgb, var(--text) 60%, transparent);
+  }
+
+  /* The fill of a pressed choice is too weak here. */
+  [aria-pressed='true'] {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --surface-toolbar: var(--surface-card);
+  }
+}
+
+@theme inline {
+  --color-window: var(--window);
+  --color-panel: var(--surface-panel);
+  --color-toolbar: var(--surface-toolbar);
+  --color-sidebar-icon: var(--icon);
+  --color-step: var(--step);
+}
+
+body {
+  background: var(--window);
+}
+
+/* The sheet of a narrow window covers the canvas. The sidebar beside the canvas has no colour of its own. */
+[data-slot='sidebar'][data-mobile] {
+  background: var(--window);
+}
+
+/* The shared button turns translucent on hover, and white text needs a darker blue. */
+[data-slot='button'].bg-primary:hover {
+  background: color-mix(in srgb, var(--primary) 90%, #000);
+}
+
+/*
+ * Forced colours remove each fill and each shadow, and they show a transparent outline. So a part gets an
+ * outline only for the focus, and a system colour for a choice. A followed face keeps its own colours.
+ */
+@media (forced-colors: active) {
+  :root {
+    --step-start: CanvasText;
+    --step: CanvasText;
+  }
+
+  [data-slot='sidebar'] :is(a, button),
+  [role^='menuitem'] {
+    outline: none;
+  }
+
+  [data-slot='sidebar-menu-button'][data-active],
+  [aria-pressed='true']:not(:has([data-slot='avatar'])) {
+    background: SelectedItem;
+    color: SelectedItemText;
+    forced-color-adjust: none;
+  }
+
+  /* The icon and the count have a colour of their own, and it does not fit the system colour. */
+  :is([data-slot='sidebar-menu-button'][data-active], [aria-pressed='true'])
+    :not([data-slot^='avatar']) {
+    color: inherit;
+  }
+
+  [role='toolbar'],
+  [data-slot='dropdown-menu-content'] {
+    outline: 1px solid CanvasText;
+  }
+
+  /* The canvas takes the focus from the program, and it shows none. */
+  :focus-visible:not([tabindex='-1']),
+  [role^='menuitem'][data-highlighted] {
+    outline: 3px solid;
+    outline-offset: 1px;
+  }
+
+  [data-slot='sidebar'] :is(a, button):focus-visible,
+  [role^='menuitem'][data-highlighted],
+  [aria-pressed='true']:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
+/* The toolbar floats over the screens, so what is behind it turns into one soft colour. */
+[role='toolbar'] {
+  backdrop-filter: blur(24px) saturate(160%);
+}

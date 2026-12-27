@@ -1,0 +1,23 @@
+/*
+ * React Flow's own stylesheet, in a layer under Tailwind's utilities. Unlayered, its rules would
+ * win over every class on a node, an edge or a panel.
+ */
+@import '@xyflow/react/dist/style.css' layer(components);
+
+/* The mark of React Flow, as a quiet text in the corner. */
+@layer components {
+  .react-flow__attribution {
+    margin: 0.75rem 1rem;
+    padding: 0;
+    background: none;
+    font-size: var(--text-2xs);
+  }
+
+  .react-flow__attribution a {
+    color: var(--muted-foreground);
+  }
+
+  .react-flow__attribution a:hover {
+    color: var(--foreground);
+  }
+}

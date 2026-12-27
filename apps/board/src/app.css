@@ -1,0 +1,116 @@
+@import '@soba/ui/theme.css';
+@import '@soba/ui/react-flow.css';
+@import '@soba/theme/theme.css';
+@import './theme.css';
+@import './sidebar-motion.css';
+@import './step-light.css';
+@import './desktop-app.css';
+
+@source './';
+
+/* The board follows the system, until the person sets `data-appearance` in the settings. A story has a theme
+   of its own, in its frame. */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-appearance='light']), :root:not([data-appearance='light']) *) {
+      @slot;
+    }
+  }
+
+  &:where([data-appearance='dark'], [data-appearance='dark'] *) {
+    @slot;
+  }
+}
+
+/* The Mac app sets the attribute on the root element. `desktop-app.css` holds the rest of its look. */
+@custom-variant desktop-app (&:where([data-desktop-app='macos'] *));
+
+@theme inline {
+  --radius-panel: 18px;
+  --radius-tile: 5px;
+  --shadow-panel: 0 0 0 0.5px var(--edge), 0 1px 3px rgb(0 0 0 / 8%);
+
+  /* The panel starts 0.5 rem below the window, so this row has the middle of the title bar. */
+  --spacing-panel-row: calc(var(--titlebar-row) - 1rem);
+  --spacing-row-start: var(--row-start);
+  --spacing-titlebar-row: var(--titlebar-row);
+  --spacing-titlebar-start: var(--titlebar-start);
+}
+
+/*
+ * What stands over its neighbours on the board, from below. The sidebar has 10. What opens over the board is in
+ * the top layer of the browser, in the order of `layers.ts`.
+ */
+@theme {
+  --z-index-sidebar-edge: 20;
+  --z-index-skip-button: 30;
+}
+
+/* The header has more than one row in a narrow window. */
+@utility anchor-header {
+  anchor-name: --board-header;
+}
+
+/* A browser without anchors takes the height of one row. The header of the full view is one row too. */
+@utility top-below-header {
+  top: 3.5rem;
+
+  @supports (top: anchor(--board-header bottom)) {
+    top: anchor(--board-header bottom);
+  }
+
+  :where(html:has(article :popover-open)) & {
+    top: var(--titlebar-row);
+  }
+}
+
+/*
+ * The list under a page or a folder of the sidebar. A thin line goes down under the middle of the icon of its
+ * parent, and each row starts beside it. The line is stronger while its own list has the open row or the pointer.
+ */
+@utility tree-level {
+  position: relative;
+  margin-left: calc(var(--row-start) + 0.75rem);
+
+  &::before {
+    position: absolute;
+    inset-block: 0.125rem;
+    left: -0.25rem;
+    border-left: 1px solid var(--divider);
+    content: '';
+    pointer-events: none;
+  }
+
+  &:has(> li > :is([data-active], :hover))::before {
+    border-color: color-mix(in srgb, currentcolor 32%, transparent);
+  }
+
+  & > li {
+    --row-start: 0.25rem;
+  }
+}
+
+/* The track of a slider shows what each place gives. */
+@utility bg-hue-scale {
+  background: linear-gradient(
+    to right in oklch longer hue,
+    oklch(0.65 0.14 0),
+    oklch(0.65 0.14 360)
+  );
+}
+
+@utility bg-tint-scale {
+  background: linear-gradient(to right, var(--surface-control), var(--color-swatch));
+}
+
+@layer base {
+  :root {
+    /* Where the icon of a row starts. */
+    --row-start: 0.5rem;
+  }
+
+  /* A swipe moves the canvas or a list, and never the page or the history of the browser. */
+  html {
+    overscroll-behavior: none;
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./tsconfig.root.json"
+    },
+    {
+      "path": "./apps/board"
+    },
+    {
+      "path": "./apps/desktop"
+    },
+    {
+      "path": "./examples/shop"
+    },
+    {
+      "path": "./packages/avatar-palette"
+    },
+    {
+      "path": "./packages/bridge"
+    },
+    {
+      "path": "./packages/config"
+    },
+    {
+      "path": "./packages/lint-config"
+    },
+    {
+      "path": "./packages/oxlint-plugin-anti-slop"
+    },
+    {
+      "path": "./packages/oxlint-plugin-clean-code"
+    },
+    {
+      "path": "./packages/test-config"
+    },
+    {
+      "path": "./packages/ui"
+    }
+  ]
+}

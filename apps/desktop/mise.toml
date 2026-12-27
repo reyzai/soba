@@ -1,0 +1,5 @@
+# The sign-in tool that Soba ships. Only this folder knows it, so no other package downloads it.
+# After a version change, run `mise lock --platform macos-arm64,macos-x64` in this folder and commit
+# mise.lock. The build installs with `--locked`, so a stale entry fails it.
+[tools]
+cloudflared = "2026.12.2"

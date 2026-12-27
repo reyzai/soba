@@ -1,0 +1,27 @@
+{
+  "name": "@soba/lint-config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The lint rules of the whole repo, with their overrides, import boundaries and settings.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@interfere/landmines": "0.1.1",
+    "@soba/oxlint-plugin-anti-slop": "workspace:*",
+    "@soba/oxlint-plugin-clean-code": "workspace:*",
+    "@stylistic/eslint-plugin": "5.10.0",
+    "eslint-import-resolver-typescript": "4.4.6",
+    "eslint-plugin-boundaries": "7.4.5",
+    "oxlint-plugin-complexity": "3.0.1",
+    "oxlint-plugin-eslint": "1.94.0",
+    "oxlint-plugin-react-doctor": "0.9.23",
+    "oxlint-tailwindcss": "1.17.4"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "oxlint": "catalog:"
+  }
+}

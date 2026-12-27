@@ -1,0 +1,26 @@
+{
+  "plugins": [],
+  "jsPlugins": [
+    {
+      "name": "clean-code",
+      "specifier": "@soba/oxlint-plugin-clean-code"
+    }
+  ],
+  "categories": {
+    "correctness": "off"
+  },
+  "overrides": [
+    {
+      "files": ["function-names.ts", "member-names.ts"],
+      "rules": {
+        "clean-code/no-trailing-preposition-in-function-names": "warn"
+      }
+    },
+    {
+      "files": ["verb-first-names.ts", "verb-first-members.ts"],
+      "rules": {
+        "clean-code/require-verb-first-function-names": "warn"
+      }
+    }
+  ]
+}

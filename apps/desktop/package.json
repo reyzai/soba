@@ -1,0 +1,49 @@
+{
+  "name": "@soba/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The macOS app of Soba. It shows the board of a server in a native window.",
+  "license": "MIT",
+  "type": "module",
+  "imports": {
+    "#scripts/*": "./src-tauri/scripts/*.js",
+    "#src/*": "./src/*",
+    "#test/*": "./test/*"
+  },
+  "exports": {
+    "./scripts/*": "./src-tauri/scripts/*.js",
+    "./shell": "./src/shell.gen.ts"
+  },
+  "scripts": {
+    "start": "bun run fetch:cloudflared && bun run write:config && tauri dev --config src-tauri/tauri.bundle.conf.json --config src-tauri/gen/team.conf.json",
+    "dev:window": "vite",
+    "build": "vite build",
+    "bundle:debug": "bun run write:config && tauri build --debug --bundles app --config src-tauri/tauri.bundle.conf.json --config src-tauri/gen/team.conf.json",
+    "fetch:cloudflared": "node scripts/fetch-cloudflared.ts",
+    "icons": "xcrun actool \"$PWD/src-tauri/icons/AppIcon.icon\" --compile \"$PWD/src-tauri/icons\" --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon --output-partial-info-plist \"$TMPDIR/app-icon.plist\"",
+    "test": "bun test --parallel",
+    "write:config": "node scripts/write-app-config.ts ../../soba.config.json"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.12.5",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@soba/config": "workspace:*",
+    "@soba/test-config": "workspace:*",
+    "@soba/theme": "workspace:*",
+    "@tailwindcss/vite": "catalog:",
+    "@tauri-apps/cli": "2.12.6",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "happy-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "path": ["apps", "examples", "packages"],
+  "minTokens": 50,
+  "minLines": 5,
+  "mode": "mild",
+  "crossFormats": [["javascript", "jsx", "typescript", "tsx"]],
+  "threshold": 0,
+  "reporters": ["console", "threshold"],
+  "noTips": true,
+  "gitignore": true,
+  "ignorePattern": [
+    "(?m)^import\\s[^;]*;",
+    "(?m)^\\s*readonly #\\w+: [^;]*;$",
+    "(?m)^\\s*this\\.#\\w+ = \\w+;$"
+  ],
+  "ignore": [
+    "**/node_modules/**",
+    "**/*.gen.ts",
+    "**/package.json",
+    "**/dist/**",
+    "**/target/**",
+    "**/.wrangler/**",
+    "apps/*/vite.config.ts",
+    "apps/*/vitest.*.config.ts",
+    "apps/*/GLOSSARY.md",
+    "examples/*/src/paraglide/**",
+    "examples/*/messages/*.json",
+    "packages/oxlint-plugin-anti-slop/src/**",
+    "packages/oxlint-plugin-*/src/fixtures.test.ts"
+  ]
+}

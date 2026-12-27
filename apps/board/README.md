@@ -1,0 +1,486 @@
+# Soba
+
+One board that shows every state of every page, live, from the built Storybooks that `soba.config.json`
+names. A new story shows on the board with no other step.
+
+Run `bun run start` from the root of the repo. It builds the stories of the example, starts the board and
+prints its address. After a new build of the stories, the board loads the screens of that app again by itself.
+
+The states of a page stand on a canvas, as in Figma:
+
+- In the Hand mode, drag or scroll to pan. Pinch, or hold Cmd or Ctrl and scroll, to zoom.
+- In the Interact mode, each page is live: press, type and scroll in it. Pinch still zooms the canvas.
+- Press H for Hand, V for Interact, C for Comment and T for Text. Escape goes back to Hand. Hold Space for Hand.
+- Press F to show the page under the pointer in the full view. Its header has the way back, the state before
+  and after, the size, the theme and the language. F, Escape and the arrow keys work too.
+- After a press in the page, Escape goes to the page first. The full view stays when the page used the key, for
+  example to close its own menu. A menu that the browser itself closes counts as not used. The button in the
+  header always goes back.
+- Escape does one step at a time: it closes a menu or a dialog, then an open comment, then ends the Comment or
+  the Text mode, then the full view.
+  An older Safari or Firefox keeps Escape for itself. The first press there also ends the full screen of
+  the browser, and the page then fills the window.
+- Press `+` and `-` to zoom, Shift+1 to see all states and Shift+0 for 100 %.
+- Press ⌘K, or Ctrl+K, to search the flows, the pages and the states. Enter goes there. A page with a search of
+  its own keeps the key while you work in it. The sidebar and the toolbar then open the search of the board.
+- The board follows the light or dark look of the system, until you pick one in Settings. The screens follow
+  the system too, until you use the switch in the header. The switch is for the screens only, and the browser
+  keeps its choice.
+- Drag the edge of the sidebar to change its width, or use the arrow keys on it. A double click gives the
+  first width back. The browser keeps the width.
+- Press a state in the sidebar, or double-click its card in the Hand mode, to fly to it.
+- The two icons in the middle of the foot of the sidebar show the list of the screens or the list of the
+  flows. A sideways swipe over the list does the same. The canvas stays as it is.
+
+A second branch's board takes the next free port, so two designs show side by side in two tabs.
+
+A board without stories tells what to run. When the stories do not load, it says why: no answer, a problem
+of the server, an ended sign-in or a deleted board.
+
+## The size of a page
+
+The header has the configured sizes: Desktop, Tablet and Phone. Each card then has the real viewport of that
+size.
+
+- Drag the right edge, the bottom edge or the corner of a card for a size of your own. A label shows the size.
+  The page takes a configured width or height when the edge comes near to it. A double click goes back.
+- With the keyboard, go to an edge and press the arrow keys. Home and End give the smallest and the largest
+  size. A page has 320 to 2,560 pixels in width, and 320 to 6,000 in height.
+- Only the card that you hold changes while you drag. The others follow when you let go. No page loads again.
+- With **Full height** (⇧H), each card grows to the end of its page. A page with a part as high as its window has no
+  end. Such a card stops after three growths, and the page scrolls in it. A list that loads more at its end
+  grows its card up to 6,000 pixels.
+  The header of the full view has no such toggle, because the page fills the window there.
+- The size is always in the address, so a copied link opens the same one for each person. The browser keeps
+  it too.
+
+## Settings and shortcuts
+
+The gear at the foot of the sidebar opens the settings, and so do the menu under your own face and ⌘, in the
+Mac app. The browser keeps each setting, and no server gets it.
+
+| Pane | What it holds |
+| --- | --- |
+| Account | Your name and email address, the end of your sign-in, and which board is open. Nothing here can be edited. |
+| Appearance | The light or dark look, the app color and its tint. **Neutral** brings the greys of macOS back. |
+| Board | The cursors and the comments of the team, and a reset of the sidebar and the view. |
+| Shortcuts | Each key of the board. |
+
+The app color goes to the window, the panel and the accent. The screens keep their own colours.
+
+The account comes from the token of your sign-in, and the server sends it to you alone. A fact that the server
+does not know has no row:
+
+- The token does not say how you signed in.
+- Only a board that CI published has a commit. Your live board shows saves that no commit holds yet.
+- Only the Mac app has a version.
+
+The Account pane and the menu under your face have **Sign out**. In a browser, a sign-out of Cloudflare Access
+ends the session of every application of the team. In the Mac app it ends the session of the app alone, and the
+browser stays signed in.
+
+## Share your branch
+
+Each person has a live board for each git branch. The team opens it in the browser, with no repo.
+
+1. Install `cloudflared` once: `brew install cloudflared`.
+2. Run `bun run share` in your worktree, on your branch.
+3. Sign in, in the page that opens. The command opens it only when your sign-in ended.
+4. Send the address that the command prints.
+
+The command runs until you press Ctrl+C. After each change it waits until the files rest for 10
+seconds. A file that git ignores is no change. Then it builds the Storybook that changed and publishes it. An open board shows the new version
+by itself, and the page, the picked state and the zoom stay. Each story in view loads again, so a text
+that somebody typed in a story goes.
+
+| One save of a page of a large app, on an M-series Mac | Cost |
+| --- | --- |
+| From the save to the board of a teammate | 22 s, or 33 s on a busy Mac, with the 10 s of rest |
+| Processor time of the build | 13 s, at the lowest priority |
+| Peak memory of the build | 2.6 GB, for 6 s |
+| Between two changes | 0 % of the processor, about 100 MB |
+
+One command builds one Storybook at a time. Two worktrees that share at once can build at the same time.
+So can `bun run start` beside it in one worktree. Each builds into a folder of its own, so the two never
+mix. The folder of `bun run share` is a temporary one, and goes with the command.
+
+When the server gives no answer, the command tries again for about 2.5 minutes. After that, your next save
+tries again.
+
+The board switch stands in the header, before the name of the page. It lists `main` first, and then the live boards from new to old. Each one shows its person,
+its branch and the time of its last publish. **In use** marks a board that somebody has open, up to a minute
+late.
+
+A state that `main` does not have carries the mark **New**. The board of `main` is compared with the version
+that it showed before.
+
+- Press the icon with the number at the left of the foot of the sidebar to see those states alone, in the
+  screens and in the flows. A line over the list says so, and **Show all** ends it. Only there, the tree has
+  the states that are gone, with the mark **Removed**. Such a state opens its page from before.
+- The board compares the IDs of the stories. So a renamed state is a new one, and the old name is gone.
+- The board does not see a changed look. To look for yourself, press the three dots beside the name of a
+  state and pick **Versions**. The page before and the page now then stand next to each other. A comment
+  goes on the page now.
+- A line under the tree says so when the comparison did not load.
+
+### Two people on one design
+
+1. Split the design by page, or by state of a page. Two people then edit no story file together.
+2. Each person works on a branch and a worktree of their own, and runs `bun run share` there.
+3. Each opens the board of the other in the board switch. Comments and follow work there.
+4. To build on the work of the other, merge their branch into yours with git. Your board then shows both.
+5. Each branch reaches `main` through its own pull request. CI then publishes the board of `main`.
+
+Only you publish to your boards. Nobody edits the code of another person through a board.
+
+### The end of a live board
+
+- A live board goes 30 days after its last publish or the end of its last visit, with its files and
+  comments. Its link then says that the board was deleted.
+- A merge changes nothing on it. Its comments stay on it, and none moves to the board of `main`. Resolve
+  the open ones before the merge.
+- A renamed branch gets a new board. The old one goes after 30 days.
+- A board from before each branch had its own is named `live:<person ID>`. It opens, and nobody
+  publishes to it. Its 30 days start when somebody next opens any board.
+
+## Flows
+
+A flow shows the way of a person through several states, such as a sign-in. Press the **Flows**
+icon at the foot of the sidebar, and then its name. The states then stand from left to right, and each arrow says what the person does.
+
+A flow is a hand-written list of steps in a file `flows.json`. The file stands beside the `index.json` of a
+built Storybook, so it reaches every board with the stories. A Storybook without the file has no flows.
+
+```json
+[
+  {
+    "name": "Sign in",
+    "steps": [
+      {
+        "from": "app/sign-in-sign-in--email-step",
+        "action": "Enter the email",
+        "to": "app/sign-in-sign-in--code-step"
+      }
+    ]
+  }
+]
+```
+
+- A state has the ID `<prefix>/<story ID>`. So one flow can go through several Storybooks.
+- Put the main way first. It becomes the top row, and each branch goes under it. The presentation follows the
+  same order.
+- Two steps from one state make a branch. A step to a state on the left makes a way back.
+- A state that no story has stands in the flow with a red dashed border and its ID. The rest still shows.
+- Two steps between the same two states share one arrow, which says both actions.
+- `bun run verify:flows` fails when a flow names a state that no story has, or when two flows have
+  one name. The path of the file is `flows` in `soba.config.json`.
+- A label has the room between two cards, so two or three words read best. It hides while the canvas is too
+  small for it, and shows again as you zoom in.
+- The main way starts with the first step, and takes the first step out of each state that it reaches. Its
+  arrows are stronger than those of the other steps.
+- Point at a card to see its arrows, or at an arrow to see its two cards.
+- Each name of a flow must be different, because its address holds the name.
+
+## Side by side
+
+Press the three dots beside the name of a state, and pick Languages, Themes or Screen sizes. The canvas then
+shows that one state in each of them. Its address is a link, and a person who follows you goes there too.
+
+- The name of the page in the header, or the state in the sidebar, goes back to all states.
+- The states of the page give their places up, so only the pages side by side are loaded. The bound of ten
+  pages holds here too: more than ten load from the middle of the canvas outwards, as below.
+- Each page starts at the first state of its story. The presses of a person in the card are not there.
+- A comment is on the page with its own theme, language or size, and on no other one.
+
+## Presentation
+
+Press the play button in the toolbar. The states of the page then fill the window, one after the other.
+
+- The right arrow key shows the next state, and the left one the state before. F or Escape ends it.
+- To show only some states, press the three dots beside a name and pick In the presentation. The board
+  forgets the choice when you go to another page.
+- People who follow you see the same state.
+- A press in a page gives it the keys. A part of the page that uses the arrow keys, such as a field or a
+  list of tabs, then keeps them.
+- The states before and after the open one load early. A story with presses takes the focus while it loads,
+  so it loads only when you go to it. Until a state is ready, the open one stays and a line says which one
+  loads. Escape ends that wait too.
+- It works side by side too, and then shows the same state in each language, theme or size.
+
+## Memory
+
+Each page is a whole app, and ten large pages take about 4 GB in WebKit. So the board holds at most ten
+pages, also when more are in view:
+
+- These pages come first, in this order:
+  1. the page in the full view, the picked state, and the page with the open comment
+  2. the page that you used last, a page with a comment or a reply that is not sent, a page that fills the
+     window of a person who follows you or whom you follow, and the state before and after the one in full
+     screen
+  3. the pages in view, from the middle of the canvas outwards
+- The nearest pages out of view load too, while there is room.
+- A line on the canvas says how many pages in view are empty. They load when you zoom in on them or move to
+  them.
+- A page that comes into view of a full board takes the place of the one that is needed least. This
+  happens only once the canvas rests, and only for a page that is clearly nearer. A small movement
+  changes nothing.
+- Behind other windows and in a tab in the background, no page starts to load, because the browser slows
+  the stories there. A story that fails in that time loads again once the board shows.
+- A page that lost its place stands at its first state when it loads again. The presses of a person in it
+  are gone.
+- A page that is not loaded shows a skeleton with its name.
+- Once every page that has to load is there, the board looks at the pages again only when the canvas
+  moves or changes. The stories themselves can still work, such as an animation in one.
+
+## Working together
+
+The server of the board joins the people who have the same board open. Without it, the board works for
+one person and shows no faces.
+
+- The header shows a face for each person. Point at it for the name and the page. Press it to follow.
+- Each person has a cursor with a name, on the same point of the page or the canvas at any zoom.
+- While you follow, your view goes where theirs goes. Any press, key or scroll of your own ends it. The
+  screens then go back to your own size, theme and language.
+- The megaphone asks the others to follow you. Each of them can take or refuse it.
+- While you follow a person who works in a page, that page shows a mirror of theirs: the typing, the
+  menus and the scroll. You cannot press in it. Your own page comes back when you stop.
+
+> [!NOTE]
+> The mirror shows all that the person types, except in a password field. A page records only while
+> somebody follows. Give an element the class `rr-block` to leave it out, or `rr-mask` to hide its text.
+
+## Comments
+
+- Press C, or the bubble in the toolbar, for the Comment mode. A press on a page places a pin there, and
+  the page does not get the press. Escape goes back to Hand.
+- With the keyboard, move the mark with the arrow keys, or faster with Shift, and press Enter.
+- Enter sends a comment, and Shift+Enter starts a line. A text stays until the server has it, also after
+  you close the comment. The browser asks before it closes a board with such a text.
+- When a person deletes a comment while you write in it, the board gives your text back to copy.
+- A pin stands at its element at each size, theme and language. When the element is gone, the comment
+  says so.
+- The Comments button (⇧C) opens the list of every comment. A press there goes to its state. A comment whose
+  state is gone opens in the list.
+- The sidebar shows how many open comments each state, page and folder has.
+
+Without the server there is no Comment mode, and a story keeps the C key.
+
+## New texts
+
+A person can change a text of a page on the board, with no repo.
+
+1. Press T, or the pen in the toolbar, for the Text mode. A line shows which text the pointer is on.
+2. Press the text. The editor shows it in each language, and each form of it, such as the plural.
+3. Write the new text. Enter saves it, and Shift+Enter starts a line. Everybody on the board sees each
+   saved text at once, on every page that uses the message.
+4. On the main board, press Publish. A saved text is for the board only until then.
+5. Somebody with the repo runs `bun run texts`. It opens a pull request with the published texts.
+   [`share/README.md`](share/README.md#take-the-published-texts-into-the-code) holds its rules.
+
+It has these rules:
+
+- A variable such as `{count}` is one block, because the code fills it in. A text without one of its
+  variables cannot be saved. The editor offers a lost one to put back.
+- One person at a time changes a message. The others see who does it, and can take it over. The lock ends
+  with the editor, or when another person opens the text after a minute without a key. A second page of the
+  same person takes the lock without a question.
+- Your own unsaved text stays, also after a lost lock or in a closed editor. The bar counts these texts. When
+  a teammate saved a newer text, the editor shows it beside yours before you save.
+- **Drop** takes a new text away, also a published one. Once a pull request holds the text, **Remove** only
+  takes it off the list.
+- A text goes off the list by itself when a new version of the pages has it.
+- When the code got another text in the meantime, the list says so. Write the text again, or drop it.
+- The list names who changed and who published a text. It also says why the command left a text out of the pull
+  request.
+- The board of a branch has no Publish, because the pull request takes its texts from the main board.
+- With the keyboard, move the mark with the arrow keys, or faster with Shift, and press Enter.
+- A text that a page draws into a picture, or that no message holds, such as the name of a person, does not
+  change here. There is no Text mode in the full view.
+- A board has at most 1,000 new texts, of 4,000 characters each.
+
+The server takes a new text only from a person at the board. A page cannot write, lock or publish one.
+
+`texts` in `soba.config.json` turns the mode on. The Storybooks then need the plugin that writes
+`texts.json`, as [`@soba/bridge`](../../packages/bridge) says.
+
+## A team, on this computer
+
+`bun run start:worker` starts the board as it runs for a team: the built client on the real Worker, in
+the local runtime of Wrangler. It prints one address per person:
+
+| Address                       | Person      |
+| ----------------------------- | ----------- |
+| `http://alice.localhost:6020` | Alice Adams |
+| `http://bob.localhost:6020`   | Bob Brown   |
+| `http://carol.localhost:6020` | Carol Clark |
+
+Open two addresses in two tabs, and two people look at the board. A cookie belongs to a hostname and
+not to a tab, so the person is in the hostname.
+
+- It publishes the built stories to `branch:main`, and as Alice to her live board of the branch
+  `feat/new-charts`, and again after each build. A change of the client or of the Worker is there after a reload of the page.
+- The boards and their comments stay in `apps/board/.wrangler/state`. Remove the folder to start empty.
+- A second one needs another port: `bun run start:worker -- --port 6021`.
+
+It is for one computer only. `dev/` makes a key at each start and signs the people in with it. The key
+stays in memory, and the addresses answer on this computer alone. A deployed Worker holds no part of
+`dev/` and refuses its tokens: it reads the keys of a real Access team, and checks the issuer and the
+audience.
+
+## A server for a team
+
+`wrangler.jsonc` holds only the values of the tests. A deployment brings its own.
+
+1. Give the Worker two hostnames: one for the board, and `pages.` plus that one for the stories.
+2. Put both hostnames in one Cloudflare Access application.
+3. Turn `HttpOnly` on in the cookie settings of that application. It is off by default. Without it,
+   the code of a story can read the token of the person who looks at it.
+4. Write the audience tag, the team domain, the hostname of the board, the R2 bucket and the board of
+   the main branch in the config of the deployment.
+
+It has these limits:
+
+- A story can set a cookie for the parent domain of the two hostnames. Publish only stories of
+  people that you trust.
+- The code of a story runs in the board of each person who opens it. It cannot reach another page, the
+  server or a text of a person. It can still do this:
+  - Take the focus of the window, and then run the actions of the canvas.
+  - Move and zoom the canvas while the pointer is on its page.
+  - Report a false error, or a false end of its load.
+  - Give false places for the pins on its page, and hide the cursor over it.
+  - Name another message for a text on its page. The editor then opens that message, and shows all its texts.
+  - Send false mirror events of its page to the people who follow.
+- A file of a version has 25 MiB at most, as a static file of Cloudflare has.
+- The list of the files of a version has 1 MiB at most.
+- A board knows its 1,000 newest requests for a comment, for 24 hours. An older one that comes twice
+  makes a second comment.
+- The list of boards holds 2,000 boards at most. Each board above that still opens at its address.
+
+## In the Mac app
+
+The Mac app shows this board on the sidebar material of its window. It sets `data-desktop-app="macos"` on `<html>`,
+and the size of the title bar in `--titlebar-area-x` and `--titlebar-area-height`. A browser sets none of
+them, so nothing changes there.
+
+- `src/desktop-app.css` holds how much the dark material is dimmed, and the sizes of the title bar. The
+  colours are those of the browser, from `src/theme.css` and `@soba/theme`.
+- A selected row, the search field and a button lie raised on what is under them. Each has a thin,
+  translucent fill, so it takes the colour and the brightness of its ground.
+  [`@soba/theme`](../../packages/theme) holds that look, also for the start page of the app.
+  `capsuleVariants` holds the shape and the states of the buttons.
+- The app gives each SF Symbol as a mask in `--symbol-<name>` on `<html>`, with a dash for each dot.
+  `BoardIcon` shows it. Where the variable is absent, as in a browser, its box stays empty. The symbols
+  never enter this repo, because their licence allows them only on the systems of Apple.
+- A new symbol of the board itself also goes into the list of the app, in `symbols.rs`. An app that is older
+  than the board leaves its box empty.
+- The icons of the pages stand in `pageIcons` in `soba.config.json`, as the title of a page and the name of
+  any SF Symbol. The board asks the app for them when it starts, so the app needs no change. A page without
+  a name, or with one that macOS does not have, shows a window.
+- The text of the board is in SF Pro and SF Mono, from `@soba/theme`. A page on the canvas has its
+  own document, so it keeps the font of the product.
+- An element of the board itself takes the classes of the `desktop-app:` variant.
+- The menu bar of the app sends the event `menu-command` to the window, with `{ command, size? }` in its
+  `detail`. `useMenuCommand` reads it. A page on the canvas has another origin, so it cannot
+  send the event to the window of the board. Under an open dialog the items do nothing.
+- The menu has its sizes from `viewports` in `soba.config.json`. The build of the app takes them from there, so a
+  new size needs a new app.
+- The app stays open for days, so its page can be older than the server. When the page cannot read a message,
+  it asks the person to reload. It never reloads by itself, because a comment can wait in it.
+- The app holds the appearance, and writes it in `data-app-appearance` on `<html>`. The settings show it, and
+  ask for another one with the event `change-appearance`. `src/app-appearance.ts` holds both.
+- The app sets its version in `data-app-version` on `<html>`, and the Account pane shows it.
+- The app keeps the session. **Sign in** beside the faces and **Sign out** ask for a change with the
+  events `renew-session` and `sign-out`, each with a function for the answer in its `detail`. The app sends
+  `session-end` when it meets the login page of Access. The board stays at each of them until a sign-out, so a
+  comment that nobody sent keeps its text. `src/session-renewal.ts` and `src/sign-out.ts` hold them.
+- In the full screen of macOS the window has no traffic lights. The app then sets both sizes to 0, and the
+  rows close up by that alone. The app also sets `data-full-screen`, and the board does not need it.
+
+## What stands over the board
+
+Popups, pages in the full view and dialogs are in the top layer of the browser, which knows no `z-index`.
+`src/layers.ts` holds their order in one list, from below: a page in the full view, its header, the notes about
+whom a person follows, comments and the editor of a text, menus and hints, dialogs. Each popup of `@soba/ui`
+joins its layer by itself. While a dialog is open, everything under it is `inert`. Escape closes the top layer
+only.
+
+## The motion of the sidebar
+
+A new width lays out the canvas and each page on it, and WebKit is slow as soon as the layout moves a page. So
+`src/sidebar-motion.css` moves the panel only with a `translate`. While the sidebar opens, closes or changes its
+width, the panel keeps the size that it has beside a closed sidebar. The canvas gets its new width once.
+
+- `data-sidebar-motion` on the wrapper names the motion: `animation` or `drag`.
+- `data-panel-align` keeps an element at its place in the part of the panel that shows. Set it on a new
+  element at the right or in the middle of the panel.
+- Put no `fixed` element into the panel. The panel would carry it along and cut it off.
+- The time comes from `--transition-duration-sidebar` of `@soba/ui`, as for the sidebar itself.
+- The board sends its place to the people who follow only after the motion, so their zoom stays.
+
+## Configuration
+
+`soba.config.json` holds everything that is of your team. No source file names a team, a host or a page. This is
+the smallest file:
+
+```json
+{
+  "storybooks": [
+    {
+      "prefix": "shop",
+      "folder": "apps/shop/storybook-static",
+      "buildTask": "@acme/shop#storybook:build"
+    }
+  ]
+}
+```
+
+Each other field has a default or turns a part of Soba on:
+
+| Field | What it holds | Without it |
+| --- | --- | --- |
+| `server` | The `address` where the team shares its boards, the `name` in the Mac app and the Cloudflare `access` application | Each board is only on its computer |
+| `texts` | The `messageFolders` that may get new texts, and how to open the pull request | No Text mode |
+| `flows` | The file with the flows, for `verify:flows` | The check of the flows finds nothing to check |
+| `locales` | The language codes of the pages. The first one opens first | `en` alone, and no language menu |
+| `viewports` | The sizes of a screen. The first one opens first | Desktop, Tablet and Phone |
+| `pageIcons` | The SF Symbol of a page, by the title of its stories | A window for each page |
+| `properNames` | The words that keep their capitals in the names of the pages | Only the first letter is a capital |
+| `defaultBranch` | The git branch whose board opens first, and that new texts go into | `main` |
+| `name` | The title of the window | `Soba` |
+| `commands` | What the board tells a person to run | The scripts of this repo |
+
+- An editor shows each field and its values. `$schema` names the JSON Schema of
+  [`@soba/config`](../../packages/config), which also holds the check and the defaults.
+- A wrong field stops the build, the board and the commands, and the message names the field.
+- The dev server starts again when you save the file.
+- `vite build` puts the file beside the built client, which names no team. The Worker writes into the page what the
+  board shows, so the first paint has it. It serves neither the file nor the server, the folders and the install
+  command in it. The commands and the build of the Mac app read the same file.
+- When you rename a story, rename its entry in `pageIcons` too.
+- A `server` needs its `access`, because the Worker answers nobody without a token of Cloudflare Access. Only a
+  server on this computer, at `localhost` or `127.0.0.1`, goes without it.
+- With one language or one size, the board offers no menu and no comparison of them.
+- The file stands in the root of the repo, or in a folder above the one where a command starts. Its paths start at
+  its own folder.
+- The Worker has the same values in its variables: `BOARD_ORIGIN` and the two `ACCESS_` values are those of
+  `server`, and `BASELINE_BOARD` is the board of `defaultBranch`.
+
+The board has the neutral greys of macOS, in `src/theme.css` and `@soba/theme`. To show another Storybook:
+
+1. Add it to `storybooks`: its folder, the first part of its path, and the Turborepo task that builds it.
+2. Add `'@soba/bridge'` to `addons` in its `.storybook/main.ts`.
+3. Give its stories the globals `theme` and `locale`.
+
+The sidebar takes its folders from the titles of the stories, so from the folders of the story files, and
+its order from `storySort` in the preview.
+
+## Two hostnames
+
+The board runs on `localhost`, and its pages run on `pages.localhost` on the same port. The browser then
+gives the pages a process of their own, and the canvas moves while a page loads or works. The two talk
+through [`@soba/bridge`](../../packages/bridge). Open the board on `localhost`, not on
+`127.0.0.1`.
+
+The path of a page writes `:` for a `/` in the name of a git branch: the pages of `branch:feat/x` are at
+`/boards/branch%3Afeat%3Ax/`. A browser runs no service worker under a path with `%2F`, and the mocked
+network of a story is one.

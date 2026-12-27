@@ -1,0 +1,5 @@
+/gen/schemas
+# The sign-in tool for each architecture, and its licences. `fetch:cloudflared` writes them before the bundle.
+/binaries
+# The servers and the sizes of the team. `write:config` takes them from `soba.config.json` before each build.
+/gen/team.conf.json

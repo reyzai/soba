@@ -1,0 +1,78 @@
+{
+  "name": "soba",
+  "private": true,
+  "license": "MIT",
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "examples/*",
+      "packages/*"
+    ],
+    "catalog": {
+      "@oxlint/plugins": "1.94.0",
+      "@tailwindcss/vite": "4.3.5",
+      "@testing-library/react": "16.3.3",
+      "@testing-library/user-event": "14.6.15",
+      "@types/node": "26.6.12",
+      "@types/react": "19.3.4",
+      "@types/react-dom": "19.3.0",
+      "@vitejs/plugin-react": "6.3.1",
+      "@vitest/browser-playwright": "5.1.2",
+      "@xyflow/react": "12.12.1",
+      "class-variance-authority": "0.7.1",
+      "happy-dom": "21.0.4",
+      "msw": "3.0.11",
+      "oxlint": "1.94.0",
+      "react": "19.3.1",
+      "react-dom": "19.3.1",
+      "storybook": "10.6.11",
+      "tailwindcss": "4.3.5",
+      "vite": "8.4.4",
+      "vitest": "5.1.2",
+      "zod": "4.6.7"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "build": "bun run --filter @soba/board build",
+    "example": "bun run --filter @soba/shop storybook:build",
+    "fix": "bun lint --fix && bun fmt",
+    "prepare": "git config core.hooksPath .githooks && bun run --filter @soba/shop codegen",
+    "share": "bun run --filter @soba/board share",
+    "start": "bun run example && bun run --filter @soba/board start",
+    "start:worker": "bun run example && bun run build && bun run --filter @soba/board start:worker",
+    "test": "bun run --sequential --workspaces --if-present test",
+    "test:browser": "bun run --filter @soba/board test:browser",
+    "test:process": "bun run --filter @soba/board test:process",
+    "test:worker": "bun run --filter @soba/board test:worker",
+    "texts": "bun run --filter @soba/board publish:texts",
+    "verify": "bun run --parallel verify:duplicates verify:flows verify:fmt verify:lint verify:types verify:unused && bun run verify:test",
+    "verify:duplicates": "jscpd",
+    "verify:flows": "bun run --filter @soba/board check:flows",
+    "verify:fmt": "bun fmt --check",
+    "verify:lint": "bun lint",
+    "verify:quick": "bun run --parallel verify:fmt verify:lint verify:types && bun run test",
+    "verify:rust": "cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked",
+    "verify:test": "bun run test && bun run test:worker && bun run test:process",
+    "verify:types": "bun check --build",
+    "verify:unused": "knip"
+  },
+  "devDependencies": {
+    "@soba/lint-config": "workspace:*",
+    "@tsconfig/node-ts": "23.6.5",
+    "@tsconfig/node26": "26.0.2",
+    "@tsconfig/strictest": "2.0.9",
+    "@types/node": "catalog:",
+    "jscpd": "5.4.3",
+    "knip": "6.45.1"
+  },
+  "engines": {
+    "bun": ">=1.5.0",
+    "node": ">=26"
+  },
+  "packageManager": "bun@1.5.0",
+  "patchedDependencies": {
+    "cmdk@1.1.1": "patches/cmdk@1.1.1.patch",
+    "happy-dom@21.0.4": "patches/happy-dom@21.0.4.patch"
+  }
+}

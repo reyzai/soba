@@ -1,0 +1,206 @@
+import type { MessageAddress } from '@soba/bridge/message-texts';
+
+import { act, waitFor } from '@testing-library/react';
+import { HttpResponse, ws } from 'msw';
+import { http } from 'msw/http';
+import { setupServer } from 'msw/node';
+import { expect } from 'vitest';
+import { z } from 'zod';
+
+import type { ServerMessage } from '#server/board-messages.ts';
+import type { TextLock } from '#server/text-edit.ts';
+import type { Author, Thread } from '#server/thread.ts';
+
+import { CLIENT_MESSAGE } from '#server/board-messages.ts';
+import { dropDraft, toEditDraftName, toReplyDraftName } from '#src/drafts.ts';
+import { room } from '#src/room.ts';
+
+import { waitForNextTask } from './next-task.ts';
+
+export const BOARD = 'branch:main';
+export const THREADS_PATH = `/api/boards/${encodeURIComponent(BOARD)}/threads`;
+
+// The page of each story. It is blank, and the test runs the page itself.
+export const STORY_URL = `${location.origin}/web/iframe.html`;
+
+export const ALICE = {
+  id: 'person-alice',
+  isAgent: false,
+  kind: 'person',
+  name: 'Alice Adams',
+} as const satisfies Author;
+
+export const BOB = {
+  id: 'person-bob',
+  isAgent: false,
+  kind: 'person',
+  name: 'Bob Brown',
+} as const satisfies Author;
+
+const WELCOME = {
+  id: 'alice',
+  participants: [
+    {
+      color: 'hsl(20 70% 45%)',
+      id: 'alice',
+      name: ALICE.name,
+      personId: ALICE.id,
+      place: null,
+    },
+  ],
+  textEdits: [],
+  textLocks: [],
+  type: 'welcome',
+  version: null,
+} as const satisfies ServerMessage;
+
+const boardSocket = ws.link('ws://*/api/boards/:board/socket');
+
+// A server of a newer version has messages that this board does not know.
+interface UnknownMessage {
+  readonly type: 'from-a-newer-server';
+}
+
+let send: ((message: ServerMessage | UnknownMessage) => void) | null = null;
+let close: ((code?: number) => void) | null = null;
+let serverThreads: readonly Thread[] = [];
+let sentPlace: string | null = null;
+let textLock: TextLock | null = null;
+let lockCount = 0;
+
+function sendTextLock(): void {
+  send?.({ locks: textLock === null ? [] : [textLock], type: 'text-locks' });
+}
+
+function lockText(message: MessageAddress, participantId: string): void {
+  lockCount += 1;
+  textLock = { id: `lock-${lockCount}`, message, participantId };
+}
+
+// A test adds the answers of the REST routes with `server.use`.
+export const server = setupServer(
+  boardSocket.addEventListener('connection', ({ client }) => {
+    send = (message): void => {
+      client.send(JSON.stringify(message));
+    };
+
+    close = (code): void => {
+      client.close(code);
+    };
+
+    client.addEventListener('message', ({ data }) => {
+      const { data: message } = CLIENT_MESSAGE.safeParse(JSON.parse(z.string().parse(data)));
+
+      if (message?.type === 'read-threads') {
+        send?.({ next: null, threads: [...serverThreads], type: 'threads' });
+      }
+
+      if (message?.type === 'look') {
+        sentPlace = message.place;
+      }
+
+      // One person at a time holds a message, and only a take-over ends the lock of the other.
+      if (message?.type === 'lock-text') {
+        if (message.isTakeover || textLock === null || textLock.participantId === WELCOME.id) {
+          lockText(message.message, WELCOME.id);
+        }
+
+        sendTextLock();
+      }
+
+      if (message?.type === 'unlock-text' && textLock?.participantId === WELCOME.id) {
+        textLock = null;
+        sendTextLock();
+      }
+    });
+
+    send(WELCOME);
+  }),
+  http.get(STORY_URL, () => HttpResponse.html('')),
+  // The room asks before each new try whether the session goes on.
+  http.get('/api/boards', () => HttpResponse.json({ boards: [] })),
+);
+
+server.listen({ onUnhandledFrame: 'error' });
+
+// What the others hear about the place of this person.
+export function readSentPlace(): string | null {
+  return sentPlace;
+}
+
+// The board hears the message within the act.
+export async function sendToBoard(message: ServerMessage): Promise<void> {
+  await act(async () => {
+    send?.(message);
+    await waitForNextTask();
+  });
+}
+
+export async function sendUnknownMessage(): Promise<void> {
+  await act(async () => {
+    send?.({ type: 'from-a-newer-server' });
+    await waitForNextTask();
+  });
+}
+
+// Another participant opens the message, or takes it from this person.
+export async function grantTextLock(participantId: string, message: MessageAddress): Promise<void> {
+  lockText(message, participantId);
+
+  await act(async () => {
+    sendTextLock();
+    await waitForNextTask();
+  });
+}
+
+// The lock that the server has now.
+export function readTextLock(): TextLock | null {
+  return textLock;
+}
+
+// The room joins once in each file. A second welcome starts it again, as after a lost connection. A room
+// that ended its own session has no connection, so it connects again.
+export async function openRoom(threads: readonly Thread[] = []): Promise<void> {
+  serverThreads = threads;
+  textLock = null;
+
+  if (send === null) {
+    room.join(BOARD);
+  } else if (room.state.connection === 'signed-out') {
+    room.connectAgain();
+  } else {
+    await sendToBoard(WELCOME);
+  }
+
+  await waitFor(() => {
+    expect(room.state.connection).toBe('open');
+  });
+}
+
+// Ends the connection, and refuses each new one until the end of the test. The next room joins again.
+export async function closeRoom(code?: number): Promise<void> {
+  server.use(
+    boardSocket.addEventListener('connection', ({ client }) => {
+      client.close();
+    }),
+  );
+
+  await act(async () => {
+    close?.(code);
+    await waitForNextTask();
+  });
+
+  send = null;
+}
+
+// The texts of a test outlive its board. The next room has other threads, so the board would give them
+// back there.
+export function dropThreadDrafts(): void {
+  for (const { comments, id } of serverThreads) {
+    dropDraft(toReplyDraftName(id));
+
+    for (const comment of comments) {
+      dropDraft(toEditDraftName(comment.id));
+    }
+  }
+}

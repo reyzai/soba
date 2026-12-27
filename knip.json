@@ -1,0 +1,29 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": ["packages/oxlint-plugin-clean-code/fixtures/**"],
+  "ignoreIssues": {
+    "packages/oxlint-plugin-anti-slop/src/**": ["exports", "types"]
+  },
+  "ignoreBinaries": ["lint"],
+  "workspaces": {
+    ".": {
+      "entry": ["oxlint.config.ts"],
+      "typescript": {
+        "config": ["tsconfig.base.json", "tsconfig.react.json"]
+      }
+    },
+    "apps/board": {
+      "entry": ["src/app.css"],
+      "ignoreBinaries": ["cloudflared"],
+      "typescript": {
+        "config": ["tsconfig.*.json"]
+      }
+    },
+    "apps/desktop": {
+      "entry": ["src/app.css", "src-tauri/scripts/*.js"]
+    },
+    "examples/shop": {
+      "ignoreDependencies": ["@inlang/plugin-message-format"]
+    }
+  }
+}

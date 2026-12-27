@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "soba",
+  "main": "./src/server.ts",
+  "compatibility_date": "2026-10-06",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true, "head_sampling_rate": 1, "traces": { "enabled": false } },
+  "upload_source_maps": true,
+  // `vite build` writes the client here. The Worker checks the Access token of every request, so it
+  // runs before the assets too.
+  "assets": { "binding": "CLIENT", "directory": "./dist", "run_worker_first": true },
+  "exports": { "Board": { "type": "durable-object", "storage": "sqlite" } },
+  // These values serve the tests and the server on this computer. A deployment needs its own.
+  "vars": {
+    "ACCESS_AUDIENCE": "test-audience",
+    "ACCESS_TEAM_DOMAIN": "https://test-team.cloudflareaccess.com",
+    "BASELINE_BOARD": "branch:main",
+    "BOARD_ORIGIN": "https://design.example.com",
+  },
+  "durable_objects": { "bindings": [{ "name": "BOARDS", "class_name": "Board" }] },
+  "r2_buckets": [{ "binding": "STORIES", "bucket_name": "soba-test" }],
+}

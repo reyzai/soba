@@ -1,0 +1,136 @@
+@import 'tailwindcss' source(none);
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@source '../';
+
+/*
+ * The scales of the components, and the colours that each app shares. The app itself gives the colours of its
+ * page, its texts, its lines and its sidebar, and it says when `dark` holds.
+ */
+
+@theme inline {
+  --transition-property-height: height;
+  --transition-property-width: width;
+  --transition-property-inset-width: left, right, width;
+  --transition-duration-sidebar: 200ms;
+  --transition-property-margin-opacity: margin, opacity;
+  --transition-property-size-padding: width, height, padding;
+  --text-2xs: 0.625rem;
+  --text-2xs--line-height: 0.875rem;
+  /* The label of a small button. */
+  --text-paragraph-0-8rem: 0.8rem;
+  --text-paragraph-0-8rem--line-height: 1.25rem;
+  --text-paragraph-0-8125rem: 0.8125rem;
+  --text-paragraph-0-8125rem--line-height: 1.125rem;
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-invert-foreground: var(--invert-foreground);
+  --color-invert: var(--invert);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning: var(--warning);
+  --color-info-foreground: var(--info-foreground);
+  --color-info: var(--info);
+  --color-success-foreground: var(--success-foreground);
+  --color-success: var(--success);
+  --color-focus-foreground: var(--focus-foreground);
+  --color-focus: var(--focus);
+  --color-avatar-initials: var(--avatar-initials);
+  --radius-2xs: 0.125rem;
+  --radius-xs: 0.25rem;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.6);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --opacity-avatar-wash: var(--avatar-wash);
+  --opacity-avatar-grain-overlay: var(--avatar-grain-overlay);
+  --opacity-avatar-grain-soft-light: var(--avatar-grain-soft-light);
+}
+
+:root {
+  --radius: 0.625rem;
+  --secondary-hover: color-mix(in oklch, var(--secondary), var(--foreground) 5%);
+  --destructive: oklch(0.505 0.213 27.518);
+  --destructive-foreground: var(--color-red-800);
+  --success: var(--color-emerald-700);
+  --success-foreground: var(--color-emerald-900);
+  --info: var(--color-violet-600);
+  --info-foreground: var(--color-violet-900);
+  --warning: var(--color-yellow-700);
+  --warning-foreground: var(--color-yellow-900);
+  --invert: oklch(0.205 0 0);
+  --invert-foreground: oklch(0.985 0 0);
+  --focus: var(--color-blue-600);
+  --focus-foreground: var(--color-blue-900);
+  --avatar-initials: oklch(0 0 0 / 80%);
+  --avatar-wash: 40%;
+  --avatar-grain-overlay: 6%;
+  --avatar-grain-soft-light: 4%;
+}
+
+@utility bg-grain {
+  background-image: url('./grain.svg');
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-base text-foreground;
+  }
+  /* Tailwind v4's preflight dropped the pointer on buttons; its upgrade guide restores it here. */
+  :is(
+    button,
+    summary,
+    [role='button'],
+    [role='checkbox'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='option'],
+    [role='radio'],
+    [role='switch'],
+    [role='tab']
+  ):not(:disabled, [aria-disabled='true'], [data-disabled]) {
+    cursor: pointer;
+  }
+  code,
+  kbd,
+  pre,
+  samp {
+    @apply font-mono;
+  }
+  html {
+    @apply font-sans;
+    font-synthesis: none;
+  }
+}

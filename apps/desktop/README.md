@@ -1,0 +1,210 @@
+# Soba
+
+This is the macOS app of [Soba](../board/README.md), the board of the page states. It shows the board
+of a server in a native window. The board's web client holds each feature of the board, so a new board
+needs no new app.
+
+## Run it
+
+You need macOS 14 or later, the Xcode Command Line Tools, [rustup](https://rustup.rs) and
+[mise](https://mise.jdx.dev). rustup installs the Rust version of the repo by itself, and mise installs Go and
+fetches the sign-in tool. Run each command from the root of the repo:
+
+1. `bun install` installs the packages.
+2. `bun run start` starts a board on this Mac, with the shop of `examples/shop`. Keep it running. A hosted board needs no such step.
+3. `bun run --filter @soba/desktop start` starts the app. The first build takes minutes.
+4. Select a server on the start page. The app opens that board again at the next start.
+
+`bun run --filter @soba/desktop bundle:debug` writes `target/debug/bundle/macos/Soba.app`,
+which starts with a double-click. It has no Developer ID signature, so it is for the Mac that built
+it. The app has no update of its own yet, and no release build. Before the first one:
+
+- It ships the licence notices of its crates and packages.
+- Those notices have an entry for `objc2-exception-helper`. The crate compiles Objective-C code into the app, and
+  the crate graph alone does not show that.
+- The app and the sign-in tool inside it get a Developer ID signature and the notarization of Apple.
+
+A build of the app needs `--config` for `src-tauri/tauri.bundle.conf.json` and `src-tauri/gen/team.conf.json`, as
+the scripts above have it. The first file puts the sign-in tool and the credits into the app, and the second one
+the servers. The checks and the tests of the crate run without the tool.
+
+## The two windows
+
+The start page has a small window of its own, as the welcome window of Xcode has. A board loads in a second,
+hidden window. When it loaded, the two windows change places, so no empty page shows between them.
+
+- `src-tauri/tauri.conf.json` describes both. `start` has a fixed width, and its height follows the number of
+  servers, up to the height of the display. Then the list scrolls. `main` belongs to the board.
+- With two displays of different scales, a window can open at a wrong place. That is
+  [an open bug of the window library](https://github.com/tauri-apps/tao/issues/816), and the app does not work
+  around it.
+- The app saves the place and the size of the board window only. When the display is gone or smaller at the
+  next start, `src-tauri/src/window_frame.rs` moves the window back into view.
+- A board that opens by itself at the start shows no start page, unless it takes longer than about a second.
+
+The log is `~/Library/Logs/ai.reyz.soba/Soba.log`. It names each navigation and link that the app
+refused. The last board, the appearance and the place of the board window are in
+`~/Library/Application Support/ai.reyz.soba`.
+
+## Change the name, the icon or the servers
+
+The servers and the screen sizes come from `soba.config.json` in the root. `write:config` puts them into the
+section `plugins.boards` of `src-tauri/gen/team.conf.json`, and `start` and `bundle:debug` run it first:
+
+- `server` is the server of the team. The app adds the board on this Mac, with `commands.start` as the command
+  that starts it.
+- `server.access` names the Cloudflare Access application: the host of the team's sign-in page, and the
+  application's audience tag. Only a server on this computer goes without it, and then the app has no sign-in.
+- `viewports` lists the screen sizes of the Board menu.
+
+`scripts/team.conf.fixture.json` is such a file for the tests. `to-app-config.test.ts` checks that the script writes
+it, and the tests of the crate check that the app reads it. So a field that gets a new name on one side fails a test.
+
+`src-tauri/tauri.conf.json` holds the rest:
+
+- `productName` is the name in the window, the menu bar, the start page and the app file.
+- `identifier` is the bundle ID.
+
+`src-tauri/Credits.html` names the maker of Soba in the About window. macOS reads it from the app file, so
+`bun run start` in this folder shows the window without that line.
+
+The icon's source is `src-tauri/icons/AppIcon.icon`. After a change, run
+`bun run --filter @soba/desktop icons`, which needs Xcode 26 or later.
+
+A server serves its board at its own host, and the product pages at `pages.<host>`. It lists its
+boards at `GET /api/boards`, so the app can tell that a board was deleted.
+
+## How the board knows the app
+
+`src-tauri/scripts/` holds each script that the app runs in a page, and so each name that the two sides share.
+The tests of the board load these files, with `apps/board/test/render/mac-app.ts` in the place of the app. So a
+name that changes on one side fails there.
+
+The app adds these to `<html>` before the page's own code runs. A browser has none of them.
+
+| What                                   | Meaning                                                       |
+| -------------------------------------- | ------------------------------------------------------------- |
+| `data-desktop-app="macos"`             | The page lies on the material of a window, and paints no solid body. |
+| `--titlebar-area-x`                    | The room that the traffic lights take from the left.          |
+| `--titlebar-area-height`               | The height of the title bar row. Center its content.          |
+| `data-full-screen`                     | The window fills the screen. Both sizes are 0.                |
+| `data-page-zoom`                       | The zoom of the page. Both sizes already follow it.           |
+| `data-tauri-drag-region="deep"` (page) | The page sets it on each area that moves the window.          |
+| `data-app-appearance`                  | The look that the person chose: `system`, `light` or `dark`.  |
+| `--symbol-chevron-right` and others    | An SF Symbol.                                                 |
+
+The start page and the boards get them. A product page gets no symbol and no size, in a frame or alone in
+the window.
+
+The person sets System, Light or Dark in View > Appearance, or in the settings of the board. A board asks for
+it with the event `change-appearance` on `window`, and the look in its `detail`. The app then calls
+`set_appearance`, which takes only these three values. The origins of the config alone have the right to
+it, so no page in a frame can call it.
+
+The window, its material and the menus follow the choice, and a page reads it with `prefers-color-scheme`. A frame has the `color-scheme` of its own
+`<iframe>` element, so the theme of a story and the look of the app do not touch each other.
+
+### The session
+
+A board asks for another sign-in with the event `renew-session` on `window`, and signs the person out with
+`sign-out`. The `detail` of each is a function that takes the answer:
+
+- `renew-session` answers with `null` once the new sign-in holds, or with `{ kind }`, a kind of `OpenError` in
+  `src/shell.gen.ts`. A second request cancels the first one, which answers with the kind `signedOut`.
+  A call that does not reach the app answers with `signInFailed`.
+- `sign-out` answers with `false` when the person is still signed in. Else the board closes with no answer.
+- The app sends `session-end` on `window` when a page of the open board met the sign-in page of Access, and the
+  server then refused the token. The board stays, so it keeps a comment that nobody sent. The app asks the server
+  once in 10 seconds at most, because a page can navigate without end.
+
+### The menu bar
+
+Settings, the Board menu and Help > Keyboard Shortcuts belong to the board. The app sends each press to the
+page as the event `menu-command` on `window`, with `{ command, size? }` in its `detail`. The page answers
+nothing, so no item of the board has a check mark. The items are off on the start page. `src-tauri/src/board_menu.rs` holds them.
+
+### Symbols
+
+macOS draws each SF Symbol while the app runs. Apple licenses the symbols for apps on its own platforms only,
+so no file of the repo and no server holds one. The name of the variable is the name of the symbol, with
+dashes for dots. The picture has a side of 20 points, with the symbol at 13 points in the middle, and it
+stays sharp at each zoom of the page:
+
+```css
+.icon {
+  width: 20px;
+  height: 20px;
+  background: currentcolor;
+  mask: var(--symbol-chevron-right) center / contain no-repeat;
+}
+```
+
+- `src-tauri/src/symbols.rs` lists the symbols of the board itself and of the start page. They are there
+  before the first picture of the page. A test fails when macOS does not have one of them.
+- A board gets any other symbol with the event `add-symbols` on `window`, and a list of names in its
+  `detail`. The app calls `draw_symbol` for each name, and adds the variable. One symbol took about 4 ms in a
+  debug build, and a board asks once per load. So the app keeps no picture. A page gets 500 symbols at most.
+- A name has letters, digits and dots, and 200 characters at most. A name that macOS does not have gets no
+  variable, so give `var()` a fallback.
+- The SF Symbols app shows since which macOS a symbol exists, and which ones may show only an Apple
+  product, such as `iphone`.
+
+## What a page may do
+
+`src-tauri/src/window.rs` gives the exact origin of each server six rights: move the window, zoom it, change
+the look of the app to one of three, get the picture of a symbol, renew the session, and sign out. The last two
+act on the server of that board alone, and no answer holds a token. A page in a frame has no right.
+No page can start a download, use the camera, or
+leave the origins of the servers. A pressed link to another site opens in the default browser.
+
+A page can open a link or a window only after a press of the person, and `WebKit` counts the press
+itself. The rules that hold against hostile code are in `navigation.rs` and `window.rs`. The page
+script `apply-frame-rules.js` is a second line, because a page can fake each part of it.
+
+## Sign-in
+
+Cloudflare Access protects a hosted server. The app runs `cloudflared access login`, which signs in
+through the default browser, because Google refuses a sign-in inside an embedded web view. The tool is inside
+the app, so nobody installs it.
+
+One copy of the app runs at a time. A second one, also with `open -n`, shows the window of the first and ends. It
+would else delete the files of a sign-in that runs, and not know of a sign-out. `bun run start` in this folder is the same app
+to macOS, so quit an installed Soba before it. `tauri-plugin-single-instance` does this with the socket
+`/tmp/ai_reyz_soba_si.sock`.
+
+- The app takes the token from the output of the tool, and saves it in the login keychain. The item has the
+  bundle ID as its name, and the address of the server as its account.
+- The tool writes its tokens to files, and one of them opens each application of the team. So it gets a home
+  folder of its own, `~/Library/Application Support/ai.reyz.soba/cloudflared`. The app deletes that folder when
+  the sign-in ends, and again at each start. It never reads or changes `~/.cloudflared`.
+- The app gives the token to the web view as a session cookie, so `WebKit` keeps it in memory only. The web
+  view holds the main thread until a cookie is there, for one second at most. A cookie took 2.6 ms in a debug
+  build.
+- A token goes only to an `https` server, only when its `aud` claim names that server, and only until its end.
+- When a server refuses the account, the start page says so. The browser can pick the same account by itself at
+  the next sign-in. To use another one, open `https://<team host>/cdn-cgi/access/logout` in the browser first.
+- When the token ends, an open board stays as it is and offers a new sign-in.
+- A sign-out deletes the item of the Keychain and the cookies, and closes the board. The browser stays signed in,
+  so the next sign-in can pass with no question. Other Macs stay signed in too.
+- A sign-in or a reload that still runs at a sign-out cannot bring the session back. Each write of a token and
+  each sign-out wait for the same lock, and a write drops a token from before a sign-out. When a delete
+  fails, the board stays and says so.
+- macOS can ask once for the Keychain after a new build without a Developer ID signature, because each such
+  build is another app to it.
+
+### The sign-in tool
+
+`mise.toml` in this folder pins the version of `cloudflared`, and `mise.lock` holds the SHA-256 of the official
+release for each architecture. The build fetches the release, and stops when the hash is another one. After a
+version change, run `mise lock --platform macos-arm64,macos-x64` from this folder. `mise install-into` installs a
+tool also when the lock has no hash, so the script runs `mise lock --check` first.
+
+The build also writes the licence of the tool and of each Go module inside it, and the app ships them as
+`Contents/Resources/cloudflared-licenses.txt`. Go lists the modules of the program and downloads their sources,
+so a build needs Go. `go-licenses` reads the source of a Go program, not a finished one. It would need a clone of
+`cloudflared`, and could then list other modules than the ones in the release. It also leaves out Go itself.
+
+Cloudflare supports a version for one year. The tool starts Sentry at each run, and no option turns it off. In
+2026.12.2 only the `tunnel` commands and the updater report an error to it, and `access login` reports none. A login
+that fails, watched through a proxy, called the address of the server alone. Look for `sentry.` in
+`cmd/cloudflared/access` and `token` of a new version.

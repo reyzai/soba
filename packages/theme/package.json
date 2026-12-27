@@ -1,0 +1,10 @@
+{
+  "name": "@soba/theme",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The colours and the fonts that the board of Soba and its Mac app share.",
+  "license": "MIT",
+  "exports": {
+    "./theme.css": "./theme.css"
+  }
+}

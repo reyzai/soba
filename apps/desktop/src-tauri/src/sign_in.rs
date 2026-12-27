@@ -170,8 +170,7 @@ mod tests {
     async fn starts_no_tool_for_a_server_that_fails_the_check() {
         let folder = TempDir::new().expect("makes a folder");
         let started = folder.path().join("home/started");
-        let app = TestApp::start(&[]);
-        let running = app.handle().state::<RunningSignIn>();
+        let running = RunningSignIn::default();
         let cloudflared = install(&folder, WAIT_FOR_BROWSER);
 
         let failed = running.run(ready(Err(OpenError::Unreachable)), &cloudflared);

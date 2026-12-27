@@ -38,6 +38,26 @@ choice.
 
 [The board](apps/board#configuration) has every other setting.
 
+## Let an agent work with it
+
+An agent can find a state, take a picture of it, and read, answer and resolve the comments of your team. It gets six
+tools from an [MCP](https://modelcontextprotocol.io) server, and [a skill](skills/soba/SKILL.md) that says how to use
+them. In Claude Code, install both from your clone, after `bun install`:
+
+```bash
+claude plugin marketplace add <the folder of your clone>
+claude plugin install soba@soba
+```
+
+- Start the agent in the folder of your product. The tools read `soba.config.json` there, and the board on your computer.
+- An install from GitHub brings the skill alone. The tools need the packages that `bun install` puts into your clone.
+- Comments need [a server](#for-a-team), and the sign-in of the person. The agent then writes under their name, with a mark.
+- A picture needs Google Chrome.
+- A comment is a text of somebody else. The skill tells the agent to ask you first, before it acts on a comment that is
+  not yours. No tool can enforce that.
+
+[The commands](apps/board/share#tools-for-an-agent) hold what each tool does, and how to add the server to another agent.
+
 ## For a team
 
 The server is one Cloudflare Worker in your own account, with Cloudflare Access in front of it.

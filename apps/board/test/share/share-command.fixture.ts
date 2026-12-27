@@ -21,10 +21,15 @@ import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
+const BOARD_FOLDER = path.resolve(import.meta.dirname, '../..');
+const VITE = path.join(BOARD_FOLDER, 'node_modules/vite/bin/vite.js');
 const PUBLISH_COMMAND = path.resolve(import.meta.dirname, '../../share/publish.ts');
 const SHARE_COMMAND = fileURLToPath(import.meta.resolve('./share-branch.fixture.ts'));
 const TEXTS_COMMAND = fileURLToPath(import.meta.resolve('./text-pull-request.fixture.ts'));
 const EXECUTABLE = 0o755;
+
+// The system gives a free port.
+const ANY_PORT = 0;
 
 // Stands in for Storybook. A page with the word `endless` gives a build that ends only when somebody stops
 // it, and the program that runs then is not the one that the command started.
@@ -78,6 +83,14 @@ export class Workspace {
     return workspace;
   }
 
+  // The programs of the workspace stand before those of this computer.
+  public get environment(): Record<'PATH' | 'TMPDIR', string> {
+    return {
+      PATH: [path.join(this.#root, 'bin'), env['PATH']].join(':'),
+      TMPDIR: path.join(this.#root, 'tmp'),
+    };
+  }
+
   // Answers what git prints.
   public async runGit(...args: readonly string[]): Promise<string> {
     const git = spawn('git', args, { cwd: this.#root, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -86,17 +99,16 @@ export class Workspace {
     return output;
   }
 
-  // Checks out a commit in place of the branch.
+  // Checks out a commit in place of the branch. The commit is empty, because git removes each file of a
+  // commit on the way to an orphan branch.
   public async leaveBranch(): Promise<void> {
-    await this.saveCommit();
+    await this.#createCommit();
     await this.runGit('switch', '--detach');
   }
 
   public async saveCommit(): Promise<void> {
-    const author = ['-c', 'user.name=Alice', '-c', 'user.email=alice@example.com'];
-
     await this.runGit('add', '.');
-    await this.runGit(...author, 'commit', '--no-gpg-sign', '--allow-empty', '--message', 'Start');
+    await this.#createCommit();
   }
 
   // Builds aside and renames, so a complete folder appears at once.
@@ -269,6 +281,12 @@ export class Workspace {
     return this.#watchLines([SHARE_COMMAND, address]);
   }
 
+  async #createCommit(): Promise<void> {
+    const author = ['-c', 'user.name=Alice', '-c', 'user.email=alice@example.com'];
+
+    await this.runGit(...author, 'commit', '--no-gpg-sign', '--allow-empty', '--message', 'Start');
+  }
+
   #watchLines(args: readonly string[]): WatchingCommand {
     const child = this.#spawn(args);
     const lines = createInterface({ input: child.stderr });
@@ -299,6 +317,24 @@ export class Workspace {
     return { readLine, readLines, stop };
   }
 
+  // Runs the board of this computer with the settings of the workspace, and answers its port. Vite takes the
+  // next one when another program holds the port.
+  public async startBoard(port = ANY_PORT): Promise<number> {
+    // Vite refuses a second server of one source folder, and two workspaces share this one.
+    const args = [VITE, BOARD_FOLDER, '--bypass-lock', '--port', String(port)];
+    const child = this.#spawn(args, { NO_COLOR: '1' });
+
+    for await (const line of createInterface({ input: child.stdout })) {
+      const boardPort = /localhost:(?<port>\d+)/u.exec(line)?.groups?.['port'];
+
+      if (boardPort !== undefined) {
+        return Number(boardPort);
+      }
+    }
+
+    throw new Error('The board did not start.');
+  }
+
   public async remove(): Promise<void> {
     await Promise.all(
       this.#processes
@@ -318,11 +354,7 @@ export class Workspace {
   ): ChildProcessByStdio<null, Readable, Readable> {
     const child = spawn(process.execPath, args, {
       cwd: this.#root,
-      env: {
-        PATH: [path.join(this.#root, 'bin'), env['PATH']].join(':'),
-        TMPDIR: path.join(this.#root, 'tmp'),
-        ...variables,
-      },
+      env: { ...this.environment, ...variables },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 

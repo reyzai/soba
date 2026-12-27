@@ -1,0 +1,14 @@
+{
+  "name": "soba",
+  "version": "0.0.0",
+  "description": "Lets an agent read the board of a product, see its states, and answer the comments of the team.",
+  "author": { "name": "Soba" },
+  "license": "MIT",
+  "keywords": ["storybook", "design", "mcp"],
+  "mcpServers": {
+    "soba": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/apps/board/share/mcp.ts"]
+    }
+  }
+}

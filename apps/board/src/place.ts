@@ -1,13 +1,20 @@
 import type { ScreenSize } from './screen-size.ts';
-import type { Screen } from './screens.ts';
 import type { SideBySide } from './view.ts';
 
+import {
+  FLOW_KEY,
+  SCREEN_KEY,
+  STATE_KEY,
+  toFlowHref,
+  toScreenHref,
+  toStateHref,
+  toTitle,
+} from './place-href.ts';
 import { SIDE_BY_SIDE, VIEW } from './view.ts';
 
-const FLOW_KEY = 'flow';
+export { toFlowHref, toScreenHref, toStateHref, toTitle } from './place-href.ts';
+
 const SIDE_BY_SIDE_KEY = 'side-by-side';
-const SCREEN_KEY = 'screen';
-const STATE_KEY = 'state';
 const SIZE_KEY = 'size';
 
 // The folder of the flows in the names that the board shows.
@@ -64,10 +71,6 @@ export function writeSize({ name }: ScreenSize): void {
   }
 }
 
-export function toTitle(path: Screen['path']): string {
-  return path.join(' / ');
-}
-
 // The names that the picked card can have. In a flow, two screens can have a state of the same name, so a
 // card there also has the title of its screen. A link to a flow that is gone opens the screen alone. Side
 // by side, each card shows the picked state.
@@ -79,18 +82,6 @@ export function listPickedCards(): readonly string[] {
   }
 
   return flow === null ? [state] : [toTitle([screen ?? '', state]), state];
-}
-
-export function toScreenHref(title: string): string {
-  return `#${new URLSearchParams({ [SCREEN_KEY]: title }).toString()}`;
-}
-
-export function toStateHref(title: string, state: string): string {
-  return `#${new URLSearchParams({ [SCREEN_KEY]: title, [STATE_KEY]: state }).toString()}`;
-}
-
-export function toFlowHref(name: string): string {
-  return `#${new URLSearchParams({ [FLOW_KEY]: name }).toString()}`;
 }
 
 export function toPlaceHref({ flow, sideBySide, screen, state }: ScreenPlace): string {

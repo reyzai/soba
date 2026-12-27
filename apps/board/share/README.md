@@ -1,6 +1,6 @@
 # Commands of a person and of CI
 
-> They upload built Storybooks to a board, and take the new texts of a board into the code.
+> They upload built Storybooks to a board, take the new texts of a board into the code, and give an agent its tools.
 
 Node runs it as TypeScript. It needs no build step.
 
@@ -39,6 +39,39 @@ The command tells the board what happened to each text. The board links a text t
 shows why the command left it out. A text ends on the board when a new version holds it. When a review
 corrected it, the new version has a text that nobody published on the board. Both then stay on the list until
 a person drops the one of the board.
+
+## Tools for an agent
+
+`mcp.ts` is an [MCP](https://modelcontextprotocol.io) server over the standard input and output. An agent starts it, and
+it ends with the agent:
+
+```json
+{
+  "mcpServers": {
+    "soba": { "command": "node", "args": ["<the folder of your clone>/apps/board/share/mcp.ts"] }
+  }
+}
+```
+
+| Tool | What it does |
+| --- | --- |
+| `search_board` | Lists the pages, finds states and flows with their story files, or compares the states with the default branch |
+| `take_screenshot` | A PNG of one state in a theme, a language and a size, at most 1,600 pixels long, with the errors of the story |
+| `show_on_board` | The link of a state, a flow or a thread |
+| `list_comments` | The threads of a board, with their page, state, element, size, theme and language |
+| `reply_to_comment` | An answer in a thread, under the name of the person and with the mark of an agent |
+| `resolve_comment` | Resolves a thread |
+
+- It takes `soba.config.json` and the git branch from the folder where the agent starts it.
+- It reads the states from the board on this computer. It looks at the ports 6013 to 6022 for the one that `bun run start`
+  runs with this `soba.config.json`, because each worktree can run its own. The variable `SOBA_PORT` names another port.
+- A Storybook that is not built stands in `missingStorybooks` of an answer. The others still show.
+- The comments come from the live board of the person and the branch. Without it, they come from the board of the
+  branch in CI, and then from the one of `defaultBranch`. Each answer names its board.
+- The sign-in is the one of [the other commands](#sign-in). An error names the command for it. No answer holds a token.
+- No tool takes an address, runs a command that the agent gives, or changes a file of the product.
+- `take_screenshot` opens the installed Google Chrome with no window, for one picture. It shows one screen of the page
+  in a size of the settings, and not what stands below it.
 
 The rest of this page is about the command that uploads a Storybook, which CI runs.
 

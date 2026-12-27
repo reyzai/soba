@@ -13,6 +13,7 @@ import { defineConfig } from 'vite';
 import { addConfigToPage, requireConfigPlaceholder } from './server/config-page.ts';
 import { readConfigFile } from './share/config-file.ts';
 import { listStorybooks } from './share/configured-storybooks.ts';
+import { serveSettingsFolder } from './share/settings-folder.ts';
 import { STORIES_BUILT } from './src/stories-built.ts';
 
 const CHECK_EVERY_MS = 500;
@@ -95,6 +96,7 @@ export default defineConfig({
     tailwindcss(),
     react({ compiler: { reportDiagnostics: true } }),
     { configureServer: addStories, name: 'serve-stories' },
+    serveSettingsFolder(),
     {
       apply: 'serve',
       hotUpdate: restartWithNewConfig,

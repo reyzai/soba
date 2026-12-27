@@ -5,6 +5,7 @@ import pRetry from 'p-retry';
 
 import type { StorybookApp } from './storybook-builds.ts';
 
+import { toBoardAddress } from './board-address.ts';
 import { findGitBranch } from './git-branch.ts';
 import { openLiveBoard } from './open-board.ts';
 import { publishStories } from './publish-stories.ts';
@@ -77,7 +78,7 @@ class BranchShare {
 
     try {
       const { uploadedCount } = await publishStories(server, this.#builds.storybooks);
-      const link = `${this.#address}/?board=${encodeURIComponent(name)}`;
+      const link = toBoardAddress(this.#address, name);
 
       process.stderr.write(`Published ${branch}, ${uploadedCount} new files: ${link}\n`);
       process.stderr.write('Your next save publishes again. Press Ctrl+C to stop.\n');

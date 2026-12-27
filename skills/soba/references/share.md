@@ -1,0 +1,28 @@
+# Share a branch, and take texts into the code
+
+Both jobs send work to other people. The person asks for them by name.
+
+Both need a server in `soba.config.json`, and a sign-in. A tool or a command that says "You are not signed in" also
+names the command for it, `cloudflared access login <server>`. It opens a page in the browser, so the person does that part.
+
+## Share a branch
+
+`commands.publish` in `soba.config.json` is the command. In the Soba repository it is `bun run share`. It builds each
+Storybook with the `build` of its settings, and only when its sources changed.
+
+1. Check with Git that the worktree has the branch that the person means. The board belongs to that branch.
+2. Start the command in the background. It builds, publishes, and prints the link of the board. After each later change it
+   publishes again.
+3. Give the link to the person. Done when you have seen the line "Published" with the link.
+4. The command runs until somebody stops it. Say that it runs, and stop it when the person is done.
+
+The board of a branch is for its person alone to publish to. Everyone on the server can open it and comment on it.
+
+## Take the published texts into the code
+
+People can change the texts of the pages on the board, when `soba.config.json` has `texts`. `commands.texts` is the command
+that brings the published ones into the code. It pushes a branch from a worktree of its own. With `gh` on the path, it also opens the
+pull request, or adds to the open one. Without `gh`, it says how to go on.
+
+Run it and give the person the link that it prints. It also prints each text that it left out, with the reason. Pass
+these on.

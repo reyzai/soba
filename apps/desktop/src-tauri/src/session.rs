@@ -90,10 +90,7 @@ mod tests {
         let app = TestApp::start(&[server]);
         let item = TestItem::new(&app, server);
 
-        item.0
-            .write(&write_token(&json!(AUDIENCE)))
-            .await
-            .expect("saves the token");
+        item.save_token().await;
 
         (app, item)
     }
@@ -107,10 +104,7 @@ mod tests {
         let items = servers.each_ref().map(|server| TestItem::new(&app, server));
 
         for item in &items {
-            item.0
-                .write(&write_token(&json!(AUDIENCE)))
-                .await
-                .expect("saves the token");
+            item.save_token().await;
         }
 
         (app, servers, items)

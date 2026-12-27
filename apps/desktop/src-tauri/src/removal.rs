@@ -83,29 +83,28 @@ async fn delete_web_data<R: Runtime>(app: &AppHandle<R>, id: Uuid) -> tauri::Res
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
     use tauri::Manager;
 
     use super::{finish_all, mark};
-    use crate::access_token::tests::{AUDIENCE, protect, write_token};
+    use crate::access_token::tests::protect;
     use crate::keychain_item::tests::TestItem;
     use crate::last_view;
     use crate::server::Server;
     use crate::server_list::Servers;
     use crate::test_app::TestApp;
 
-    /// Starts with an open board and a token of the server.
-    async fn start_with_board(server: &Server) -> (TestApp, TestItem) {
+    /// Removes a server that has an open board and a token, but does not finish.
+    async fn start_removal(server: &Server) -> (TestApp, TestItem) {
         let app = TestApp::start(&[server]);
         let item = TestItem::new(&app, server);
 
-        item.0
-            .write(&write_token(&json!(AUDIENCE)))
-            .await
-            .expect("saves the token");
+        item.save_token().await;
 
         app.show_board(server, server.address.clone());
         last_view::save(app.handle(), &server.address, server.address.clone());
+        mark(app.handle(), server).expect("marks the server");
+
+        assert!(app.handle().state::<Servers>().list().is_empty());
 
         (app, item)
     }
@@ -123,10 +122,8 @@ mod tests {
     #[tokio::test]
     async fn leaves_nothing_of_the_server_on_this_mac() {
         let server = protect("https://design.example.com");
-        let (app, item) = start_with_board(&server).await;
+        let (app, item) = start_removal(&server).await;
 
-        mark(app.handle(), &server).expect("marks the server");
-        assert!(app.handle().state::<Servers>().list().is_empty());
         finish_all(app.handle()).await;
 
         assert!(item.0.read().await.is_none());
@@ -136,13 +133,10 @@ mod tests {
     #[tokio::test]
     async fn goes_on_at_the_next_start_after_a_stop_in_the_middle() {
         let server = protect("https://design.example.com");
-        let (app, item) = start_with_board(&server).await;
-
-        mark(app.handle(), &server).expect("marks the server");
+        let (app, item) = start_removal(&server).await;
 
         let app = app.restart();
 
-        assert!(app.handle().state::<Servers>().list().is_empty());
         finish_all(app.handle()).await;
 
         assert!(item.0.read().await.is_none());
@@ -153,15 +147,12 @@ mod tests {
     async fn keeps_the_token_of_a_server_that_the_person_added_again() {
         let server = protect("https://design.example.com");
         let again = protect("https://design.example.com");
-        let (app, item) = start_with_board(&server).await;
+        let (app, item) = start_removal(&server).await;
         let servers = app.handle().state::<Servers>();
 
         servers
-            .change(app.handle(), |servers| {
-                servers.edit(server.id, |server| server.is_removed = true);
-                servers.add(again.clone());
-            })
-            .expect("changes the servers");
+            .change(app.handle(), |servers| servers.add(again.clone()))
+            .expect("adds the server");
 
         finish_all(app.handle()).await;
 

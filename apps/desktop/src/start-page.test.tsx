@@ -61,6 +61,11 @@ async function writeAddress(address: string): Promise<void> {
   await userEvent.keyboard('{Enter}');
 }
 
+async function signInToTeam(): Promise<void> {
+  render(<StartPage start={{ ...START, address: TEAM.address }} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Sign In' }));
+}
+
 afterEach(() => {
   cleanup();
   clearMocks();
@@ -115,8 +120,7 @@ it('signs in through the browser and then opens the board', async () => {
     open_board: failOnce({ kind: 'signedOut' }),
   });
 
-  render(<StartPage start={{ ...START, address: TEAM.address }} />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Sign In' }));
+  await signInToTeam();
 
   expect(await screen.findByText('Opening Team')).toBeDefined();
   expect(listOpened(invocations)).toHaveLength(2);
@@ -131,8 +135,7 @@ it('goes back to the sign-in when the person cancels it', async () => {
     sign_in: async () => browser.promise,
   });
 
-  render(<StartPage start={{ ...START, address: TEAM.address }} />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Sign In' }));
+  await signInToTeam();
 
   expect(screen.getByRole('heading', { name: 'Continue in your browser' })).toBeDefined();
 
@@ -278,8 +281,7 @@ it('goes back to the address when the website is not Soba', async () => {
     sign_in: () => ({ kind: 'notSoba' }),
   });
 
-  render(<StartPage start={{ ...START, address: TEAM.address }} />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Sign In' }));
+  await signInToTeam();
 
   expect(await screen.findByText('This is not a Soba server.')).toBeDefined();
   expect(screen.getByDisplayValue('design.example.com')).toBeDefined();

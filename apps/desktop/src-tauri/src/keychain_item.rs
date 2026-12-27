@@ -95,6 +95,14 @@ pub mod tests {
         pub fn new(app: &TestApp, server: &Server) -> Self {
             Self(KeychainItem::new(app.handle(), server))
         }
+
+        /// Saves a valid token, as after a sign-in.
+        pub async fn save_token(&self) {
+            self.0
+                .write(&write_token(&json!(AUDIENCE)))
+                .await
+                .expect("saves the token");
+        }
     }
 
     impl Drop for TestItem {

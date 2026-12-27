@@ -451,7 +451,7 @@ Each other field has a default or turns a part of Soba on:
 
 | Field | What it holds | Without it |
 | --- | --- | --- |
-| `server` | The `address` where the team shares its boards, the `name` in the Mac app and the Cloudflare `access` application | Each board is only on its computer |
+| `server` | The `address` where the team shares its boards, and the `name` in the Mac app | Each board is only on its computer |
 | `texts` | The `messageFolders` that may get new texts, and how to open the pull request | No Text mode |
 | `flows` | The file with the flows, for `verify:flows` | The check of the flows finds nothing to check |
 | `locales` | The language codes of the pages. The first one opens first | `en` alone, and no language menu |
@@ -470,13 +470,12 @@ Each other field has a default or turns a part of Soba on:
   board shows, so the first paint has it. It serves neither the file nor the server, the folders and the install
   command in it. The commands and the build of the Mac app read the same file.
 - When you rename a story, rename its entry in `pageIcons` too.
-- A `server` needs its `access`, because the Worker answers nobody without a token of Cloudflare Access. Only a
-  server on this computer, at `localhost` or `127.0.0.1`, goes without it.
 - With one language or one size, the board offers no menu and no comparison of them.
 - The file stands in the root of the repo, or in a folder above the one where a command starts. Its paths start at
   its own folder.
-- The Worker has the same values in its variables: `BOARD_ORIGIN` and the two `ACCESS_` values are those of
-  `server`, and `BASELINE_BOARD` is the board of `defaultBranch`.
+- The Worker has the same values in its variables: `BOARD_ORIGIN` is the `address` of `server`, and `BASELINE_BOARD` is
+  the board of `defaultBranch`. The two `ACCESS_` values stand only there, because the Mac app reads its sign-in from
+  Access itself.
 
 The board has the neutral greys of macOS, in `src/theme.css` and `@soba/theme`. To show another Storybook:
 

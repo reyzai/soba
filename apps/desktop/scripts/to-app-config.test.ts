@@ -8,10 +8,7 @@ it('gives the app the file that its Rust code reads in its own test', () => {
   const config = parseConfig(
     JSON.stringify({
       commands: { start: 'bun run start' },
-      server: {
-        access: { audience: '0123456789abcdef', teamHost: 'acme.cloudflareaccess.com' },
-        address: 'https://design.example.com',
-      },
+      server: { address: 'https://design.example.com' },
       storybooks: [{ app: '../shop', prefix: 'shop' }],
       viewports: [{ height: 844, label: 'Phone', value: 'phone', width: 390 }],
     }),

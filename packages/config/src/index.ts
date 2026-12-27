@@ -30,8 +30,6 @@ export const SERVER_ADDRESS = z
     'Write the server as https://<host>, with nothing behind it.',
   );
 
-const LOCAL_ADDRESS = /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::|$)/u;
-
 function refuseRepeats<Item>(
   readName: (item: Item) => string,
   ...field: readonly string[]
@@ -65,18 +63,8 @@ const SYMBOL = z
   .string()
   .regex(/^[\da-z]+(?:\.[\da-z]+)*$/u, 'Write the name of an SF Symbol, such as cart.fill.');
 
-const ACCESS = z
-  .strictObject({
-    audience: TEXT.meta({ description: 'The audience tag of the Access application.' }),
-    teamHost: z.hostname().meta({
-      description: "The host of the team's sign-in page, such as acme.cloudflareaccess.com.",
-    }),
-  })
-  .meta({ description: 'The Cloudflare Access application in front of the server.' });
-
 const SERVER = z
   .strictObject({
-    access: ACCESS.optional(),
     address: SERVER_ADDRESS.meta({
       description: 'Where people share their boards, such as https://design.example.com.',
     }),
@@ -84,11 +72,6 @@ const SERVER = z
       description:
         'The name in the server list of the Mac app. Without it, the `name` of the board.',
     }),
-  })
-  // The server answers nobody without the token that Access writes.
-  .refine(({ access, address }) => access !== undefined || LOCAL_ADDRESS.test(address), {
-    message: 'Add the Cloudflare Access application in front of the server.',
-    path: ['access'],
   })
   .meta({ description: 'The server of the team. Without it, each board is only on its computer.' });
 

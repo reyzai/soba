@@ -73,7 +73,7 @@ export function BoardSwitch({ boards, openBoard }: BoardSwitchProps): JSX.Elemen
             {shownBoard !== undefined && (
               <>
                 <BoardOwner board={shownBoard} isFaceOnly />
-                <span className="min-w-0 truncate">{label}</span>
+                <span className="min-w-0 fade-overflow">{label}</span>
               </>
             )}
           </SelectValue>

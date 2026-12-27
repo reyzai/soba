@@ -72,7 +72,8 @@ export function SettingsDialog(): JSX.Element {
 
           {PANES.map(({ Pane, value }) => (
             <TabsContent
-              className="flex min-h-0 flex-col gap-5 overflow-y-auto p-5 sm:pt-12"
+              // The close button stands above the part that scrolls.
+              className="flex min-h-0 flex-col gap-5 overflow-y-auto p-5 sm:mt-11 sm:pt-1"
               key={value}
               value={value}
             >

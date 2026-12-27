@@ -12,6 +12,10 @@ import { renderBoard, toBoard } from '#test/render/render-board.tsx';
 
 const root = document.documentElement;
 
+// The word between the date and the time comes from the operating system.
+const SIGN_IN_END = /^Dec 28, 2026\D+13:05$/u;
+const PUBLISH_TIME = /^Dec 27, 2026\D+11:30$/u;
+
 const ACCOUNT = {
   email: 'alice@example.com',
   expiresAt: '2026-12-28T10:05:00.000Z',
@@ -69,7 +73,7 @@ describe('A person who is signed in', () => {
 
     expect(await within(pane).findByText(ALICE.name)).toBeTruthy();
     expect(within(pane).getByText(ACCOUNT.email)).toBeTruthy();
-    expect(findValue(pane, 'Signed in until')).toBe('Dec 28, 2026 at 13:05');
+    expect(findValue(pane, 'Signed in until')).toMatch(SIGN_IN_END);
   });
 
   it('can sign out there, and hears that other tools take part in it', async () => {
@@ -88,7 +92,7 @@ describe('A person who is signed in', () => {
 
     expect(findValue(pane, 'Address')).toBe(location.origin);
     expect(findValue(pane, 'Open board')).toBe('main');
-    expect(findValue(pane, 'Last published')).toBe('Dec 27, 2026 at 11:30');
+    expect(findValue(pane, 'Last published')).toMatch(PUBLISH_TIME);
     expect(findValue(pane, 'Commit')).toBe('3a59da2');
   });
 

@@ -17,10 +17,15 @@ interface Module {
   readonly version: string;
 }
 
+// The version of Go is the pin in `mise.toml`. mise installs it when it is missing.
+async function runGo(args: readonly string[]): Promise<string> {
+  return readOutput('mise', ['exec', 'go', '--', 'go', ...args]);
+}
+
 // `go version -m` lists the modules of a program. A line with `=>` takes the place of the one above it.
 async function listModules(program: string): Promise<readonly Module[]> {
   const modules: Module[] = [];
-  const output = await readOutput('go', ['version', '-m', program]);
+  const output = await runGo(['version', '-m', program]);
 
   for (const line of output.split('\n')) {
     const [kind = '', name = '', version = ''] = line.trim().split('\t');
@@ -62,15 +67,11 @@ async function readModuleLicense(cache: string, module: Module): Promise<License
 export async function readGoLicenses(program: string): Promise<string> {
   const modules = await listModules(program);
 
-  await readOutput('go', [
-    'mod',
-    'download',
-    ...modules.map(({ name, version }) => `${name}@${version}`),
-  ]);
+  await runGo(['mod', 'download', ...modules.map(({ name, version }) => `${name}@${version}`)]);
 
   const [cache, goRoot] = await Promise.all([
-    readOutput('go', ['env', 'GOMODCACHE']),
-    readOutput('go', ['env', 'GOROOT']),
+    runGo(['env', 'GOMODCACHE']),
+    runGo(['env', 'GOROOT']),
   ]);
 
   const goLicense = await readFile(path.join(goRoot, 'LICENSE'), 'utf-8');

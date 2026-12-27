@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:best-practices",
+    ":semanticCommitTypeAll(chore)",
+    "group:allNonMajor",
+    "schedule:weekly"
+  ],
+  "packageRules": [
+    {
+      "description": "The app ships cloudflared, so its update is a pull request of its own.",
+      "matchManagers": ["mise"],
+      "matchDepNames": ["cloudflared"],
+      "groupName": "cloudflared",
+      "minimumReleaseAge": "3 days",
+      "prBodyNotes": [
+        "Before the merge, look for `sentry.` in `cmd/cloudflared/access` and `token` of the new version. `apps/desktop/README.md` says why."
+      ]
+    }
+  ]
+}

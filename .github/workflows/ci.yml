@@ -1,0 +1,132 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A push to a pull request cancels its older run. Each commit of `main` keeps its own run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # the job clones
+    outputs:
+      mac-app: ${{ steps.compare.outputs.mac-app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The comparison reads commits and trees, and no file.
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      # The checkout of a pull request is its merge with the base branch, so the first parent is the base.
+      # `git diff` also fails when it does not find the base, as after a forced push. The Mac job then runs.
+      - id: compare
+        name: Look for a change to the Mac app or to what it is built from
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- \
+            .github \
+            apps/desktop \
+            packages/config \
+            packages/theme \
+            bun.lock \
+            bunfig.toml \
+            Cargo.lock \
+            Cargo.toml \
+            package.json \
+            rust-toolchain.toml \
+            soba.config.json \
+            ':(exclude)*.md'; then
+            changed=false
+          else
+            changed=true
+          fi
+          echo "mac-app=$changed" | tee -a "$GITHUB_OUTPUT"
+
+  verify:
+    name: Verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read # the job clones
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - run: bun run verify
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # the job clones
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - run: bun run --filter @soba/test-config install:browser --with-deps
+      - run: bun run test:browser
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-reports
+          path: apps/board/reports
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # A minute of macOS costs ten times a minute of Linux while the repo is private.
+  mac-app:
+    name: Mac app
+    needs: [changes]
+    if: needs.changes.outputs.mac-app == 'true'
+    # The runner needs the SF Symbols that `symbols.rs` lists.
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read # the job clones
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - name: Install the Rust of rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
+      - run: bun run verify:rust
+      # The build of the app calls mise, which fetches cloudflared and Go by `apps/desktop/mise.lock`.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+          install: false
+          cache: false
+      # The app gets no Developer ID signature, so the build needs no secret.
+      - run: bun run --filter @soba/desktop bundle:debug
+
+  # The one required check. Only the Mac job may skip, and only when `changes` found no change for it.
+  ci:
+    name: CI
+    if: always()
+    needs: [changes, verify, browser, mac-app]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          allowed-skips: ${{ needs.changes.outputs.mac-app == 'false' && 'mac-app' || '' }}
+          jobs: ${{ toJSON(needs) }}

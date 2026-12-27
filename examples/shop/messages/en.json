@@ -1,5 +1,4 @@
 {
-  "$schema": "https://inlang.com/schema/inlang-message-format",
   "shopName": "Shop",
   "navigationProducts": "Products",
   "navigationOrders": "Orders",
@@ -21,13 +20,8 @@
   "productAddToCart": "Add to cart",
   "productTellMe": "Tell me when it is back",
   "cartTitle": "Your cart",
-  "cartItems": [
-    {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
-      "match": { "countPlural=one": "{count} item", "countPlural=other": "{count} items" }
-    }
-  ],
+  "cartItemsOne": "{count} item",
+  "cartItemsOther": "{count} items",
   "cartAddOne": "Add one {product}",
   "cartRemoveOne": "Remove one {product}",
   "cartTotal": "Total",

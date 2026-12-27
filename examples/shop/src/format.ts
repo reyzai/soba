@@ -1,4 +1,4 @@
-import { getLocale } from '#src/paraglide/runtime.js';
+import { getLocale } from '#src/messages.ts';
 
 const EUROS = { currency: 'EUR', style: 'currency' } as const;
 const LONG_DATE = { dateStyle: 'long', timeZone: 'UTC' } as const;

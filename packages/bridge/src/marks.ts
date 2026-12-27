@@ -22,19 +22,6 @@ export interface MessageEdit extends MessageAddress {
   readonly texts: readonly TextReplacement[];
 }
 
-interface MessagePart {
-  readonly type: string;
-  readonly value?: string;
-}
-
-type WriteParts<Inputs, Options> = (inputs?: Inputs, options?: Options) => readonly MessagePart[];
-
-// A message that Paraglide compiled. One with a tag inside also gives its text in parts.
-interface Message<Inputs, Options> {
-  (inputs?: Inputs, options?: Options): string;
-  readonly parts?: WriteParts<Inputs, Options>;
-}
-
 // A piece of a text. Nothing in `message` for the words that no message wrote.
 export interface MarkedPiece {
   readonly message: ShownMessage | null;
@@ -47,7 +34,7 @@ const marks = new Map<string, string>();
 
 // The same text of the same message always gets the same mark. A story can then find an element by
 // its message, and React sees no change.
-function addMark(message: ShownMessage): string {
+export function addMark(message: ShownMessage): string {
   const { catalog, index, key, segments } = message;
   const text = segments[index] ?? '';
   const name = JSON.stringify([catalog, key, index, segments]);
@@ -63,52 +50,6 @@ function addMark(message: ShownMessage): string {
 
   // Only a page that shows more than 65,536 texts gets a longer one.
   return mark.length === MARK_LENGTH ? text + mark : text;
-}
-
-// Gives each segment one text with a mark, also an empty one. A new text can then have words there.
-function markParts(parts: readonly MessagePart[], address: MessageAddress): MessagePart[] {
-  const tags = parts.filter(({ value }) => value === undefined);
-  const segments = [''];
-
-  for (const { value } of parts) {
-    if (value === undefined) {
-      segments.push('');
-    } else {
-      segments.push(`${segments.pop() ?? ''}${value}`);
-    }
-  }
-
-  const marked: MessagePart[] = [];
-
-  for (const index of segments.keys()) {
-    marked.push(
-      { type: 'text', value: addMark({ ...address, index, segments }) },
-      ...tags.slice(index, index + 1),
-    );
-  }
-
-  return marked;
-}
-
-// Puts a mark behind each text of a message. It names the message and shows nothing.
-export function markMessage<Inputs, Options>(
-  message: Message<Inputs, Options>,
-  address: MessageAddress,
-): Message<Inputs, Options> {
-  const { parts } = message;
-
-  function writeText(inputs?: Inputs, options?: Options): string {
-    return addMark({ ...address, index: 0, segments: [message(inputs, options)] });
-  }
-
-  if (parts === undefined) {
-    return writeText;
-  }
-
-  return Object.assign(writeText, {
-    parts: (inputs?: Inputs, options?: Options): readonly MessagePart[] =>
-      markParts(parts(inputs, options), address),
-  });
 }
 
 // Whether the build of this page marks its messages, once one of them showed a text.

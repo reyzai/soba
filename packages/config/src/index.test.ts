@@ -6,11 +6,7 @@ import { CLIENT_CONFIG, parseConfig } from './index.ts';
 
 type Settings = Readonly<Record<string, z.core.util.JSONType>>;
 
-const STORYBOOK = {
-  buildTask: '@acme/shop#storybook:build',
-  folder: '../shop/storybook-static',
-  prefix: 'shop',
-};
+const STORYBOOK = { app: '../shop', prefix: 'shop' };
 
 const ACCESS = { audience: '0123456789abcdef', teamHost: 'acme.cloudflareaccess.com' };
 const SERVER = 'https://design.example.com';
@@ -33,16 +29,16 @@ function readProblems(settings: Settings): readonly string[] {
 it('needs only the Storybooks of the team', () => {
   expect(parse({})).toStrictEqual({
     commands: {
-      publish: 'bun run share',
-      start: 'bun run start',
-      texts: 'bun run texts',
+      publish: 'soba share',
+      start: 'soba start',
+      texts: 'soba texts',
     },
     defaultBranch: 'main',
     locales: ['en'],
     name: 'Soba',
     pageIcons: {},
     properNames: [],
-    storybooks: [STORYBOOK],
+    storybooks: [{ ...STORYBOOK, build: ['storybook', 'build'], folder: 'storybook-static' }],
     viewports: [
       { fillsWindow: true, height: 1000, label: 'Desktop', value: 'desktop', width: 1440 },
       { fillsWindow: false, height: 1112, label: 'Tablet', value: 'tablet', width: 834 },
@@ -93,6 +89,7 @@ describe('A wrong setting', () => {
     ['storybooks[0].prefix', { storybooks: [{ ...STORYBOOK, prefix: '/shop' }] }],
     ['storybooks[1].prefix', { storybooks: [STORYBOOK, STORYBOOK] }],
     ['storybooks[0]', { storybooks: [] }],
+    ['storybooks[0].build[0]', { storybooks: [{ ...STORYBOOK, build: [] }] }],
     ['locales[1]', { locales: ['en', 'de;theme:dark'] }],
     ['locales[1]', { locales: ['en', 'en'] }],
     ['pageIcons["Shop / Cart"]', { pageIcons: { 'Shop / Cart': '"/><script>' } }],

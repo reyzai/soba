@@ -10,14 +10,15 @@ Node runs it as TypeScript. It needs no build step.
 `soba.config.json` into a temporary folder, publishes them to the live board of the person and the
 branch, and does so again after each change. `--server <address>` takes the place of the server in that file.
 
-It asks Turborepo for the hash of each build, so a change that no build reads starts none. It needs
-`cloudflared`, `git` and `turbo` on the path.
+It takes one hash of the sources of each Storybook, from the hashes that Git keeps of its files. So a commit, or a
+change outside of the sources, starts no build. It needs `cloudflared` and `git` on the path, and the program in `build`.
 
 ## Take the published texts into the code
 
 `bun run texts`, at the root of the repo, runs `publish-texts.ts`. It opens a pull request with
 the published texts of the first board, or adds them to the one that is still open. It needs
-`cloudflared`, `git` and `gh` on the path, and it uses the sign-in and the git name of the person.
+`cloudflared` and `git` on the path, and it uses the sign-in and the git name of the person. For the pull request it
+needs `gh`, the program of GitHub.
 `texts` in `soba.config.json` holds its settings.
 
 - It works in a git worktree of its own, so your branch and your unsaved work stay as they are.
@@ -29,6 +30,10 @@ the published texts of the first board, or adds them to the one that is still op
 - It keeps what a review changed on the branch of an open pull request.
 - Without an open pull request it starts from the newest default branch. It then replaces what a merged or
   closed pull request left on `soba/texts`.
+
+Without `gh`, the command pushes the branch `soba/texts` and says how to go on. A person then opens the pull
+request, also on another service than GitHub. The next run waits until that branch is merged or deleted, because the
+command cannot see a pull request there.
 
 The command tells the board what happened to each text. The board links a text to its pull request, or
 shows why the command left it out. A text ends on the board when a new version holds it. When a review
@@ -106,10 +111,6 @@ storybook build -o storybook-next
 mv storybook-next storybook-static
 rm -rf storybook-old
 ```
-
-The build of a Storybook here takes the variable `OUTPUT_DIR`, the folder that gets `storybook-static`.
-Without it, that is the folder of the app. Storybook passes each variable that starts with `STORYBOOK_`
-on to the pages, so this one has another name.
 
 A story that mocks the network with MSW registers its worker script from its own folder. The default
 address of MSW is the root of the origin, where a board has no file:

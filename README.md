@@ -22,20 +22,19 @@ the icons and the window: [`apps/desktop`](apps/desktop#run-it) says how to star
 
 ## Show your own product
 
+Soba needs a Storybook 10 and Git. Your framework, your bundler, your package manager and the way you build are your
+choice.
+
 1. Load `@soba/bridge` as an addon in the `.storybook/main.ts` of your product.
 2. Name your Storybook in [`soba.config.json`](soba.config.json). This is all that it needs:
 
 ```json
 {
-  "storybooks": [
-    {
-      "prefix": "web",
-      "folder": "apps/web/storybook-static",
-      "buildTask": "web#storybook:build"
-    }
-  ]
+  "storybooks": [{ "prefix": "web", "app": "." }]
 }
 ```
+
+`app` is the folder that has your `.storybook`.
 
 [The board](apps/board#configuration) has every other setting.
 

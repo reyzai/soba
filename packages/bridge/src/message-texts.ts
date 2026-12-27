@@ -6,7 +6,7 @@ const MAX_KEY_LENGTH = 256;
 // The build of a Storybook writes its catalogs into this file.
 export const TEXTS_FILE = 'texts.json';
 
-// The place of a message in `texts.json`: the folder that owns it, and its key there.
+// The place of a message in `texts.json`: the catalog that holds it, and its key there.
 export const MESSAGE_ADDRESS = z.object({
   catalog: z.string().max(MAX_CATALOG_LENGTH),
   key: z.string().max(MAX_KEY_LENGTH),
@@ -48,8 +48,8 @@ const MESSAGE_TEXT = z.object({
 export type MessageText = z.infer<typeof MESSAGE_TEXT>;
 
 const MESSAGE = z.object({
-  // How many places in the code show the message.
-  places: z.number(),
+  // How many places in the code show the message, when the build knows it.
+  places: z.number().optional(),
   // The texts for each locale.
   texts: z.record(z.string(), z.array(MESSAGE_TEXT)).transform(dropPrototype),
 });
@@ -75,7 +75,7 @@ export const TEXT_REPLACEMENT = z.object({
 
 export type TextReplacement = z.infer<typeof TEXT_REPLACEMENT>;
 
-// The content of `texts.json`: the messages of a built Storybook by the folder that owns them.
+// The content of `texts.json`: the messages of a built Storybook by the name of their catalog.
 export const CATALOGS = z.record(z.string(), CATALOG).transform(dropPrototype);
 
 export type Catalogs = z.infer<typeof CATALOGS>;

@@ -1,7 +1,16 @@
 import type { StorybookConfig } from '@storybook/react-vite';
 
 const config: StorybookConfig = {
-  addons: ['@soba/bridge'],
+  addons: [
+    {
+      name: '@soba/bridge',
+      options: {
+        catalogs: [
+          { files: { de: '../messages/de.json', en: '../messages/en.json' }, name: 'shop' },
+        ],
+      },
+    },
+  ],
   // The file holds the time of the build, so two builds of the same code would differ.
   core: { disableProjectJson: true },
   framework: {

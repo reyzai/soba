@@ -6,7 +6,7 @@ import { EmptyNote } from '#src/components/empty-note.tsx';
 import { LoadingProducts } from '#src/components/loading-products.tsx';
 import { PageLayout } from '#src/components/page-layout.tsx';
 import { ProductList } from '#src/components/product-list.tsx';
-import { m } from '#src/paraglide/messages.js';
+import { translate } from '#src/messages.ts';
 
 interface ProductsPageProps {
   // Nothing while the products load.
@@ -15,12 +15,15 @@ interface ProductsPageProps {
 
 export function ProductsPage({ products }: ProductsPageProps): JSX.Element {
   return (
-    <PageLayout title={m.productsTitle()}>
-      <p className="-mt-6 text-quiet">{m.productsDescription()}</p>
+    <PageLayout title={translate('productsTitle')}>
+      <p className="-mt-6 text-quiet">{translate('productsDescription')}</p>
       {products === null && <LoadingProducts />}
 
       {products?.length === 0 && (
-        <EmptyNote description={m.productsNoneDescription()} title={m.productsNoneTitle()} />
+        <EmptyNote
+          description={translate('productsNoneDescription')}
+          title={translate('productsNoneTitle')}
+        />
       )}
 
       {products !== null && products.length > 0 && <ProductList products={products} />}

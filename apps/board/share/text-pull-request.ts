@@ -11,7 +11,7 @@ import { toBoardAddress } from './board-address.ts';
 import { BoardClient } from './board-client.ts';
 import { describeTexts } from './describe-texts.ts';
 import { writeTexts } from './message-files.ts';
-import { runProgram } from './run-program.ts';
+import { hasProgram, runProgram } from './run-program.ts';
 import { signIn } from './sign-in.ts';
 import { waitForStop } from './wait-for-stop.ts';
 import { withWorktree } from './worktree.ts';
@@ -44,6 +44,8 @@ interface RemoteCommits {
 
 interface Checkout {
   readonly commits: RemoteCommits;
+  // Without the program of GitHub, a person opens the pull request.
+  readonly hasGitHubCli: boolean;
   // The pull request of an earlier run that is still open.
   readonly openUrl: string | undefined;
   readonly root: string;
@@ -61,7 +63,12 @@ class TextPullRequest {
   }
 
   public async publish(): Promise<void> {
-    const [openUrl, edits] = await Promise.all([this.#findOpenUrl(), this.#server.listTexts()]);
+    const hasGitHubCli = await hasProgram('gh');
+
+    const [openUrl, edits] = await Promise.all([
+      hasGitHubCli ? this.#findOpenUrl() : undefined,
+      this.#server.listTexts(),
+    ]);
 
     // A review can correct a text that the pull request holds, so that one stays as it is there.
     const waiting = edits.filter(
@@ -77,10 +84,15 @@ class TextPullRequest {
     }
 
     const commits = await this.#fetchCommits();
+
+    if (!hasGitHubCli) {
+      await this.#checkEarlierBranch(commits);
+    }
+
     const commit = (openUrl === undefined ? undefined : commits.branch) ?? commits.base;
 
     await withWorktree({ commit, signal: this.#signal }, async (root) => {
-      await this.#publishTexts(waiting, { commits, openUrl, root });
+      await this.#publishTexts(waiting, { commits, hasGitHubCli, openUrl, root });
     });
   }
 
@@ -105,11 +117,19 @@ class TextPullRequest {
       }
     }
 
-    this.#print(
-      written.length === 0
-        ? 'No text is new for the code.'
-        : `New texts in the pull request: ${written.length}. ${String(url)}`,
-    );
+    this.#print(this.#describeResult(written.length, url));
+  }
+
+  #describeResult(count: number, url: string | undefined): string {
+    const { base, branch } = this.#options;
+
+    if (count === 0) {
+      return 'No text is new for the code.';
+    }
+
+    return url === undefined
+      ? `New texts on the branch ${branch}: ${count}. Open a pull request into ${base} for it.`
+      : `New texts in the pull request: ${count}. ${url}`;
   }
 
   // The branch of an open pull request holds an earlier text of the board in place of the original one.
@@ -137,8 +157,8 @@ class TextPullRequest {
   // Commits and pushes the files with the git, the hooks and the name of the person.
   async #sendTexts(
     edits: readonly TextEdit[],
-    { commits, openUrl, root }: Checkout,
-  ): Promise<string> {
+    { commits, hasGitHubCli, openUrl, root }: Checkout,
+  ): Promise<string | undefined> {
     const { address, board, branch, title } = this.#options;
     const files = new Set(edits.map(({ file }) => file));
     const boardUrl = toBoardAddress(address, board);
@@ -158,6 +178,10 @@ class TextPullRequest {
         cwd: root,
       },
     );
+
+    if (!hasGitHubCli) {
+      return undefined;
+    }
 
     if (openUrl === undefined) {
       return this.#openPullRequest(description);
@@ -235,6 +259,21 @@ class TextPullRequest {
     await this.#run('git', ['fetch', '--quiet', '--no-tags', REMOTE, ...commits.keys()]);
 
     return { base: baseCommit, branch: commits.get(this.#toBranchRef(branch)) };
+  }
+
+  // Nothing here can tell whether the pull request of the branch is still open, so its commits stay.
+  async #checkEarlierBranch({ base, branch }: RemoteCommits): Promise<void> {
+    if (branch === undefined) {
+      return;
+    }
+
+    const newCommits = await this.#run('git', ['rev-list', '--max-count=1', branch, `^${base}`]);
+
+    if (newCommits !== '') {
+      throw new Error(
+        `${REMOTE} still has earlier texts on the branch ${this.#options.branch}. Merge it, or delete it, and run the command again.`,
+      );
+    }
   }
 
   #toBranchRef(branch: string): string {

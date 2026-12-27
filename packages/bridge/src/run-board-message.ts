@@ -1,6 +1,6 @@
 import type { CanvasKeyOptions } from './canvas-action.ts';
-import type { MessageEdit } from './mark-message.ts';
 import type { MarkedTexts } from './marked-texts.ts';
+import type { MessageEdit } from './marks.ts';
 import type { BoardMessage, PageMessage } from './messages.ts';
 import type { PageAnchors } from './page-anchors.ts';
 import type { PageMirror } from './page-mirror.ts';

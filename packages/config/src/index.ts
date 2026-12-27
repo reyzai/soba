@@ -94,15 +94,23 @@ const SERVER = z
 
 const STORYBOOK = z
   .strictObject({
-    buildTask: TEXT.meta({
+    app: TEXT.meta({
       description:
-        'The task of Turborepo that builds the Storybook into `folder`, or into the folder in its variable `OUTPUT_DIR`.',
+        'The folder that has the Storybook, from the folder of this file. The other paths start here.',
     }),
-    folder: TEXT.meta({ description: 'The built Storybook, from the folder of this file.' }),
+    build: z.tuple([TEXT], TEXT).default(['storybook', 'build']).meta({
+      description:
+        'The program and its arguments that build the Storybook, for `soba share`. It runs in `app`, and gets the folder of the result in `SBCONFIG_OUTPUT_DIR`, which Storybook reads itself.',
+    }),
+    folder: TEXT.default('storybook-static').meta({ description: 'The built Storybook.' }),
     prefix: z
       .string()
       .regex(/^[a-z][\da-z-]*$/u, 'Use small letters, digits and hyphens.')
       .meta({ description: 'The first part of the path of its pages.' }),
+    sources: z.tuple([TEXT], TEXT).optional().meta({
+      description:
+        'The files that a build reads, as folders or other path patterns of Git, such as "." and ":!*.md". Without it, each file of the repository.',
+    }),
   })
   .meta({ id: 'storybook' });
 
@@ -123,9 +131,9 @@ const VIEWPORT = z
   .meta({ id: 'viewport' });
 
 const COMMANDS = z.strictObject({
-  publish: TEXT.default('bun run share'),
-  start: TEXT.default('bun run start'),
-  texts: TEXT.default('bun run texts'),
+  publish: TEXT.default('soba share'),
+  start: TEXT.default('soba start'),
+  texts: TEXT.default('soba texts'),
 });
 
 const TEXTS = z.strictObject({

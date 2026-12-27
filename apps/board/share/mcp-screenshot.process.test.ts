@@ -21,8 +21,8 @@ const PNG_HEIGHT_AT = 20;
 const CONFIG = {
   locales: ['en', 'de'],
   storybooks: [
-    { buildTask: 'shop#storybook:build', folder: 'shop', prefix: 'shop' },
-    { buildTask: 'broken#storybook:build', folder: 'broken', prefix: 'broken' },
+    { app: 'shop', prefix: 'shop' },
+    { app: 'broken', prefix: 'broken' },
   ],
   viewports: [
     { height: 844, label: 'Phone', value: 'phone', width: 390 },
@@ -90,14 +90,14 @@ describe.runIf(env['CI'] !== undefined)('A screenshot', () => {
 
     await workspace.writeFiles({ 'soba.config.json': JSON.stringify(CONFIG) });
 
-    await workspace.build('broken', {
+    await workspace.build('broken/storybook-static', {
       'iframe.html': writeBrokenPage(`http://localhost:${port}/`),
       'index.json': JSON.stringify({ entries: { [BROKEN_STORY.id]: BROKEN_STORY } }),
     });
 
     const storybook = spawn(
       path.join(EXAMPLE, 'node_modules/.bin/storybook'),
-      ['build', '--disable-telemetry', '--output-dir', workspace.toPath('shop')],
+      ['build', '--disable-telemetry', '--output-dir', workspace.toPath('shop/storybook-static')],
       { cwd: EXAMPLE, stdio: 'inherit' },
     );
 

@@ -3,13 +3,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import pRetry from 'p-retry';
 
-import type { StorybookTask } from './storybook-builds.ts';
+import type { StorybookApp } from './storybook-builds.ts';
 
 import { toBoardAddress } from './board-address.ts';
 import { findGitBranch } from './git-branch.ts';
 import { openLiveBoard } from './open-board.ts';
 import { publishStories } from './publish-stories.ts';
 import { printFailure, runAndPrintFailure } from './run-command.ts';
+import { readOutput } from './run-program.ts';
 import { signIn } from './sign-in.ts';
 import { StorybookBuilds } from './storybook-builds.ts';
 import { UnavailableError } from './unavailable-error.ts';
@@ -25,7 +26,7 @@ interface ShareOptions {
   readonly firstRetryMs: number;
   // How long the files rest before a build.
   readonly restMs: number;
-  readonly storybooks: readonly StorybookTask[];
+  readonly storybooks: readonly StorybookApp[];
 }
 
 class BranchShare {
@@ -100,9 +101,9 @@ async function publishEachChange(options: ShareOptions, builds: StorybookBuilds)
     },
   });
 
-  const folders = await builds.findSourceFolders();
+  const repository = await readOutput('git', ['rev-parse', '--show-toplevel']);
 
-  await watchSources({ folders, restMs: options.restMs }).pipeTo(publications);
+  await watchSources({ repository, restMs: options.restMs }).pipeTo(publications);
 
   throw new Error('The watch of your files ended. Run the command again.');
 }

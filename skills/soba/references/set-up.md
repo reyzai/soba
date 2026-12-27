@@ -21,9 +21,11 @@ project, say this first, and ask how to go on. A Storybook inside the clone, suc
 4. **Settings.** Write `soba.config.json` at the root of the project. Its `$schema` names the JSON Schema with each field,
    its meaning and its default: `packages/config/config.schema.json` of the Soba repository. Read that file now, because
    the fields can change. Only `storybooks` is necessary. Write a field only when its default is wrong for the project.
-5. **Commands.** Each command that `commands` names must be a script that the project has. The tools show these to
-   people.
-6. **Start.** Build the Storybook, and run the command in `commands.start` in the background. It prints its address.
+   `app` is the folder with the `.storybook`, and `folder` the place of its build from there.
+5. **Commands.** `commands` says what the board and the tools tell a person to run. Its defaults start with `soba`, and no
+   such command is installed yet. So name the commands that work in this project.
+6. **Start.** Build the Storybook into its `folder` with the build that the project has. Then run the command in
+   `commands.start` in the background. It prints its address.
 7. **Check.** Done when `search_board` without a query lists each page of the Storybook, and `take_screenshot` of one
    state has no error.
 

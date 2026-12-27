@@ -41,7 +41,7 @@ afterEach(async () => {
 });
 
 it('builds each app, publishes them to the board of the branch, and prints its address', async () => {
-  const command = workspace.startSharing(edge.address, 'web', 'admin');
+  const command = await workspace.startSharing(edge.address, ['web', 'admin']);
   const output = await command.readLines('Published');
 
   expect(output).toContain(BRANCH);
@@ -51,7 +51,7 @@ it('builds each app, publishes them to the board of the branch, and prints its a
 });
 
 it('builds only the app that changed, once for the saves of a moment, and publishes again', async () => {
-  const command = workspace.startSharing(edge.address, 'web', 'admin');
+  const command = await workspace.startSharing(edge.address, ['web', 'admin'], ['.', ':!*.md']);
 
   const firstOutput = await command.readLines('Published');
 
@@ -62,12 +62,30 @@ it('builds only the app that changed, once for the saves of a moment, and publis
 
   expect(await readPublishedPage('web')).toBe('web, third');
   expect(await readPublishedPage('admin')).toBe('admin, first');
-  expect(firstOutput).toContain('Building admin#storybook:build');
-  expect(output.match(/Building .*/gu)).toStrictEqual(['Building web#storybook:build.']);
+  expect(firstOutput).toContain('Building admin.');
+  expect(output.match(/Building .*/gu)).toStrictEqual(['Building web.']);
+
+  // Neither a commit nor a file outside of the sources is a change of the app.
+  await workspace.saveCommit();
+  await workspace.writeFiles({ 'apps/web/README.md': 'New' });
+  await workspace.savePage('admin', 'admin, second');
+
+  const lastOutput = await command.readLines('Published');
+
+  expect(lastOutput.match(/Building .*/gu)).toStrictEqual(['Building admin.']);
+});
+
+it('builds again after a change anywhere in the repository when nothing names the sources', async () => {
+  const command = await workspace.startSharing(edge.address, ['web']);
+
+  await command.readLines('Published');
+  await workspace.writeFiles({ 'packages/theme/theme.css': 'body {}' });
+
+  expect(await command.readLines('Building')).toContain('Building web.');
 });
 
 it('goes on after a build that fails', async () => {
-  const command = workspace.startSharing(edge.address, 'web');
+  const command = await workspace.startSharing(edge.address, ['web']);
 
   await command.readLines('Published');
 
@@ -85,7 +103,7 @@ it('goes on after a build that fails', async () => {
 });
 
 it('follows the worktree to another branch, and leaves the first board as it is', async () => {
-  const command = workspace.startSharing(edge.address, 'web');
+  const command = await workspace.startSharing(edge.address, ['web']);
 
   await command.readLines('Published');
 
@@ -104,16 +122,16 @@ it('follows the worktree to another branch, and leaves the first board as it is'
 it('publishes a build to the board of its own branch, also when the person switches meanwhile', async () => {
   await workspace.switchDuringSignIn(edge.address, edge.personToken, OTHER_BRANCH);
 
-  const command = workspace.startSharing(edge.address, 'web');
+  const command = await workspace.startSharing(edge.address, ['web']);
   const output = await command.readLines('Published');
 
   expect(output).toContain(toBoardAddress(BRANCH));
   expect(await readPublishedPage('web')).toBe('web, first');
 });
 
-// `bun run start` builds in the folder of the app, and can do so at the same moment.
+// A person can build in the folder of the app at the same moment.
 it('builds outside the folder of the app', async () => {
-  const command = workspace.startSharing(edge.address, 'web');
+  const command = await workspace.startSharing(edge.address, ['web']);
 
   await command.readLines('Published');
 
@@ -127,7 +145,7 @@ it('publishes by itself once the server answers again', async () => {
 
   await workspace.savePage('web', 'web, sent late');
 
-  const command = workspace.startSharing(edge.address, 'web');
+  const command = await workspace.startSharing(edge.address, ['web']);
 
   await command.readLines('Trying again');
   isDown = false;
@@ -139,7 +157,7 @@ it('publishes by itself once the server answers again', async () => {
 it('ends its build and removes its files when somebody stops it', async () => {
   await workspace.savePage('web', 'endless');
 
-  const command = workspace.startSharing(edge.address, 'web');
+  const command = await workspace.startSharing(edge.address, ['web']);
   const pid = await vi.waitFor(async () => workspace.readBuildPid(), { timeout: 5000 });
 
   expect(await workspace.listOutputFolders()).toHaveLength(1);
@@ -153,7 +171,7 @@ it('ends its build and removes its files when somebody stops it', async () => {
 it('starts the sign-in of a person who is not signed in, and prints no token', async () => {
   await workspace.signInOnLogin(edge.address, edge.personToken);
 
-  const command = workspace.startSharing(edge.address, 'web');
+  const command = await workspace.startSharing(edge.address, ['web']);
   const output = await command.readLines('Published');
 
   expect(output).toContain(toBoardAddress(BRANCH));
@@ -163,7 +181,7 @@ it('starts the sign-in of a person who is not signed in, and prints no token', a
 it('ends when the sign-in fails', async () => {
   await workspace.signOut();
 
-  const command = workspace.startSharing(edge.address, 'web');
+  const command = await workspace.startSharing(edge.address, ['web']);
 
   expect(await command.readLines('sign')).toContain('not signed in');
   expect(await command.readLines('ended')).toContain('The command ended.');

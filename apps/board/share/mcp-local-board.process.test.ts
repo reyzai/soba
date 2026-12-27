@@ -11,8 +11,8 @@ import { START_COMMAND, writeIndex } from '#test/share/shop-project.fixture.ts';
 const CONFIG = {
   commands: { start: START_COMMAND },
   storybooks: [
-    { buildTask: 'shop#storybook:build', folder: 'shop', prefix: 'shop' },
-    { buildTask: 'admin#storybook:build', folder: 'admin', prefix: 'admin' },
+    { app: 'shop', prefix: 'shop' },
+    { app: 'admin', prefix: 'admin' },
   ],
 };
 
@@ -28,7 +28,7 @@ async function createWorktree(page: string): Promise<Workspace> {
   ends.push(async () => workspace.remove());
 
   await workspace.writeFiles({ 'soba.config.json': JSON.stringify(CONFIG) });
-  await workspace.build('shop', { 'index.json': writeIndex([[page, 'Empty']]) });
+  await workspace.build('shop/storybook-static', { 'index.json': writeIndex([[page, 'Empty']]) });
 
   return workspace;
 }

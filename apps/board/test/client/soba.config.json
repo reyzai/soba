@@ -11,13 +11,11 @@
   "storybooks": [
     {
       "prefix": "app",
-      "folder": "../app/storybook-static",
-      "buildTask": "@acme/app#storybook:build"
+      "app": "../app"
     },
     {
       "prefix": "admin",
-      "folder": "../admin/storybook-static",
-      "buildTask": "@acme/admin#storybook:build"
+      "app": "../admin"
     }
   ],
   "locales": ["tr", "en", "de"],

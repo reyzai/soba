@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import path from 'node:path';
 
 import type { ConfigFile } from '#share/config-file.ts';
+import type { StorybookApp } from '#share/storybook-builds.ts';
 import type { Storybook } from '#share/storybook.ts';
 import type { Flow } from '#src/flow.ts';
 
@@ -132,7 +133,9 @@ export class LocalBoard {
     return flows.flatMap((list) => list ?? []);
   }
 
-  async #findStorybookStates(storybook: Storybook): Promise<readonly LocalState[] | null> {
+  async #findStorybookStates(
+    storybook: Storybook & StorybookApp,
+  ): Promise<readonly LocalState[] | null> {
     const names = new StateNames(this.#configFile.config.properNames);
     const index = await this.#findIndex(storybook);
 
@@ -160,11 +163,9 @@ export class LocalBoard {
     }
   }
 
-  // Storybook writes the path from the folder of the app, which holds the folder of the build.
-  #toProjectPath({ folder }: Storybook, importPath: string): string {
-    const file = path.resolve(path.dirname(folder), importPath);
-
-    return path.relative(this.#configFile.folder, file);
+  // Storybook writes the path from the folder of the app.
+  #toProjectPath({ app }: StorybookApp, importPath: string): string {
+    return path.relative(this.#configFile.folder, path.resolve(app, importPath));
   }
 
   // Answers nothing for a file that is not there.

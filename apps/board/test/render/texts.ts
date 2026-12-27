@@ -116,6 +116,8 @@ export const PUBLISHED_BY_BOB = {
   refusal: null,
 } as const;
 
+export const TEXTS_URL = new URL('texts.json', STORY_URL).href;
+
 export async function sendTextEdits(edits: readonly TextEdit[]): Promise<void> {
   await sendToBoard({ edits: [...edits], type: 'text-edits' });
 }
@@ -125,7 +127,7 @@ export function collectTextDrafts(): readonly TextDraft[] {
   const drafts: TextDraft[] = [];
 
   server.use(
-    http.get(new URL('texts.json', STORY_URL).href, () => HttpResponse.json(CATALOGS)),
+    http.get(TEXTS_URL, () => HttpResponse.json(CATALOGS)),
     http.post<PathParams, TextDraft>(TEXT_EDITS_PATH, async ({ request }) => {
       drafts.push(await request.json());
 

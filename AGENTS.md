@@ -9,15 +9,17 @@ the Storybooks of the product. `apps/board/README.md` holds what it does, and `a
 | --- | --- |
 | Install the packages, and the git hooks | `bun install` |
 | Check everything except Rust | `bun run verify` |
-| Check quickly: format, lint, types, `bun test` | `bun run verify:quick` |
+| Check without the tests | `bun run verify:static` |
+| Check quickly: format, lint, types | `bun run verify:quick` |
 | Check the Mac app's Rust code | `bun run verify:rust` |
 | Fix lint and format | `bun run fix` |
 | Start the board with the example shop | `bun run start` |
 | Start the board as a team has it, on the real Worker | `bun run start:worker` |
 | Start the Mac app | `bun run --filter @soba/desktop start` |
 
-A commit runs `verify:quick`, and a push runs `verify`. So do not run them yourself before. While you work, run only the
-tests of what you change: `bun test <file>` in the folder of the package.
+A commit runs `verify:quick`, and a push runs `verify:static`. So do not run them yourself before. No hook runs a test:
+CI runs them all for each pull request. While you work, run only the tests of what you change: `bun test <file>` in the
+folder of the package.
 
 `.github/workflows/ci.yml` runs `verify` and `test:browser` on each pull request and on `main`. It runs `verify:rust` and
 builds the Mac app when a file of the app changed. The job `changes` lists those files, so add a new input there.

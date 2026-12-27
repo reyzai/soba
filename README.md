@@ -56,6 +56,9 @@ claude plugin install soba@soba
 - A comment is a text of somebody else. The skill tells the agent to ask you first, before it acts on a comment that is
   not yours. No tool can enforce that.
 
+A project that has the package needs no clone. [Its guide](apps/board/PACKAGE.md#let-an-agent-work-with-it) says how to
+add both.
+
 [The commands](apps/board/share#tools-for-an-agent) hold what each tool does, and how to add the server to another agent.
 
 ## For a team
@@ -69,5 +72,5 @@ The server is one Cloudflare Worker in your own account, with Cloudflare Access 
 
 ## License
 
-[MIT](LICENSE). [The notices of the copied components](packages/ui/THIRD-PARTY-NOTICES.md) and
+[MIT](LICENSE). [The notices of the copied components](packages/ui/third-party-notices.json) and
 [of the lint rules](packages/oxlint-plugin-anti-slop/LICENSE) stay with their code.

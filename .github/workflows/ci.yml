@@ -67,6 +67,8 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup
       - run: bun run verify
+      # It uploads nothing, and it fails for a part whose licence `packages/notices` does not accept.
+      - run: bun run pack
 
   browser:
     name: Browser tests

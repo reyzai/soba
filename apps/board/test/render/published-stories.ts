@@ -48,6 +48,7 @@ export function answerStories(stories: PublishedStories): readonly HttpHandler[]
     http.get(`${address}/storybooks.json`, () => answerPages({ prefixes: ['web'] })),
     http.get(`${address}/web/index.json`, () => answerPages({ entries })),
     http.get(`${address}/web/flows.json`, () => answerPages(flows)),
+    http.get(`${address}/web/iframe.html`, () => HttpResponse.html('')),
   ];
 }
 

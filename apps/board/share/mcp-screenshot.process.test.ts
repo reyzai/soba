@@ -103,7 +103,7 @@ describe.runIf(env['CI'] !== undefined)('A screenshot', () => {
 
     await once(storybook, 'close');
 
-    agent = await Agent.start(workspace, await workspace.startBoard());
+    agent = await Agent.start(workspace, await workspace.startDevServer());
   }, BUILD_TIMEOUT_MS);
 
   afterAll(async () => {

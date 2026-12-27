@@ -26,6 +26,9 @@
       "path": "./packages/lint-config"
     },
     {
+      "path": "./packages/notices"
+    },
+    {
       "path": "./packages/oxlint-plugin-anti-slop"
     },
     {

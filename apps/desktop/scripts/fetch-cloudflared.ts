@@ -1,10 +1,10 @@
-// Puts the sign-in tool and its licences where Tauri takes them into the app. The argument is the target
+// Puts the sign-in tool where Tauri takes it into the app, and its notices beside it. The argument is the target
 // triple of the build. Without it, the tool is for this Mac.
 import { access, copyFile, writeFile } from 'node:fs/promises';
 import { arch, argv } from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-import { readGoLicenses } from './read-go-licenses.ts';
+import { readGoNotices } from './read-go-notices.ts';
 import { readOutput } from './read-output.ts';
 
 const BINARIES = fileURLToPath(new URL('../src-tauri/binaries/', import.meta.url));
@@ -32,10 +32,10 @@ const { architecture, triple } = target;
 const version = await readOutput('mise', ['current', 'cloudflared']);
 const release = `${BINARIES}${version}-${architecture}`;
 const program = `${release}/cloudflared`;
-const licenses = `${release}/licenses.txt`;
+const notices = `${release}/notices.json`;
 
 try {
-  await access(licenses);
+  await access(notices);
 } catch {
   // `install-into` stops when the release has another SHA-256 than `mise.lock`. But it takes a lock that
   // has none, also with `--locked`, and this check refuses such a lock.
@@ -51,8 +51,8 @@ try {
     release,
   ]);
 
-  await writeFile(licenses, await readGoLicenses(program));
+  await writeFile(notices, JSON.stringify(await readGoNotices(program)));
 }
 
 await copyFile(program, `${BINARIES}cloudflared-${triple}`);
-await copyFile(licenses, `${BINARIES}cloudflared-licenses.txt`);
+await copyFile(notices, `${BINARIES}cloudflared-notices.json`);

@@ -207,7 +207,7 @@
         },
         "build": {
           "default": ["storybook", "build"],
-          "description": "The program and its arguments that build the Storybook, for `soba share`. It runs in `app`, and gets the folder of the result in `SBCONFIG_OUTPUT_DIR`, which Storybook reads itself.",
+          "description": "The program and its arguments that build the Storybook. It runs in `app`, and gets the folder of the result in `SBCONFIG_OUTPUT_DIR`, which Storybook reads itself.",
           "type": "array",
           "prefixItems": [
             {
@@ -220,12 +220,6 @@
             "minLength": 1
           },
           "minItems": 1
-        },
-        "folder": {
-          "default": "storybook-static",
-          "description": "The built Storybook.",
-          "type": "string",
-          "minLength": 1
         },
         "prefix": {
           "type": "string",

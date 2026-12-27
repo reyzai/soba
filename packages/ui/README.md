@@ -11,7 +11,7 @@ import { Button } from '@soba/ui/components/ui/button';
 ```
 
 - They are copies of [shadcn/ui](https://ui.shadcn.com) and of the free part of [ReUI](https://reui.io), on
-  [Base UI](https://base-ui.com). [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) holds their licenses.
+  [Base UI](https://base-ui.com). [`third-party-notices.json`](third-party-notices.json) holds their licenses.
 - `BoardIcon` shows an SF Symbol that the Mac app draws. In a browser its box stays empty.
 - `theme.css` holds the scales and the shared colours. The app gives the colours of its page, its texts and its lines.
 - `react-flow.css` fits React Flow to these colours. Its mark stays on the canvas.

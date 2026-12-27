@@ -8,7 +8,6 @@ import { readConfigFile } from '#share/config-file.ts';
 import { THEMES } from '#src/themes.ts';
 
 import { LocalBoard } from './local-board.ts';
-import { takeScreenshot } from './take-screenshot.ts';
 import { STATE_ID } from './tool-input.ts';
 
 // A page writes its errors, so one can have any length.
@@ -73,6 +72,9 @@ export function addScreenshotTool(server: McpServer, localPorts: readonly number
       const { id } = await board.findState(stateId);
       const [prefix = ''] = id.split('/', 1);
       const story = encodeURIComponent(id.slice(prefix.length + 1));
+
+      // Playwright holds 56 MB, and most agents take no picture.
+      const { takeScreenshot } = await import('./take-screenshot.ts');
 
       const { errors, picture } = await takeScreenshot({
         boardAddress: board.address,

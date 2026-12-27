@@ -38,7 +38,7 @@ it('needs only the Storybooks of the team', () => {
     name: 'Soba',
     pageIcons: {},
     properNames: [],
-    storybooks: [{ ...STORYBOOK, build: ['storybook', 'build'], folder: 'storybook-static' }],
+    storybooks: [{ ...STORYBOOK, build: ['storybook', 'build'] }],
     viewports: [
       { fillsWindow: true, height: 1000, label: 'Desktop', value: 'desktop', width: 1440 },
       { fillsWindow: false, height: 1112, label: 'Tablet', value: 'tablet', width: 834 },

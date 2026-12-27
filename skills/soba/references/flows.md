@@ -22,7 +22,7 @@ the file.
 4. Put the main way first, because the board draws it as the top row. Use two or three words for an action, so that it fits
    between two cards. Give each flow a name of its own, because its address holds the name.
 5. The Storybook must publish the file as `flows.json` beside its `index.json`. Its static folders do that.
-6. Build the Storybook. Done when `search_board` with the name of the flow gives each of its states, and each of these IDs
+6. Wait for the build. Done when `search_board` with the name of the flow gives each of its states, and each of these IDs
    is a state of the board.
 
 In a clone of Soba, `bun run verify:flows` finds an ID without a story and a name that stands twice.

@@ -6,7 +6,6 @@
   },
   "include": [
     "dev",
-    "scripts",
     "share",
     "test/share",
     "vite.config.ts",

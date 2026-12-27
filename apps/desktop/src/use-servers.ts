@@ -8,8 +8,10 @@ interface ServersState {
   readonly move: (server: Server, place: number) => void;
   /** Reads the list of the app again, and gives it back too. */
   readonly readServers: () => Promise<readonly Server[]>;
-  readonly remove: (server: Server) => void;
-  readonly rename: (server: Server, name: string) => void;
+  /** Answers with `false` when the server is still in the list. */
+  readonly remove: (server: Server) => Promise<boolean>;
+  /** Answers with `false` when the app cannot save the name. */
+  readonly rename: (server: Server, name: string) => Promise<boolean>;
   readonly servers: readonly Server[];
 }
 
@@ -33,24 +35,29 @@ export function useServers(first: readonly Server[]): ServersState {
     return current;
   }
 
-  function change(changeServers: () => Promise<void>): void {
-    startTransition(async () => {
-      await changeServers();
-      await readServers();
-    });
-  }
-
   return {
     move: (server, place) => {
       setServers((current) => moveInList(current, server, place));
-      change(async () => moveServer(server, place));
+
+      startTransition(async () => {
+        await moveServer(server, place);
+        await readServers();
+      });
     },
     readServers,
-    remove: (server) => {
-      change(async () => removeServer(server));
+    remove: async (server) => {
+      const isRemoved = await removeServer(server);
+
+      await readServers();
+
+      return isRemoved;
     },
-    rename: (server, name) => {
-      change(async () => renameServer(server, name));
+    rename: async (server, name) => {
+      const isRenamed = await renameServer(server, name);
+
+      await readServers();
+
+      return isRenamed;
     },
     servers,
   };

@@ -27,6 +27,8 @@ interface Answers {
   readonly check_server?: (args?: InvokeArgs) => ServerStatus;
   readonly get_start?: () => Pick<StartState, 'servers'>;
   readonly open_board?: () => OpenError | null;
+  readonly remove_server?: () => boolean;
+  readonly rename_server?: () => boolean;
   readonly sign_in?: () => Promise<OpenError> | OpenError | null;
 }
 

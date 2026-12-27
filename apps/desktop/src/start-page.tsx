@@ -7,6 +7,7 @@ import { AppIcon } from './app-icon.tsx';
 import { Notice } from './notice.tsx';
 import { OpenErrorNotice } from './open-error-notice.tsx';
 import { PushButton } from './push-button.tsx';
+import { RemoveServer } from './remove-server.tsx';
 import { RenameServer } from './rename-server.tsx';
 import { ServerList } from './server-list.tsx';
 import { useServers } from './use-servers.ts';
@@ -78,30 +79,32 @@ export function StartPage({ start }: StartPageProps): JSX.Element {
           <RenameServer
             server={view.server}
             onCancel={showServers}
-            onRename={(name) => {
-              rename(view.server, name);
-              showServers();
+            onRename={async (name) => {
+              const isRenamed = await rename(view.server, name);
+
+              if (isRenamed) {
+                showServers();
+              }
+
+              return isRenamed;
             }}
           />
         )}
 
         {view.kind === 'removing' && (
-          <Notice
-            text="You sign in again when you add it later. The boards and comments stay on the server."
-            title={`Remove ${view.server.name} from this Mac?`}
-          >
-            <PushButton
-              isDestructive
-              onPress={() => {
-                remove(view.server);
-                showServers();
-              }}
-            >
-              Remove
-            </PushButton>
+          <RemoveServer
+            server={view.server}
+            onCancel={showServers}
+            onRemove={async () => {
+              const isRemoved = await remove(view.server);
 
-            <PushButton onPress={showServers}>Cancel</PushButton>
-          </Notice>
+              if (isRemoved) {
+                showServers();
+              }
+
+              return isRemoved;
+            }}
+          />
         )}
 
         {view.kind === 'opening' && (

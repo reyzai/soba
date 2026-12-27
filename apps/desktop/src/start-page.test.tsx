@@ -339,6 +339,7 @@ it('asks before it removes a server, such as one that has another team now', asy
   const invocations = installShell({
     get_start: () => ({ servers: [THIS_MAC] }),
     open_board: failOnce({ kind: 'teamChanged', teamHost: 'other.cloudflareaccess.com' }),
+    remove_server: () => true,
   });
 
   render(<StartPage start={{ ...START, address: TEAM.address }} />);
@@ -362,6 +363,7 @@ it('asks before it removes a server, such as one that has another team now', asy
 it('gives a server another name on this Mac', async () => {
   const invocations = installShell({
     get_start: () => ({ servers: [{ ...TEAM, name: 'Our design' }, THIS_MAC] }),
+    rename_server: () => true,
   });
 
   render(<StartPage start={START} />);
@@ -374,6 +376,28 @@ it('gives a server another name on this Mac', async () => {
   expect(listCalls(invocations, 'rename_server')).toStrictEqual([
     { address: TEAM.address, name: 'Our design' },
   ]);
+});
+
+it('says that the app could not save the new name, and keeps it in the form', async () => {
+  installShell({ get_start: () => START, rename_server: () => false });
+  render(<StartPage start={START} />);
+  await chooseFromMenu('Team', 'Rename…');
+  await userEvent.keyboard('Our design{Enter}');
+
+  expect(await screen.findByText(/could not save the name/u)).toBeDefined();
+  expect(screen.getByDisplayValue('Our design')).toBeDefined();
+});
+
+it('says that the app could not remove the server, and asks again', async () => {
+  installShell({ get_start: () => START, remove_server: () => false });
+  render(<StartPage start={START} />);
+  await chooseFromMenu('Team', 'Remove…');
+  await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+  const fault = await screen.findByRole('alert');
+
+  expect(fault.textContent).toContain('could not remove the server');
+  expect(screen.getByRole('button', { name: 'Remove' })).toBeDefined();
 });
 
 it('moves a server from its menu', async () => {

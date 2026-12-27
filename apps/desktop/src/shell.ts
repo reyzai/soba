@@ -44,15 +44,17 @@ export async function addServer(address: string): Promise<boolean> {
   return invoke<boolean>('add_server', { address });
 }
 
-// Gives a server another name on this Mac. With an empty one, it has the name of its team again.
-export async function renameServer({ address }: Server, name: string): Promise<void> {
-  await invoke('rename_server', { address, name });
+// Gives a server another name on this Mac. With an empty one, it has the name of its team again. Answers with
+// `false` when the app cannot save the name.
+export async function renameServer({ address }: Server, name: string): Promise<boolean> {
+  return invoke<boolean>('rename_server', { address, name });
 }
 
 export async function moveServer({ address }: Server, place: number): Promise<void> {
   await invoke('move_server', { address, place });
 }
 
-export async function removeServer({ address }: Server): Promise<void> {
-  await invoke('remove_server', { address });
+// Answers with `false` when the server is still in the list.
+export async function removeServer({ address }: Server): Promise<boolean> {
+  return invoke<boolean>('remove_server', { address });
 }

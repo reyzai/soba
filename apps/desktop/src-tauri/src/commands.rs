@@ -157,52 +157,60 @@ pub async fn add_server<R: Runtime>(app: AppHandle<R>, address: Url) -> bool {
         .is_ok()
 }
 
+/// Gives a server another name, or answers with `false` when the app cannot save it.
 #[tauri::command]
-pub async fn rename_server<R: Runtime>(app: AppHandle<R>, address: Url, name: String) {
+pub async fn rename_server<R: Runtime>(app: AppHandle<R>, address: Url, name: String) -> bool {
     change_server(&app, &address, |servers, id| {
         servers.edit(id, |server| server.rename(&name));
-    });
+    })
+    .inspect_err(|error| log::error!("The app did not rename the server: {error}"))
+    .is_ok()
 }
 
 /// Moves a server to a place in the list, where 0 is the first one.
 #[tauri::command]
 pub async fn move_server<R: Runtime>(app: AppHandle<R>, address: Url, place: usize) {
-    change_server(&app, &address, |servers, id| servers.move_to(id, place));
+    let moved = change_server(&app, &address, |servers, id| servers.move_to(id, place));
+
+    if let Err(error) = moved {
+        log::error!("The app did not move the server: {error}");
+    }
 }
 
 fn change_server<R: Runtime>(
     app: &AppHandle<R>,
     address: &Url,
     change: impl FnOnce(&mut ServerList, Uuid),
-) {
+) -> tauri::Result<()> {
     let servers = app.state::<Servers>();
 
-    let changed = servers
-        .find(address)
-        .map(|server| servers.change(app, |servers| change(servers, server.id)));
-
-    if let Some(Err(error)) = changed {
-        log::error!("The list of the servers did not change: {error}");
-    }
+    servers.find(address).map_or(Ok(()), |server| {
+        servers.change(app, |servers| change(servers, server.id))
+    })
 }
 
-/// Removes a server from this Mac. The board of this Mac stays, because the app has it from the start.
+/// Removes a server from this Mac, or answers with `false` when it is still in the list. The board of this Mac stays,
+/// because the app has it from the start.
 #[tauri::command]
-pub async fn remove_server<R: Runtime>(app: AppHandle<R>, address: Url) {
-    let server = app
-        .state::<Servers>()
-        .find(&address)
-        .filter(|server| !server.is_this_mac());
-
-    let Some(server) = server else {
-        return;
+pub async fn remove_server<R: Runtime>(app: AppHandle<R>, address: Url) -> bool {
+    let Some(server) = app.state::<Servers>().find(&address) else {
+        return true;
     };
+
+    if server.is_this_mac() {
+        return false;
+    }
 
     if let Err(error) = removal::start(&app, &server).await {
         log::error!("The app did not remove the server: {error}");
     }
 
+    // When only the delete of its token failed, the server is out of the list, and `finish_all` tries again.
+    let is_removed = app.state::<Servers>().find(&address).is_none();
+
     tauri::async_runtime::spawn(async move { removal::finish_all(&app).await });
+
+    is_removed
 }
 
 #[tauri::command]
@@ -263,13 +271,15 @@ mod tests {
 
     use serde_json::json;
     use tauri::Manager;
+    use tauri::async_runtime::block_on;
     use ts_rs::TS;
 
-    use super::{ListedServer, ServerStatus, StartState, remove_server};
+    use super::{ListedServer, ServerStatus, StartState, remove_server, rename_server};
     use crate::new_server::AddressCheck;
     use crate::open_error::OpenError;
     use crate::opening::BoardChoice;
     use crate::server_list::Servers;
+    use crate::stand_in::StandIn;
     use crate::test_app::{TestApp, read_team_section};
 
     /// `UPDATE_SHELL_TYPES=1` writes the file again.
@@ -304,14 +314,39 @@ mod tests {
         );
     }
 
+    #[test]
+    fn answers_whether_a_change_of_the_list_was_saved() {
+        let server = StandIn::name_server(1);
+        let app = TestApp::start(&[&server]);
+
+        let rename = || {
+            let name = "Our design".to_owned();
+
+            block_on(rename_server(
+                app.handle().clone(),
+                server.address.clone(),
+                name,
+            ))
+        };
+
+        let remove = || block_on(remove_server(app.handle().clone(), server.address.clone()));
+
+        app.lock_data_folder(|| {
+            assert!(!rename());
+            assert!(!remove());
+        });
+
+        assert!(rename());
+        assert!(remove());
+    }
+
     #[tokio::test]
     async fn never_removes_the_board_of_this_mac() {
         let app = TestApp::start_with(&json!([]), &read_team_section());
         let servers = app.handle().state::<Servers>();
         let address = servers.list()[0].address.clone();
 
-        remove_server(app.handle().clone(), address.clone()).await;
-
+        assert!(!remove_server(app.handle().clone(), address.clone()).await);
         assert!(servers.find(&address).is_some());
     }
 }

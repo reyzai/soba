@@ -415,7 +415,7 @@ it('moves a server from its menu', async () => {
   ]);
 });
 
-it('moves a server with a drag', async () => {
+it('moves a server with a drag, and takes the drop at any place of the row', async () => {
   const invocations = installShell({ get_start: () => ({ servers: [THIS_MAC, TEAM] }) });
 
   render(<StartPage start={START} />);
@@ -424,18 +424,37 @@ it('moves a server with a drag', async () => {
     dataTransfer: new DataTransfer(),
   });
 
-  fireEvent.dragEnter(screen.getByRole('button', { name: /^Team/u }));
-
+  // `false` is the answer of an element that takes the drop.
+  expect(fireEvent.dragEnter(screen.getByRole('button', { name: 'More for Team' }))).toBe(false);
   expect(screen.getAllByRole('listitem')[0]?.textContent).toContain('This Mac');
   expect(listCalls(invocations, 'move_server')).toStrictEqual([]);
 
-  fireEvent.drop(screen.getByRole('button', { name: /^This Mac/u }));
+  const end = screen.getByRole('button', { name: 'More for This Mac' });
+
+  expect(fireEvent.dragOver(end)).toBe(false);
+
+  fireEvent.drop(end);
 
   await vi.waitFor(() => {
     expect(listCalls(invocations, 'move_server')).toStrictEqual([
       { address: THIS_MAC.address, place: 0 },
     ]);
   });
+});
+
+it('keeps the order when a drag ends outside the list', () => {
+  const invocations = installShell();
+
+  render(<StartPage start={START} />);
+
+  const row = screen.getByRole('button', { name: /^This Mac/u });
+
+  fireEvent.dragStart(row, { dataTransfer: new DataTransfer() });
+  fireEvent.dragEnter(screen.getByRole('button', { name: /^Team/u }));
+  fireEvent.dragEnd(row);
+
+  expect(screen.getAllByRole('listitem')[0]?.textContent).toContain('Team');
+  expect(listCalls(invocations, 'move_server')).toStrictEqual([]);
 });
 
 it('offers no other name and no removal for the board of this Mac', async () => {

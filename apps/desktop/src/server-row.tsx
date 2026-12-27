@@ -1,7 +1,6 @@
 import type { JSX } from 'react';
 
 import type { Server, ServerStatus } from './shell.gen.ts';
-import type { RowDragHandlers } from './use-row-drag.ts';
 
 const STATUS_TEXTS = {
   accountRefused: 'No access',
@@ -27,7 +26,6 @@ function shortenHost(host: string): string {
 }
 
 interface ServerRowProps {
-  readonly drag: RowDragHandlers;
   readonly onPick: () => void;
   readonly onShowMenu: () => void;
   readonly server: Server;
@@ -35,13 +33,7 @@ interface ServerRowProps {
   readonly status: ServerStatus | undefined;
 }
 
-export function ServerRow({
-  drag,
-  onPick,
-  onShowMenu,
-  server,
-  status,
-}: ServerRowProps): JSX.Element {
+export function ServerRow({ onPick, onShowMenu, server, status }: ServerRowProps): JSX.Element {
   const { host } = new URL(server.address);
 
   return (
@@ -52,12 +44,6 @@ export function ServerRow({
         event.preventDefault();
         onShowMenu();
       }}
-      draggable
-      onDragEnd={drag.handleDragEnd}
-      onDragEnter={drag.handleDragEnter}
-      onDragOver={drag.handleDragOver}
-      onDragStart={drag.handleDragStart}
-      onDrop={drag.handleDrop}
       type="button"
     >
       <span className="flex min-w-0 flex-1 flex-col">

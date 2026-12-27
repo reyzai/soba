@@ -74,8 +74,9 @@ whole and then puts it in the place of the old one, so a stop in the middle leav
   the web data and the token.
 - A name loses each sign without a picture and each one that changes the direction of the text, so it cannot look like
   another name. The list shows the end of a long host, and "Add Server" shows the whole one.
-- The menu of a row has Rename, Move Up, Move Down and Remove. A drag moves a row too. The order is the one of
-  File > Open Server, where Command-1 to Command-9 open the first nine. A new name is for this Mac only.
+- The menu of a row has Rename, Move Up, Move Down and Remove. A drag moves a row too: its place in the list stays empty
+  until the drop, and a drag to the edge scrolls a long list. The order is the one of File > Open Server, where
+  Command-1 to Command-9 open the first nine. A new name is for this Mac only.
 - When the same team makes a new application in Access, its audience tag changes. The next sign-in saves the new one. When
   the address belongs to another team, the app stops and asks the person to remove the server and to add it again.
   Without any Access in front of it, the app opens nothing.

@@ -27,7 +27,7 @@ export function ServerList({
   servers,
 }: ServerListProps): JSX.Element {
   const statuses = useServerStatuses(servers);
-  const { ordered, watchRow } = useRowDrag(servers, onMove);
+  const { acceptDrop, handleDragEnd, handleDrop, ordered, watchRow } = useRowDrag(servers, onMove);
 
   function listItems(server: Server, place: number): readonly ServerMenuItem[] {
     // The board of this Mac belongs to the app, so the person cannot remove it.
@@ -57,8 +57,18 @@ export function ServerList({
   }
 
   return (
-    <div className="flex min-h-0 w-full flex-col divide-y divide-divider overflow-clip rounded-2xl bg-raised shadow-raised">
-      <ul className="divide-y divide-divider overflow-y-auto overscroll-contain">
+    <div
+      className="flex min-h-0 w-full flex-col divide-y divide-divider overflow-clip rounded-2xl bg-raised shadow-raised"
+      onDragEnd={handleDragEnd}
+      onDragEnter={acceptDrop}
+      onDragOver={acceptDrop}
+      onDrop={handleDrop}
+    >
+      {/* A drag to the edge brings the next row into view, because of the space around the row that it is on. */}
+      <ul
+        className="divide-y divide-divider overflow-y-auto overscroll-contain motion-safe:scroll-smooth"
+        style={{ scrollPaddingBlock: rowHeight }}
+      >
         {ordered.map((server, place) => (
           <ServerItem
             key={server.address}

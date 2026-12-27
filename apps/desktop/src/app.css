@@ -10,7 +10,7 @@
   --ready: #1c6b3c;
   --destructive: #a31515;
 
-  /* A menu lies over the rows, so nothing of them shows through. */
+  /* A menu and the row of a drag lie over the list, so nothing of it shows through. */
   --menu: #f6f6f6;
 }
 

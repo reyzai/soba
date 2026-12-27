@@ -16,12 +16,12 @@ interface CardPictureProps {
   readonly name: string;
   // The point is null for a press of the keyboard.
   readonly onPress: (point: Point | null) => void;
-  readonly pictureKey: string;
+  readonly pageId: string;
 }
 
 // The picture in the place of a page. It stays for a moment over a new page, which the browser still paints.
 export function CardPicture(props: CardPictureProps): JSX.Element {
-  const { image, isInteractive, isLive, name, onPress, pictureKey } = props;
+  const { image, isInteractive, isLive, name, onPress, pageId } = props;
   const picture = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
@@ -61,10 +61,10 @@ export function CardPicture(props: CardPictureProps): JSX.Element {
         decoding="sync"
         draggable={false}
         onError={() => {
-          pictures.drop(pictureKey);
+          pictures.drop(pageId);
         }}
         onLoad={() => {
-          pictures.markDrawn(pictureKey);
+          pictures.markDrawn(pageId, image);
         }}
         ref={picture}
       />

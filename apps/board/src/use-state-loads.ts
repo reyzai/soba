@@ -43,6 +43,19 @@ export interface ShownLoads extends Loads {
   readonly wake: StateLoads['wake'];
 }
 
+// The page can have gone in the meantime.
+function allowDraw({ results }: Loads, name: string): Partial<Loads> {
+  const result = results.get(name);
+
+  return result === undefined
+    ? {}
+    : { results: new Map(results).set(name, { ...result, mayDraw: true }) };
+}
+
+function removeResult({ results }: Loads, name: string): Partial<Loads> {
+  return { results: new Map([...results].filter(([other]) => other !== name)) };
+}
+
 // A new load gives the state a new frame, so the key names both.
 function toFrameKey(loadKey: string, unloadCounts: UnloadCounts, name: string): string {
   return `${loadKey}|${name}|${String(unloadCounts.get(name) ?? 0)}`;
@@ -137,6 +150,9 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
       isLargerThanPicture: (name) =>
         isLargerThanPicture(frames.current.get(toFrameKey(loadKey, latestCounts.current, name))),
       measureCanvas: () => store.getState().domNode?.getBoundingClientRect() ?? new DOMRect(),
+      onDraw: (name) => {
+        changeLoads((loads) => allowDraw(loads, name));
+      },
       onEnd: (name, result) => {
         changeLoads(({ results }) => ({ results: new Map(results).set(name, result) }));
       },
@@ -149,9 +165,7 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
         latestCounts.current = new Map(latestCounts.current).set(name, count + 1);
         setUnloadCounts(latestCounts.current);
 
-        changeLoads(({ results }) => ({
-          results: new Map([...results].filter(([other]) => other !== name)),
-        }));
+        changeLoads((loads) => removeResult(loads, name));
       },
       readPicture: (name) => readOptions().pictures.get(name)?.state ?? 'none',
       readPriorityNames: () => readOptions().readPriorityNames(),

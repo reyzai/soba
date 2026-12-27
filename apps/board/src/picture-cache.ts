@@ -13,7 +13,12 @@ const LARGEST_CACHE_BYTES = 209_715_200;
 const BYTES_HEADER = 'x-soba-bytes';
 const SAVED_AT_HEADER = 'x-soba-saved-at';
 
-const DETAILS = z.object({ editsText: z.string(), messages: z.array(MESSAGE_ADDRESS) });
+const DETAILS = z.object({
+  editsText: z.string(),
+  // The page in one version, at one size.
+  key: z.string(),
+  messages: z.array(MESSAGE_ADDRESS),
+});
 
 export interface SavedPicture extends z.infer<typeof DETAILS> {
   readonly image: Blob;
@@ -23,19 +28,11 @@ interface SavedEntry {
   readonly byteCount: number;
   readonly request: Request;
   readonly savedAt: number;
-  // The address of one Storybook in one version, without the story.
-  readonly version: string;
 }
 
 // The browser asks no server for this address.
-function toAddress(key: string): string {
-  return `/pictures?${new URLSearchParams({ of: key }).toString()}`;
-}
-
-function toVersion({ url }: Request): string {
-  const [version = ''] = (new URL(url).searchParams.get('of') ?? '').split('?');
-
-  return version;
+function toAddress(pageId: string): string {
+  return `/pictures?${new URLSearchParams({ of: pageId }).toString()}`;
 }
 
 // The requests hold the size and the time, so the browser reads no picture for this list.
@@ -46,30 +43,17 @@ async function listEntries(cache: Cache): Promise<readonly SavedEntry[]> {
     byteCount: Number(request.headers.get(BYTES_HEADER)),
     request,
     savedAt: Number(request.headers.get(SAVED_AT_HEADER)),
-    version: toVersion(request),
   }));
-}
-
-// The version that got a picture longest ago goes first, and in it the oldest picture.
-function listByAge(entries: readonly SavedEntry[]): readonly SavedEntry[] {
-  const lastSaves = new Map<string, number>();
-
-  for (const { savedAt, version } of entries) {
-    lastSaves.set(version, Math.max(savedAt, lastSaves.get(version) ?? 0));
-  }
-
-  return entries.toSorted(
-    (one, other) =>
-      (lastSaves.get(one.version) ?? 0) - (lastSaves.get(other.version) ?? 0) ||
-      one.savedAt - other.savedAt,
-  );
 }
 
 async function makeRoom(cache: Cache, largestBytes: number): Promise<void> {
   const entries = await listEntries(cache);
   let byteCount = entries.reduce((sum, entry) => sum + entry.byteCount, 0);
 
-  const surplus = listByAge(entries).filter((entry) => {
+  // The oldest picture goes first.
+  const byAge = entries.toSorted((one, other) => one.savedAt - other.savedAt);
+
+  const surplus = byAge.filter((entry) => {
     const isSurplus = byteCount > largestBytes;
 
     if (isSurplus) {
@@ -109,9 +93,9 @@ export class PictureCache {
     await deleteCaches(this.#name);
   }
 
-  public async read(key: string): Promise<SavedPicture | undefined> {
+  public async read(pageId: string): Promise<SavedPicture | undefined> {
     const cache = await caches.open(this.#name);
-    const answer = await cache.match(toAddress(key));
+    const answer = await cache.match(toAddress(pageId));
     const form = await answer?.formData();
     const image = form?.get('image');
     const { data: text } = z.string().safeParse(form?.get('details'));
@@ -120,14 +104,14 @@ export class PictureCache {
     return image instanceof Blob && details !== null ? { ...details, image } : undefined;
   }
 
-  public async save(key: string, { image, ...details }: SavedPicture): Promise<void> {
+  public async save(pageId: string, { image, ...details }: SavedPicture): Promise<void> {
     const cache = await caches.open(this.#name);
     const form = new FormData();
 
     form.set('details', JSON.stringify(details));
     form.set('image', image);
 
-    const request = new Request(toAddress(key), {
+    const request = new Request(toAddress(pageId), {
       headers: { [BYTES_HEADER]: String(image.size), [SAVED_AT_HEADER]: String(Date.now()) },
     });
 

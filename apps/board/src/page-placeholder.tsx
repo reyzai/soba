@@ -27,7 +27,7 @@ interface PagePlaceholderProps {
 // What a card shows while it has no page: the picture of the page, or a skeleton until there is one.
 export function PagePlaceholder(props: PagePlaceholderProps): JSX.Element | null {
   const { card, isFullView, isInteractive, isUnloaded, onWake, picture, result } = props;
-  const { image, key } = picture;
+  const { image, pageId } = picture;
   const { name } = card;
 
   usePictureRequest({ card, isFullView, picture, result });
@@ -36,7 +36,8 @@ export function PagePlaceholder(props: PagePlaceholderProps): JSX.Element | null
     onWake(name, 'press');
   });
 
-  if (image !== undefined) {
+  // No new page comes that would take the place of an old picture.
+  if (image !== undefined && !isUnloaded) {
     return isFullView ? null : (
       <CardPicture
         image={image}
@@ -44,7 +45,7 @@ export function PagePlaceholder(props: PagePlaceholderProps): JSX.Element | null
         isLive={result !== undefined}
         name={name}
         onPress={pressPicture}
-        pictureKey={key}
+        pageId={pageId}
       />
     );
   }

@@ -24,13 +24,13 @@ interface PictureRequest {
 export function usePictureRequest(request: PictureRequest): void {
   const { card, isFullView, picture, result } = request;
   const { isBaseline, name, view } = card;
-  const { key, state } = picture;
+  const { key, pageId, state } = picture;
   const { locale } = view;
   const saved = useRoom(({ textEdits }) => textEdits);
   // The page shows what the person writes now, and nobody saved that yet.
   const isWriting = useTextEditing(({ openText }) => openText?.card === name);
-  const frame = result?.canTakePicture === true ? result.frame : undefined;
-  const isWanted = state === 'none' && !isFullView && !isWriting;
+  const frame = result?.mayDraw === true ? result.frame : undefined;
+  const isWanted = ['none', 'old'].includes(state) && !isFullView && !isWriting;
 
   useEffect(() => {
     if (frame === undefined || !isWanted) {
@@ -50,19 +50,22 @@ export function usePictureRequest(request: PictureRequest): void {
 
         const { picture: answer } = message;
 
-        // A page can rest too late while others load beside it.
+        // A page can rest too late on a busy computer. After that, an old picture would never get a new one.
         if (answer === null && hasSecondChance) {
           hasSecondChance = false;
           sendToPage(frame, { id: key, type: 'take-picture' });
+        } else if (answer === null) {
+          pictures.drop(pageId);
         }
 
         // The full view gives the page another size for a while.
         if (answer !== null && hasPictureSize(key, answer.page)) {
           const { bytes, messages, type } = answer;
 
-          pictures.save(key, {
+          pictures.save(pageId, {
             editsText: toEditsText(messages, edits),
             image: new Blob([bytes], { type }),
+            key,
             messages,
           });
         }
@@ -75,5 +78,5 @@ export function usePictureRequest(request: PictureRequest): void {
     return (): void => {
       untilEnd.abort();
     };
-  }, [frame, isBaseline, isWanted, key, locale, saved]);
+  }, [frame, isBaseline, isWanted, key, locale, pageId, saved]);
 }

@@ -1,18 +1,17 @@
 import type { LoadOptions } from './load-states.ts';
 
-import { closeLoadingLayer } from './loading-layer.ts';
+import { closeLoadingLayer, openLoadingLayer } from './loading-layer.ts';
 
 const LONGEST_DRAW_MS = 15_000;
 
 interface PageDraw {
-  readonly frame: HTMLIFrameElement;
   readonly name: string;
   readonly page: HTMLElement | null;
   readonly startedAt: number;
 }
 
-// The pages that ended their load and still draw their pictures. The browser stops a page out of view, so such a
-// page stays in the loading layer until it answers. A page in view shows at once.
+// The pages that draw their pictures now. The browser stops a page out of view, so such a page stands in the loading
+// layer until it answers.
 export class PageDraws {
   readonly #draws = new Map<string, PageDraw>();
   readonly #measureCanvas: LoadOptions['measureCanvas'];
@@ -29,9 +28,12 @@ export class PageDraws {
     return this.#draws.has(name);
   }
 
-  public start({ frame, name, page }: Omit<PageDraw, 'startedAt'>): void {
-    this.#draws.set(name, { frame, name, page, startedAt: performance.now() });
-    this.check();
+  public start(name: string, page: HTMLElement | null): void {
+    this.#draws.set(name, { name, page, startedAt: performance.now() });
+
+    if (!this.#isInView(page)) {
+      openLoadingLayer(page);
+    }
   }
 
   public check(): void {

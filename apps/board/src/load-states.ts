@@ -10,12 +10,13 @@ import { sendToPage } from './page-messages.ts';
 import { findPageNeeds, PAGE_LIMIT } from './page-needs.ts';
 import { WokenPages } from './woken-pages.ts';
 
-// A load includes the picture of the page. A page that the person waits for loads beside the others.
-const LOADS_AT_ONCE = 2;
+// The pages show themselves as soon as they can, and draw their pictures later. A page that the person waits for
+// loads beside the others.
+const LOADS_AT_ONCE = 3;
 
 const LONGEST_LOAD_MS = 20_000;
 const CHECK_EVERY_MS = 60;
-const TYPING_PAUSE_MS = 1000;
+const PAUSE_MS = 1000;
 const LATE_FOCUS_MS = 500;
 
 // Behind other windows for this long, the board also gives up the pages that nobody changed.
@@ -39,11 +40,11 @@ interface RunningLoad {
 }
 
 export interface LoadResult {
-  // The page can draw itself, and it shows the state of the story.
-  readonly canTakePicture: boolean;
   // The error of the story. A story that shows its state has none.
   readonly error: string | null;
   readonly frame: HTMLIFrameElement;
+  // The turn of the page came, so the board can ask it for a picture.
+  readonly mayDraw: boolean;
   // Why a press failed, also in a second load. The page then shows a state before the one of the story.
   readonly pressError: string | null;
 }
@@ -57,8 +58,8 @@ const LATE_END: LoadEnd = {
   pressError: null,
 };
 
-// `none` is also a picture that shows another text than the page would. `reading` ends soon.
-export type PictureState = 'none' | 'reading' | 'shown';
+// `old` is a picture of an earlier version, or with another text than the page would show. `reading` ends soon.
+export type PictureState = 'none' | 'old' | 'reading' | 'shown';
 
 export interface LoadOptions {
   // Undefined until the canvas has mounted the frame.
@@ -75,6 +76,8 @@ export interface LoadOptions {
   readonly isLargerThanPicture: (name: string) => boolean;
   // The canvas on the screen.
   readonly measureCanvas: () => DOMRect;
+  // The page can draw its picture now.
+  readonly onDraw: (name: string) => void;
   readonly onEnd: (name: string, result: LoadResult) => void;
   // The states in view that get no page, because the board is full.
   readonly onUnloadedChange: (names: ReadonlySet<string>) => void;
@@ -117,6 +120,8 @@ class StateLoader implements StateLoads {
   #absenceTimer: ReturnType<typeof setTimeout> | undefined;
   // A page of this canvas gave a picture, so the others in view get theirs too.
   #canTakePictures = false;
+  // The loaded states whose page can draw itself, and had no turn yet.
+  readonly #drawableNames = new Set<string>();
   readonly #draws: PageDraws;
   // The loaded states whose page ended at the time limit.
   readonly #lateNames = new Set<string>();
@@ -337,10 +342,15 @@ class StateLoader implements StateLoads {
     // is gone in between, the request of the new page never ends.
     if (this.#busyCount === 0) {
       this.#dropIdlePages();
+      this.#startDraw();
     }
 
     const needs = this.#findNeeds();
-    const isDone = this.#busyCount === 0 && this.#findNext(needs) === undefined;
+
+    const isDone =
+      this.#busyCount === 0 &&
+      this.#findNext(needs) === undefined &&
+      this.#findDrawable() === undefined;
 
     // A page that gives its picture leaves its place to the next one in view. The first page tells whether they do.
     const hasLastPages = this.#loaded.size > 0 && !this.#canTakePictures;
@@ -350,6 +360,45 @@ class StateLoader implements StateLoads {
     if (isDone) {
       this.#stopChecks();
     }
+  }
+
+  // One page at a time, and only while the person does nothing. The pages share one thread, so a movement or a key
+  // would wait for the drawing.
+  #startDraw(): void {
+    const name = this.#findDrawable();
+    const hasPaused = performance.now() - Math.max(this.#lastInputAt, this.#movedAt) > PAUSE_MS;
+
+    // An idle page goes before the next one draws.
+    if (name === undefined || !hasPaused || this.#listIdleNames(this.#findNeeds()).length > 0) {
+      return;
+    }
+
+    const frame = this.#options.findFrame(name);
+
+    // The pointer would rest on the picture next, and load the page again.
+    if (frame?.matches(':hover') === true) {
+      this.#woken.wake(name);
+    }
+
+    this.#drawableNames.delete(name);
+    this.#draws.start(name, frame?.parentElement ?? null);
+    this.#options.onDraw(name);
+  }
+
+  // A page that somebody works with no longer shows its story.
+  #findDrawable(): string | undefined {
+    return isFullView()
+      ? undefined
+      : [...this.#drawableNames].find(
+          (name) =>
+            this.#needsPicture(name) &&
+            !this.#options.isInUse(name) &&
+            !this.#woken.isTouched(name),
+        );
+  }
+
+  #needsPicture(name: string): boolean {
+    return ['none', 'old'].includes(this.#options.readPicture(name));
   }
 
   #endLateLoads(): void {
@@ -371,8 +420,22 @@ class StateLoader implements StateLoads {
     if (!this.#options.isBoardVisible()) {
       this.#absenceTimer = setTimeout(() => {
         this.#isLongAway = true;
+        this.#dropStuckPages();
         this.#dropIdlePages();
       }, LONG_ABSENCE_MS);
+    }
+  }
+
+  // Behind other windows, a page gets no frames, so it neither ends its load nor draws itself.
+  #dropStuckPages(): void {
+    const { liveNames } = this.#findNeeds();
+
+    this.#draws.endAll();
+
+    for (const { state } of this.#running) {
+      if (!liveNames.has(state.name)) {
+        this.#dropPage(state.name);
+      }
     }
   }
 
@@ -391,19 +454,20 @@ class StateLoader implements StateLoads {
   // The picture stands in the place of the page.
   #dropIdlePages(): void {
     for (const name of this.#listIdleNames(this.#findNeeds())) {
-      if (this.#options.readPicture(name) === 'shown') {
+      if (this.#options.readPicture(name) !== 'reading') {
         this.#dropPage(name);
       }
     }
   }
 
-  // The loaded pages that gave their picture, and that nobody uses.
+  // The loaded pages that gave their picture, and that nobody uses. After a long absence, also those that would
+  // give one later.
   #listIdleNames({ liveNames }: PageNeeds): readonly string[] {
     return [...this.#loaded].filter(
       (name) =>
         !liveNames.has(name) &&
         !this.#draws.has(name) &&
-        this.#options.readPicture(name) !== 'none',
+        (!this.#needsPicture(name) || (this.#isLongAway && this.#drawableNames.has(name))),
     );
   }
 
@@ -489,7 +553,7 @@ class StateLoader implements StateLoads {
         ({ state }) =>
           !this.#hasPage(state) &&
           !this.#isDeferred(state) &&
-          (liveNames.has(state.name) || this.#options.readPicture(state.name) === 'none'),
+          (liveNames.has(state.name) || this.#needsPicture(state.name)),
       );
 
     const needed = waiting.filter(({ isNeeded }) => isNeeded);
@@ -506,7 +570,7 @@ class StateLoader implements StateLoads {
 
   #listUnloadedNames({ wanted }: PageNeeds): readonly string[] {
     return wanted.slice(PAGE_LIMIT).flatMap(({ isInView, state }) => {
-      const isEmpty = !this.#hasPage(state) && this.#options.readPicture(state.name) === 'none';
+      const isEmpty = !this.#hasPage(state) && this.#needsPicture(state.name);
 
       return isInView && isEmpty ? [state.name] : [];
     });
@@ -546,7 +610,7 @@ class StateLoader implements StateLoads {
     const isFocusFree = !isWriting() || this.#hasPriority(state);
 
     // The key that asks for the next slide is no typing.
-    const hasPaused = isFullView() || performance.now() - this.#lastInputAt > TYPING_PAUSE_MS;
+    const hasPaused = isFullView() || performance.now() - this.#lastInputAt > PAUSE_MS;
 
     return running.length === 0 && isFocusFree && hasPaused;
   }
@@ -577,6 +641,7 @@ class StateLoader implements StateLoads {
     this.#draws.end(name);
 
     if (name !== undefined && (this.#loaded.delete(name) || load !== undefined)) {
+      this.#drawableNames.delete(name);
       this.#lateNames.delete(name);
       this.#woken.drop(name);
       this.#options.onUnload(name);
@@ -676,7 +741,9 @@ class StateLoader implements StateLoads {
   // An app can show an empty page at the end of its story, and draw a moment later. So a picture stays until the
   // page rests, and a press on it then finds its element.
   #endStory(load: RunningLoad, loadEnd: LoadEnd): void {
-    if (loadEnd.canTakePicture && this.#options.readPicture(load.state.name) === 'shown') {
+    const hasPicture = ['old', 'shown'].includes(this.#options.readPicture(load.state.name));
+
+    if (loadEnd.canTakePicture && hasPicture) {
       load.end = loadEnd;
       sendToPage(load.frame, { type: 'wait-for-rest' });
     } else {
@@ -687,7 +754,6 @@ class StateLoader implements StateLoads {
   #endLoad(load: RunningLoad, loadEnd: LoadEnd): void {
     const { frame, page, state } = load;
     const { error, pressError } = loadEnd;
-    const canTakePicture = loadEnd.canTakePicture && error === null && pressError === null;
 
     this.#running.delete(load);
 
@@ -698,30 +764,28 @@ class StateLoader implements StateLoads {
       this.#returnFocus(frame);
     }
 
+    closeLoadingLayer(page);
+
     if (this.#shouldRetry(load, loadEnd)) {
-      closeLoadingLayer(page);
       this.#options.onUnload(state.name);
       this.checkSoon();
 
       return;
     }
 
-    this.#canTakePictures ||= canTakePicture;
-
-    if (canTakePicture && this.#options.readPicture(state.name) === 'none') {
-      this.#draws.start({ frame, name: state.name, page });
-    } else {
-      closeLoadingLayer(page);
+    if (loadEnd.canTakePicture && error === null && pressError === null) {
+      this.#canTakePictures = true;
+      this.#drawableNames.add(state.name);
     }
 
     this.#loaded.add(state.name);
-    this.#options.onEnd(state.name, { canTakePicture, error, frame, pressError });
+    this.#options.onEnd(state.name, { error, frame, mayDraw: false, pressError });
   }
 }
 
-// Loads the pages that a person needs, and the nearest others, until the person leaves the screen. Two load
-// at once, and each one goes again once its picture stands in its place, except those that a person works
-// with. A story with presses needs the one focus of the window. So it loads alone, and it waits while the
+// Loads the pages that a person needs, and the nearest others, until the person leaves the screen. A few load at
+// once. While the person rests, one page after the other draws its picture, and goes once that stands in its place,
+// except those that a person works with. A story with presses needs the one focus of the window. So it loads alone, and it waits while the
 // person types, writes a comment or a text, or uses a page in the full view. The timer runs only while a page
 // has to load.
 export function loadStates(states: readonly ScreenState[], options: LoadOptions): StateLoads {

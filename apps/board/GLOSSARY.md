@@ -192,7 +192,8 @@ _Avoid_: tile, frame
 
 **Picture**:
 An image of a loaded page that stands in its card while the page itself is not there. It belongs to one version,
-screen size, language and theme.
+screen size, language and theme. An old picture shows an earlier version, or a text that changed since. It stays until
+the new page is there.
 _Avoid_: screenshot, which a person or a tool takes, thumbnail, snapshot
 
 **Live page**:

@@ -34,7 +34,7 @@ const LOAD_END: LoadEnd = {
 
 const openedFrames = new WeakSet<HTMLIFrameElement>();
 
-async function startPage(state: string): Promise<StoryPage> {
+async function openNewPage(state: string): Promise<StoryPage> {
   await waitFor(() => {
     expect(findFrame(state).src).not.toBe('');
   });
@@ -42,6 +42,13 @@ async function startPage(state: string): Promise<StoryPage> {
   const page = openStoryPage(findFrame(state));
 
   openedFrames.add(page.frame);
+
+  return page;
+}
+
+async function startPage(state: string): Promise<StoryPage> {
+  const page = await openNewPage(state);
+
   await page.send(LOAD_END);
   await page.send({ type: 'rest' });
 
@@ -60,11 +67,27 @@ function countRequests({ received }: StoryPage): number {
   return received.filter(({ type }) => type === 'take-picture').length;
 }
 
+// No page draws itself or goes while another one loads.
+async function endOtherLoads(): Promise<void> {
+  const frames = [...document.querySelectorAll('iframe')].filter(
+    (frame) => frame.src !== '' && !openedFrames.has(frame),
+  );
+
+  await Promise.all(
+    frames.map(async (frame) => {
+      openedFrames.add(frame);
+      await openStoryPage(frame).send({ ...LOAD_END, canTakePicture: false });
+    }),
+  );
+}
+
 // Answers the last request of the board with a picture, as the page would.
 async function sendPicture(
   page: StoryPage,
   picture: Partial<PagePicture> | null = {},
 ): Promise<void> {
+  await endOtherLoads();
+
   const request = await waitFor(() => {
     const found = findRequest(page);
 
@@ -124,19 +147,6 @@ afterEach(async () => {
   });
 });
 
-// No page goes while another one loads.
-async function endOtherLoads(state: string): Promise<void> {
-  const frames = [...document.querySelectorAll('iframe')].filter(
-    (frame) => frame !== findFrame(state) && frame.src !== '' && !openedFrames.has(frame),
-  );
-
-  await Promise.all(
-    frames.map(async (frame) => {
-      await openStoryPage(frame).send({ ...LOAD_END, canTakePicture: false });
-    }),
-  );
-}
-
 async function waitForUnload(state: string): Promise<void> {
   await waitFor(() => {
     expect(findFrame(state).src).toBe('');
@@ -147,7 +157,6 @@ async function waitForUnload(state: string): Promise<void> {
 async function replacePage(state: string, picture?: Partial<PagePicture>): Promise<StoryPage> {
   const page = await showPicture(state, picture);
 
-  await endOtherLoads(state);
   await waitForUnload(state);
 
   return page;
@@ -270,9 +279,16 @@ describe('A page that gave its picture', () => {
   it('comes back for a new text of the team, and only when it shows that text', async () => {
     await openRoom();
     renderBoard();
-    await showPicture('Full', { messages: [{ catalog: INVITE.catalog, key: INVITE.key }] });
-    await replacePage('Empty');
+
+    const full = await startPage('Full');
+    const empty = await startPage('Empty');
+
+    await sendPicture(full, { messages: [{ catalog: INVITE.catalog, key: INVITE.key }] });
+    await drawPicture('Full');
     await waitForUnload('Full');
+    await sendPicture(empty);
+    await drawPicture('Empty');
+    await waitForUnload('Empty');
     await sendTextEdits([toTextEdit()]);
 
     const page = await startPage('Full');
@@ -282,6 +298,63 @@ describe('A page that gave its picture', () => {
     await waitForUnload('Full');
 
     expect(findFrame('Empty').src).toBe('');
+  });
+});
+
+describe('A card after a new build', () => {
+  it('keeps its picture until the new page rests, and says that it waits', async () => {
+    const { publish } = renderBoard({ boards: [] });
+
+    await replacePage('Full');
+    await publish();
+
+    expect(findPicture('Full')).toBeDefined();
+    expect(findCard('Full').getAttribute('aria-busy')).toBe('true');
+
+    const page = await openNewPage('Full');
+
+    await page.send(LOAD_END);
+
+    expect(findCard('Full').getAttribute('aria-busy')).toBe('true');
+
+    await page.send({ type: 'rest' });
+
+    expect(findCard('Full').getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('gets the picture of the new page', async () => {
+    const { publish } = renderBoard({ boards: [] });
+
+    await replacePage('Full');
+
+    const before = findPicture('Full').getAttribute('src');
+
+    await publish();
+    await replacePage('Full');
+
+    expect(findPicture('Full').getAttribute('src')).not.toBe(before);
+    expect(findCard('Full').getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('shows no old picture any more once the new page gave none', async () => {
+    const { publish } = renderBoard({ boards: [] });
+
+    await replacePage('Full');
+    await publish();
+
+    const page = await startPage('Full');
+
+    await sendPicture(page, null);
+
+    await waitFor(() => {
+      expect(countRequests(page)).toBe(2);
+    });
+
+    await sendPicture(page, null);
+
+    await waitFor(() => {
+      expect(findCard('Full').querySelector('img')).toBeNull();
+    });
   });
 });
 

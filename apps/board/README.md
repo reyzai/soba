@@ -220,8 +220,9 @@ Press the play button in the toolbar. The states of the page then fill the windo
 
 ## Memory
 
-Each page is a whole app, and one large page takes about 220 MB in WebKit. So the board keeps few pages. Once a
-page is loaded and rests, it gives a picture of itself, and the picture takes its place on the card.
+Each page is a whole app, and one large page takes about 220 MB in WebKit. So the board keeps few pages. At the first
+visit the pages show live, as soon as they can. While you rest for a second, one page after the other gives a picture of
+itself, and the picture takes its place on the card.
 
 - In the Interact mode a card is as good as live. The page loads when the pointer rests on its card, and it
   takes the press that woke it. Until the page is there, the picture stays.
@@ -231,7 +232,8 @@ page is loaded and rests, it gives a picture of itself, and the picture takes it
   2. the pages that you changed, and those that you pointed at. The one that nobody changed goes first
   3. the pages in view, when the zoom makes them clearly larger than their pictures. A picture has one pixel for
      each pixel of the page
-- Two pages load at the same time, from the middle of the canvas outwards, and one more when a person waits for it.
+- Three pages load at the same time, from the middle of the canvas outwards, and one more when a person waits for it.
+  No page draws its picture while another one loads, while you move the canvas or type, or in the full view.
 - A page goes only while no other page loads or draws. The service worker of a new page can ask another page for its
   mocked answers, and a page that is gone never answers.
 - A page that nobody can draw right stays live, such as one with a video. The
@@ -239,14 +241,19 @@ page is loaded and rests, it gives a picture of itself, and the picture takes it
   the canvas says how many pages in view are empty.
 - A picture is right for one version, size, language and theme, and for the new texts of the team. When a text
   changes, only the pages with that text load again.
+- After a new build, all pages load again. An app puts its shared code in files that most stories load, so a change
+  of one component gives nearly every page new files. Each card keeps its old picture until its new page rests, and
+  turns a small wheel beside its name.
 - A page that lost its place stands at its first state when it loads again. The presses of a person in it are gone.
 - Behind other windows and in a tab in the background, no page starts to load, because the browser slows the stories
-  there. The pictures show there too. After a minute, only the pages that a person changed or uses stay.
+  there. The pictures show there too. After a minute, only the pages that a person changed or uses stay. A page that
+  gave no picture yet goes too, and loads again when the board shows.
 
 ### Where the pictures are
 
 The window keeps up to 50 MB of them. With a server, the browser also keeps up to 200 MB for the next visit, in the
-Cache API of the board's own address. The pictures of an old version go first. No server gets a picture.
+Cache API of the board's own address. A page has one picture for each size, language and theme, so the picture of a new
+version takes the place of the old one. Above the limit, the oldest picture goes first. No server gets a picture.
 
 A picture shows a page of your product, so it is private to one person. Each person has a cache of their own. A
 sign-in of another person deletes the one before, and **Sign out** deletes all of them. A session that only runs out

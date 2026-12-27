@@ -15,9 +15,12 @@ import { useRoom } from './room.ts';
 import { useMyPersonId } from './use-my-person-id.ts';
 
 export interface ShownPicture {
-  // Undefined without a picture. A picture that is no longer right stays until the page has a new one.
+  // Undefined without a picture. An old one stays until the page has a new one.
   readonly image: Blob | undefined;
+  // What a right picture shows: the page in one version, at one size.
   readonly key: string;
+  // The same for each version of the page, so a new picture takes the place of the old one.
+  readonly pageId: string;
   readonly state: PictureState;
 }
 
@@ -43,6 +46,17 @@ function toPictureKey(
   return `${url}${build} ${toSizeName(size)}`;
 }
 
+// Side by side, the page of the version before stands beside the one of now.
+function toPageId(
+  { id, isBaseline, view }: CanvasCard,
+  size: Dimensions,
+  board: string | undefined,
+): string {
+  const { locale, theme } = view;
+
+  return JSON.stringify([board, id, theme, locale, toSizeName(size), isBaseline]);
+}
+
 export function hasPictureSize(key: string, page: Dimensions): boolean {
   return key.endsWith(` ${toSizeName(page)}`);
 }
@@ -54,13 +68,21 @@ export function toEditsText(messages: Picture['messages'], edits: PageEdits): st
   );
 }
 
-function findState(picture: Picture | 'none' | undefined, edits: PageEdits): PictureState {
+function findState(
+  picture: Picture | 'none' | undefined,
+  key: string,
+  edits: PageEdits,
+): PictureState {
   if (picture === undefined) {
     return 'reading';
   }
 
-  if (picture === 'none' || picture.editsText !== toEditsText(picture.messages, edits)) {
+  if (picture === 'none') {
     return 'none';
+  }
+
+  if (picture.key !== key || picture.editsText !== toEditsText(picture.messages, edits)) {
+    return 'old';
   }
 
   return picture.isDrawn ? 'shown' : 'reading';
@@ -80,8 +102,10 @@ export function useCardPictures(options: CardPicturesOptions): ReadonlyMap<strin
 
   const cardPictures = new Map(
     cards.map((card): [string, ShownPicture] => {
-      const key = toPictureKey(card, readPageSize(card), localBuild);
-      const picture = known.get(key);
+      const size = readPageSize(card);
+      const key = toPictureKey(card, size, localBuild);
+      const pageId = toPageId(card, size, board);
+      const picture = known.get(pageId);
 
       // A page of the version before shows its own texts.
       const cardEdits = card.isBaseline ? [] : (edits.get(card.view.locale) ?? []);
@@ -89,15 +113,16 @@ export function useCardPictures(options: CardPicturesOptions): ReadonlyMap<strin
       return [
         card.name,
         {
-          key,
           image: picture === undefined || picture === 'none' ? undefined : picture.image,
-          state: findState(picture, cardEdits),
+          key,
+          pageId,
+          state: findState(picture, key, cardEdits),
         },
       ];
     }),
   );
 
-  const keys = [...cardPictures.values()].map(({ key }) => key);
+  const pageIds = [...cardPictures.values()].map(({ pageId }) => pageId);
 
   useEffect(() => {
     pictures.setPerson(personId);
@@ -105,9 +130,9 @@ export function useCardPictures(options: CardPicturesOptions): ReadonlyMap<strin
 
   useEffect(() => {
     startTransition(async () => {
-      await pictures.show(keys);
+      await pictures.show(pageIds);
     });
-  }, [keys]);
+  }, [pageIds]);
 
   return cardPictures;
 }

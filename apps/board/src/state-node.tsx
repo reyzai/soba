@@ -2,6 +2,7 @@ import type { Node, NodeProps } from '@xyflow/react';
 import type { JSX } from 'react';
 
 import { Frame, FramePanel } from '@soba/ui/components/ui/frame';
+import { Spinner } from '@soba/ui/components/ui/spinner';
 import { cn } from '@soba/ui/lib/utils';
 import { memo, useEffect } from 'react';
 
@@ -47,6 +48,7 @@ interface StateNodeData extends Record<string, unknown>, Omit<CardHeaderProps, '
   // Undefined until the board has a picture of the page.
   readonly pictureImage: Blob | undefined;
   readonly pictureKey: string;
+  readonly picturePageId: string;
   readonly pictureState: PictureState;
   // Undefined while the page is not here.
   readonly result: LoadResult | undefined;
@@ -74,7 +76,9 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
   } = data;
 
   const { isInPresentation, onSideBySide, onFullView, onPresentationChange, result } = data;
-  const { onWake, pictureImage, pictureKey, pictureState, setFrame, slideNote } = data;
+
+  const { onWake, pictureImage, pictureKey, picturePageId, pictureState, setFrame, slideNote } =
+    data;
 
   const board = useBoard();
   const { hasComments } = board;
@@ -82,6 +86,8 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
   const page = { canvas: canvasName, card: name, viewport: board.view.viewport.name };
   const { error = null, pressError = null } = result ?? {};
   const isLive = result !== undefined;
+  const isOld = pictureState === 'old';
+  const isWaiting = !isLive && !isUnloaded;
   const isMirror = usePageMirror(page, result?.frame);
   const mirrorBadge = isMirror && <MirrorBadge />;
 
@@ -106,7 +112,7 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
     <SizableCard
       card={card}
       hasHandles={isResizable && !isFullView && !['comment', 'text'].includes(mode)}
-      isBusy={!isLive && !isUnloaded && pictureImage === undefined}
+      isBusy={isWaiting && (isOld || pictureImage === undefined)}
     >
       {isInFlow && <StepHandles card={name} />}
 
@@ -124,6 +130,8 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
           </span>
         )}
 
+        {/* The card still shows the page as it was before the last change. */}
+        {isWaiting && isOld && <Spinner className="size-3.5 shrink-0 text-muted-foreground" />}
         <CardChangeBadge card={card} />
         {pressError !== null && <PressErrorMark error={pressError} />}
         {mirrorBadge}
@@ -186,7 +194,12 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
             isInteractive={mode === 'interact'}
             isUnloaded={isUnloaded}
             onWake={onWake}
-            picture={{ image: pictureImage, key: pictureKey, state: pictureState }}
+            picture={{
+              image: pictureImage,
+              key: pictureKey,
+              pageId: picturePageId,
+              state: pictureState,
+            }}
             result={result}
           />
 

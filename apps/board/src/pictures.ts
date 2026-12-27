@@ -14,15 +14,15 @@ export interface Picture extends SavedPicture {
   readonly isDrawn: boolean;
 }
 
-// By the key of the picture. `none` is a page without a picture, and nobody looked for an unknown key yet.
+// By the ID of the page. `none` is a page without a picture, and nobody looked for an unknown page yet.
 type KnownPictures = ReadonlyMap<string, Picture | 'none'>;
 
 // The pictures that stand in the place of the pages. The ones of a server also stay for the next visit.
 class Pictures {
   #cache: PictureCache | undefined;
   #personId: string | undefined;
-  readonly #readKeys = new Set<string>();
-  #shownKeys: ReadonlySet<string> = new Set();
+  readonly #readIds = new Set<string>();
+  #shownIds: ReadonlySet<string> = new Set();
   readonly #store = new ExternalStore<KnownPictures>(new Map());
   // Two writes never make room at the same time.
   readonly #writes = new TaskQueue();
@@ -47,40 +47,44 @@ class Pictures {
   }
 
   // Says which pictures the canvas needs now, and reads the ones of an earlier visit.
-  public async show(keys: readonly string[]): Promise<void> {
+  public async show(pageIds: readonly string[]): Promise<void> {
     const cache = this.#cache;
-    const unknownKeys = keys.filter((key) => !this.state.has(key) && !this.#readKeys.has(key));
 
-    this.#shownKeys = new Set(keys);
+    const unknownIds = pageIds.filter(
+      (pageId) => !this.state.has(pageId) && !this.#readIds.has(pageId),
+    );
+
+    this.#shownIds = new Set(pageIds);
 
     if (cache === undefined) {
-      this.#update(unknownKeys.map((key) => [key, 'none']));
+      this.#update(unknownIds.map((pageId) => [pageId, 'none']));
     } else {
-      await Promise.all(unknownKeys.map(async (key) => this.#read(cache, key)));
+      await Promise.all(unknownIds.map(async (pageId) => this.#read(cache, pageId)));
     }
   }
 
-  public save(key: string, picture: SavedPicture): void {
+  public save(pageId: string, picture: SavedPicture): void {
     const cache = this.#cache;
 
-    this.#update([[key, { ...picture, isDrawn: false }]]);
+    this.#update([[pageId, { ...picture, isDrawn: false }]]);
 
     if (cache !== undefined) {
-      this.#writes.add(async () => cache.save(key, picture));
+      this.#writes.add(async () => cache.save(pageId, picture));
     }
   }
 
-  public markDrawn(key: string): void {
-    const picture = this.state.get(key);
+  // A new picture can take the place of this one in the meantime.
+  public markDrawn(pageId: string, image: Blob): void {
+    const picture = this.state.get(pageId);
 
-    if (picture !== undefined && picture !== 'none' && !picture.isDrawn) {
-      this.#update([[key, { ...picture, isDrawn: true }]]);
+    if (picture !== undefined && picture !== 'none' && picture.image === image) {
+      this.#update([[pageId, { ...picture, isDrawn: true }]]);
     }
   }
 
   // The browser cannot show the picture.
-  public drop(key: string): void {
-    this.#update([[key, 'none']]);
+  public drop(pageId: string): void {
+    this.#update([[pageId, 'none']]);
   }
 
   // For a sign-out. Nothing stays, also not for the next visit.
@@ -88,7 +92,7 @@ class Pictures {
     const { promise, resolve } = Promise.withResolvers<undefined>();
 
     this.#cache = undefined;
-    this.#store.update(new Map([...this.#shownKeys].map((key) => [key, 'none'])));
+    this.#store.update(new Map([...this.#shownIds].map((pageId) => [pageId, 'none'])));
     this.#writes.add(deletePictureCaches);
 
     this.#writes.add(async () => {
@@ -99,22 +103,22 @@ class Pictures {
     await promise;
   }
 
-  async #read(cache: PictureCache, key: string): Promise<void> {
-    this.#readKeys.add(key);
+  async #read(cache: PictureCache, pageId: string): Promise<void> {
+    this.#readIds.add(pageId);
 
-    const picture = await this.#readSaved(cache, key);
+    const picture = await this.#readSaved(cache, pageId);
 
-    this.#readKeys.delete(key);
+    this.#readIds.delete(pageId);
 
     // The page can give a newer picture in the meantime.
-    if (!this.state.has(key)) {
-      this.#update([[key, picture === undefined ? 'none' : { ...picture, isDrawn: false }]]);
+    if (!this.state.has(pageId)) {
+      this.#update([[pageId, picture === undefined ? 'none' : { ...picture, isDrawn: false }]]);
     }
   }
 
-  async #readSaved(cache: PictureCache, key: string): Promise<SavedPicture | undefined> {
+  async #readSaved(cache: PictureCache, pageId: string): Promise<SavedPicture | undefined> {
     try {
-      return await cache.read(key);
+      return await cache.read(pageId);
     } catch {
       // The page loads, as at the first visit.
       return undefined;
@@ -128,9 +132,9 @@ class Pictures {
 
     const known = new Map(this.state);
 
-    for (const [key, picture] of changes) {
-      known.delete(key);
-      known.set(key, picture);
+    for (const [pageId, picture] of changes) {
+      known.delete(pageId);
+      known.set(pageId, picture);
     }
 
     this.#makeRoom(known);
@@ -141,11 +145,11 @@ class Pictures {
   #makeRoom(known: Map<string, Picture | 'none'>): void {
     let byteCount = 0;
 
-    for (const [key, picture] of [...known].toReversed()) {
+    for (const [pageId, picture] of [...known].toReversed()) {
       byteCount += picture === 'none' ? 0 : picture.image.size;
 
-      if (byteCount > LARGEST_MEMORY_BYTES && !this.#shownKeys.has(key)) {
-        known.delete(key);
+      if (byteCount > LARGEST_MEMORY_BYTES && !this.#shownIds.has(pageId)) {
+        known.delete(pageId);
       }
     }
   }

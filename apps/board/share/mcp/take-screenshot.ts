@@ -93,6 +93,9 @@ export async function takeScreenshot({
   try {
     const page = await browser.newPage({
       deviceScaleFactor: Math.min(1, LONGEST_SIDE / Math.max(height, width)),
+      // The frame below comes from no server. Chrome then counts it as a public page, which needs a
+      // permission to show one of this computer.
+      permissions: ['local-network-access'],
       viewport: { height, width },
     });
 

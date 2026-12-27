@@ -12,7 +12,7 @@ use crate::open_error::OpenError;
 use crate::server::Server;
 use crate::server_check::check;
 use crate::start_page::{self, Start};
-use crate::{last_view, window};
+use crate::{last_view, new_server, window};
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,8 +90,8 @@ pub async fn open<R: Runtime>(
 
     let board = window::open_board(app, server).map_err(|error| report_failed_load(&error))?;
 
-    if let Some(saved) = saved {
-        credentials::set_cookies(app, server, &saved).await?;
+    if let Some(saved) = &saved {
+        credentials::set_cookies(app, server, saved).await?;
     }
 
     if ongoing.id() != navigation {
@@ -102,7 +102,17 @@ pub async fn open<R: Runtime>(
 
     board
         .navigate(url)
-        .map_err(|error| report_failed_load(&error))
+        .map_err(|error| report_failed_load(&error))?;
+
+    // After its first sign-in, the server could not answer, or it was from before the name.
+    if server.team_name.is_none() {
+        let token = saved.as_ref().map(|saved| &saved.token);
+
+        // A server with no name opens too.
+        let _ = new_server::update_name(app, server, token).await;
+    }
+
+    Ok(())
 }
 
 fn report_failed_load(error: &tauri::Error) -> OpenError {
@@ -230,7 +240,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use serde_json::json;
-    use tauri::Url;
+    use tauri::{Manager, Url};
 
     use super::{
         BoardChoice, SignInChecks, check_sign_in, find_start_after_sign_in_page, has_session_ended,
@@ -240,6 +250,7 @@ mod tests {
     use crate::keychain_item::tests::TestItem;
     use crate::last_view;
     use crate::open_error::OpenError;
+    use crate::server_list::Servers;
     use crate::stand_in::{StandIn, write_answer};
     use crate::start_page::{self, Start};
     use crate::test_app::TestApp;
@@ -277,6 +288,37 @@ mod tests {
         );
         assert_eq!(app.find_url(&server), Some(server.address.clone()));
         assert_eq!(last_view::read_server(app.handle()), Some(server.address));
+    }
+
+    #[tokio::test]
+    async fn asks_a_server_with_no_name_again_at_an_open() {
+        let stand_in = StandIn::start(|request| {
+            if request.starts_with("GET /api/server ") {
+                write_answer("200 OK", r#"{"name":"Acme"}"#)
+            } else {
+                write_answer("200 OK", TWO_BOARDS)
+            }
+        })
+        .await;
+
+        let server = stand_in.server();
+        let app = TestApp::start(&[&server]);
+
+        assert_eq!(open(app.handle(), &server, BoardChoice::Last).await, Ok(()));
+
+        let named = app
+            .handle()
+            .state::<Servers>()
+            .find(&server.address)
+            .expect("finds the server");
+
+        assert_eq!(named.team_name.as_deref(), Some("Acme"));
+
+        let app = TestApp::start(&[&named]);
+        let requests = stand_in.requests().len();
+
+        assert_eq!(open(app.handle(), &named, BoardChoice::Last).await, Ok(()));
+        assert_eq!(stand_in.requests().len(), requests + 1);
     }
 
     #[tokio::test]

@@ -41,7 +41,7 @@ use tauri_plugin_window_state::StateFlags;
 
 use crate::credentials::SignOuts;
 use crate::navigation::{BoardPages, OngoingNavigation};
-use crate::new_server::CheckedServer;
+use crate::new_server::{CheckedServer, NewServer};
 use crate::opening::SignInChecks;
 use crate::page_zoom::PageZoom;
 use crate::renewal_question::RenewalQuestions;
@@ -136,6 +136,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         ])
         .manage(CheckedServer::default())
         .manage(CurrentStart::default())
+        .manage(NewServer::default())
         .manage(SignOuts::default())
         .manage(BoardPages::default())
         .manage(OngoingNavigation::default())

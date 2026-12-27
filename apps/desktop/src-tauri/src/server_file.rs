@@ -94,14 +94,18 @@ fn back_up(path: &Path) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Writes the file. After a failure or a stop in the middle, the old one is still there.
+/// Writes the file when it changes. After a failure or a stop in the middle, the old one is still there.
 pub fn write<R: Runtime>(app: &AppHandle<R>, servers: &[Server]) -> tauri::Result<()> {
     let path = find_path(app)?;
     let next = path.with_extension("next.json");
 
-    let content = Content {
+    let text = serde_json::to_vec_pretty(&Content {
         servers: servers.iter().collect(),
-    };
+    })?;
+
+    if fs::read(&path).is_ok_and(|saved| saved == text) {
+        return Ok(());
+    }
 
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
@@ -109,7 +113,7 @@ pub fn write<R: Runtime>(app: &AppHandle<R>, servers: &[Server]) -> tauri::Resul
 
     let mut file = File::create(&next)?;
 
-    file.write_all(&serde_json::to_vec_pretty(&content)?)?;
+    file.write_all(&text)?;
     file.sync_all()?;
     fs::rename(next, path)?;
 
@@ -123,6 +127,7 @@ fn find_path<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::os::unix::fs::MetadataExt;
 
     use serde_json::{Value, json};
     use tauri::{Manager, Url};
@@ -225,6 +230,36 @@ mod tests {
         let servers = app.handle().state::<Servers>().list();
 
         assert_eq!(servers[0].address, origin);
+    }
+
+    #[test]
+    fn starts_when_it_can_save_no_file() {
+        let server = StandIn::name_server(1);
+        let app = TestApp::start(&[&server]);
+        let path = find_path(app.handle()).expect("finds the file");
+        let text = json!({ "servers": [server] }).to_string();
+
+        fs::write(&path, text).expect("writes the file in another form");
+
+        app.lock_data_folder(|| {
+            let servers = Servers::read(app.handle()).expect("reads the servers");
+
+            assert_eq!(servers.list().len(), 1);
+        });
+    }
+
+    #[test]
+    fn writes_no_file_when_nothing_changed() {
+        let app = TestApp::start(&[&StandIn::name_server(1)]);
+        let path = find_path(app.handle()).expect("finds the file");
+
+        // Each write makes a new file.
+        let read_id = || fs::metadata(&path).expect("finds the file").ino();
+        let id = read_id();
+
+        let _app = app.restart();
+
+        assert_eq!(read_id(), id);
     }
 
     #[test]

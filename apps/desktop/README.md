@@ -64,8 +64,9 @@ whole and then puts it in the place of the old one, so a stop in the middle leav
    `src-tauri/src/access_metadata.rs` reads who signs the people in, and `src-tauri/src/new_server.rs` keeps the answer.
 2. The app shows the host of the team, and saves the server only after a press on "Add".
 3. The sign-in starts. After it, the app asks `GET /api/server` for the name of the server. An older server has no such
-   route and still lists its boards at `GET /api/boards`, so it stays under the name of its host. A website with neither of
-   them is not Soba, and goes out of the list again.
+   route and still lists its boards at `GET /api/boards`, so it stays under the name of its host, and the app asks for its
+   name again at each open. A new website with neither of them is not Soba, and goes out of the list again. The app never
+   takes out a server that the person had before.
 
 - An address with a `*` or another sign of a pattern is refused, because a right for it would open to every host that
   fits. The app skips such an address in `servers.json`, and so an entry that it cannot read or that stands twice. It
@@ -219,9 +220,12 @@ to macOS, so quit an installed Soba before it. `tauri-plugin-single-instance` do
   names the team and the audience of the application. When the team is not the known one, no sign-in starts.
   `src-tauri/src/access_metadata.rs` holds the checks.
 - The app asks the same before each request with a token: at an open, at a reload, for each row of the list and after a
-  sign-in. So a host that went to another owner gets no token. It took about 0.4 seconds on one Mac, and it replaced a
-  request without a token of 0.2 seconds. Each step waits 8 seconds at most. When no answer comes, the server counts
-  as not reachable, and an open board stays as it is until a reload.
+  sign-in. So none of these steps gives a token to a host that went to another owner. An open board has no such check:
+  its session cookie goes to the host until a reload or until the board closes. The check took about 0.4 seconds on
+  one Mac, and it replaced a request without a token of 0.2 seconds. Each step waits 8 seconds at most. When no answer
+  comes or Cloudflare fails, the server counts as not reachable, and an open board stays as it is until a reload.
+- Access signs its answer again for each request. The app takes one that is 10 minutes old at most, so nobody can use an
+  answer from an earlier owner of the host. The clock of the Mac can be 10 minutes fast or 5 minutes slow.
 - The app takes the token from the output of the tool, and saves it in the login keychain. The item has the
   bundle ID as its name, and the address of the server as its account.
 - The tool writes its tokens to files, and one of them opens each application of the team. So it gets a home

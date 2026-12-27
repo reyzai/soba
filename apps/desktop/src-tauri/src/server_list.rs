@@ -85,7 +85,10 @@ impl Servers {
             add_this_mac(&mut servers, this_mac);
         }
 
-        server_file::write(app, &servers)?;
+        // The app can save them at the next change.
+        if let Err(error) = server_file::write(app, &servers) {
+            log::error!("The app did not save the servers at the start: {error}");
+        }
 
         Ok(Self(Mutex::new(ServerList(servers))))
     }

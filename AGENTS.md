@@ -19,6 +19,9 @@ the Storybooks of the product. `apps/board/README.md` holds what it does, and `a
 A commit runs `verify:quick`, and a push runs `verify`. So do not run them yourself before. While you work, run only the
 tests of what you change: `bun test <file>` in the folder of the package.
 
+`.github/workflows/ci.yml` runs `verify` and `test:browser` on each pull request and on `main`. It runs `verify:rust` and
+builds the Mac app when a file of the app changed. The job `changes` lists those files, so add a new input there.
+
 ## Where things go
 
 | Folder | What it holds |

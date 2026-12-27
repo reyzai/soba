@@ -4,6 +4,15 @@ import { BoardIcon } from '@soba/ui/components/ui/board-icon';
 import { Button } from '@soba/ui/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@soba/ui/components/ui/empty';
 import { ItemGroup } from '@soba/ui/components/ui/item';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@soba/ui/components/ui/select';
+import { cn } from '@soba/ui/lib/utils';
 import { useRef, useState } from 'react';
 
 import type { ThreadStatus } from '#server/thread.ts';
@@ -20,7 +29,6 @@ import { ThreadItem } from './thread-item.tsx';
 import { ThreadNote } from './thread-note.tsx';
 import { ThreadView } from './thread-view.tsx';
 import { useThreads } from './threads.ts';
-import { ViewToggle } from './view-toggle.tsx';
 
 const FILTERS = [
   { label: 'All', value: 'all' },
@@ -95,27 +103,51 @@ export function CommentList({ canvas, onClose, screens }: CommentListProps): JSX
   return (
     <aside
       aria-label="Comments"
-      className="flex w-80 shrink-0 flex-col overflow-y-auto border-l bg-card outline-none"
+      className="mt-1 mr-3 mb-3 flex w-80 shrink-0 flex-col overflow-y-auto rounded-panel bg-card shadow-raised outline-none"
       data-panel-align="end"
       ref={list}
       tabIndex={-1}
     >
-      <header className="sticky top-0 z-10 flex flex-col gap-2 border-b bg-card p-4">
-        <div className="flex h-6 items-center justify-between">
-          <h2 className="text-sm font-medium">Comments</h2>
+      <header className="sticky top-0 z-10 flex items-center gap-2 border-b bg-card py-3 pr-3 pl-4">
+        <h2 className="flex-1 text-sm font-medium">Comments</h2>
 
-          <Button
-            className={capsuleVariants()}
-            aria-label="Close comments"
-            onClick={onClose}
-            size="icon-xs"
-            variant="ghost"
+        <Select
+          items={FILTERS}
+          onValueChange={(picked) => {
+            if (picked !== null) {
+              setFilter(picked);
+            }
+          }}
+          value={filter}
+        >
+          <SelectTrigger
+            aria-label="Show"
+            className={cn(capsuleVariants(), 'gap-1 pr-1.5 pl-2.5 text-xs font-medium')}
+            size="sm"
           >
-            <BoardIcon className="size-3" symbol="xmark" />
-          </Button>
-        </div>
+            <SelectValue />
+          </SelectTrigger>
 
-        <ViewToggle items={FILTERS} label="Show" onValueChange={setFilter} value={filter} />
+          <SelectContent align="end" alignItemWithTrigger={false}>
+            <SelectGroup>
+              {FILTERS.map(({ label, value }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+
+        <Button
+          className={capsuleVariants()}
+          aria-label="Close comments"
+          onClick={onClose}
+          size="icon-sm"
+          variant="ghost"
+        >
+          <BoardIcon className="size-3.5" symbol="xmark" />
+        </Button>
       </header>
 
       {openThread && (

@@ -26,7 +26,9 @@ const TRIGGER = (
     aria-label="Board"
     className={cn(
       capsuleVariants({ variant: 'plain' }),
-      '-mr-2 -ml-2 max-w-48 min-w-0 gap-1 border-transparent bg-transparent pr-1 pl-2 font-medium shadow-none max-xl:max-w-32 dark:bg-transparent',
+      '-mr-1.5 -ml-2 max-w-48 min-w-0 gap-0.5 border-transparent bg-transparent pr-1 pl-2 font-medium shadow-none max-xl:max-w-32 dark:bg-transparent',
+      // The arrow stands level with the small letters.
+      '*:data-[slot=select-icon]:translate-y-px',
     )}
     size="sm"
   />

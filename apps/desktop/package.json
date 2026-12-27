@@ -19,6 +19,8 @@
     "dev:window": "vite",
     "build": "vite build",
     "bundle:debug": "bun run write:config && tauri build --debug --bundles app --config src-tauri/tauri.bundle.conf.json --config src-tauri/gen/team.conf.json",
+    "bundle:release": "tauri bundle --bundles app,dmg --config src-tauri/tauri.bundle.conf.json --config src-tauri/gen/team.conf.json --config src-tauri/tauri.release.conf.json",
+    "compile:release": "bun run write:config && tauri build --no-bundle --config src-tauri/tauri.bundle.conf.json --config src-tauri/gen/team.conf.json --config src-tauri/tauri.release.conf.json",
     "fetch:cloudflared": "node scripts/fetch-cloudflared.ts",
     "icons": "xcrun actool \"$PWD/src-tauri/icons/AppIcon.icon\" --compile \"$PWD/src-tauri/icons\" --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon --output-partial-info-plist \"$TMPDIR/app-icon.plist\"",
     "test": "bun test --parallel",

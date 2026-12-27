@@ -1,5 +1,6 @@
+import type { z } from 'zod';
+
 import { toPagesOrigin } from '@soba/bridge/origins';
-import { z } from 'zod';
 
 import type { Flow } from './flow.ts';
 
@@ -7,21 +8,13 @@ import { config } from './config.ts';
 import { FLOWS } from './flow.ts';
 import { needsSignIn } from './needs-sign-in.ts';
 import { StateNames } from './state-names.ts';
+import { STORY_INDEX } from './story-index.ts';
 
 export const PAGES_ORIGIN = toPagesOrigin(location.origin);
 
 const NOT_FOUND = 404;
 
 const names = new StateNames(config.properNames);
-
-const STORY = z.object({
-  id: z.string(),
-  name: z.string(),
-  tags: z.string().array(),
-  title: z.string(),
-});
-
-const STORY_INDEX = z.object({ entries: z.record(z.string(), STORY) });
 
 export interface ScreenState {
   // The story presses its way to the state, so it needs the focus of the window.

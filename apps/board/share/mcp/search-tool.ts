@@ -53,9 +53,13 @@ interface Page {
   readonly stateCount: number;
 }
 
-interface PagePart {
-  readonly commentsProblem: string | null;
+interface BoardPart {
+  readonly missingStorybooks: readonly string[];
   readonly nextCursor: number | null;
+}
+
+interface PagePart extends BoardPart {
+  readonly commentsProblem: string | null;
   readonly pages: readonly Page[];
 }
 
@@ -70,8 +74,7 @@ interface FoundFlow {
 
 type FoundState = LocalState & { readonly type: 'state' };
 
-interface ResultPart {
-  readonly nextCursor: number | null;
+interface ResultPart extends BoardPart {
   readonly results: readonly (FoundFlow | FoundState)[];
 }
 
@@ -80,9 +83,13 @@ type StateName = Pick<LocalState, 'id' | 'name' | 'page'>;
 type StateChange =
   (LocalState & { readonly change: 'new' }) | (StateName & { readonly change: 'removed' });
 
-interface ChangePart {
-  readonly nextCursor: number | null;
+interface ChangePart extends BoardPart {
   readonly states: readonly StateChange[];
+}
+
+interface StateChanges {
+  readonly changes: readonly StateChange[];
+  readonly missingStorybooks: readonly string[];
 }
 
 interface ListPart<Item> {
@@ -119,8 +126,8 @@ class BoardSearch {
   readonly #board: LocalBoard;
   readonly #configFile: ConfigFile;
 
-  public constructor(localAddress: string, configFile: ConfigFile) {
-    this.#board = new LocalBoard(localAddress, configFile);
+  public constructor(board: LocalBoard, configFile: ConfigFile) {
+    this.#board = board;
     this.#configFile = configFile;
   }
 
@@ -130,16 +137,20 @@ class BoardSearch {
     query,
   }: SearchInput): Promise<ChangePart | PagePart | ResultPart> {
     if (changedOnly) {
-      const { items, nextCursor } = takePart(await this.#listChanges(query), cursor, MAX_STATES);
+      const { changes, missingStorybooks } = await this.#findChanges(query);
+      const { items, nextCursor } = takePart(changes, cursor, MAX_STATES);
 
-      return { nextCursor, states: items };
+      return { missingStorybooks, nextCursor, states: items };
     }
 
     return query === undefined ? this.#listPages(cursor) : this.#findResults(query, cursor);
   }
 
   async #findResults(query: string, cursor: number): Promise<ResultPart> {
-    const [flows, states] = await Promise.all([this.#board.listFlows(), this.#board.listStates()]);
+    const [flows, { missingStorybooks, states }] = await Promise.all([
+      this.#board.listFlows(),
+      this.#board.readStates(),
+    ]);
 
     const results = [
       ...flows.flatMap((flow) => (isFlowMatch(flow, query) ? [this.#toFoundFlow(flow)] : [])),
@@ -150,7 +161,7 @@ class BoardSearch {
 
     const { items, nextCursor } = takePart(results, cursor, MAX_STATES);
 
-    return { nextCursor, results: items };
+    return { missingStorybooks, nextCursor, results: items };
   }
 
   #toFoundFlow(flow: Flow): FoundFlow {
@@ -164,8 +175,8 @@ class BoardSearch {
   }
 
   async #listPages(cursor: number): Promise<PagePart> {
-    const [states, { counts, problem }] = await Promise.all([
-      this.#board.listStates(),
+    const [{ missingStorybooks, states }, { counts, problem }] = await Promise.all([
+      this.#board.readStates(),
       this.#countOpenComments(),
     ]);
 
@@ -178,7 +189,7 @@ class BoardSearch {
 
     const { items, nextCursor } = takePart(pages, cursor, MAX_PAGES);
 
-    return { commentsProblem: problem, nextCursor, pages: items };
+    return { commentsProblem: problem, missingStorybooks, nextCursor, pages: items };
   }
 
   // A project without a server, and a person without a sign-in, still see the pages.
@@ -205,24 +216,27 @@ class BoardSearch {
   }
 
   // The board marks the same states as New and Removed: the ID of the story decides.
-  async #listChanges(query?: string): Promise<readonly StateChange[]> {
+  async #findChanges(query?: string): Promise<StateChanges> {
     const { config } = this.#configFile;
     const server = await TeamServer.open(config);
 
-    const [states, firstBoardStates] = await Promise.all([
-      this.#board.listStates(),
+    const [{ missingStorybooks, states }, firstBoardStates] = await Promise.all([
+      this.#board.readStates(),
       server.listFirstBoardStates(),
     ]);
 
     const ids = new Set(states.map(({ id }) => id));
     const firstBoardIds = new Set(firstBoardStates.map(({ id }) => id));
 
-    // A Storybook that is not in the settings any more says nothing about its states.
+    // A Storybook that is not built, or not in the settings any more, says nothing about its states.
+    const missing = new Set(missingStorybooks);
+    const builtStorybooks = config.storybooks.filter(({ prefix }) => !missing.has(prefix));
+
     const knownStates = firstBoardStates.filter(({ id }) =>
-      config.storybooks.some(({ prefix }) => id.startsWith(`${prefix}/`)),
+      builtStorybooks.some(({ prefix }) => id.startsWith(`${prefix}/`)),
     );
 
-    return [
+    const changes = [
       ...states.flatMap((state) =>
         firstBoardIds.has(state.id) || !isStateMatch(state, query)
           ? []
@@ -234,21 +248,24 @@ class BoardSearch {
           : [{ change: 'removed' as const, id, name, page }],
       ),
     ];
+
+    return { changes, missingStorybooks };
   }
 }
 
-export function addSearchTool(server: McpServer, localAddress: string): void {
+export function addSearchTool(server: McpServer, localPorts: readonly number[]): void {
   server.registerTool(
     'search_board',
     {
       annotations: { openWorldHint: true, readOnlyHint: true },
       description:
-        'Reads the board that runs on this computer. Without a query, it lists each page with its number of states and of open comments. With one, it finds states and flows, each with its story file and link. The other tools take the ID of a state from here.',
+        'Reads the board that runs on this computer. Without a query, it lists each page with its number of states and of open comments. With one, it finds states and flows, each with its story file and link. The other tools take the ID of a state from here. missingStorybooks names each Storybook that is not built, so its states are not in the answer.',
       inputSchema: SEARCH_INPUT,
       title: 'Search the board',
     },
     async (input) => {
-      const search = new BoardSearch(localAddress, await readConfigFile());
+      const configFile = await readConfigFile();
+      const search = new BoardSearch(await LocalBoard.open(localPorts, configFile), configFile);
 
       return toAnswer(JSON.stringify(await search.search(input)));
     },

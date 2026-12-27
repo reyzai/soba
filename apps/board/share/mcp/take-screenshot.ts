@@ -100,7 +100,8 @@ export async function takeScreenshot({
       await route.fulfill({ body: writeFramePage(pageAddress), contentType: 'text/html' });
     });
 
-    await page.goto(frameAddress);
+    // A picture or a font of the page can load without an end, and the page then still tells its own.
+    await page.goto(frameAddress, { waitUntil: 'commit' });
 
     const errors = await waitForLoad(page);
 

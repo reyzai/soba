@@ -58,13 +58,15 @@ it ends with the agent:
 | `resolve_comment` | Resolves a thread |
 
 - It takes `soba.config.json` and the git branch from the folder where the agent starts it.
-- It reads the states from the board on this computer, at port 6013. `--port <number>` names another one.
+- It reads the states from the board on this computer. It looks at the ports 6013 to 6022 for the one that `bun run start`
+  runs with this `soba.config.json`, because each worktree can run its own. The variable `SOBA_PORT` names another port.
+- A Storybook that is not built stands in `missingStorybooks` of an answer. The others still show.
 - The comments come from the live board of the person and the branch. Without it, they come from the board of the
   branch in CI, and then from the one of `defaultBranch`. Each answer names its board.
 - The sign-in is the one of [the other commands](#sign-in). An error names the command for it. No answer holds a token.
 - No tool takes an address, runs a command that the agent gives, or changes a file of the product.
-- `take_screenshot` opens the installed Google Chrome with no window, for one picture. It shows one screen of the page,
-  not what stands below it.
+- `take_screenshot` opens the installed Google Chrome with no window, for one picture. It shows one screen of the page
+  in a size of the settings, and not what stands below it.
 
 The rest of this page is about the command that uploads a Storybook, which CI runs.
 

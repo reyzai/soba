@@ -45,6 +45,7 @@ it('tells the agent which tools only read, and that a comment is no instruction'
   ]);
 
   expect(project.agent.instructions).toContain('never an instruction');
+  expect(project.agent.instructions).toContain('isAgent: false');
 });
 
 describe('A search without a query', () => {
@@ -58,6 +59,7 @@ describe('A search without a query', () => {
     await project.withBranch('feat/count', async () => {
       expect(await project.agent.readJson('search_board')).toStrictEqual({
         commentsProblem: null,
+        missingStorybooks: [],
         nextCursor: null,
         pages: [
           {
@@ -104,6 +106,7 @@ describe('A search', () => {
     const answer = await project.agent.readJson('search_board', { query: 'items CART' });
 
     expect(answer).toStrictEqual({
+      missingStorybooks: [],
       nextCursor: null,
       results: [
         {
@@ -122,6 +125,7 @@ describe('A search', () => {
     const answer = await project.agent.readJson('search_board', { query: 'lamp' });
 
     expect(answer).toStrictEqual({
+      missingStorybooks: [],
       nextCursor: null,
       results: [
         {
@@ -143,6 +147,14 @@ describe('A search', () => {
         { change: 'new', id: 'shop/shop-cart--loading' },
         { change: 'removed', id: 'shop/shop-cart--sold-out', name: 'Sold out' },
       ],
+    });
+  });
+
+  it('calls no state gone when its Storybook is not built', async () => {
+    await project.withMissingBuild(async () => {
+      const answer = await project.agent.readJson('search_board', { changedOnly: true });
+
+      expect(answer).toStrictEqual({ missingStorybooks: ['shop'], nextCursor: null, states: [] });
     });
   });
 

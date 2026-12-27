@@ -129,6 +129,12 @@ describe('A list of comments', () => {
     });
   });
 
+  it('comes from the board of the default branch, when a commit is checked out', async () => {
+    await project.withDetachedHead(async () => {
+      expect(await listComments()).toMatchObject({ board: 'branch:main' });
+    });
+  });
+
   it('has the names of the state without its ID, when no board runs on this computer', async () => {
     const threadId = await project.openThread();
 

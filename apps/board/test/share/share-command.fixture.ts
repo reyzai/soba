@@ -19,6 +19,9 @@ const TEXTS_COMMAND = fileURLToPath(import.meta.resolve('./text-pull-request.fix
 const REPO_PROGRAMS = path.resolve(import.meta.dirname, '../../../../node_modules/.bin');
 const EXECUTABLE = 0o755;
 
+// The system gives a free port.
+const ANY_PORT = 0;
+
 // A page with the word `endless` gives a build that ends only when somebody stops it.
 const BUILD = [
   'echo $$ > ../../build.pid',
@@ -287,15 +290,18 @@ export class Workspace {
     return { readLine, readLines, stop };
   }
 
-  // Runs the board of this computer with the settings of the workspace, and answers its port.
-  public async startBoard(): Promise<number> {
-    const child = this.#spawn([VITE, BOARD_FOLDER, '--port', '0'], { NO_COLOR: '1' });
+  // Runs the board of this computer with the settings of the workspace, and answers its port. Vite takes the
+  // next one when another program holds the port.
+  public async startBoard(port = ANY_PORT): Promise<number> {
+    // Vite refuses a second server of one source folder, and two workspaces share this one.
+    const args = [VITE, BOARD_FOLDER, '--bypass-lock', '--port', String(port)];
+    const child = this.#spawn(args, { NO_COLOR: '1' });
 
     for await (const line of createInterface({ input: child.stdout })) {
-      const port = /localhost:(?<port>\d+)/u.exec(line)?.groups?.['port'];
+      const boardPort = /localhost:(?<port>\d+)/u.exec(line)?.groups?.['port'];
 
-      if (port !== undefined) {
-        return Number(port);
+      if (boardPort !== undefined) {
+        return Number(boardPort);
       }
     }
 

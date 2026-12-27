@@ -27,7 +27,7 @@ const SHOW_INPUT = z
 
 async function findLink(
   { board: boardName, flowName, stateId, threadId }: z.infer<typeof SHOW_INPUT>,
-  localAddress: string,
+  localPorts: readonly number[],
 ): Promise<string> {
   const configFile = await readConfigFile();
 
@@ -38,7 +38,7 @@ async function findLink(
     return toThreadLink(board, await findThread(board, threadId));
   }
 
-  const localBoard = new LocalBoard(localAddress, configFile);
+  const localBoard = await LocalBoard.open(localPorts, configFile);
 
   if (stateId !== undefined) {
     const { link } = await localBoard.findState(stateId);
@@ -53,10 +53,10 @@ async function findLink(
     throw new Error('The board has no flow with this name. Find the name with search_board.');
   }
 
-  return `${localAddress}/${toFlowHref(flow.name)}`;
+  return `${localBoard.address}/${toFlowHref(flow.name)}`;
 }
 
-export function addShowTool(server: McpServer, localAddress: string): void {
+export function addShowTool(server: McpServer, localPorts: readonly number[]): void {
   server.registerTool(
     'show_on_board',
     {
@@ -66,6 +66,6 @@ export function addShowTool(server: McpServer, localAddress: string): void {
       inputSchema: SHOW_INPUT,
       title: 'Show on the board',
     },
-    async (input) => toAnswer(JSON.stringify({ link: await findLink(input, localAddress) })),
+    async (input) => toAnswer(JSON.stringify({ link: await findLink(input, localPorts) })),
   );
 }

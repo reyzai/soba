@@ -34,7 +34,8 @@ Then tell the person what the board does not have yet: missing states ([states.m
 
 | You see | Cause and next step |
 | --- | --- |
-| "No board runs at …" | The start command does not run, or it took another port. The tools look at port 6013. The person sets another one with `--port` in the settings of the MCP server |
+| "No board of … runs" | The tools look at the ports 6013 to 6022 for the board of this folder. Another worktree has its own board, so start one here. When the board runs at another port, the person starts the agent with `SOBA_PORT=<port>` |
+| `missingStorybooks` in an answer | These Storybooks have no build. Build them. Until then their states are not on the board, and they are not gone |
 | A state with no picture after 20 seconds | The addon is not in this Storybook, or the board shows an old build. Build again |
 | A picture with an error about the network | The mock of the story did not start. A service worker of a mock must load from the folder of the Storybook, not from the root of the address |
 | `soba.config.json has a wrong setting` | The message names the field. Compare it with the schema |

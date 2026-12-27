@@ -1,26 +1,25 @@
 import { LOCAL_PORT } from '@soba/config';
-import { parseArgs } from 'node:util';
+import { env } from 'node:process';
 import { z } from 'zod';
 
 import { serveTools } from './mcp/serve-tools.ts';
 import { runAndPrintFailure } from './run-command.ts';
 
 const LARGEST_PORT = 65_535;
-const PORT = z.coerce.number().int().positive().max(LARGEST_PORT);
+const PORT = z.coerce.number().int().positive().max(LARGEST_PORT).optional();
+
+// The board takes the next port when another worktree's board holds the first one.
+const LOCAL_PORTS = Array.from({ length: 10 }, (_item, index) => LOCAL_PORT + index);
 
 // The standard output belongs to the protocol, so each other word goes to the standard error.
 const isDone = await runAndPrintFailure(async () => {
-  const { values } = parseArgs({
-    options: { port: { default: String(LOCAL_PORT), type: 'string' } },
-  });
-
-  const port = PORT.safeParse(values.port);
+  const port = PORT.safeParse(env['SOBA_PORT']);
 
   if (!port.success) {
-    throw new Error('Give the port of the board on this computer: --port <number>');
+    throw new Error('Give the port of the board on this computer: SOBA_PORT=<number>');
   }
 
-  await serveTools(`http://localhost:${port.data}`);
+  await serveTools(port.data === undefined ? LOCAL_PORTS : [port.data]);
 });
 
 if (!isDone) {

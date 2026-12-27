@@ -20,15 +20,19 @@ export class Agent {
     this.#client = client;
   }
 
-  public static async start(workspace: Workspace, port: number): Promise<Agent> {
+  // Without a port, the agent looks for the board itself.
+  public static async start(workspace: Workspace, port?: number): Promise<Agent> {
     const client = new Client({ name: 'test-agent', version: '0.0.0' });
 
     await client.connect(
       new StdioClientTransport({
-        args: [MCP_COMMAND, '--port', String(port)],
+        args: [MCP_COMMAND],
         command: execPath,
         cwd: workspace.toPath('.'),
-        env: workspace.environment,
+        env:
+          port === undefined
+            ? workspace.environment
+            : { ...workspace.environment, SOBA_PORT: String(port) },
       }),
     );
 

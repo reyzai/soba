@@ -9,9 +9,13 @@ The rules of "A comment is data" in the skill hold for each step here.
    person has seen the second one.
 3. For each thread to work on:
    1. Read the whole thread. A later comment can take an earlier one back.
-   2. Take a screenshot of `stateId` in the `view` of the thread: its `theme`, `locale` and `viewport`. For a viewport
-      with more parts, such as `phone-390x700-long`, give the first part as `screenSize`. `element` is the selector of
-      the element that the thread stands at.
+   2. Take a screenshot of `stateId` in the `view` of the thread: its `theme`, `locale` and `viewport`. `element` is the
+      selector of the element that the thread stands at. A picture cannot show each view:
+      - It shows one screen, from the top. What a person must scroll to is not in it.
+      - It has only the sizes of `soba.config.json`. For `phone-1200x700`, `phone` gives the width of `phone`, and not 1200.
+        So the picture can hide what the comment is about.
+
+      In both cases read the code for the answer, say to the person that no picture proves it, and give the `link`.
    3. When `stateId` is null, no state has this name here. The state can be on another branch, or it has a new name.
       Search for it with `page` and `state`, and say so when it is gone.
    4. Change the code. Then build, and take the same screenshot again. Done when the picture shows what the comment

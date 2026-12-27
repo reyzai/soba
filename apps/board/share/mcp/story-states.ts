@@ -1,21 +1,7 @@
-import { z } from 'zod';
-
 import type { StateNames } from '#src/state-names.ts';
+import type { StoryIndex } from '#src/story-index.ts';
 
 import { toTitle } from '#src/place-href.ts';
-
-const STORY = z.object({
-  id: z.string(),
-  // The story file, from the folder of the app.
-  importPath: z.string().optional(),
-  name: z.string(),
-  title: z.string(),
-});
-
-// The `index.json` of a built Storybook.
-export const STORY_INDEX = z.object({ entries: z.record(z.string(), STORY) });
-
-type StoryIndex = z.infer<typeof STORY_INDEX>;
 
 export interface StoryState {
   // The prefix of its Storybook and the ID of its story.

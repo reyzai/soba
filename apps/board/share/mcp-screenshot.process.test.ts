@@ -1,5 +1,8 @@
+import type { Server } from 'node:http';
+
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import { env } from 'node:process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -27,15 +30,20 @@ const CONFIG = {
   ],
 };
 
-// A page whose story fails, with the two messages of the bridge.
-const BROKEN_PAGE = `<!doctype html>
+const LONGEST_ERROR = 2000;
+const LONG_ERROR = 'The cart is broken. '.repeat(LONGEST_ERROR);
+const BROKEN_STORY = { id: 'cart--broken', name: 'Broken', tags: [], title: 'Cart' };
+
+// A page whose story fails, with the two messages of the bridge. Its picture never ends to load.
+function writeBrokenPage(pictureAddress: string): string {
+  return `<!doctype html>
+<img src="${pictureAddress}" alt="">
 <script>
   const { port1, port2 } = new MessageChannel();
   parent.postMessage('page-opened', location.origin.replace('pages.', ''), [port2]);
-  port1.postMessage({ error: 'The cart is broken.', type: 'load-end' });
+  port1.postMessage({ error: ${JSON.stringify(LONG_ERROR)}, type: 'load-end' });
 </script>`;
-
-const BROKEN_STORY = { id: 'cart--broken', name: 'Broken', title: 'Cart' };
+}
 
 const ANSWER = z.tuple([
   z.object({ text: z.string() }),
@@ -54,6 +62,7 @@ interface Answer {
 // It starts a browser and builds the example, so it runs only in CI.
 describe.runIf(env['CI'] !== undefined)('A screenshot', () => {
   let agent: Agent;
+  let silentServer: Server;
   let workspace: Workspace;
 
   async function takeScreenshot(stateId: string, choices: Choices = {}): Promise<Answer> {
@@ -72,10 +81,17 @@ describe.runIf(env['CI'] !== undefined)('A screenshot', () => {
   beforeAll(async () => {
     workspace = await Workspace.create('feat/pictures');
 
+    // It takes each request and answers none.
+    silentServer = createServer(() => undefined).listen(0);
+
+    await once(silentServer, 'listening');
+
+    const { port } = z.object({ port: z.number() }).parse(silentServer.address());
+
     await workspace.writeFiles({ 'soba.config.json': JSON.stringify(CONFIG) });
 
     await workspace.build('broken', {
-      'iframe.html': BROKEN_PAGE,
+      'iframe.html': writeBrokenPage(`http://localhost:${port}/`),
       'index.json': JSON.stringify({ entries: { [BROKEN_STORY.id]: BROKEN_STORY } }),
     });
 
@@ -92,6 +108,8 @@ describe.runIf(env['CI'] !== undefined)('A screenshot', () => {
 
   afterAll(async () => {
     await agent.stop();
+    silentServer.closeAllConnections();
+    silentServer.close();
     await workspace.remove();
   });
 
@@ -120,9 +138,12 @@ describe.runIf(env['CI'] !== undefined)('A screenshot', () => {
     expect({ height, width }).toStrictEqual({ height: 1000, width: 1600 });
   });
 
-  it('comes with the error of a story that fails', async () => {
+  it('comes with the start of the error of a story that fails, also while a part still loads', async () => {
     const { errors } = await takeScreenshot('broken/cart--broken');
 
-    expect(errors).toStrictEqual({ error: 'The cart is broken.', pressError: null });
+    expect(errors).toStrictEqual({
+      error: `${LONG_ERROR.slice(0, LONGEST_ERROR)}…`,
+      pressError: null,
+    });
   });
 });

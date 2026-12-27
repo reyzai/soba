@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises';
 import { z } from 'zod';
 
 import { toLiveBoard } from '#server/live-board.ts';
@@ -85,7 +86,7 @@ function toEntry([title, name]: Story): readonly [string, object] {
   return [storyId, { id: storyId, importPath, name, tags: [], title, type: 'story' }];
 }
 
-function writeIndex(stories: readonly Story[]): string {
+export function writeIndex(stories: readonly Story[]): string {
   const entries = Object.fromEntries(stories.map((story) => toEntry(story)));
 
   return JSON.stringify({ entries });
@@ -150,6 +151,21 @@ export class ShopProject {
     await this.#workspace.runGit('switch', '--orphan', branch);
     await work();
     await this.#workspace.runGit('switch', '--orphan', BRANCH);
+  }
+
+  // Runs the work with a commit checked out in place of the branch.
+  public async withDetachedHead(work: () => Promise<void>): Promise<void> {
+    await this.#workspace.leaveBranch();
+    await work();
+    await this.#workspace.runGit('branch', '--delete', '--force', BRANCH);
+    await this.#workspace.runGit('switch', '--orphan', BRANCH);
+  }
+
+  // Runs the work before anybody built the Storybook.
+  public async withMissingBuild(work: () => Promise<void>): Promise<void> {
+    await rm(this.#workspace.toPath(BUILD), { recursive: true });
+    await work();
+    await this.buildStories(STORIES);
   }
 
   // Runs the work with another answer of `cloudflared`, or with none.

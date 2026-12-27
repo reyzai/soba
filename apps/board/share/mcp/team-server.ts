@@ -11,14 +11,15 @@ import { PUBLISHED_BOARD } from '#server/published-board.ts';
 import { toVersionPath } from '#server/version-path.ts';
 import { openAccessSession } from '#share/access.ts';
 import { BoardClient } from '#share/board-client.ts';
-import { findGitBranch } from '#share/git-branch.ts';
+import { readGitBranch } from '#share/git-branch.ts';
 import { ServerClient } from '#share/server-client.ts';
 import { STORYBOOKS, STORYBOOKS_FILE } from '#share/storybooks-file.ts';
 import { StateNames } from '#src/state-names.ts';
+import { STORY_INDEX } from '#src/story-index.ts';
 
 import type { StoryState } from './story-states.ts';
 
-import { listStoryStates, STORY_INDEX } from './story-states.ts';
+import { listStoryStates } from './story-states.ts';
 
 const BOARDS = z.object({ boards: z.array(PUBLISHED_BOARD) });
 
@@ -116,20 +117,24 @@ export class TeamServer {
   }
 
   async #findBranchBoard(): Promise<string> {
-    const [boards, branch] = await Promise.all([this.#listBoards(), findGitBranch()]);
+    const [boards, branch] = await Promise.all([this.#listBoards(), readGitBranch()]);
     const known = new Set(boards.map(({ name }) => name));
-    const liveBoards = this.#personId === undefined ? [] : [toLiveBoard(this.#personId, branch)];
-
-    const name = [...liveBoards, toBranchBoard(branch), this.#firstBoard].find((candidate) =>
-      known.has(candidate),
-    );
+    const branchBoards = branch === '' ? [] : this.#listBranchBoards(branch);
+    const name = [...branchBoards, this.#firstBoard].find((candidate) => known.has(candidate));
 
     if (name === undefined) {
       throw new Error(
-        `The server has no board of ${branch} or of ${this.#config.defaultBranch}. A person shares a branch with: ${this.#config.commands.publish}`,
+        `The server has no board of this branch or of ${this.#config.defaultBranch}. A person shares a branch with: ${this.#config.commands.publish}`,
       );
     }
 
     return name;
+  }
+
+  // The live board of the person first, and then the one of CI.
+  #listBranchBoards(branch: string): readonly string[] {
+    const liveBoards = this.#personId === undefined ? [] : [toLiveBoard(this.#personId, branch)];
+
+    return [...liveBoards, toBranchBoard(branch)];
   }
 }

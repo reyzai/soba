@@ -35,6 +35,8 @@ const SYSTEM_APPEARANCE: &str = "system-appearance";
 const LIGHT_APPEARANCE: &str = "light-appearance";
 const DARK_APPEARANCE: &str = "dark-appearance";
 
+struct AcknowledgementsItem<R: Runtime>(MenuItem<R>);
+
 /// The menu with one item per server.
 struct ServerMenu<R: Runtime>(Submenu<R>);
 
@@ -167,16 +169,25 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 }
 
 fn append_acknowledgements<R: Runtime>(app: &AppHandle<R>, help: &Submenu<R>) -> tauri::Result<()> {
-    // The app of a developer has no such file, because only the build of the bundle writes it.
-    let has_notices = find_notices(app)?.exists();
+    let item = MenuItemBuilder::with_id(SHOW_ACKNOWLEDGEMENTS, "Acknowledgements")
+        .enabled(false)
+        .build(app)?;
 
     help.append(&PredefinedMenuItem::separator(app)?)?;
+    help.append(&item)?;
+    app.manage(AcknowledgementsItem(item));
 
-    help.append(
-        &MenuItemBuilder::with_id(SHOW_ACKNOWLEDGEMENTS, "Acknowledgements")
-            .enabled(has_notices)
-            .build(app)?,
-    )
+    Ok(())
+}
+
+/// Turns the item on in an app that has the file. The app of a developer has none, because only the build of the
+/// bundle writes it. The menu exists before the app knows its resources, so this comes later.
+pub fn enable_acknowledgements<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let Some(item) = app.try_state::<AcknowledgementsItem<R>>() else {
+        return Ok(());
+    };
+
+    item.0.set_enabled(find_notices(app)?.exists())
 }
 
 fn find_notices<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<PathBuf> {

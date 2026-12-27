@@ -86,6 +86,7 @@ fn main() -> tauri::Result<()> {
 
             appearance::apply(app.handle(), appearance);
             app_menu::mark_appearance(app.handle(), appearance)?;
+            app_menu::enable_acknowledgements(app.handle())?;
             app_menu::list_servers(app.handle(), &app.state::<Servers>().list());
             start_page::launch(app.handle())?;
 

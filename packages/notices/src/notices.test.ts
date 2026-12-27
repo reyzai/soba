@@ -35,7 +35,7 @@ async function readNotices(...files: readonly string[]): Promise<readonly Notice
 
   await writeFile(metafile, JSON.stringify({ inputs }));
 
-  return readBundleNotices(metafile, folder);
+  return readBundleNotices(metafile, { folder, repository: path.join(folder, 'repo') });
 }
 
 beforeEach(async () => {
@@ -56,7 +56,12 @@ it('writes one text for the packages that share it, and leaves out the files of 
     }),
   ]);
 
-  const notices = formatNotices(await readNotices(...files, path.join(folder, 'src/app.tsx')));
+  const ownFile = path.join(folder, 'repo/app.tsx');
+
+  await mkdir(path.dirname(ownFile));
+  await writeFile(ownFile, '');
+
+  const notices = formatNotices(await readNotices(...files, ownFile));
 
   expect(notices).toContain(
     [
@@ -84,6 +89,15 @@ it('stops at a package that names no licence', async () => {
   const file = await addPackage('one', undefined, { LICENSE: 'Do what you want' });
 
   await expect(readNotices(file)).rejects.toThrow('names no licence');
+});
+
+it('stops at an input that is neither of a package nor of Soba', async () => {
+  const foreignFile = path.join(folder, 'copied.js');
+
+  await writeFile(foreignFile, '');
+
+  await expect(readNotices(foreignFile)).rejects.toThrow('not in Soba');
+  await expect(readNotices(path.join(folder, 'repo/helper.js'))).rejects.toThrow('no file');
 });
 
 it('stops at a package with a licence and no text of it', async () => {

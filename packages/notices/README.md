@@ -17,6 +17,7 @@ The build stops at:
 - a part with a licence that is not in `src/accepted-licenses.ts`. Read the licence, then add its SPDX name or drop the
   part.
 - a part that names no licence.
+- an input of a bundle that is neither in a package nor a file of this repo.
 - a part that ships no text of its licence. Copy the file from the repository of the part, at the same version, to
   `license-texts/<name>@<version>/LICENSE`. A `/` in the name becomes `+`.
 

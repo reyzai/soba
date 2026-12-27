@@ -7,10 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { readCrateNotices } from './read-crate-notices.ts';
 
 const PACKAGE = fileURLToPath(new URL('../', import.meta.url));
+const REPOSITORY = fileURLToPath(new URL('../../../', import.meta.url));
 const BINARIES = `${PACKAGE}src-tauri/binaries/`;
 
 const notices = await Promise.all([
-  readBundleNotices(`${PACKAGE}src-tauri/gen/window-metafile.json`, PACKAGE),
+  readBundleNotices(`${PACKAGE}src-tauri/gen/window-metafile.json`, {
+    folder: PACKAGE,
+    repository: REPOSITORY,
+  }),
   readCrateNotices(),
   readNotices(`${BINARIES}cloudflared-notices.json`),
 ]);

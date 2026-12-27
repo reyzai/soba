@@ -5,7 +5,7 @@ import { formatNotices, readBundleNotices, readNotices } from '@soba/notices';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 
@@ -25,6 +25,7 @@ const BROWSER_DRIVER = 'playwright-core';
 const BRIDGE_NAME = '@reyzai/soba-bridge';
 const INDENT = 2;
 const NOTICES_FILE = 'THIRD-PARTY-NOTICES.txt';
+const WORKER_EXAMPLE = 'wrangler.example.jsonc';
 
 const DEPENDENCIES = z.record(z.string(), z.string());
 const ENGINES = z.object({ node: z.string() });
@@ -70,7 +71,6 @@ const { engines, version, workspaces } = await readManifest(ROOT, ROOT_MANIFEST)
 const SHARED_FIELDS = {
   engines: { node: engines.node },
   license: 'MIT',
-  repository: 'github:reyzai/soba',
   type: 'module',
   version,
 };
@@ -82,18 +82,30 @@ interface Manifest {
   readonly bin?: Fields;
   readonly dependencies?: Fields;
   readonly description: string;
+  // Where its sources are in the repository.
+  readonly directory: string;
   readonly exports?: Readonly<Record<string, { readonly default: string; readonly types: string }>>;
   readonly name: string;
   readonly peerDependencies?: Fields;
 }
 
-async function writePackage(folder: string, manifest: Manifest): Promise<void> {
+async function writePackage(folder: string, { directory, ...manifest }: Manifest): Promise<void> {
+  // Npm takes a package only from the repository in this address.
+  const repository = { type: 'git', url: 'git+https://github.com/reyzai/soba.git', directory };
+
   await writeFile(
     path.join(folder, 'package.json'),
-    `${JSON.stringify({ ...manifest, ...SHARED_FIELDS }, null, INDENT)}\n`,
+    `${JSON.stringify({ ...manifest, ...SHARED_FIELDS, repository }, null, INDENT)}\n`,
   );
 
   await cp(path.join(ROOT, 'LICENSE'), path.join(folder, 'LICENSE'));
+}
+
+// Wrangler writes the folder of the build into the source map. It says nothing to another computer.
+async function removeSourceRoot(sourceMap: string): Promise<void> {
+  const map = z.looseObject({}).parse(JSON.parse(await readFile(sourceMap, 'utf-8')));
+
+  await writeFile(sourceMap, JSON.stringify({ ...map, sourceRoot: undefined }));
 }
 
 async function buildSoba(): Promise<void> {
@@ -129,6 +141,7 @@ async function buildSoba(): Promise<void> {
 
   await Promise.all([
     rm(path.join(SOBA, 'dist/worker/README.md')),
+    removeSourceRoot(path.join(SOBA, 'dist/worker/server.js.map')),
     cp(path.join(BOARD, 'dist/client'), client, {
       // The settings are of the team in this repository.
       filter: (file) => path.basename(file) !== CONFIG_FILE,
@@ -139,13 +152,16 @@ async function buildSoba(): Promise<void> {
       path.join(SOBA, 'config.schema.json'),
     ),
     cp(path.join(BOARD, 'PACKAGE.md'), path.join(SOBA, 'README.md')),
+    cp(path.join(BOARD, WORKER_EXAMPLE), path.join(SOBA, WORKER_EXAMPLE)),
     cp(path.join(ROOT, 'skills'), path.join(SOBA, 'skills'), { recursive: true }),
   ]);
 
+  const folders = { folder: BOARD, repository: ROOT };
+
   const parts = await Promise.all([
-    readBundleNotices(path.join(BOARD, 'dist/client-metafile.json'), BOARD),
-    readBundleNotices(COMMANDS_METAFILE, BOARD),
-    readBundleNotices(WORKER_METAFILE, BOARD),
+    readBundleNotices(path.join(BOARD, 'dist/client-metafile.json'), folders),
+    readBundleNotices(COMMANDS_METAFILE, folders),
+    readBundleNotices(WORKER_METAFILE, folders),
     readNotices(path.join(ROOT, 'packages/ui/third-party-notices.json')),
   ]);
 
@@ -157,6 +173,7 @@ async function buildSoba(): Promise<void> {
     bin: { soba: './commands/soba.js' },
     dependencies: { [BROWSER_DRIVER]: z.string().parse(dependencies[BROWSER_DRIVER]) },
     description: 'One shared board that shows every state of every page of a product, live.',
+    directory: 'apps/board',
     name: '@reyzai/soba',
   });
 }
@@ -208,6 +225,7 @@ async function buildBridge(): Promise<void> {
   await writePackage(SOBA_BRIDGE, {
     dependencies: addCatalogVersions(dependencies),
     description,
+    directory: 'packages/bridge',
     exports: Object.fromEntries(
       entries.map(({ name, output }) => [
         name,
@@ -219,8 +237,28 @@ async function buildBridge(): Promise<void> {
   });
 }
 
+// A path of this computer in a release tells the name of its person.
+async function refuseLocalPaths(folder: string): Promise<void> {
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+
+  await Promise.all(
+    entries
+      .filter((entry) => entry.isFile())
+      .map(async ({ name, parentPath }) => {
+        const file = path.join(parentPath, name);
+        const content = await readFile(file, 'utf-8');
+
+        if (content.includes(ROOT)) {
+          throw new Error(`${file} holds the folder of this repository.`);
+        }
+      }),
+  );
+}
+
 async function writeTarball(folder: string): Promise<void> {
   const file = `${folder}-${version}.tgz`;
+
+  await refuseLocalPaths(folder);
 
   await run(folder, 'bun', 'pm', 'pack', '--quiet', `--filename=${file}`);
 

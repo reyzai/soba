@@ -13,8 +13,8 @@ pub fn describe_ready(version: &str, own: &PackageInfo) -> Sheet {
     Sheet {
         title: format!("{name} {version} is ready"),
         text: format!(
-            "You have {name} {old}. {name} closes, and opens again with the same board. Send a comment that you \
-            started before you restart."
+            "You have {name} {old}. {name} opens again with your last board. Send any comment that you started \
+            first."
         ),
         confirm: "Restart Now",
         cancel: Some("Later"),

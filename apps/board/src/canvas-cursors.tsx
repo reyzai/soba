@@ -26,7 +26,11 @@ export function CanvasCursors({ canvas, viewport }: CanvasCursorsProps): JSX.Ele
     <ViewportPortal>
       {listedPeople.map(({ color, id, name }) => {
         const cursor = cursors.get(id);
-        const isHere = cursor?.canvas === canvas && cursor.viewport === viewport;
+
+        // Beside the pages, the same point is somewhere else in another size.
+        const isHere =
+          cursor?.canvas === canvas && (cursor.page !== null || cursor.viewport === viewport);
+
         const point = isHere ? toCanvasPoint(cursor, findPageRect) : undefined;
 
         return point && <CursorMark color={color} key={id} name={name} point={point} />;

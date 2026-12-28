@@ -47,9 +47,13 @@ export function PageCursors({ maxPageWidth, page }: PageCursorsProps): JSX.Eleme
     >
       {listedPeople.map(({ color, id, name }) => {
         const cursor = cursors.get(id);
-        const isHere = cursor?.canvas === page.canvas && cursor.viewport === page.viewport;
 
-        const isOnPage = isHere && (cursor.page === null || cursor.page.card === page.card);
+        // Beside the pages, the same point is somewhere else in another size.
+        const isOnPage =
+          cursor?.canvas === page.canvas &&
+          (cursor.page === null
+            ? cursor.viewport === page.viewport
+            : cursor.page.card === page.card);
 
         const point =
           isOnPage && pageRect ? toFullViewPoint(cursor, pageRect, { height, width }) : undefined;

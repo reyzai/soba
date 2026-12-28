@@ -1,66 +1,40 @@
-import { POINTER_INTERVAL_MS, Throttle } from '@soba/bridge';
-import { useReactFlow } from '@xyflow/react';
-import { useEffect, useEffectEvent } from 'react';
+import type { Point } from '@soba/bridge';
 
+import { useReactFlow, useStoreApi } from '@xyflow/react';
+import { useEffect, useEffectEvent, useRef } from 'react';
+
+import type { CursorScope } from './find-cursor.ts';
 import type { PageMessageEvent } from './page-messages.ts';
 import type { LiveCursor } from './room-state.ts';
 
-import { findOpenPage } from './open-page.ts';
-import { room } from './room.ts';
-import { settings } from './settings.ts';
+import { findFullViewCursor, findNearestPoint, findPageCursor } from './find-cursor.ts';
+import { myCursor } from './my-cursor.ts';
 import { usePageRects } from './use-page-rects.ts';
-
-interface CursorScope {
-  readonly canvas: string;
-  readonly fullViewCard: string | null;
-  // The name of the size.
-  readonly viewport: string;
-}
-
-// The cover of the Comment mode keeps the pointer from a page in the full view.
-function findCoverCursor(
-  { clientX, clientY, target }: PointerEvent,
-  { canvas, fullViewCard, viewport }: CursorScope,
-): LiveCursor | null {
-  const page = findOpenPage();
-  const box = page?.querySelector('iframe')?.getBoundingClientRect();
-  const isOnPage = target instanceof Node && page?.contains(target) === true;
-
-  if (!box || fullViewCard === null || !isOnPage) {
-    return null;
-  }
-
-  const { height, left, top, width } = box;
-
-  return {
-    canvas,
-    page: { card: fullViewCard, height, width },
-    viewport,
-    x: clientX - left,
-    y: clientY - top,
-  };
-}
 
 // Tells the others where this person points, on the canvas or in a page.
 export function useSendCursor(scope: CursorScope): void {
   const { canvas, fullViewCard, viewport } = scope;
   const findPageRect = usePageRects();
   const { screenToFlowPosition } = useReactFlow();
+  const store = useStoreApi();
 
-  // The header and the toolbar are no part of the canvas.
-  const findCanvasCursor = useEffectEvent((event: PointerEvent): LiveCursor | null => {
-    const { clientX: x, clientY: y, target } = event;
+  // Null while the pointer is in a page, which has its own events.
+  const pointer = useRef<Point | null>(null);
 
-    if (fullViewCard !== null) {
-      return findCoverCursor(event, scope);
+  function findCanvasCursor(at: Point, target: EventTarget | null): LiveCursor | null {
+    const box = store.getState().domNode?.getBoundingClientRect();
+
+    if (fullViewCard !== null || box === undefined) {
+      return findFullViewCursor(at, scope);
     }
 
-    if (!(target instanceof Element) || target.closest('.react-flow__pane, article') === null) {
-      return null;
-    }
+    const point = screenToFlowPosition(findNearestPoint(at, box));
 
-    const point = screenToFlowPosition({ x, y });
-    const card = target.closest<HTMLElement>('[data-card-name]')?.dataset['cardName'];
+    const card =
+      target instanceof Element
+        ? target.closest<HTMLElement>('[data-card-name]')?.dataset['cardName']
+        : undefined;
+
     const pageRect = card === undefined ? undefined : findPageRect(card);
 
     if (card === undefined || pageRect === undefined) {
@@ -76,57 +50,50 @@ export function useSendCursor(scope: CursorScope): void {
       x: point.x - pageRect.x,
       y: point.y - pageRect.y,
     };
+  }
+
+  const takePointer = useEffectEvent(({ clientX: x, clientY: y, target }: PointerEvent) => {
+    pointer.current = { x, y };
+    myCursor.move(findCanvasCursor({ x, y }, target));
   });
 
-  const findPageCursor = useEffectEvent((event: PageMessageEvent): LiveCursor | null => {
-    const { frame, message } = event;
-    const card = frame.closest<HTMLElement>('[data-card-name]')?.dataset['cardName'] ?? '';
+  // The canvas moves under a pointer that rests, also when it opens.
+  const takeCanvasMove = useEffectEvent(() => {
+    if (pointer.current !== null) {
+      const { x, y } = pointer.current;
 
-    if (message.type !== 'pointer' || message.at === null || card === '') {
-      return null;
+      myCursor.move(findCanvasCursor({ x, y }, document.elementFromPoint(x, y)));
     }
+  });
 
-    const { page, point } = message.at;
+  const takePageMessage = useEffectEvent((event: PageMessageEvent) => {
+    const cursor = findPageCursor(event, scope);
 
-    return { ...point, canvas, page: { ...page, card }, viewport };
+    if (cursor !== null) {
+      pointer.current = null;
+      myCursor.move(cursor);
+    }
   });
 
   useEffect(() => {
-    const cursors = new Throttle(POINTER_INTERVAL_MS, (cursor: LiveCursor | null) => {
-      room.sendCursor(settings.state.isMyCursorShown ? cursor : null);
-    });
-
     const untilUnmount = new AbortController();
     const { signal } = untilUnmount;
+    const stopWatch = myCursor.watchNewPeople();
 
-    function hideCursor(): void {
-      cursors.send(null);
-    }
+    const stopCanvas = store.subscribe(({ transform }, before) => {
+      if (transform !== before.transform) {
+        takeCanvasMove();
+      }
+    });
 
-    globalThis.addEventListener(
-      'pointermove',
-      (event) => {
-        cursors.send(findCanvasCursor(event));
-      },
-      { passive: true, signal },
-    );
-
-    globalThis.addEventListener(
-      'page-message',
-      (event) => {
-        if (event.message.type === 'pointer') {
-          cursors.send(findPageCursor(event));
-        }
-      },
-      { signal },
-    );
-
-    document.documentElement.addEventListener('pointerleave', hideCursor, { signal });
+    globalThis.addEventListener('pointermove', takePointer, { passive: true, signal });
+    globalThis.addEventListener('page-message', takePageMessage, { signal });
 
     return (): void => {
       untilUnmount.abort();
-      cursors.cancel();
-      room.sendCursor(null);
+      stopCanvas();
+      stopWatch();
+      myCursor.hide();
     };
-  }, []);
+  }, [store]);
 }

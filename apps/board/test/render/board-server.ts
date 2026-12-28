@@ -8,7 +8,7 @@ import { expect } from 'vitest';
 import { z } from 'zod';
 
 import type { Account } from '#server/account.ts';
-import type { ServerMessage } from '#server/board-messages.ts';
+import type { ClientMessage, ServerMessage } from '#server/board-messages.ts';
 import type { TextLock } from '#server/text-edit.ts';
 import type { Author, Thread } from '#server/thread.ts';
 import type { MirrorFrame } from '#src/mirror-frame.ts';
@@ -71,11 +71,14 @@ interface UnknownMessage {
   readonly type: 'from-a-newer-server';
 }
 
+type SentCursor = Extract<ClientMessage, { type: 'cursor' }>['cursor'];
+
 let sendBytes: ((bytes: Uint8Array<ArrayBuffer>) => void) | null = null;
 let send: ((message: ServerMessage | UnknownMessage) => void) | null = null;
 let close: ((code?: number) => void) | null = null;
 let serverThreads: readonly Thread[] = [];
 let sentPlace: string | null = null;
+let sentCursors: readonly SentCursor[] = [];
 let textLock: TextLock | null = null;
 let lockCount = 0;
 
@@ -110,6 +113,10 @@ export const server = setupServer(
         send?.({ next: null, threads: [...serverThreads], type: 'threads' });
       }
 
+      if (message?.type === 'cursor') {
+        sentCursors = [...sentCursors, message.cursor];
+      }
+
       if (message?.type === 'look') {
         sentPlace = message.place;
       }
@@ -142,6 +149,11 @@ server.listen({ onUnhandledFrame: 'error' });
 // What the others hear about the place of this person.
 export function readSentPlace(): string | null {
   return sentPlace;
+}
+
+// The cursors of this person that the others heard since the room opened.
+export function listSentCursors(): readonly SentCursor[] {
+  return sentCursors;
 }
 
 // The board hears the message within the act.
@@ -191,6 +203,7 @@ export function readTextLock(): TextLock | null {
 // that ended its own session has no connection, so it connects again.
 export async function openRoom(threads: readonly Thread[] = []): Promise<void> {
   serverThreads = threads;
+  sentCursors = [];
   textLock = null;
 
   if (send === null) {

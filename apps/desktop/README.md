@@ -408,8 +408,9 @@ update.
   that makes a repository. An editor that has the folder open can be faster than the warning.
 
 **The conversation.** A second mention in a thread goes on with the conversation of the first. Else Claude Code makes a copy of the
-newest session that is open in exactly this folder. **Continue** sends the comment again when the run stopped before its agent began. The app waits while one is busy. After **Start Now**, a busy one gives no copy. Udon
-and Codex do not tell which sessions are open.
+newest session that is open in exactly this folder. The app waits while one is busy. After **Start Now**, a busy one gives no copy. Udon
+and Codex do not tell which sessions are open. **Continue** goes on with the conversation, and sends the comment again when the run
+stopped before its agent began.
 
 **The data.** The other comments of the thread go into a file in a new folder that only the person can read, and the prompt calls them
 data. `agent-projects.json` and `agent-runs.json` in the folder of the app hold the folders, the switches and the last runs. Both lose
@@ -417,7 +418,8 @@ the entries of a server that the person removes. A sign-out stops the runs of th
 because the next person there can be another one. The folders stay. An answer has 4,000 characters at most, and the folders of the Mac are not in it.
 
 The Mac stays awake during a run, but a closed lid still lets it sleep. A quit stops each run, and the thread then offers
-**Continue**. It speaks of changes only when the files of the folder differ from the ones before the run. After a crash of the app, the program of an agent can go on until it ends by itself.
+**Continue**. It speaks of changes only when the files of the folder differ from the ones before the run. After a crash of the app,
+the program of an agent can go on until it ends by itself.
 
 ### The menu bar
 

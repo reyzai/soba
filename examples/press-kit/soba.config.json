@@ -1,0 +1,30 @@
+{
+  "$schema": "../../packages/config/config.schema.json",
+  "project": "press-kit",
+  "name": "Press kit",
+  "symbol": "newspaper",
+  "storybooks": [
+    {
+      "prefix": "press-kit",
+      "app": "../shop"
+    }
+  ],
+  "commands": {
+    "publish": "bun run share"
+  },
+  "locales": ["de", "en"],
+  "viewports": [
+    {
+      "label": "Phone",
+      "value": "phone",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "label": "Poster",
+      "value": "poster",
+      "width": 1000,
+      "height": 1400
+    }
+  ]
+}

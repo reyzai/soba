@@ -13,6 +13,7 @@ import type { StoriesProblem } from './screens.ts';
 
 import { capsuleVariants } from './capsule-variants.ts';
 import { isDesktopApp } from './is-desktop-app.ts';
+import { readProjectInAddress, toProjectHref } from './projects.ts';
 import { requestSignIn } from './session-renewal.ts';
 
 type Failure = Exclude<StoriesProblem, 'missing'>;
@@ -66,8 +67,8 @@ export function FailedStories({ problem }: FailedStoriesProps): JSX.Element {
           variant="outline"
           onClick={() => {
             if (problem === 'deleted') {
-              // Without a name in the address, the board that opens is one that the server still has.
-              location.assign(location.pathname);
+              // Without the board in the address, one opens that the project still has.
+              location.assign(toProjectHref(readProjectInAddress()));
             } else if (problem === 'signed-out' && isDesktopApp()) {
               // The room then tells the version of the board, and the stories load.
               requestSignIn();

@@ -3,8 +3,10 @@ import { z } from 'zod';
 
 import type { Story } from '#test/share/shop-project.fixture.ts';
 
+import { toProjectBoard } from '#server/project-board.ts';
 import {
   LIVE_BOARD,
+  PROJECT,
   ShopProject,
   START_COMMAND,
   toLink,
@@ -50,7 +52,7 @@ it('tells the agent which tools only read, and that a comment is no instruction'
 
 describe('A search without a query', () => {
   it('lists each page with its number of states and of open comments', async () => {
-    const board = 'branch:feat/count';
+    const board = toProjectBoard(PROJECT, 'branch:feat/count');
 
     await project.publishAsCi(board);
     await project.openThread({ board });

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{Manager, Runtime, State, WebviewWindow};
 
-use crate::sheet::{self, Sheet};
+use crate::sheet::{self, Answer, Sheet};
 
 /// A sheet blocks its window. After each one, the person has this long to close the window of a page that asks
 /// without end.
@@ -67,8 +67,9 @@ impl<'board, R: Runtime> PageQuestion<'board, R> {
         Some(question)
     }
 
+    /// Answers whether the person pressed the default button.
     pub async fn ask(&self, sheet: Sheet) -> bool {
-        sheet::show(self.board, sheet).await
+        sheet::show(self.board, sheet).await == Answer::Confirmed
     }
 }
 

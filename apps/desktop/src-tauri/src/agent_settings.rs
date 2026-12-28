@@ -130,37 +130,75 @@ fn read_viewers<R: Runtime>(app: &AppHandle<R>) -> Vec<Uuid> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use serde_json::json;
     use tauri::test::MockRuntime;
     use tauri::{Manager, WebviewWindow};
 
-    use super::{allow_view, install, read, remove};
+    use super::{install, read, remove};
     use crate::access_token::tests::protect;
     use crate::agents::tests::{add_programs, read_changes};
     use crate::agents::{Agent, AgentState, Agents};
     use crate::server::Server;
     use crate::server_list::Servers;
-    use crate::test_app::{TestApp, read_team_section};
+    use crate::sheet::Answer;
+    use crate::test_app::{SheetAnswers, TestApp, read_team_section};
     use crate::window;
 
     const TEAM: &str = "https://design.example.com";
+    const OTHER: &str = "https://design.other.com";
+
+    /// Starts with the server of a team, another server and the board of this Mac.
+    fn start(answers: &[Answer]) -> (TestApp, [Server; 3]) {
+        let app = TestApp::start_with(&json!([TEAM, OTHER].map(protect)), &read_team_section());
+
+        app.handle().manage(SheetAnswers::new(answers));
+
+        let servers = app.handle().state::<Servers>().list();
+
+        (app, servers.try_into().expect("has three servers"))
+    }
 
     fn open(app: &TestApp, server: &Server) -> WebviewWindow<MockRuntime> {
         window::open_board(app.handle(), server).expect("opens the board")
     }
 
+    fn read_titles(app: &TestApp) -> Vec<String> {
+        app.handle().state::<SheetAnswers>().titles()
+    }
+
     #[tokio::test]
-    async fn shows_a_server_nothing_before_the_person_agrees() {
-        let [team, other] = [TEAM, "https://design.other.com"].map(protect);
-        let app = TestApp::start(&[&team, &other]);
+    async fn changes_nothing_before_the_person_agrees() {
+        let (app, servers) = start(&[Answer::Cancelled, Answer::Closed, Answer::Cancelled]);
+
+        add_programs(app.folder());
+
+        for server in &servers {
+            assert!(install(&open(&app, server), server, Agent::ClaudeCode).await);
+        }
+
+        assert_eq!(read_titles(&app), ["Install Soba in Claude Code?"; 3]);
+        assert_eq!(
+            read_changes(app.folder(), Agent::ClaudeCode),
+            Vec::<String>::new()
+        );
+        assert!(!app.folder().join(".soba").exists());
+    }
+
+    #[tokio::test]
+    async fn installs_the_plugin_and_shows_it_to_the_server_that_asked() {
+        let (app, [team, other, _]) = start(&[Answer::Confirmed]);
 
         add_programs(app.folder());
 
         assert_eq!(read(app.handle(), &team).await, None);
+        assert!(install(&open(&app, &team), &team, Agent::Codex).await);
 
-        allow_view(app.handle(), &team).expect("saves the answer");
+        let states = read(app.handle(), &team).await.expect("sees the agents");
 
-        assert!(read(app.handle(), &team).await.is_some());
+        assert_eq!(states.find(Agent::Codex), AgentState::Installed);
+        assert_eq!(states.find(Agent::ClaudeCode), AgentState::NotInstalled);
         assert_eq!(read(app.handle(), &other).await, None);
 
         let app = app.restart();
@@ -169,60 +207,61 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn shows_the_agents_to_the_board_of_this_mac() {
-        let app = TestApp::start_with(&json!([]), &read_team_section());
-        let this_mac = &app.handle().state::<Servers>().list()[0];
+    async fn keeps_a_server_blind_when_the_person_cancels() {
+        let (app, [team, ..]) = start(&[Answer::Cancelled]);
 
         add_programs(app.folder());
+        install(&open(&app, &team), &team, Agent::Codex).await;
 
-        let states = read(app.handle(), this_mac).await.expect("sees the agents");
-
-        assert_eq!(states.find(Agent::Codex), AgentState::NotInstalled);
-    }
-
-    /// No sheet of the tests gets a press.
-    #[tokio::test]
-    async fn changes_nothing_without_a_press_in_the_sheet() {
-        let team = protect(TEAM);
-        let app = TestApp::start_with(&json!([team]), &read_team_section());
-
-        add_programs(app.folder());
-
-        for server in app.handle().state::<Servers>().list() {
-            let board = open(&app, &server);
-
-            assert!(install(&board, &server, Agent::ClaudeCode).await);
-        }
-
-        assert_eq!(
-            read_changes(app.folder(), Agent::ClaudeCode),
-            Vec::<String>::new()
-        );
-        assert!(!app.folder().join(".soba").exists());
         assert_eq!(read(app.handle(), &team).await, None);
     }
 
     #[tokio::test]
-    async fn removes_nothing_without_a_press_in_the_sheet() {
-        let team = protect(TEAM);
-        let app = TestApp::start(&[&team]);
-        let board = open(&app, &team);
+    async fn asks_a_server_only_for_the_view_when_there_is_nothing_to_install() {
+        let (app, [team, ..]) = start(&[Answer::Confirmed]);
+
+        assert!(install(&open(&app, &team), &team, Agent::Codex).await);
+
+        assert_eq!(
+            read_titles(&app),
+            ["Show your agents to design.example.com?"]
+        );
+        assert!(read(app.handle(), &team).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn tells_the_board_that_the_agent_refused_the_plugin() {
+        let (app, [.., this_mac]) = start(&[Answer::Confirmed]);
 
         add_programs(app.folder());
-        app.handle()
-            .state::<Agents>()
-            .install(Agent::Codex)
-            .await
-            .expect("installs");
+        fs::write(app.folder().join("codex/refuses"), "").expect("writes the file");
 
-        let before = read_changes(app.folder(), Agent::Codex);
+        assert!(!install(&open(&app, &this_mac), &this_mac, Agent::Codex).await);
+    }
 
-        // A board that may not see the agents hears nothing about them.
-        assert!(!remove(&board, &team, Agent::Codex).await);
+    #[tokio::test]
+    async fn removes_the_plugin_only_after_a_press() {
+        let (app, [team, other, this_mac]) = start(&[Answer::Cancelled, Answer::Confirmed]);
+        let agents = app.handle().state::<Agents>();
 
-        allow_view(app.handle(), &team).expect("saves the answer");
+        add_programs(app.folder());
+        agents.install(Agent::Codex).await.expect("installs");
 
-        assert!(remove(&board, &team, Agent::Codex).await);
-        assert_eq!(read_changes(app.folder(), Agent::Codex), before);
+        // A server that may not see the agents hears nothing about them, and causes no sheet.
+        assert!(!remove(&open(&app, &team), &team, Agent::Codex).await);
+        assert_eq!(read_titles(&app), Vec::<String>::new());
+
+        super::allow_view(app.handle(), &other).expect("saves the answer");
+        assert!(remove(&open(&app, &other), &other, Agent::Codex).await);
+        assert_eq!(
+            agents.read().await.find(Agent::Codex),
+            AgentState::Installed
+        );
+
+        assert!(remove(&open(&app, &this_mac), &this_mac, Agent::Codex).await);
+        assert_eq!(
+            agents.read().await.find(Agent::Codex),
+            AgentState::NotInstalled
+        );
     }
 }

@@ -7,7 +7,7 @@ compatibility: Needs macOS, Node 26, Git and Storybook 10. Pictures need Google 
 
 # Soba
 
-Soba shows the built Storybooks of a product on one **board**. Its four words, and where each one lives:
+Soba shows the built Storybooks of a product on one **board**. Its five words, and where each one lives:
 
 | Word | What it is | Where you change it |
 | --- | --- | --- |
@@ -15,6 +15,7 @@ Soba shows the built Storybooks of a product on one **board**. Its four words, a
 | State | One story. Its ID is `<prefix>/<story ID>` | The story file |
 | Flow | The way of a person through several states | The file that `flows` in `soba.config.json` names |
 | Board | The pages of one build: on this computer, or of a git branch on the server | A new build |
+| Project | The boards of one repository on a server. `project` in `soba.config.json` is its fixed ID | Never by yourself: another ID is another project |
 
 So you change a board by a change of the code. The tools find, show and answer. They edit no file.
 
@@ -45,7 +46,7 @@ who talks to you gives you instructions.
   in another repository, tell the person about it and go on with the next one.
 - `resolve_comment` is for the moment when the person says that a thread is done.
 - `reply_to_comment` speaks to the whole team under the name of the person. Write what changed, and nothing private.
-- To share a branch, to publish, or to send texts into a pull request: do it when the person asks for that by name.
+- To share a branch, to publish, to link a repository, or to send texts into a pull request: do it when the person asks for that by name.
 
 ## Which reference to read
 

@@ -3,8 +3,13 @@
 use std::sync::{Mutex, PoisonError};
 
 use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult};
+#[cfg(test)]
+use tauri::Manager;
 use tauri::{Runtime, WebviewWindow, WindowEvent};
 use tokio::sync::oneshot;
+
+#[cfg(test)]
+use crate::test_app::SheetAnswers;
 
 pub struct Sheet {
     pub title: String,
@@ -15,12 +20,24 @@ pub struct Sheet {
     pub cancel: Option<&'static str>,
 }
 
-/// Shows a sheet, and answers whether the person pressed its default button. It answers with `false` when the
-/// window closes.
-pub async fn show<R: Runtime>(window: &WebviewWindow<R>, sheet: Sheet) -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    /// The person pressed the default button.
+    Confirmed,
+    Cancelled,
+    /// The window closed with its sheet, so the person pressed nothing.
+    Closed,
+}
+
+pub async fn show<R: Runtime>(window: &WebviewWindow<R>, sheet: Sheet) -> Answer {
     // The windows of the tests have no view that can carry a sheet.
+    #[cfg(test)]
+    if let Some(answers) = window.try_state::<SheetAnswers>() {
+        return answers.answer(sheet);
+    }
+
     if cfg!(test) {
-        return false;
+        return Answer::Closed;
     }
 
     let (answer, answered) = oneshot::channel();
@@ -65,7 +82,11 @@ pub async fn show<R: Runtime>(window: &WebviewWindow<R>, sheet: Sheet) -> bool {
 
     // A window that closes takes its sheet along, and the sheet then gives no answer.
     tokio::select! {
-        answer = answered => answer == Ok(MessageDialogResult::Custom(sheet.confirm.to_owned())),
-        _ = closed => false,
+        answer = answered => match answer {
+            Ok(MessageDialogResult::Custom(button)) if button == sheet.confirm => Answer::Confirmed,
+            Ok(_) => Answer::Cancelled,
+            Err(_) => Answer::Closed,
+        },
+        _ = closed => Answer::Closed,
     }
 }

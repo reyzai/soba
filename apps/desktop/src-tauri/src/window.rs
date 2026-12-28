@@ -16,6 +16,8 @@ use crate::navigation::{BoardPages, NavigationPolicy, decide_policy, is_start_pa
 use crate::page_zoom::PageZoom;
 use crate::server::Server;
 use crate::server_list::Servers;
+#[cfg(test)]
+use crate::test_app::BoardScripts;
 use crate::window_frame::{Frame, center, find_free_place, fit};
 use crate::{agent_plugin, default_browser, last_view, opening, start_page, symbols};
 
@@ -264,10 +266,16 @@ pub fn return_to_board<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri
 /// Shows a view in the open board of a server. Without one, it does nothing.
 pub fn open_view<R: Runtime>(app: &AppHandle<R>, server: &Server, view: &Url) -> tauri::Result<()> {
     find_board(app, server).map_or(Ok(()), |board| {
-        board.eval(write_call(
+        let script = write_call(
             include_str!("../scripts/open-view.js"),
             &Value::from(view.as_str()).to_string(),
-        ))
+        );
+
+        // The web views of the tests run no script.
+        #[cfg(test)]
+        app.state::<BoardScripts>().keep(&script);
+
+        board.eval(script)
     })
 }
 

@@ -1,6 +1,8 @@
 {
   "$schema": "./packages/config/config.schema.json",
+  "project": "shop",
   "name": "Shop",
+  "symbol": "cart",
   "storybooks": [
     {
       "prefix": "shop",

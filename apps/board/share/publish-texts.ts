@@ -7,7 +7,7 @@ import { openTextPullRequest } from './text-pull-request.ts';
 
 const isDone = await runAndPrintFailure(async () => {
   const { config } = await readConfigFile();
-  const { defaultBranch, texts } = config;
+  const { defaultBranch, project, texts } = config;
 
   if (texts === undefined) {
     throw new Error('Set `texts` in soba.config.json, so people can change texts on the board.');
@@ -18,6 +18,7 @@ const isDone = await runAndPrintFailure(async () => {
     address: readServerAddress(config),
     base: defaultBranch,
     board: toBranchBoard(defaultBranch),
+    project,
   });
 });
 

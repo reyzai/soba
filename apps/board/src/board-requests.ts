@@ -7,6 +7,9 @@ import { room } from './room.ts';
 const NO_CONTENT = 204;
 const LONGEST_WAIT_MS = 20_000;
 
+// The key of the text for a request that got no answer.
+export const NO_ANSWER = 'NO_ANSWER';
+
 const FAILURE = z.object({ error: z.string() });
 
 export interface RequestFailure {
@@ -22,7 +25,7 @@ export interface BoardRequest {
 
 interface SentRequest<Schema> extends BoardRequest {
   readonly answer: Schema;
-  // What a person reads for an error code of the server.
+  // What a person reads for an error code of the server, or for `NO_ANSWER`.
   readonly errorTexts: ReadonlyMap<string, string>;
 }
 
@@ -68,6 +71,10 @@ export async function sendBoardRequest<Schema extends z.ZodType>(
       answer: response.status === NO_CONTENT ? null : answer.parse(await response.json()),
     };
   } catch {
-    return { error: 'No answer from the server. Check your connection, then try again.' };
+    return {
+      error:
+        errorTexts.get(NO_ANSWER) ??
+        'No answer from the server. Check your connection, then try again.',
+    };
   }
 }

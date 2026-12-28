@@ -1,8 +1,10 @@
 //! The app of the tests, with windows that load nothing and a data folder of its own.
 
+use std::collections::VecDeque;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -16,6 +18,7 @@ use crate::agent_program::Programs;
 use crate::agents::Agents;
 use crate::navigation::BoardPages;
 use crate::server::Server;
+use crate::sheet::{Answer, Sheet};
 use crate::start_page::{CurrentStart, Start};
 use crate::{add_commands, finish_load, prepare, read_context, updates, window};
 
@@ -36,6 +39,27 @@ fn read_test_context(folder: &Path) -> Context<MockRuntime> {
     context
 }
 
+/// The scripts that the app ran in the open boards.
+#[derive(Default)]
+pub struct BoardScripts(Mutex<Vec<String>>);
+
+impl BoardScripts {
+    pub fn keep(&self, script: &str) {
+        self.0
+            .lock()
+            .expect("keeps the script")
+            .push(script.to_owned());
+    }
+}
+
+fn build(context: Context<MockRuntime>) -> App<MockRuntime> {
+    add_commands(mock_builder())
+        .manage(BoardScripts::default())
+        .plugin(tauri_plugin_store::Builder::new().build())
+        .build(context)
+        .expect("builds the app")
+}
+
 /// Builds the app with the section `plugins.boards`, and with the servers that an earlier start saved. Without
 /// them, the app reads its own file.
 pub fn build_app(folder: &Path, saved: Option<&Value>, section: &Value) -> App<MockRuntime> {
@@ -47,10 +71,7 @@ pub fn build_app(folder: &Path, saved: Option<&Value>, section: &Value) -> App<M
         .0
         .insert("boards".to_owned(), section.clone());
 
-    let app = add_commands(mock_builder())
-        .plugin(tauri_plugin_store::Builder::new().build())
-        .build(context)
-        .expect("builds the app");
+    let app = build(context);
 
     // The agents of the person stay out of the tests.
     app.manage(Agents::new(
@@ -72,24 +93,28 @@ pub fn build_app(folder: &Path, saved: Option<&Value>, section: &Value) -> App<M
     app
 }
 
-/// Builds the app of a release, which asks a port of this Mac for its updates.
+/// Builds the app with the config of a release, but it asks a port of this Mac for its updates.
 pub fn build_app_with_updates(folder: &Path, port: u16, key: &str) -> App<MockRuntime> {
     let mut context = read_test_context(folder);
 
-    context.config_mut().plugins.0.insert(
-        "updater".to_owned(),
-        json!({
-            "dangerousInsecureTransportProtocol": true,
-            "endpoints": [format!("http://127.0.0.1:{port}/latest.json")],
-            "pubkey": key,
-            "requireSignedVersion": true,
-        }),
-    );
+    let release: Value = serde_json::from_str(include_str!("../tauri.release.conf.json"))
+        .expect("parses the config of a release");
 
-    let app = add_commands(mock_builder())
-        .build(context)
-        .expect("builds the app");
+    let mut updater = release["plugins"]["updater"].clone();
 
+    updater["dangerousInsecureTransportProtocol"] = json!(true);
+    updater["endpoints"] = json!([format!("http://127.0.0.1:{port}/latest.json")]);
+    updater["pubkey"] = json!(key);
+
+    context
+        .config_mut()
+        .plugins
+        .0
+        .insert("updater".to_owned(), updater);
+
+    let app = build(context);
+
+    prepare(app.handle()).expect("starts the app");
     updates::start(app.handle()).expect("starts the updates");
 
     app
@@ -108,6 +133,41 @@ pub fn read_team_section() -> Value {
 /// Waits for a future that ends soon, so a test that hangs fails.
 pub async fn end_soon<End>(future: impl Future<Output = End>) -> End {
     timeout(Duration::from_secs(5), future).await.expect("ends")
+}
+
+/// Answers the sheets of an app in place of a person, and keeps them. With no answer left, the window closes.
+#[derive(Default)]
+pub struct SheetAnswers {
+    answers: Mutex<VecDeque<Answer>>,
+    shown: Mutex<Vec<Sheet>>,
+}
+
+impl SheetAnswers {
+    pub fn new(answers: &[Answer]) -> Self {
+        Self {
+            answers: Mutex::new(answers.iter().copied().collect()),
+            shown: Mutex::default(),
+        }
+    }
+
+    pub fn answer(&self, sheet: Sheet) -> Answer {
+        self.shown.lock().expect("keeps the sheet").push(sheet);
+
+        self.answers
+            .lock()
+            .expect("reads the answer")
+            .pop_front()
+            .unwrap_or(Answer::Closed)
+    }
+
+    pub fn titles(&self) -> Vec<String> {
+        self.shown
+            .lock()
+            .expect("reads the sheets")
+            .iter()
+            .map(|sheet| sheet.title.clone())
+            .collect()
+    }
 }
 
 impl TestApp {
@@ -129,6 +189,11 @@ impl TestApp {
         let app = build_app(folder.path(), None, &json!({}));
 
         Self { app, folder }
+    }
+
+    /// Starts a second copy of the app, which is not set up yet.
+    pub fn start_second_copy(&self) -> App<MockRuntime> {
+        build(read_test_context(self.folder.path()))
     }
 
     /// Runs an action while the app can save no file.
@@ -184,6 +249,15 @@ impl TestApp {
         let board = window::find_board(self.handle(), server)?;
 
         Some(board.url().expect("reads the URL"))
+    }
+
+    pub fn read_board_scripts(&self) -> Vec<String> {
+        self.handle()
+            .state::<BoardScripts>()
+            .0
+            .lock()
+            .expect("reads the scripts")
+            .clone()
     }
 
     pub fn read_start(&self) -> impl Future<Output = Start> + use<> {

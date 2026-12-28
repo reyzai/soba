@@ -34,6 +34,14 @@ pub fn describe_error(error: &UpdateError, own: &PackageInfo) -> Sheet {
     let PackageInfo { name, version, .. } = own;
 
     match error {
+        UpdateError::AppMoved(path) => tell(
+            format!("{name} did not install the update"),
+            format!(
+                "Your {name} {version} is now here:\n{}\nQuit {name}, then move that app back to the Applications \
+                folder as {name}.app.",
+                path.display()
+            ),
+        ),
         UpdateError::BadSignature => tell(
             "The update is not safe to install".to_owned(),
             format!(

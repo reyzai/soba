@@ -97,25 +97,35 @@ macOS starts the app for it, by the scheme in `src-tauri/Info.plist`. `src-tauri
   opens after the first sign-in.
 - Any website can hold such a link. So it names a host alone, with a dot in it: no port, no path, no account, no
   `localhost` and no IP address. The app drops every other link, and only comes to the front. The log says so.
+- macOS can start a second copy of the app for a link, and gives the link only after the setup. So a copy that finds
+  another one waits up to two seconds for a link, in `src-tauri/src/second_copy.rs`. It leaves the link in
+  `waiting-link.txt` in the data folder and ends, and the first copy opens it.
 
 macOS binds the scheme to an app that it knows, so a link reaches a built app, and not `bun run start` in this folder.
 
 ## Updates
 
-A release looks for a newer version 20 seconds after its start and then once a day. `src-tauri/src/updates.rs` holds
-it, on top of `tauri-plugin-updater`. The address and the public key are the section `plugins.updater` of the config, and
-only a release has it. Every other build has no menu item for it and sends no request.
+A release looks for a newer version 20 seconds after its start and then once a day, by the clock of the Mac.
+Without a network it tries again after 15 minutes, then after 30, and so on up to a day. `src-tauri/src/updates.rs`
+holds it, on top of `tauri-plugin-updater`, and `update_schedule.rs` the times. The address and the public key are the
+section `plugins.updater` of the config, and only a release has it. Every other build has no menu item for it and sends
+no request.
 
 - The app loads the new version by itself and checks its signature. Then it asks once: "Restart Now" or "Later". It asks
   when the person comes back to a window of the app, so the sheet takes no key of a text that they write. After "Later",
-  it asks again at the next start.
+  it asks again at the next start. When the window closes with the question, it asks again in another window.
+- After "Restart Now", the app reads the manifest once more. It drops the file when the release does not offer it any
+  more, and installs nothing without a network.
 - "Check for Updates…" in the app menu does the same at once, and it answers each time.
 - The restart opens the board that the person used last, at its last view and in its last place. A comment that nobody sent is lost,
   and the question says so.
 - The app updates itself only in `/Applications`. macOS runs an app from a disk image or from Downloads in a folder that
-  nobody can change. The check then sends no request, and the menu item says what to do.
+  nobody can change. The check then sends no request, and the app says what to do.
+- By itself, the app tells of two faults only: it is not in `/Applications`, or the signature is wrong. It tells of each
+  once in each of its versions, and `updates.json` in the data folder keeps that. The log has every other fault.
 - macOS asks for the password of an admin when the person may not change `/Applications`.
-- The app holds the file of the update in memory until the answer. It is about as large as the download of the app.
+- The app holds the file of the update in memory until the answer. It is about as large as the download of the app. A
+  download stops at 200 MB or after 30 minutes.
 
 `GET /api/server` names the `lowestAppVersion` that a server needs. An older app opens no board of it, and asks the
 person to update. So a server can drop an old route once `LOWEST_APP_VERSION` in `apps/board/server/board-app.ts` is

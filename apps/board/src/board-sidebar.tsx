@@ -18,6 +18,7 @@ import { FlowList } from './flow-list.tsx';
 import { showDialog } from './open-dialog.ts';
 import { toFlowHref, toScreenHref, toStateHref, toTitle } from './place.ts';
 import { ProblemNote } from './problem-note.tsx';
+import { ProjectSwitch } from './project-switch.tsx';
 import { readSearchShortcut } from './read-search-shortcut.ts';
 import { ScreenList } from './screen-list.tsx';
 import { scrollToRow } from './scroll-to-row.ts';
@@ -94,6 +95,7 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
         >
           {/* The row of the traffic lights and of the button that hides the sidebar. */}
           <div className="hidden h-titlebar-row shrink-0 desktop-app:block" />
+          <ProjectSwitch place="sidebar" />
 
           {/* It looks like a field, and the dialog that it opens holds the field itself. */}
           <SidebarMenuButton

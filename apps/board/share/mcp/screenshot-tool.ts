@@ -4,10 +4,10 @@ import type { Config } from '@soba/config';
 import { toPagesOrigin } from '@soba/bridge/origins';
 import { z } from 'zod';
 
-import { readConfigFile } from '#share/config-file.ts';
 import { THEMES } from '#src/themes.ts';
 
 import { LocalBoard } from './local-board.ts';
+import { readNewerConfig } from './read-newer-config.ts';
 import { STATE_ID } from './tool-input.ts';
 
 // A page writes its errors, so one can have any length.
@@ -64,7 +64,7 @@ export function addScreenshotTool(server: McpServer, localPorts: readonly number
       title: 'Take a screenshot',
     },
     async ({ locale, screenSize, stateId, theme }) => {
-      const configFile = await readConfigFile();
+      const configFile = await readNewerConfig();
       const { config } = configFile;
       const globals = `theme:${theme};locale:${findLocale(config, locale)}`;
       const { height, width } = findViewport(config, screenSize);

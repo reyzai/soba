@@ -49,7 +49,8 @@ const NO_CONTENT = 204;
  * an answer has the types that the client promises, and an update sends none of them back.
  */
 async function fetchWithoutNulls(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const response = await fetch(input, init);
+  // The API sends no redirect, and a request can hold the token and the settings of the server.
+  const response = await fetch(input, { ...init, redirect: 'manual' });
   const isJson = response.headers.get('content-type')?.startsWith('application/json') ?? false;
 
   if (response.status === NO_CONTENT || !isJson) {

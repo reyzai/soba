@@ -13,7 +13,7 @@ import { BOB, CI } from './access-token.ts';
 import { requireOk, toBoardPath, toHash, uploadFile } from './upload.ts';
 import { BOARD_ORIGIN, send } from './worker-request.ts';
 
-const COMMANDS = { publish: 'soba share', texts: 'soba texts' };
+const COMMANDS = { publish: 'npx @reyzai/soba share', texts: 'npx @reyzai/soba texts' };
 
 const PROJECT = z.strictObject(LISTED_PROJECT.shape);
 const SERVICE_UNAVAILABLE = 503;

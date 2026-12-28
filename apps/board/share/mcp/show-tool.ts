@@ -2,12 +2,12 @@ import type { McpServer } from '@modelcontextprotocol/server';
 
 import { z } from 'zod';
 
-import { readConfigFile } from '#share/config-file.ts';
 import { toFlowHref } from '#src/place-href.ts';
 
 import { findThread } from './find-threads.ts';
 import { toThreadLink } from './listed-thread.ts';
 import { LocalBoard } from './local-board.ts';
+import { readNewerConfig } from './read-newer-config.ts';
 import { TeamServer } from './team-server.ts';
 import { toAnswer } from './tool-answer.ts';
 import { BOARD, STATE_ID, THREAD_ID } from './tool-input.ts';
@@ -29,7 +29,7 @@ async function findLink(
   { board: boardName, flowName, stateId, threadId }: z.infer<typeof SHOW_INPUT>,
   localPorts: readonly number[],
 ): Promise<string> {
-  const configFile = await readConfigFile();
+  const configFile = await readNewerConfig();
 
   if (threadId !== undefined) {
     const server = await TeamServer.open(configFile.config);

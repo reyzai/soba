@@ -17,17 +17,17 @@
       "type": "object",
       "properties": {
         "publish": {
-          "default": "soba share",
+          "default": "npx @reyzai/soba share",
           "type": "string",
           "minLength": 1
         },
         "start": {
-          "default": "soba start",
+          "default": "npx @reyzai/soba start",
           "type": "string",
           "minLength": 1
         },
         "texts": {
-          "default": "soba texts",
+          "default": "npx @reyzai/soba texts",
           "type": "string",
           "minLength": 1
         }

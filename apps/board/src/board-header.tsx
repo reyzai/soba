@@ -22,7 +22,6 @@ import { CommentToggle } from './comment-toggle.tsx';
 import { isDesktopApp } from './is-desktop-app.ts';
 import { PeopleFaces } from './people-faces.tsx';
 import { ProjectPathItem } from './project-path-item.tsx';
-import { useProjects } from './projects-context.ts';
 import { SidebarToggle } from './sidebar-toggle.tsx';
 import { ViewControls } from './view-controls.tsx';
 
@@ -39,7 +38,6 @@ interface BoardHeaderProps {
 export function BoardHeader(props: BoardHeaderProps): JSX.Element {
   const { boards, sideBySide, path, state, stateHref } = props;
   const { name: board } = useBoard();
-  const hasProjects = useProjects() !== null;
   const isSideBySide = sideBySide !== null && state !== null;
 
   return (
@@ -64,9 +62,7 @@ export function BoardHeader(props: BoardHeaderProps): JSX.Element {
 
             {board !== undefined && boards.length > 1 && (
               <>
-                <BreadcrumbItem
-                  className={cn('min-w-0', { '@max-4xl/header:min-w-16': hasProjects })}
-                >
+                <BreadcrumbItem className="min-w-0">
                   <BoardSwitch boards={boards} openBoard={board} />
                 </BreadcrumbItem>
 
@@ -96,7 +92,8 @@ export function BoardHeader(props: BoardHeaderProps): JSX.Element {
               </>
             )}
 
-            <BreadcrumbItem className="min-w-0">
+            {/* In a narrow header it gives its room away before the board does, down to 4 rem. */}
+            <BreadcrumbItem className="min-w-0 @max-4xl/header:min-w-16 @max-4xl/header:shrink-100">
               <h1 className="truncate">
                 <BreadcrumbPage className="font-medium">
                   {isSideBySide ? state : path.at(-1)}

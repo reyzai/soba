@@ -1,4 +1,4 @@
-import { CONFIG_FILE } from '@soba/config';
+import { CONFIG_FILE, SOBA_COMMAND } from '@soba/config';
 
 import type { ServerContext } from './team-server.ts';
 
@@ -48,7 +48,7 @@ export async function checkDefaultProject(
 
   if (defaultProject !== project) {
     throw new Error(
-      `${address} is the server of the project "${defaultProject}", and ${CONFIG_FILE} names "${project}". Run this command in the repository of "${defaultProject}". The project "${project}" needs only soba share or soba publish.`,
+      `${address} is the server of the project "${defaultProject}", and ${CONFIG_FILE} names "${project}". Run this command in the repository of "${defaultProject}". The project "${project}" needs only ${SOBA_COMMAND} share or ${SOBA_COMMAND} publish.`,
     );
   }
 }

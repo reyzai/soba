@@ -2,7 +2,7 @@
 name: soba
 description: Works with Soba, the canvas that shows every state of a product's pages from its Storybook stories. Use when the user names Soba, the board or the canvas, asks to set up Soba, to answer or fix the comments on a board, to add a missing state or flow, to check a page by picture in its states, themes or languages, or to share a branch as a board. Not for a general Storybook question.
 license: MIT
-compatibility: Needs macOS, Node 26, Git and Storybook 10. Pictures need Google Chrome. Comments need a Soba server and cloudflared.
+compatibility: Needs macOS, Node 26, Git and Storybook 10. Pictures need Google Chrome. Comments need a Soba server and cloudflared 2026.8.0 or later.
 ---
 
 # Soba

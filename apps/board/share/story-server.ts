@@ -55,9 +55,13 @@ export class StoryServer {
       return;
     }
 
-    const isForPages = findBoardOrigin(`http://${host}`) !== undefined;
+    const boardOrigin = findBoardOrigin(`http://${host}`);
+    const isForPages = boardOrigin !== undefined;
     const [, prefix = '', file = ''] = /^\/(?<prefix>[^/?]*)(?<file>.*)$/u.exec(url) ?? [];
     const folder = this.#storybooks.get(prefix);
+
+    // The Worker of a team sends the same. A website can open an address of this computer in a frame too.
+    response.setHeader('content-security-policy', `frame-ancestors ${boardOrigin ?? "'none'"}`);
 
     if (folder !== undefined && (isForPages || LIST_FILE.test(file))) {
       // An origin that asks for it gets a process of its own, also beside a board of the same site.

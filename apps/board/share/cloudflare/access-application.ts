@@ -1,3 +1,4 @@
+import { SOBA_COMMAND } from '@soba/config';
 import { z } from 'zod';
 
 import { dropFields } from '#share/drop-fields.ts';
@@ -126,7 +127,7 @@ export async function checkGuard(context: ServerContext): Promise<void> {
 
   if ((await findApplication(context)) === undefined) {
     throw new Error(
-      `No Access application guards ${host} and ${pagesHost}, so they stay closed. Run soba setup.`,
+      `No Access application guards ${host} and ${pagesHost}, so they stay closed. Run ${SOBA_COMMAND} setup.`,
     );
   }
 

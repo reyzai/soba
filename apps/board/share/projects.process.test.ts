@@ -159,7 +159,7 @@ describe('refuses', () => {
 
     expect(code).toBe(1);
     expect(output).toContain('Another repository publishes this project.');
-    expect(output).toContain('soba link');
+    expect(output).toContain('npx @reyzai/soba link');
     expect(output).not.toContain(PASSWORD);
   });
 
@@ -202,9 +202,8 @@ describe('refuses', () => {
     const server = createServer(requestListener);
     const address = `http://localhost:${await listenOnFreePort(server)}`;
 
-    await workspace.signIn(address, stack.edge.personToken);
-
-    const { code, output } = await workspace.run(['--server', address, 'press=./stories']);
+    const args = ['--server', address, '--board', 'branch:main', 'press=./stories'];
+    const { code, output } = await workspace.run(args, SERVICE_TOKEN);
 
     expect(code).toBe(1);
     expect(output).toContain('runs an older Soba, which knows no projects');

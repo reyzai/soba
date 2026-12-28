@@ -4,7 +4,7 @@
 
 Node runs it as TypeScript. In the package `@reyzai/soba` they are built, and `soba.ts` starts each one: `soba start`,
 `soba share`, `soba publish`, `soba delete`, `soba texts`, `soba link`, `soba check-flows`, `soba mcp`, `soba setup` and
-`soba deploy`. `commands.ts` holds the options of each one, and its help comes from there. An unknown option stops a
+`soba deploy`. A person runs each as `npx @reyzai/soba <command>`, because `soba` on npm belongs to somebody else. `commands.ts` holds the options of each one, and its help comes from there. An unknown option stops a
 command before it does anything.
 
 ## The board on this computer
@@ -12,7 +12,8 @@ command before it does anything.
 `bun run start`, at the root of the repo, runs `start.ts`. It serves the built client from `dist/client` and builds the
 Storybooks of `soba.config.json`, now and after each change. The stream at `/builds` tells an open board about a
 build. The server answers this computer alone, and only for `localhost` and `pages.localhost`. A page of somebody
-else can point its own name at this computer, and gets a 403.
+else can point its own name at this computer, and gets a 403. Like the Worker, it lets no website show the board in a frame, and
+only the board show a page.
 
 ## Share a branch
 
@@ -154,6 +155,8 @@ relative folder on the path, can take `node` from the project. So the plugin of 
 | `resolve_comment` | Resolves a thread |
 
 - It takes `soba.config.json` and the git branch from the folder of `--cwd`, or from the one where the agent starts it.
+- It can be older than the package of the project, because the Mac app starts the one of its own version. So it goes on without
+  a setting that it does not know, and names it in its log. Each other command refuses the file.
 - It reads the states from the board on this computer. It looks at the ports 6013 to 6022 for the one that `bun run start`
   runs with this `soba.config.json`, because each worktree can run its own. The variable `SOBA_PORT` names another port.
 - A Storybook that is not built stands in `missingStorybooks` of an answer. The others still show.
@@ -191,6 +194,23 @@ A run that publishes nothing ends with the exit code 1 and one line that tells w
 
 - A person runs `cloudflared access login https://<host>` once per session of Cloudflare Access.
 - CI sets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` to a service token of Access.
+
+The address can come from the `soba.config.json` of a stranger, so `access.ts` proves the server before it sends a sign-in:
+
+| Check | What it stops |
+| --- | --- |
+| Access signs an answer for the host of the board and for the one of the pages, each with its own name in it | A host without Access, and one that shows the answer of another host |
+| Both hosts have the same application | A strange host for the pages |
+| The token of a person names this application and this team | A host with an Access application of a stranger, who can choose its audience |
+
+A service token names no team. So it goes to each host that passes the first two checks, also to one of another team. No
+variable names the expected team, because it would protect little: who can change the address in a run that has the secret
+can also change the command or the workflow there, and read the secret.
+
+`http:` is only for this computer, and the check of the settings and of `--server` refuses it for another host. No request
+with a credential follows a redirect, because `fetch` would send the headers of Access to the next host too.
+
+A server on this computer, with `http:`, has no Access in front. It gets only a token that it signed itself.
 
 ## Builds
 

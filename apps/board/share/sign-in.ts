@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 
 import { openAccessSession } from './access.ts';
+import { MissingSignInError } from './missing-sign-in-error.ts';
 import { toProgramEnvironment } from './program-environment.ts';
 
 async function openLogin(address: string): Promise<void> {
@@ -22,7 +23,12 @@ async function openLogin(address: string): Promise<void> {
 export async function signIn(address: string): Promise<void> {
   try {
     await openAccessSession(address);
-  } catch {
+  } catch (error) {
+    // The login page of a server that Access does not prove could be one of a stranger.
+    if (!(error instanceof MissingSignInError)) {
+      throw error;
+    }
+
     await openLogin(address);
     await openAccessSession(address);
   }

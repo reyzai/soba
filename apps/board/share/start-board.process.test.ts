@@ -112,6 +112,23 @@ it('answers no page of another name that leads to this computer', async () => {
   expect(statusCode).toBe(FORBIDDEN);
 });
 
+it('lets the board alone show a page in a frame, and no page show the board', async () => {
+  const command = await workspace.startBoard(['web']);
+  const port = await readPort(command);
+
+  await waitForPage(port, 'web, first');
+
+  const [board, file, page] = await Promise.all([
+    request(port, '/'),
+    request(port, '/index.html'),
+    request(port, '/web/iframe.html', { hostname: PAGES }),
+  ]);
+
+  expect(board.headers['content-security-policy']).toBe("frame-ancestors 'none'");
+  expect(file.headers['content-security-policy']).toBe("frame-ancestors 'none'");
+  expect(page.headers['content-security-policy']).toBe(`frame-ancestors http://localhost:${port}`);
+});
+
 it('builds again after a change, and tells the open board', async () => {
   const command = await workspace.startBoard(['web']);
   const port = await readPort(command);

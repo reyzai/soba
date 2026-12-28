@@ -5,9 +5,15 @@ import { startTransition, useEffect, useRef, useState } from 'react';
 
 import { isDesktopApp } from './is-desktop-app.ts';
 import { watchLayers } from './layers.ts';
+import { closeCommentList, useIsCommentListOpen } from './open-comment-list.ts';
 import { SidebarResizer } from './sidebar-resizer.tsx';
 import { SidebarToggle } from './sidebar-toggle.tsx';
-import { saveSidebarWidth, showSidebarWidth, useSidebarWidth } from './sidebar-width.ts';
+import {
+  saveSidebarWidth,
+  showSidebarWidth,
+  useMaxSidebarWidth,
+  useSidebarWidth,
+} from './sidebar-width.ts';
 import { SkipButton } from './skip-button.tsx';
 
 // Each start is a new object, because a second start turns the sidebar round and has an end of its own.
@@ -27,7 +33,13 @@ export function BoardLayout({ children, onSkip }: BoardLayoutProps): JSX.Element
   const draggedWidth = useRef<number>(null);
   const [isOpen, setIsOpen] = useState(true);
   const [motion, setMotion] = useState<SidebarMotion>();
-  const width = useSidebarWidth();
+  const chosenWidth = useSidebarWidth();
+  const maxWidth = useMaxSidebarWidth(useIsCommentListOpen());
+  const [lastMaxWidth, setLastMaxWidth] = useState(maxWidth);
+  const hasRoom = maxWidth > 0;
+  const isShown = isOpen && hasRoom;
+  // A sidebar without room keeps its width while it moves away.
+  const width = hasRoom ? Math.min(chosenWidth, maxWidth) : chosenWidth;
 
   useEffect(watchLayers, []);
 
@@ -58,6 +70,15 @@ export function BoardLayout({ children, onSkip }: BoardLayoutProps): JSX.Element
     setMotion(isReduced ? undefined : { kind: 'animation' });
   }
 
+  // The list of the comments takes room of the sidebar, or gives it back.
+  if (maxWidth !== lastMaxWidth) {
+    setLastMaxWidth(maxWidth);
+
+    if (isOpen && Math.min(chosenWidth, maxWidth) !== Math.min(chosenWidth, lastMaxWidth)) {
+      startAnimation();
+    }
+  }
+
   function saveDraggedWidth(): void {
     if (draggedWidth.current !== null) {
       saveSidebarWidth(draggedWidth.current);
@@ -68,6 +89,11 @@ export function BoardLayout({ children, onSkip }: BoardLayoutProps): JSX.Element
   function changeOpen(willOpen: boolean): void {
     // A closed sidebar has no edge, so a drag of it ends here.
     saveDraggedWidth();
+
+    if (willOpen && !hasRoom) {
+      closeCommentList();
+    }
+
     setIsOpen(willOpen);
     startAnimation();
   }
@@ -77,7 +103,7 @@ export function BoardLayout({ children, onSkip }: BoardLayoutProps): JSX.Element
       className="h-svh overflow-clip"
       data-sidebar-motion={motion?.kind}
       onOpenChange={changeOpen}
-      open={isOpen}
+      open={isShown}
       ref={wrapper}
       style={{ '--sidebar-width': `${width}px` }}
     >
@@ -90,8 +116,9 @@ export function BoardLayout({ children, onSkip }: BoardLayoutProps): JSX.Element
         </div>
       )}
 
-      {isOpen && (
+      {isShown && (
         <SidebarResizer
+          maxWidth={maxWidth}
           onDrag={(newWidth) => {
             if (newWidth !== (draggedWidth.current ?? width)) {
               draggedWidth.current = newWidth;

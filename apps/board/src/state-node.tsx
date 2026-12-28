@@ -39,8 +39,6 @@ interface StateNodeData extends Record<string, unknown>, Omit<CardHeaderProps, '
   // The keyboard places the next comment or finds the next text on this page.
   readonly isCoverTarget: boolean;
   readonly isFullView: boolean;
-  // The cards of a flow come from several screens, so each one says which.
-  readonly isInFlow: boolean;
   // The picked card has handles that change the size of its page.
   readonly isResizable: boolean;
   // The board holds only so many pages, so this one waits for its turn.
@@ -88,7 +86,7 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
 
   const board = useBoard();
   const { hasComments } = board;
-  const { name, screen, view } = card;
+  const { name, view } = card;
   const page = { canvas: canvasName, card: name, viewport: board.view.viewport.name };
   const { error = null, pressError = null } = result ?? {};
   const isLive = result !== undefined;
@@ -129,17 +127,12 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
       <CardHeader
         card={card}
         href={href}
+        isInFlow={isInFlow}
         isInPresentation={isInPresentation}
         onSideBySide={onSideBySide}
         onFullView={onFullView}
         onPresentationChange={onPresentationChange}
       >
-        {isInFlow && (
-          <span className="max-w-fit min-w-0 flex-1 basis-0 truncate text-sm text-muted-foreground">
-            {screen}
-          </span>
-        )}
-
         {/* The card still shows the page as it was before the last change. */}
         {isWaiting && isOld && <Spinner className="size-3.5 shrink-0 text-muted-foreground" />}
         <CardChangeBadge card={card} />

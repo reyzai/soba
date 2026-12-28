@@ -16,6 +16,8 @@ export interface CardHeaderProps {
   readonly card: CanvasCard;
   // What stands beside the name.
   readonly children: ReactNode;
+  // The cards of a flow come from several screens, so each one says which.
+  readonly isInFlow: boolean;
   // The link to the card on the board. Side by side, no card has one.
   readonly href: string | undefined;
   readonly isInPresentation: boolean;
@@ -27,10 +29,9 @@ export interface CardHeaderProps {
 // The name of a card, and what a person does with it. It keeps its size on the screen, and it ends where
 // its card ends.
 export function CardHeader(props: CardHeaderProps): JSX.Element {
-  const { card, children, href, isInPresentation, onSideBySide, onFullView, onPresentationChange } =
-    props;
-
-  const { id, label, name, url } = card;
+  const { card, children, href, isInFlow, isInPresentation } = props;
+  const { onSideBySide, onFullView, onPresentationChange } = props;
+  const { id, label, name, screen, url } = card;
   const { changes } = useBoard();
 
   return (
@@ -41,7 +42,10 @@ export function CardHeader(props: CardHeaderProps): JSX.Element {
         width: 'calc(100% * var(--label-zoom))',
       }}
     >
-      <h2 className="min-w-0 truncate text-sm font-medium">
+      <h2
+        className="min-w-0 truncate text-sm font-medium"
+        title={isInFlow ? `${screen} / ${label}` : undefined}
+      >
         {href === undefined ? (
           label
         ) : (
@@ -61,6 +65,13 @@ export function CardHeader(props: CardHeaderProps): JSX.Element {
         <span className="flex shrink-0 text-muted-foreground">
           <BoardIcon symbol="play" />
           <span className="sr-only">In the presentation</span>
+        </span>
+      )}
+
+      {/* A few letters of the screen say nothing. Without room for more, it wraps to a line that nobody sees. */}
+      {isInFlow && (
+        <span className="flex h-5 max-w-max min-w-0 flex-1 basis-0 flex-wrap overflow-hidden text-sm text-muted-foreground before:h-5 before:w-0">
+          <span className="max-w-max grow basis-24 truncate">{screen}</span>
         </span>
       )}
 

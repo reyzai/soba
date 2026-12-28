@@ -14,6 +14,9 @@ const MISSING_MARK: &str = "SOBA-MISSING:";
 const INTERNET: &str = "internet";
 const MCP_SERVERS: &str = "mcp servers";
 
+/// The answer of an agent that wrote only the mark. The server takes no empty comment.
+const NO_WORDS: &str = "I could not finish this.";
+
 /// The comments of other people never stand in the prompt. An agent takes a prompt for words of the person, also when
 /// it decides whether an action is safe.
 pub fn write_prompt(comment: &str, thread: &Path, access: Access) -> String {
@@ -73,8 +76,10 @@ pub fn read_answer(text: &str, checkout: &Path, home: &Path) -> Answer {
     let mut lines = Vec::new();
 
     for line in text.trim().lines() {
-        if let Some((_, name)) = line.split_once(MISSING_MARK) {
+        if let Some((words, name)) = line.split_once(MISSING_MARK) {
             missing = missing.or_else(|| read_access(name));
+            // An agent can make the mark bold.
+            lines.push(words.trim_end_matches([' ', '*', '`']));
         } else {
             lines.push(line);
         }
@@ -85,8 +90,13 @@ pub fn read_answer(text: &str, checkout: &Path, home: &Path) -> Answer {
         .replace(&format!("{}/", checkout.display()), "")
         .replace(&home.display().to_string(), "~");
 
+    let text = match text.trim() {
+        "" => NO_WORDS,
+        text => text,
+    };
+
     Answer {
-        text: cut(text.trim()),
+        text: cut(text),
         missing,
     }
 }
@@ -176,7 +186,26 @@ mod tests {
                 Some(AgentAccess::McpServers)
             )
         );
+        assert_eq!(
+            read("The package is not there. **SOBA-MISSING: internet**"),
+            (
+                "The package is not there.".to_owned(),
+                Some(AgentAccess::Internet)
+            )
+        );
         assert_eq!(read("Done."), ("Done.".to_owned(), None));
+    }
+
+    /// The server takes no empty comment.
+    #[test]
+    fn says_something_for_an_agent_that_wrote_only_the_mark() {
+        assert_eq!(
+            read("SOBA-MISSING: internet"),
+            (
+                "I could not finish this.".to_owned(),
+                Some(AgentAccess::Internet)
+            )
+        );
     }
 
     #[test]

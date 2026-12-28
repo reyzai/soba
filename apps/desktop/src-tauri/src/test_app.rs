@@ -18,6 +18,7 @@ use crate::agent_program::Programs;
 use crate::agents::Agents;
 use crate::navigation::BoardPages;
 use crate::server::Server;
+use crate::server_list::Servers;
 use crate::sheet::{Answer, Sheet};
 use crate::start_page::{CurrentStart, Start};
 use crate::switch_rows::Switch;
@@ -217,6 +218,29 @@ impl SheetAnswers {
 impl TestApp {
     pub fn start(servers: &[&Server]) -> Self {
         Self::start_with(&json!(servers), &json!({}))
+    }
+
+    /// Starts with a team, and with a board of this Mac at a port. It also gives the server of that board.
+    pub fn start_at_this_mac(team: &Server, port: u16) -> (Self, Server) {
+        let section = json!({
+            "thisMac": {
+                "address": format!("http://127.0.0.1:{port}"),
+                "name": "This Mac",
+                "startCommand": "bun run start",
+            },
+        });
+
+        let app = Self::start_with(&json!([team]), &section);
+
+        let this_mac = app
+            .handle()
+            .state::<Servers>()
+            .list()
+            .into_iter()
+            .find(Server::is_this_mac)
+            .expect("has the board of this Mac");
+
+        (app, this_mac)
     }
 
     /// Starts with the text of the file of the servers, and with the section `plugins.boards`.

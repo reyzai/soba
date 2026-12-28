@@ -47,10 +47,12 @@ const ANSWER_OF_AGENT: Author = { ...ALICE, agentName: 'Claude Code', isAgent: t
 function toRun(run: Partial<AgentRun>): AgentRun {
   return {
     agent: 'claudeCode',
+    answer: null,
     board: BOARD,
     branch: null,
     fault: null,
     folder: null,
+    hasChanges: false,
     id: 'run-1',
     missing: null,
     status: 'working',

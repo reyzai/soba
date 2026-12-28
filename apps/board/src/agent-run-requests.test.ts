@@ -25,10 +25,12 @@ const THREAD: RunThread = {
 
 const RUN: AgentRun = {
   agent: 'codex',
+  answer: null,
   board: 'branch:main',
   branch: null,
   fault: null,
   folder: null,
+  hasChanges: false,
   id: 'run-1',
   missing: null,
   status: 'working',

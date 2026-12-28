@@ -1,5 +1,6 @@
 //! The answer of an agent, as a comment in the thread of the mention. The app sends it in the name of the person.
 
+use reqwest::StatusCode;
 use reqwest::header::CONTENT_TYPE;
 use serde_json::json;
 use tauri::{AppHandle, Runtime, Url};
@@ -10,6 +11,14 @@ use crate::credentials;
 use crate::server::Server;
 use crate::server_check::build_client;
 
+/// The refusals that say nothing about the answer itself.
+const LATER: [StatusCode; 4] = [
+    StatusCode::UNAUTHORIZED,
+    StatusCode::FORBIDDEN,
+    StatusCode::REQUEST_TIMEOUT,
+    StatusCode::TOO_MANY_REQUESTS,
+];
+
 pub struct ThreadAnswer<'run> {
     pub board: &'run str,
     pub thread_id: u32,
@@ -19,14 +28,41 @@ pub struct ThreadAnswer<'run> {
     pub text: &'run str,
 }
 
+/// Why no comment is there.
+#[derive(Debug)]
+pub enum SendError {
+    /// A later try can work, such as after the next sign-in.
+    Failed(String),
+    /// The server will not take this answer, such as for a thread that is full or gone.
+    Refused(StatusCode),
+}
+
 /// # Errors
 ///
-/// Fails when no comment is there: the server did not answer, or it refused.
+/// Fails when no comment is there.
 pub async fn send<R: Runtime>(
     app: &AppHandle<R>,
     server: &Server,
     answer: &ThreadAnswer<'_>,
-) -> Result<(), String> {
+) -> Result<(), SendError> {
+    let status = post(app, server, answer).await.map_err(SendError::Failed)?;
+
+    if status.is_success() {
+        Ok(())
+    } else if status.is_client_error() && !LATER.contains(&status) {
+        Err(SendError::Refused(status))
+    } else {
+        Err(SendError::Failed(format!(
+            "the server answered with {status}"
+        )))
+    }
+}
+
+async fn post<R: Runtime>(
+    app: &AppHandle<R>,
+    server: &Server,
+    answer: &ThreadAnswer<'_>,
+) -> Result<StatusCode, String> {
     let session = credentials::read(app, server)
         .await
         .map_err(|error| format!("{error:?}"))?;
@@ -55,17 +91,11 @@ pub async fn send<R: Runtime>(
         request = request.header("cf-access-token", token);
     }
 
-    let status = request
+    request
         .send()
         .await
-        .map_err(|error| error.to_string())?
-        .status();
-
-    if status.is_success() {
-        Ok(())
-    } else {
-        Err(format!("the server answered with {status}"))
-    }
+        .map(|answer| answer.status())
+        .map_err(|error| error.to_string())
 }
 
 /// The name of a board can hold a slash, and it stays one part of the path.

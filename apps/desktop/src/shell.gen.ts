@@ -30,7 +30,7 @@ isTooOld: boolean, };
 
 export type RunStatus = "branchMoved" | "busy" | "failed" | "interrupted" | "limited" | "nestedRepository" | "queued" | "starting" | "stopped" | "working";
 
-export type RunFault = "error" | "limit" | "noBranch" | "noFolder" | "notAllowed" | "signedOut";
+export type RunFault = "answerRefused" | "error" | "limit" | "noBranch" | "noFolder" | "notAllowed" | "signedOut";
 
 export type AgentAccess = "internet" | "mcpServers";
 
@@ -50,7 +50,15 @@ folder: string | null,
 /**
  * The time as ISO 8601.
  */
-until: string | null, };
+until: string | null, 
+/**
+ * Whether the files of the checkout changed during the work. After a stop, it comes when the agent is gone.
+ */
+hasChanges: boolean, 
+/**
+ * The words that the server refused. No other fault has them.
+ */
+answer: string | null, };
 
 export type RunAction = "continue" | "start" | "stop";
 

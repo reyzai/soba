@@ -362,7 +362,8 @@ A mention of `@udon`, `@claude` or `@codex` starts that agent on the Mac of the 
 3. The app finds the folder, waits for its turn there and starts the program. Each board of that server gets the list of the runs
    after each change.
 4. The app posts the last message of the agent as a comment, with the sign-in of the person. The same request ID makes no second
-   comment, so **Try Again** only sends the answer again when it did not arrive.
+   comment, so **Try Again** only sends the answer again when it did not arrive. When the server refuses the answer, such as for a
+   full thread, the person can copy it.
 
 | File | What it does |
 | --- | --- |
@@ -377,7 +378,11 @@ A mention of `@udon`, `@claude` or `@codex` starts that agent on the Mac of the 
 **The folder.** On the board of this Mac, it is the repository of the project that runs. For a server, it is the worktree that has
 the branch of the board. No folder with that branch is a fault, and the app makes no worktree. A project gets a folder only from the
 person: the app offers the project that runs here when its `soba.config.json` names the server and the project, else it asks. The
-question names the top of the repository, because the agent gets all of it.
+question names the top of the repository, because the agent gets all of it. After a wait, the app looks again whether the folder still
+has the branch.
+
+All boards of this Mac have one server, and each folder numbers its threads from 1. So a run on this Mac keeps the folder that
+`settings-folder.json` named at its start. While the server shows another folder, its board gets no such run, and no answer goes out.
 
 **The limits.** The app gives each agent these options, and starts none that does not know them. The pane then says that it needs an
 update.
@@ -403,15 +408,16 @@ update.
   that makes a repository. An editor that has the folder open can be faster than the warning.
 
 **The conversation.** A second mention in a thread goes on with the conversation of the first. Else Claude Code makes a copy of the
-newest session that is open in exactly this folder. The app waits while one is busy. After **Start Now**, a busy one gives no copy. Udon
+newest session that is open in exactly this folder. **Continue** sends the comment again when the run stopped before its agent began. The app waits while one is busy. After **Start Now**, a busy one gives no copy. Udon
 and Codex do not tell which sessions are open.
 
 **The data.** The other comments of the thread go into a file in a new folder that only the person can read, and the prompt calls them
 data. `agent-projects.json` and `agent-runs.json` in the folder of the app hold the folders, the switches and the last runs. Both lose
-the entries of a server that the person removes. An answer has 4,000 characters at most, and the folders of the Mac are not in it.
+the entries of a server that the person removes. A sign-out stops the runs of the server and deletes them with their conversations,
+because the next person there can be another one. The folders stay. An answer has 4,000 characters at most, and the folders of the Mac are not in it.
 
 The Mac stays awake during a run, but a closed lid still lets it sleep. A quit stops each run, and the thread then offers
-**Continue**. After a crash of the app, the program of an agent can go on until it ends by itself.
+**Continue**. It speaks of changes only when the files of the folder differ from the ones before the run. After a crash of the app, the program of an agent can go on until it ends by itself.
 
 ### The menu bar
 

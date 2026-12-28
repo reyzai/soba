@@ -20,8 +20,8 @@ use tokio::time::sleep;
 use uuid::Uuid;
 
 use super::{
-    AgentRuns, Conversation, Mention, RunFault, RunProject, RunStatus, RunThread, SavedRun, Start,
-    WaitingAnswer, finish, save, update, warn,
+    AgentRuns, BoardHost, Conversation, Mention, RunFault, RunProject, RunStatus, RunThread,
+    SavedRun, Start, Traces, WaitingAnswer, finish, save, tell_traces, update,
 };
 use crate::agent_access::{self, ProjectKey};
 use crate::agent_run::claude_code::{self, OpenSession};
@@ -29,7 +29,7 @@ use crate::agent_run::{self, News, RunEnd, Session, THREAD_FILE, Task};
 use crate::agents::{Agent, Agents};
 use crate::checkout::{self, Checkout};
 use crate::server::Server;
-use crate::thread_answer::{self, ThreadAnswer};
+use crate::thread_answer::{self, SendError, ThreadAnswer};
 use crate::{mention, project_folder};
 
 /// How often a run that waits looks at the open sessions of the person.
@@ -116,6 +116,11 @@ impl<R: Runtime> Run<R> {
         {
             run.update(|saved| {
                 saved.set_status(RunStatus::Failed);
+
+                if fault == RunFault::AnswerRefused {
+                    saved.run.answer = saved.answer.as_ref().map(|answer| answer.text.clone());
+                }
+
                 saved.run.fault = Some(fault);
                 saved.run.branch = branch;
                 saved.run.until = until.and_then(write_time);
@@ -163,14 +168,11 @@ impl<R: Runtime> Run<R> {
             return Ok(Checkout::open(folder).await?);
         }
 
-        let board = &saved.mention.thread.board;
+        let board = &saved.run.board;
 
         checkout::find_checkout(folder, board)
             .await?
-            .ok_or_else(|| Failure {
-                branch: checkout::read_branch(board).map(str::to_owned),
-                ..RunFault::NoBranch.into()
-            })
+            .ok_or_else(|| write_no_branch(board))
     }
 
     /// Puts the answer in the thread. A run that ended well then leaves the list.
@@ -183,12 +185,26 @@ impl<R: Runtime> Run<R> {
             text: &answer.text,
         };
 
+        // Another folder of this Mac can have a thread of the same number.
+        if BoardHost::read(&self.app, &self.server).await.as_ref() != Some(&saved.host) {
+            log::warn!("The board of an answer is not open on this Mac");
+
+            return Err(RunFault::Error.into());
+        }
+
         thread_answer::send(&self.app, &self.server, &comment)
             .await
-            .map_err(|error| {
-                log::error!("The answer of an agent did not reach its thread: {error}");
+            .map_err(|error| match error {
+                SendError::Failed(reason) => {
+                    log::error!("The answer of an agent did not reach its thread: {reason}");
 
-                RunFault::Error
+                    RunFault::Error
+                }
+                SendError::Refused(status) => {
+                    log::error!("The server refused the answer of an agent with {status}");
+
+                    RunFault::AnswerRefused
+                }
             })?;
 
         if !answer.has_moved_branch && answer.missing.is_none() {
@@ -229,7 +245,10 @@ impl<R: Runtime> Desk<R> {
         }
 
         let refs = self.checkout.read_refs().await?;
+        let changed_files = self.checkout.read_changed_files().await?;
         let repositories = self.checkout.read_nested_repositories().await?;
+
+        self.check_branch().await?;
 
         self.run
             .update(|saved| saved.set_status(RunStatus::Working));
@@ -247,14 +266,25 @@ impl<R: Runtime> Desk<R> {
                 .await;
 
             // The agent is gone, so it changes nothing after this. The person can have stopped it.
-            match desk.checkout.read_nested_repositories().await {
-                Ok(now) => {
-                    if let Some(folder) = now.find_change(&repositories) {
-                        warn(&desk.run.app, &desk.run.start, &folder);
-                    }
-                }
-                Err(error) => log::error!("The app did not look for repositories: {error}"),
-            }
+            let traces = Traces {
+                has_changes: desk
+                    .checkout
+                    .read_changed_files()
+                    .await
+                    .inspect_err(|error| log::error!("The app did not look for changes: {error}"))
+                    .is_ok_and(|now| now != changed_files),
+                repository: desk
+                    .checkout
+                    .read_nested_repositories()
+                    .await
+                    .inspect_err(|error| {
+                        log::error!("The app did not look for repositories: {error}");
+                    })
+                    .ok()
+                    .and_then(|now| now.find_change(&repositories)),
+            };
+
+            tell_traces(&desk.run.app, &desk.run.start, &traces);
 
             drop(turn);
 
@@ -284,6 +314,18 @@ impl<R: Runtime> Desk<R> {
                 ..fault.into()
             }),
             None => Err(RunFault::Error.into()),
+        }
+    }
+
+    /// The person can switch the branch of the folder while a run waits.
+    async fn check_branch(&self) -> Result<(), Failure> {
+        let folder = &self.checkout.folder;
+        let now = self.run.find_checkout(&self.saved, folder).await?;
+
+        if now.folder == *folder {
+            Ok(())
+        } else {
+            Err(write_no_branch(&self.saved.run.board))
         }
     }
 
@@ -370,7 +412,12 @@ impl<R: Runtime> Desk<R> {
         let hosts = self.checkout.list_remote_hosts().await?;
         let folder = write_thread(thread)?;
 
-        let prompt = if self.run.start.attempt.goes_on && matches!(session, Session::Earlier(_)) {
+        // An earlier conversation of the thread can lack this mention, when the run stopped before its agent began.
+        let goes_on = self.run.start.attempt.goes_on
+            && self.saved.has_conversation
+            && matches!(session, Session::Earlier(_));
+
+        let prompt = if goes_on {
             mention::write_next_prompt(access)
         } else {
             mention::write_prompt(comment, &folder.path().join(THREAD_FILE), access)
@@ -418,6 +465,13 @@ impl<R: Runtime> Desk<R> {
         let runs = self.run.app.state::<AgentRuns>();
         let mut state = runs.lock();
 
+        // After a stop, the person can have signed out.
+        let Some(saved) = state.find(&self.run.start) else {
+            return;
+        };
+
+        saved.has_conversation = true;
+
         state.keep_conversation(Conversation {
             place: self.saved.place(),
             folder: self.checkout.folder.clone(),
@@ -426,6 +480,13 @@ impl<R: Runtime> Desk<R> {
 
         save(&self.run.app, &state);
         drop(state);
+    }
+}
+
+fn write_no_branch(board: &str) -> Failure {
+    Failure {
+        branch: checkout::read_branch(board).map(str::to_owned),
+        ..RunFault::NoBranch.into()
     }
 }
 

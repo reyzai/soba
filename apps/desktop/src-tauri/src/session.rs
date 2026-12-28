@@ -6,7 +6,7 @@ use crate::open_error::OpenError;
 use crate::server::Server;
 use crate::sign_in::RunningSignIn;
 use crate::start_page::{self, Start};
-use crate::{credentials, opening, sign_in, window};
+use crate::{agent_runs, credentials, opening, sign_in, window};
 
 /// Starts another session for the open board, and leaves the board as it is. The browser opens only when the
 /// person says yes to the question.
@@ -37,7 +37,7 @@ pub async fn renew<R: Runtime>(
     }
 }
 
-/// Forgets the person on this Mac and closes the board. The browser keeps its own session, and a token that
+/// Forgets the person on this Mac, with the runs of their agents, and closes the board. The browser keeps its own session, and a token that
 /// somebody copied works until it ends.
 ///
 /// A page can call it with no press of the person. So it leaves a start page that is open as it is, with its
@@ -52,6 +52,7 @@ pub async fn end<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Resu
     }
 
     credentials::delete(app, server).await?;
+    agent_runs::forget_person(app, server.id);
 
     // The app ends with its last window, so the board closes after the start page is there.
     if window::find_start(app).is_none() {

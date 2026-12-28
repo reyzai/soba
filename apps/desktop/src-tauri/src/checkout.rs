@@ -7,6 +7,7 @@ use std::io::{self, Read};
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
 use tauri::Url;
@@ -34,6 +35,13 @@ pub struct Checkout {
 /// does the person in another folder.
 #[derive(PartialEq, Eq)]
 pub struct Refs(Vec<String>);
+
+/// The files that differ from the last commit, as they were at one moment.
+#[derive(PartialEq, Eq)]
+pub struct ChangedFiles(Vec<(String, Option<FileStamp>)>);
+
+/// The time and the size, which tell a second change of a file.
+type FileStamp = (Option<SystemTime>, u64);
 
 /// The Git repositories inside of a folder, each with the files of it that can start a program.
 #[derive(Default)]
@@ -173,6 +181,45 @@ impl Checkout {
         spawn_blocking(move || NestedRepositories::read(&folder))
             .await
             .map_err(io::Error::other)
+    }
+
+    /// The files that Git ignores are not in it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when Git does not read the folder.
+    pub async fn read_changed_files(&self) -> io::Result<ChangedFiles> {
+        let list = run_git(
+            &self.folder,
+            &[
+                "--no-optional-locks",
+                // Git would start a program for each of these two, and an agent can write the settings of a submodule.
+                "-c",
+                "core.fsmonitor=false",
+                "status",
+                "--ignore-submodules=all",
+                "--no-renames",
+                "--porcelain",
+                "--untracked-files=all",
+                "-z",
+            ],
+        )
+        .await?;
+
+        let files = list
+            .split_terminator('\0')
+            .map(|line| {
+                // Two letters for the status stand before the path.
+                let stamp = line
+                    .get(3..)
+                    .and_then(|path| self.folder.join(path).symlink_metadata().ok())
+                    .map(|file| (file.modified().ok(), file.len()));
+
+                (line.to_owned(), stamp)
+            })
+            .collect();
+
+        Ok(ChangedFiles(files))
     }
 
     /// # Errors

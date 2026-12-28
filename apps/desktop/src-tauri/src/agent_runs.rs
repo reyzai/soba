@@ -15,10 +15,10 @@ use tokio::sync::{Mutex as FolderLock, Notify};
 use tokio::time::timeout;
 use uuid::Uuid;
 
-use crate::agent_run::{self, EXIT_LIMIT};
+use crate::agent_run::EXIT_LIMIT;
 use crate::agents::{Agent, Agents};
 use crate::server::{self, Server};
-use crate::{agent_access, press, window};
+use crate::{agent_access, press, project_folder, window};
 
 use work::Batch;
 
@@ -71,6 +71,8 @@ pub enum RunStatus {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum RunFault {
+    /// The server will never take the answer. `answer` holds it for the person.
+    AnswerRefused,
     Error,
     /// The limit of the account. `until` says when it ends, if the agent tells it.
     Limit,
@@ -123,6 +125,10 @@ pub struct AgentRun {
     pub folder: Option<String>,
     /// The time as ISO 8601.
     pub until: Option<String>,
+    /// Whether the files of the checkout changed during the work. After a stop, it comes when the agent is gone.
+    pub has_changes: bool,
+    /// The words that the server refused. No other fault has them.
+    pub answer: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -205,6 +211,35 @@ struct Attempt {
     goes_on: bool,
 }
 
+/// What serves a board. All boards of this Mac have one server, and each folder numbers its threads from 1.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BoardHost {
+    server: Uuid,
+    /// The folder that the server of this Mac shows. Another server has none.
+    served_folder: Option<PathBuf>,
+}
+
+impl BoardHost {
+    /// Asks the server of this Mac for its folder, or gives nothing when it does not answer.
+    async fn read<R: Runtime>(app: &AppHandle<R>, server: &Server) -> Option<Self> {
+        let served_folder = if server.is_this_mac() {
+            let folder = project_folder::read_served_folder(server).await?;
+
+            app.state::<AgentRuns>().lock().served_folder = Some(folder.clone());
+
+            Some(folder)
+        } else {
+            None
+        };
+
+        Some(Self {
+            server: server.id,
+            served_folder,
+        })
+    }
+}
+
 /// What the person wrote, and where.
 #[derive(Clone, Serialize, Deserialize)]
 struct Mention {
@@ -217,7 +252,9 @@ struct Mention {
 #[serde(rename_all = "camelCase")]
 struct SavedRun {
     run: AgentRun,
-    server: Uuid,
+    host: BoardHost,
+    /// Whether the agent has a conversation with this mention in it.
+    has_conversation: bool,
     mention: Mention,
     answer: Option<WaitingAnswer>,
     #[serde(skip)]
@@ -225,7 +262,7 @@ struct SavedRun {
 }
 
 impl SavedRun {
-    fn new(server: Uuid, agent: Agent, mention: Mention) -> Self {
+    fn new(agent: Agent, host: BoardHost, mention: Mention) -> Self {
         Self {
             run: AgentRun {
                 id: Uuid::new_v4(),
@@ -239,8 +276,11 @@ impl SavedRun {
                 missing: None,
                 folder: None,
                 until: None,
+                has_changes: false,
+                answer: None,
             },
-            server,
+            host,
+            has_conversation: false,
             mention,
             answer: None,
             attempt: None,
@@ -249,7 +289,7 @@ impl SavedRun {
 
     fn place(&self) -> Place {
         Place {
-            server: self.server,
+            host: self.host.clone(),
             board: self.run.board.clone(),
             thread_id: self.run.thread_id,
             agent: self.run.agent,
@@ -309,6 +349,7 @@ impl SavedRun {
             branch: None,
             missing: None,
             until: None,
+            answer: None,
             ..self.run.clone()
         };
     }
@@ -318,7 +359,7 @@ impl SavedRun {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Place {
-    server: Uuid,
+    host: BoardHost,
     board: String,
     thread_id: u32,
     agent: Agent,
@@ -334,6 +375,13 @@ struct Conversation {
     id: String,
 }
 
+/// What a run left in the folder.
+struct Traces {
+    has_changes: bool,
+    /// A Git repository that is new or has other settings.
+    repository: Option<PathBuf>,
+}
+
 /// One start of one run.
 #[derive(Clone)]
 struct Start {
@@ -346,6 +394,8 @@ struct State {
     claims: Vec<Claim>,
     runs: Vec<SavedRun>,
     conversations: Vec<Conversation>,
+    /// The folder that this Mac showed at the last look. A page of another one gets no run of it.
+    served_folder: Option<PathBuf>,
     /// One run at a time works in a folder.
     folders: HashMap<PathBuf, Arc<FolderLock<()>>>,
 }
@@ -366,13 +416,17 @@ impl State {
     fn find_of(&mut self, server: &Server, run: Uuid) -> Option<&mut SavedRun> {
         self.runs
             .iter_mut()
-            .find(|saved| saved.run.id == run && saved.server == server.id)
+            .find(|saved| saved.run.id == run && saved.host.server == server.id)
     }
 
     fn list(&self, server: Uuid) -> Vec<AgentRun> {
         self.runs
             .iter()
-            .filter(|saved| saved.server == server)
+            .filter(|saved| {
+                saved.host.server == server
+                    && (saved.host.served_folder.is_none()
+                        || saved.host.served_folder == self.served_folder)
+            })
             .map(|saved| saved.run.clone())
             .collect()
     }
@@ -429,10 +483,6 @@ impl AgentRuns {
         }))
     }
 
-    pub fn list(&self, server: &Server) -> Vec<AgentRun> {
-        self.lock().list(server.id)
-    }
-
     /// Forgets the claims of a page that is gone.
     pub fn forget_claims(&self, window: &str) {
         self.lock().claims.retain(|claim| claim.window != window);
@@ -458,6 +508,13 @@ impl AgentRuns {
     }
 }
 
+/// The runs for the board that the server shows now.
+pub async fn list<R: Runtime>(app: &AppHandle<R>, server: &Server) -> Vec<AgentRun> {
+    BoardHost::read(app, server).await;
+
+    app.state::<AgentRuns>().lock().list(server.id)
+}
+
 /// Takes the press of the person for a mention, and keeps its words. It answers with nothing without a press, and when no
 /// agent of the mention can work.
 pub async fn claim<R: Runtime>(
@@ -471,7 +528,9 @@ pub async fn claim<R: Runtime>(
         return None;
     }
 
-    let agents: Vec<_> = agent_run::list_agents(board.state::<Agents>().programs())
+    let agents: Vec<_> = board
+        .state::<Agents>()
+        .list_runners()
         .await
         .into_iter()
         .filter(|known| !known.is_too_old && agents.contains(&known.agent))
@@ -504,10 +563,14 @@ pub async fn claim<R: Runtime>(
 }
 
 /// Starts the agents of a claim for the thread of its comment. A claim counts once.
-pub fn start<R: Runtime>(board: &WebviewWindow<R>, claim: Uuid, thread: RunThread) -> bool {
+pub async fn start<R: Runtime>(board: &WebviewWindow<R>, claim: Uuid, thread: RunThread) -> bool {
     let app = board.app_handle();
 
     let Some((server, _)) = window::find_labelled_board(app, board.label()) else {
+        return false;
+    };
+
+    let Some(host) = BoardHost::read(app, &server).await else {
         return false;
     };
 
@@ -536,7 +599,7 @@ pub fn start<R: Runtime>(board: &WebviewWindow<R>, claim: Uuid, thread: RunThrea
         .agents
         .into_iter()
         .map(|agent| {
-            let mut saved = SavedRun::new(server.id, agent, mention.clone());
+            let mut saved = SavedRun::new(agent, host.clone(), mention.clone());
             let start = saved.start(false);
 
             state.add(saved);
@@ -576,10 +639,14 @@ pub async fn change<R: Runtime>(board: &WebviewWindow<R>, run: Uuid, action: Run
         return false;
     }
 
+    let host = BoardHost::read(app, &server).await;
     let runs = app.state::<AgentRuns>();
     let mut state = runs.lock();
 
-    let Some(saved) = state.find_of(&server, run) else {
+    let Some(saved) = state
+        .find_of(&server, run)
+        .filter(|saved| Some(&saved.host) == host.as_ref())
+    else {
         return false;
     };
 
@@ -625,21 +692,31 @@ fn stop<R: Runtime>(app: &AppHandle<R>, server: &Server, run: Uuid) -> bool {
     true
 }
 
-/// Stops the runs of a server, and forgets what the person allowed for it.
-pub fn forget<R: Runtime>(app: &AppHandle<R>, server: Uuid) {
+/// Stops the runs of a server and forgets them, with the conversations about its threads. Another person can sign in
+/// next, and an answer goes out in the name of the one who is signed in.
+pub fn forget_person<R: Runtime>(app: &AppHandle<R>, server: Uuid) {
     let runs = app.state::<AgentRuns>();
     let mut state = runs.lock();
 
-    for saved in state.runs.iter_mut().filter(|saved| saved.server == server) {
+    for saved in state
+        .runs
+        .iter_mut()
+        .filter(|saved| saved.host.server == server)
+    {
         saved.stop();
     }
 
-    state.runs.retain(|saved| saved.server != server);
+    state.runs.retain(|saved| saved.host.server != server);
     state
         .conversations
-        .retain(|kept| kept.place.server != server);
+        .retain(|kept| kept.place.host.server != server);
     save(app, &state);
     drop(state);
+}
+
+/// Forgets the person and what they allowed for the server.
+pub fn forget<R: Runtime>(app: &AppHandle<R>, server: Uuid) {
+    forget_person(app, server);
 
     if let Err(error) = agent_access::forget(app, server) {
         log::error!("The app did not forget the folders of a server: {error}");
@@ -677,14 +754,14 @@ fn update<R: Runtime>(app: &AppHandle<R>, start: &Start, change: impl FnOnce(&mu
 
     change(saved);
 
-    let server = saved.server;
+    let server = saved.host.server;
 
     publish(app, &state, server);
     drop(state);
 }
 
-/// Warns of a repository inside of the folder, also when the person stopped the run before.
-fn warn<R: Runtime>(app: &AppHandle<R>, start: &Start, folder: &Path) {
+/// Tells what a run left in the folder, also when the person stopped it before.
+fn tell_traces<R: Runtime>(app: &AppHandle<R>, start: &Start, traces: &Traces) {
     let runs = app.state::<AgentRuns>();
     let mut state = runs.lock();
 
@@ -692,13 +769,18 @@ fn warn<R: Runtime>(app: &AppHandle<R>, start: &Start, folder: &Path) {
         return;
     };
 
-    saved.run.folder = Some(folder.to_string_lossy().into_owned());
+    // The changes of an earlier start are still in the folder.
+    saved.run.has_changes |= traces.has_changes;
 
-    if !saved.run.status.is_active() {
-        saved.set_status(RunStatus::NestedRepository);
+    if let Some(repository) = &traces.repository {
+        saved.run.folder = Some(repository.to_string_lossy().into_owned());
+
+        if !saved.run.status.is_active() {
+            saved.set_status(RunStatus::NestedRepository);
+        }
     }
 
-    let server = saved.server;
+    let server = saved.host.server;
 
     publish(app, &state, server);
     drop(state);
@@ -713,7 +795,7 @@ fn finish<R: Runtime>(app: &AppHandle<R>, start: &Start) {
         return;
     };
 
-    let server = saved.server;
+    let server = saved.host.server;
 
     if saved.run.folder.is_some() {
         saved.answer = None;
@@ -760,8 +842,7 @@ fn read_value<R: Runtime, Value: Default + for<'json> Deserialize<'json>>(
 mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use serde_json::{Value, json};
@@ -773,7 +854,7 @@ mod tests {
 
     use super::{
         AgentAccess, AgentRun, AgentRuns, RunAction, RunComment, RunFault, RunProject, RunStatus,
-        RunThread, change, claim, forget, start, stop_all,
+        RunThread, change, claim, forget, list, start, stop_all,
     };
     use crate::access_token::tests::protect;
     use crate::agent_access::{self, ProjectKey};
@@ -786,7 +867,7 @@ mod tests {
     use crate::sheet::Answer;
     use crate::stand_in::{StandIn, write_answer};
     use crate::test_app::{SheetAnswers, TestApp, end_soon};
-    use crate::window;
+    use crate::{session, window};
 
     const BOARD: &str = "branch:feat/word";
     const COMMENT: &str = "@Claude Code make the button larger";
@@ -799,25 +880,53 @@ mod tests {
         server: Server,
         other: Server,
         stand_in: StandIn,
-        is_failing: Arc<AtomicBool>,
+        /// How the server answers a comment.
+        status: Arc<Mutex<&'static str>>,
+        /// The folder whose board the server shows, when it is the one of this Mac.
+        shown_folder: Arc<Mutex<PathBuf>>,
     }
 
     async fn open_desk(answers: &[Answer]) -> (TestApp, Desk) {
-        let is_failing = Arc::new(AtomicBool::new(false));
-        let fails = Arc::clone(&is_failing);
+        open_desk_at(answers, |server, other| {
+            (TestApp::start(&[&server, other]), server)
+        })
+        .await
+    }
 
-        let stand_in = StandIn::start(move |_| {
-            if fails.load(Ordering::Relaxed) {
-                write_answer("503 Service Unavailable", "")
+    /// The board of this Mac shows the folder with the branch.
+    async fn open_desk_at_this_mac(answers: &[Answer]) -> (TestApp, Desk) {
+        let (app, desk) = open_desk_at(answers, |server, other| {
+            TestApp::start_at_this_mac(other, server.address.port().expect("has a port"))
+        })
+        .await;
+
+        desk.serve(&desk.checkout());
+
+        (app, desk)
+    }
+
+    async fn open_desk_at(
+        answers: &[Answer],
+        start_app: impl FnOnce(Server, &Server) -> (TestApp, Server),
+    ) -> (TestApp, Desk) {
+        let status = Arc::new(Mutex::new("201 Created"));
+        let shown_folder = Arc::new(Mutex::new(PathBuf::new()));
+        let status_of_answer = Arc::clone(&status);
+        let folder_of_answer = Arc::clone(&shown_folder);
+
+        let stand_in = StandIn::start(move |request| {
+            if request.starts_with("GET /settings-folder.json") {
+                let folder = folder_of_answer.lock().expect("reads the folder").clone();
+
+                write_answer("200 OK", &json!({ "folder": folder }).to_string())
             } else {
-                write_answer("201 Created", "{}")
+                write_answer(*status_of_answer.lock().expect("reads the status"), "{}")
             }
         })
         .await;
 
-        let server = stand_in.server();
         let other = protect("https://design.example.com");
-        let app = TestApp::start(&[&server, &other]);
+        let (app, server) = start_app(stand_in.server(), &other);
         let project = make_project();
         let sheets = SheetAnswers::new(answers);
 
@@ -834,13 +943,53 @@ mod tests {
             server,
             other,
             stand_in,
-            is_failing,
+            status,
+            shown_folder,
         };
 
         (app, desk)
     }
 
     impl Desk {
+        fn answer_with(&self, status: &'static str) {
+            *self.status.lock().expect("writes the status") = status;
+        }
+
+        fn serve(&self, folder: &Path) {
+            *self.shown_folder.lock().expect("writes the folder") = folder.to_owned();
+        }
+
+        /// Gives Claude Code open sessions. `HERE` stands for the folder that the app asks for.
+        fn open_sessions(&self, sessions: &str) {
+            let program = self.home.join("bin/claude");
+
+            let body = fs::read_to_string(&program)
+                .expect("reads the program")
+                .replace(
+                    "echo '[]'",
+                    &format!("echo '{sessions}' | /usr/bin/sed \"s|HERE|$4|g\""),
+                );
+
+            fs::write(program, body).expect("writes the program");
+        }
+
+        /// Waits until no agent works, also for a run that no page sees.
+        async fn wait_for_end(&self) {
+            end_soon(async {
+                let runs = self.app.state::<AgentRuns>();
+
+                while runs
+                    .lock()
+                    .runs
+                    .iter()
+                    .any(|saved| saved.run.status.is_active())
+                {
+                    sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await;
+        }
+
         fn board(&self) -> WebviewWindow<MockRuntime> {
             window::find_board(&self.app, &self.server).expect("has a board")
         }
@@ -859,18 +1008,18 @@ mod tests {
                 .expect("takes the press")
         }
 
-        fn start(&self, claim: Uuid, thread: &RunThread) -> bool {
-            start(&self.board(), claim, thread.clone())
+        async fn start(&self, claim: Uuid, thread: &RunThread) -> bool {
+            start(&self.board(), claim, thread.clone()).await
         }
 
         async fn mention(&self, agents: &[Agent]) {
             let claim = self.claim(agents).await;
 
-            assert!(self.start(claim, &write_thread(BOARD)));
+            assert!(self.start(claim, &write_thread(BOARD)).await);
         }
 
         async fn change(&self, action: RunAction) -> bool {
-            let run = self.list()[0].id;
+            let run = self.list().await[0].id;
 
             change(&self.board(), run, action).await
         }
@@ -881,14 +1030,14 @@ mod tests {
             assert!(self.change(action).await);
         }
 
-        fn list(&self) -> Vec<AgentRun> {
-            self.app.state::<AgentRuns>().list(&self.server)
+        async fn list(&self) -> Vec<AgentRun> {
+            list(&self.app, &self.server).await
         }
 
         async fn wait_for(&self, statuses: &[RunStatus]) -> Vec<AgentRun> {
             end_soon(async {
                 loop {
-                    let runs = self.list();
+                    let runs = self.list().await;
 
                     if runs
                         .iter()
@@ -915,6 +1064,26 @@ mod tests {
             write_slow_agent(&self.home, "claude");
             self.mention(&[Agent::ClaudeCode]).await;
             self.wait_for(&[RunStatus::Working]).await;
+        }
+
+        /// Mentions an agent while a session of the person works in the folder.
+        async fn wait_beside_session(&self) {
+            self.open_sessions(
+                r#"[{"sessionId":"open","status":"busy","startedAt":1,"cwd":"HERE"}]"#,
+            );
+            self.mention(&[Agent::ClaudeCode]).await;
+            self.wait_for(&[RunStatus::Busy]).await;
+        }
+
+        async fn wait_for_file(&self, name: &str) {
+            let file = self.checkout().join(name);
+
+            end_soon(async {
+                while !file.exists() {
+                    sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await;
         }
 
         fn sheets(&self) -> Vec<String> {
@@ -1049,14 +1218,14 @@ mod tests {
         let thread = write_thread(BOARD);
         let used = desk.claim(&[Agent::ClaudeCode]).await;
 
-        assert!(desk.start(used, &thread));
-        assert!(!desk.start(used, &thread));
+        assert!(desk.start(used, &thread).await);
+        assert!(!desk.start(used, &thread).await);
 
         let earlier = desk.claim(&[Agent::ClaudeCode]).await;
 
         app.leave_board(&desk.server, "/");
 
-        assert!(!desk.start(earlier, &thread));
+        assert!(!desk.start(earlier, &thread).await);
     }
 
     #[tokio::test]
@@ -1087,7 +1256,7 @@ mod tests {
         let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
         let claim = desk.claim(&[Agent::ClaudeCode]).await;
 
-        assert!(desk.start(claim, &write_thread("branch:feat/away")));
+        assert!(desk.start(claim, &write_thread("branch:feat/away")).await);
 
         let runs = desk.wait_for(&[RunStatus::Failed]).await;
 
@@ -1105,7 +1274,7 @@ mod tests {
 
         end_soon(async {
             loop {
-                let mut statuses: Vec<_> = desk.list().iter().map(|run| run.status).collect();
+                let mut statuses: Vec<_> = desk.list().await.iter().map(|run| run.status).collect();
 
                 statuses.sort_by_key(|status| *status == RunStatus::Working);
 
@@ -1127,18 +1296,8 @@ mod tests {
     #[tokio::test]
     async fn waits_for_an_open_session_that_works_until_the_person_starts_it() {
         let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
-        let program = desk.home.join("bin/claude");
 
-        let busy = fs::read_to_string(&program)
-            .expect("reads the program")
-            .replace(
-                "echo '[]'",
-                r#"printf '[{"sessionId":"open","status":"busy","startedAt":1,"cwd":"%s"}]' "$4""#,
-            );
-
-        fs::write(program, busy).expect("writes the program");
-        desk.mention(&[Agent::ClaudeCode]).await;
-        desk.wait_for(&[RunStatus::Busy]).await;
+        desk.wait_beside_session().await;
 
         assert!(!desk.change(RunAction::Start).await, "without a press");
 
@@ -1149,18 +1308,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn starts_nothing_in_a_folder_that_changed_its_branch_during_the_wait() {
+        let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
+
+        desk.wait_beside_session().await;
+        git(&desk.checkout(), &["switch", "--quiet", "--detach"]);
+        desk.press_and_change(RunAction::Start).await;
+
+        let runs = desk.wait_for(&[RunStatus::Failed]).await;
+
+        assert_eq!(runs[0].fault, Some(RunFault::NoBranch));
+        assert!(!desk.checkout().join("input").exists());
+    }
+
+    #[tokio::test]
     async fn copies_the_open_session_of_the_person_and_then_keeps_its_own() {
         let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
-        let program = desk.home.join("bin/claude");
 
-        let idle = fs::read_to_string(&program)
-            .expect("reads the program")
-            .replace(
-                "echo '[]'",
-                r#"printf '[{"sessionId":"old","startedAt":1,"cwd":"%s"},{"sessionId":"open","startedAt":2,"cwd":"%s"},{"sessionId":"inside","startedAt":3,"cwd":"%s/apps"}]' "$4" "$4" "$4""#,
-            );
+        desk.open_sessions(
+            r#"[{"sessionId":"old","startedAt":1,"cwd":"HERE"},{"sessionId":"open","startedAt":2,"cwd":"HERE"},{"sessionId":"inside","startedAt":3,"cwd":"HERE/apps"}]"#,
+        );
 
-        fs::write(program, idle).expect("writes the program");
         desk.finish(&[Agent::ClaudeCode]).await;
 
         assert!(
@@ -1205,15 +1373,127 @@ mod tests {
         assert_eq!(desk.comments().len(), 1);
     }
 
+    /// The conversation of the thread is there from an earlier mention, and it knows nothing of this one.
+    #[tokio::test]
+    async fn gives_the_agent_a_comment_that_a_stop_kept_from_it() {
+        let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
+
+        desk.finish(&[Agent::ClaudeCode]).await;
+        write_busy_agent(
+            &desk.home,
+            "claude",
+            "while [ ! -f go ]; do sleep 0.01; done",
+        );
+        desk.mention(&[Agent::ClaudeCode]).await;
+        desk.wait_for(&[RunStatus::Working]).await;
+
+        assert!(desk.change(RunAction::Stop).await);
+
+        fs::write(desk.checkout().join("go"), "").expect("lets it go on");
+        desk.press_and_change(RunAction::Continue).await;
+        desk.wait_for(&[]).await;
+
+        assert!(desk.read("arguments").contains("--resume\none"));
+        assert!(desk.read("input").contains(COMMENT));
+    }
+
+    #[tokio::test]
+    async fn says_after_a_stop_whether_the_files_changed() {
+        let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
+
+        // The program of the tests keeps its notes there.
+        fs::write(
+            desk.project.path().join("project/.git/info/exclude"),
+            "arguments\nenvironment\ninput\ngo\n",
+        )
+        .expect("hides the notes");
+        fs::write(desk.checkout().join("draft.md"), "one").expect("writes a file of the person");
+
+        for (command, has_changes) in [("", false), ("echo two > draft.md", true)] {
+            write_busy_agent(
+                &desk.home,
+                "claude",
+                &format!("{command}\ntouch go\nwhile [ ! -f never ]; do sleep 0.01; done"),
+            );
+            desk.mention(&[Agent::ClaudeCode]).await;
+            desk.wait_for_file("go").await;
+            fs::remove_file(desk.checkout().join("go")).expect("removes the note");
+
+            assert!(desk.change(RunAction::Stop).await);
+
+            // The end of the app waits until the agent is gone.
+            stop_all(&desk.app).await;
+
+            let runs = desk.wait_for(&[RunStatus::Stopped]).await;
+
+            assert_eq!(runs[0].has_changes, has_changes, "{command}");
+        }
+    }
+
+    /// The server can let the person in again, but it never takes an answer for a full thread.
+    #[tokio::test]
+    async fn gives_the_person_only_an_answer_that_no_later_try_can_send() {
+        let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
+
+        for (status, fault, answer) in [
+            ("403 Forbidden", RunFault::Error, None),
+            (
+                "409 Conflict",
+                RunFault::AnswerRefused,
+                Some("The button is larger."),
+            ),
+        ] {
+            desk.answer_with(status);
+            desk.mention(&[Agent::ClaudeCode]).await;
+
+            let runs = desk.wait_for(&[RunStatus::Failed]).await;
+
+            assert_eq!(runs[0].fault, Some(fault));
+            assert_eq!(runs[0].answer.as_deref(), answer);
+            assert!(desk.change(RunAction::Stop).await);
+            assert_eq!(desk.list().await, []);
+        }
+    }
+
+    /// The boards of all folders have one server on this Mac, and each folder numbers its threads from 1.
+    #[tokio::test]
+    async fn keeps_a_run_from_the_board_of_another_folder() {
+        let (_app, desk) = open_desk_at_this_mac(&[Answer::Confirmed]).await;
+        let other = desk.project.path().join("project");
+
+        desk.start_work().await;
+
+        let run = desk.list().await[0].id;
+
+        desk.serve(&other);
+        fs::write(desk.checkout().join("go"), "").expect("lets it go on");
+        desk.wait_for_end().await;
+
+        assert_eq!(desk.comments(), Vec::<Value>::new());
+        assert_eq!(desk.list().await, []);
+
+        desk.press();
+
+        assert!(!change(&desk.board(), run, RunAction::Start).await);
+        assert_eq!(desk.sheets().len(), 1);
+
+        desk.serve(&desk.checkout());
+        desk.wait_for(&[RunStatus::Failed]).await;
+        desk.press_and_change(RunAction::Start).await;
+        desk.wait_for(&[]).await;
+
+        assert_eq!(desk.comments().len(), 1);
+    }
+
     #[tokio::test]
     async fn sends_an_answer_again_without_the_agent() {
         let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
 
-        desk.is_failing.store(true, Ordering::Relaxed);
+        desk.answer_with("503 Service Unavailable");
         desk.mention(&[Agent::ClaudeCode]).await;
         desk.wait_for(&[RunStatus::Failed]).await;
 
-        desk.is_failing.store(false, Ordering::Relaxed);
+        desk.answer_with("201 Created");
         write_program(&desk.home, "claude", "exit 1");
         desk.press_and_change(RunAction::Start).await;
         desk.wait_for(&[]).await;
@@ -1230,12 +1510,7 @@ mod tests {
 
         desk.start_work().await;
 
-        end_soon(async {
-            while !desk.checkout().join("input").exists() {
-                sleep(Duration::from_millis(5)).await;
-            }
-        })
-        .await;
+        desk.wait_for_file("input").await;
 
         git(
             &desk.checkout(),
@@ -1254,14 +1529,14 @@ mod tests {
         let other = window::open_board(&desk.app, &desk.other).expect("opens the board");
         let claim = desk.claim(&[Agent::ClaudeCode]).await;
 
-        assert!(!start(&other, claim, write_thread(BOARD)));
+        assert!(!start(&other, claim, write_thread(BOARD)).await);
 
         desk.start_work().await;
 
-        let run = desk.list()[0].id;
+        let run = desk.list().await[0].id;
 
         assert!(!change(&other, run, RunAction::Stop).await);
-        assert_eq!(desk.list()[0].status, RunStatus::Working);
+        assert_eq!(desk.list().await[0].status, RunStatus::Working);
     }
 
     /// Whether the agent answers, fails or stops, the person must know before an editor opens the folder.
@@ -1325,13 +1600,16 @@ mod tests {
         let (app, desk) = open_desk(&[Answer::Confirmed]).await;
 
         desk.start_work().await;
+        desk.wait_for_file("input").await;
         stop_all(&desk.app).await;
 
         let app = app.restart();
-        let runs = app.handle().state::<AgentRuns>().list(&desk.server);
+        let runs = list(app.handle(), &desk.server).await;
 
         assert_eq!(runs[0].status, RunStatus::Interrupted);
         assert_eq!(runs[0].step, None);
+        // The notes of the program are new files.
+        assert!(runs[0].has_changes);
     }
 
     #[tokio::test]
@@ -1342,11 +1620,38 @@ mod tests {
         desk.start_work().await;
         forget(&desk.app, desk.server.id);
 
-        assert_eq!(desk.list(), []);
+        assert_eq!(desk.list().await, []);
         assert_eq!(
             agent_access::find_folder(&desk.app, &ProjectKey::new(&desk.server, &project)),
             None
         );
+    }
+
+    /// Another person can sign in after it, with the same folders on this Mac.
+    #[tokio::test]
+    async fn keeps_no_run_and_no_conversation_after_a_sign_out() {
+        let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
+
+        desk.finish(&[Agent::ClaudeCode]).await;
+        desk.start_work().await;
+        session::end(&desk.app, &desk.server)
+            .await
+            .expect("signs out");
+        fs::write(desk.checkout().join("go"), "").expect("lets it go on");
+        stop_all(&desk.app).await;
+
+        let project = ProjectKey::new(&desk.server, &write_thread(BOARD).project);
+
+        assert_eq!(desk.list().await, []);
+        assert!(
+            desk.app
+                .state::<AgentRuns>()
+                .lock()
+                .conversations
+                .is_empty()
+        );
+        assert_eq!(desk.comments().len(), 1);
+        assert!(agent_access::find_folder(&desk.app, &project).is_some());
     }
 
     #[tokio::test]

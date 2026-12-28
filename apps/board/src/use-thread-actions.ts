@@ -21,12 +21,10 @@ interface ThreadActions {
 }
 
 export function useThreadActions(): ThreadActions {
-  const { name: boardName = '' } = useBoard();
+  const { name: board } = useBoard();
 
-  async function send({ path, ...request }: ThreadRequest): Promise<ThreadAnswer> {
-    const threads = `/api/boards/${encodeURIComponent(boardName)}/threads`;
-
-    return sendThreadRequest({ ...request, path: `${threads}${path}` });
+  async function send(request: ThreadRequest): Promise<ThreadAnswer> {
+    return sendThreadRequest(board, request);
   }
 
   return {

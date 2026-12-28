@@ -1,4 +1,3 @@
-import { CONFIG_FILE } from '@soba/config';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { except } from 'hono/combine';
@@ -9,23 +8,17 @@ import type { Baseline } from '#server/baseline.ts';
 import type { AppEnv } from '#server/middleware.ts';
 
 import packageJson from '#package.json' with { type: 'json' };
-import { readBoardConfig } from '#server/board-config.ts';
 import { boardListApi } from '#server/board-list-api.ts';
 import { canDelete, canPublish } from '#server/board-permissions.ts';
-import { addConfigToPage } from '#server/config-page.ts';
-import { findServerName, readClientFile, readConfig } from '#server/deployed-config.ts';
-import {
-  authenticate,
-  isFromBrowser,
-  refuseOtherPages,
-  requireJson,
-  selectBoard,
-} from '#server/middleware.ts';
+import { clientApp } from '#server/client-app.ts';
+import { findServerName, readConfig } from '#server/deployed-config.ts';
+import { authenticate, selectBoard } from '#server/middleware.ts';
 import { saveNewStates } from '#server/new-states.ts';
 import { PROJECT_ERROR_STATUSES, projectApi } from '#server/project-api.ts';
 import { ProjectStore } from '#server/project-store.ts';
 import { PROJECT_CLAIM } from '#server/project.ts';
 import { PUBLICATION } from '#server/publication.ts';
+import { isFromBrowser, refuseOtherPages, requireJson } from '#server/request-guards.ts';
 import { textEditApi } from '#server/text-edit-api.ts';
 import { threadApi } from '#server/thread-api.ts';
 import { NEW_VERSION } from '#server/version.ts';
@@ -290,23 +283,4 @@ boardApp.post('/api/boards/:board/versions/:version/publish', async (context) =>
   return context.body(null, NO_CONTENT);
 });
 
-// The client is the same for each team and each project, so the page gets the settings here. The browser asks for the page
-// each time, because the tag of the file does not change with the settings.
-boardApp.get('/', async ({ env, html, req }) => {
-  const [page, config] = await Promise.all([
-    readClientFile(env, '/'),
-    readBoardConfig(env, new URL(req.url)),
-  ]);
-
-  return html(addConfigToPage(page, config), OK, { 'cache-control': 'no-cache' });
-});
-
-// The file as a whole is for the Worker. The page has the part that the board shows.
-boardApp.get(`/${CONFIG_FILE}`, async (context) => context.notFound());
-
-boardApp.get('*', async (context) => {
-  const asset = await context.env.CLIENT.fetch(context.req.raw);
-
-  // The headers of a fetched response are read-only. A new response takes the security headers.
-  return new Response(asset.body, asset);
-});
+boardApp.route('/', clientApp);

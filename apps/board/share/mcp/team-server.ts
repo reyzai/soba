@@ -11,6 +11,7 @@ import { toProjectBoard } from '#server/project-board.ts';
 import { PUBLISHED_BOARD } from '#server/published-board.ts';
 import { toVersionPath } from '#server/version-path.ts';
 import { openAccessSession } from '#share/access.ts';
+import { toBoardAddress } from '#share/board-address.ts';
 import { BoardClient } from '#share/board-client.ts';
 import { findBoardProject } from '#share/board-project.ts';
 import { readGitBranch } from '#share/git-branch.ts';
@@ -19,19 +20,12 @@ import { STORYBOOKS, STORYBOOKS_FILE } from '#share/storybooks-file.ts';
 import { StateNames } from '#src/state-names.ts';
 import { STORY_INDEX } from '#src/story-index.ts';
 
+import type { CommentBoard } from './comment-board.ts';
 import type { StoryState } from './story-states.ts';
 
 import { listStoryStates } from './story-states.ts';
 
 const BOARDS = z.object({ boards: z.array(PUBLISHED_BOARD) });
-
-export interface TeamBoard {
-  readonly address: string;
-  readonly client: BoardClient;
-  readonly name: string;
-  // CI is no person.
-  readonly personId: string | undefined;
-}
 
 interface TeamServerOptions {
   readonly address: string;
@@ -62,7 +56,7 @@ export class TeamServer {
 
     if (server === undefined) {
       throw new Error(
-        'soba.config.json names no server. Comments and the comparison with an earlier version need one.',
+        'soba.config.json names no server. A board of a team, and the comparison with an earlier version, need one.',
       );
     }
 
@@ -74,11 +68,11 @@ export class TeamServer {
   }
 
   // The board with this name. Without a name, the one of the git branch, or else the first one.
-  public async openBoard(name?: string): Promise<TeamBoard> {
+  public async openBoard(name?: string): Promise<CommentBoard> {
     const board = name ?? (await this.#findBranchBoard());
 
     return {
-      address: this.#address,
+      address: toBoardAddress(this.#address, board),
       client: new BoardClient({ address: this.#address, board, headers: this.#headers }),
       name: board,
       personId: this.#personId,

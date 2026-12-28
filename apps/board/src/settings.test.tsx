@@ -183,7 +183,9 @@ describe('The settings of the board', () => {
 
     const settings = within(await openSettings('Board'));
 
-    expect(settings.queryByRole('switch')).toBeNull();
+    // Nobody else has a cursor there.
+    expect(settings.getByRole('switch', { name: 'Show comments on the pages' })).toBeTruthy();
+    expect(settings.queryByRole('switch', { name: /cursor/u })).toBeNull();
     expect(settings.getByRole('button', { name: 'Reset' })).toBeTruthy();
   });
 });

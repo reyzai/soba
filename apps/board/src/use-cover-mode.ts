@@ -22,7 +22,7 @@ interface CoverMode {
 // The two modes that cover the pages: a press is for the board, and not for the page.
 export function useCoverMode(options: CoverModeOptions): CoverMode {
   const { changeMode, readyNames, wake } = options;
-  const { hasComments, hasTexts } = useBoard();
+  const { hasTexts } = useBoard();
   const [coverTarget, setCoverTarget] = useState<string>();
 
   function startMode(mode: 'comment' | 'text'): void {
@@ -40,9 +40,7 @@ export function useCoverMode(options: CoverModeOptions): CoverMode {
   return {
     coverTarget,
     startComment: () => {
-      if (hasComments) {
-        startMode('comment');
-      }
+      startMode('comment');
     },
     startText: () => {
       if (hasTexts) {

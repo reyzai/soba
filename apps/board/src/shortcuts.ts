@@ -40,15 +40,11 @@ function toShortcut(label: string, ...actions: readonly CanvasAction[]): Shortcu
 }
 
 interface ShortcutsOptions {
-  // Without a server nobody keeps a comment or a new text, so C and T do nothing there.
-  readonly hasComments: boolean;
+  // Where nobody can change a text, T does nothing.
   readonly hasTexts: boolean;
 }
 
-export function listShortcuts({
-  hasComments,
-  hasTexts,
-}: ShortcutsOptions): readonly ShortcutGroup[] {
+export function listShortcuts({ hasTexts }: ShortcutsOptions): readonly ShortcutGroup[] {
   return [
     {
       title: 'Canvas',
@@ -57,7 +53,7 @@ export function listShortcuts({
         toShortcut('Move the canvas', 'hand'),
         { keys: ['Space'], label: 'Move the canvas while you hold it' },
         toShortcut('Use the pages', 'interact'),
-        ...(hasComments ? [toShortcut('Write a comment', 'comment')] : []),
+        toShortcut('Write a comment', 'comment'),
         ...(hasTexts ? [toShortcut('Change a text', 'text')] : []),
         toShortcut('Zoom in and out', 'zoom-in', 'zoom-out'),
         toShortcut('Zoom to 100%', 'zoom-reset'),
@@ -79,7 +75,7 @@ export function listShortcuts({
 
       shortcuts: [
         { keys: [readSearchShortcut()], label: 'Search' },
-        ...(hasComments ? [toShortcut('Show or hide the comments', 'comments')] : []),
+        toShortcut('Show or hide the comments', 'comments'),
         { keys: [isApplePlatform() ? '⌘B' : 'Ctrl B'], label: 'Show or hide the sidebar' },
       ],
     },

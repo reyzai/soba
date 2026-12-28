@@ -105,7 +105,7 @@ export function BoardHeader(props: BoardHeaderProps): JSX.Element {
       </div>
 
       <ViewControls sideBySide={sideBySide} />
-      {board !== undefined && <CommentToggle />}
+      <CommentToggle />
       <PeopleFaces />
     </header>
   );

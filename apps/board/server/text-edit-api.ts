@@ -3,14 +3,14 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
-import type { Person } from '#server/identity.ts';
+import type { PublicPerson } from '#server/identity.ts';
 import type { AppEnv } from '#server/middleware.ts';
 import type { TextEditError, TextEditOutcome } from '#server/text-edit-store.ts';
 import type { Editor } from '#server/text-edit.ts';
 
-import { requirePersonInBrowser, requirePersonWithTool } from '#server/middleware.ts';
 import { ProjectStore } from '#server/project-store.ts';
 import { readBody } from '#server/read-body.ts';
+import { requirePersonInBrowser, requirePersonWithTool } from '#server/request-guards.ts';
 import {
   MAX_TEXT_BODY_BYTES,
   PUBLISH_REQUEST,
@@ -40,7 +40,7 @@ const ERROR_STATUSES = {
  */
 export const textEditApi = new Hono<AppEnv>();
 
-function toEditor({ id, name, photo }: Person): Editor {
+function toEditor({ id, name, photo }: PublicPerson): Editor {
   return photo === undefined ? { id, name } : { id, name, photo };
 }
 

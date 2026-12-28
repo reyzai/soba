@@ -93,7 +93,9 @@ Eighty-three seconds about the name, and why a design belongs in the code.
 - It works with the texts that your code marks. [One function](packages/bridge#the-message-of-a-text) does that, with any
   library for translations.
 
-Comments, cursors and new texts need [a server](#for-a-team). To try them on your computer with three example people, run
+You can also comment on the board that runs on your computer. Those comments stay there, for you and your agent. They are for
+work that nobody else sees yet, or for a project without a server. The place for the feedback of your team is
+[a server](#for-a-team). Cursors and new texts need one too. To try them on your computer with three example people, run
 `bun run start:worker`.
 
 ### Keys
@@ -173,7 +175,7 @@ settings to the server. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) s
 
 <img src="docs/screenshots/agents.png" alt="A comment on the page of a refused card, with an answer that carries the mark Agent" width="100%">
 
-An agent can find a state, take a picture of it, and read, answer and resolve the comments of your team. It gets six tools
+An agent can find a state, take a picture of it, and read, answer and resolve your comments and those of your team. It gets six tools
 from an [MCP](https://modelcontextprotocol.io) server, and [a skill](skills/soba/SKILL.md) that says how to use them. In
 Claude Code, install both from your clone, after `bun install`:
 
@@ -186,7 +188,8 @@ The Mac app can install both too, in Claude Code and in Codex. Open **Settings**
 before each change. The same pane has the command for another agent.
 
 - Start the agent in the folder of your product, and leave `soba start` open. The tools read the states from that board.
-- A reply of the agent has your name and the mark **Agent**. Comments need the server, `cloudflared` and your sign-in.
+- A reply of the agent has your name and the mark **Agent**. The comments of your team need the server, `cloudflared` and
+  your sign-in. Those on your computer need none of them.
 - The skill tells the agent to ask you before it acts on a comment of somebody else. No tool can enforce that.
 - A picture needs Google Chrome.
 
@@ -210,7 +213,8 @@ pages draw. [The guide](apps/board#what-it-needs) has each number.
 ## Privacy
 
 - **No telemetry.** Soba sends no usage data. It also turns off the telemetry of Storybook in the builds that it starts.
-- **Your computer.** `soba start` answers this computer only. Your settings of the board stay in the app or the browser.
+- **Your computer.** `soba start` answers this computer only. Your settings of the board stay in the app or the browser. The
+  comments on that board stay in the `.git` folder of your repository, and Git commits none of them.
 - **Your pictures.** The pictures of the pages stay on your computer. No server gets one, and a sign-out deletes them.
 - **Your server.** It is in your own Cloudflare account. It gets the built Storybook, the comments, the new texts and a hash of
   the address of your repository. It knows each person by the name and the email address of the sign-in.

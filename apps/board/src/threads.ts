@@ -1,7 +1,7 @@
-import type { ClientMessage, ServerMessage } from '#server/board-messages.ts';
+import type { ClientMessage } from '#server/board-messages.ts';
 import type { Thread } from '#server/thread.ts';
 
-import type { ThreadList } from './thread-list.ts';
+import type { ThreadList, ThreadMessage } from './thread-list.ts';
 
 import { changeDraft, dropDraft, listDraftNames } from './drafts.ts';
 import { ExternalStore, useExternalStore } from './external-store.ts';
@@ -30,7 +30,7 @@ function updateDrafts(before: ThreadList, after: ThreadList): void {
   }
 }
 
-function updateList(message: ServerMessage): void {
+function updateList(message: ThreadMessage): void {
   const before = store.state;
   const after = applyThreadMessage(before, message);
 
@@ -41,7 +41,7 @@ function updateList(message: ServerMessage): void {
 }
 
 // Keeps the threads as the server tells them, and answers what to ask the server next.
-export function takeThreadMessage(message: ServerMessage): ClientMessage | undefined {
+export function takeThreadMessage(message: ThreadMessage): ClientMessage | undefined {
   updateList(message);
 
   if (message.type === 'welcome') {

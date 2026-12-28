@@ -1,4 +1,4 @@
-import type { BoardMessage, CanvasKeyOptions, PageMessage } from '@soba/bridge';
+import type { BoardMessage, PageMessage, PageMode } from '@soba/bridge';
 
 import { PAGE_MESSAGE, PAGE_OPENED } from '@soba/bridge';
 
@@ -99,9 +99,9 @@ export function sendToPage(frame: HTMLIFrameElement, message: BoardMessage): voi
 }
 
 // Tells the page how the board shows it. A page that is still on its way hears it after its load.
-export function sendMode(frame: HTMLIFrameElement, { hasComments, mode }: CanvasKeyOptions): void {
+export function sendMode(frame: HTMLIFrameElement, mode: PageMode): void {
   sendToPage(frame, {
-    hasComments,
+    hasComments: true,
     mode: frame.closest('[popover]') === null ? mode : 'full-screen',
     type: 'mode',
   });

@@ -158,6 +158,23 @@ export function findBodyFault(
       );
 }
 
+// Cloudflare answers `null` for a field without a value, also where its schema does not say so.
+function dropNulls(value: Json): Json {
+  if (Array.isArray(value)) {
+    return value.map((item) => dropNulls(item));
+  }
+
+  const object = JSON_BY_KEY.safeParse(value);
+
+  return object.success
+    ? Object.fromEntries(
+        Object.entries(object.data)
+          .filter(([, item]) => item !== null)
+          .map(([key, item]) => [key, dropNulls(item)]),
+      )
+    : value;
+}
+
 export function findAnswerFault(
   { address, method, operation }: KnownOperation,
   status: number,
@@ -166,13 +183,24 @@ export function findAnswerFault(
   const code = operation.responses[status] === undefined ? '4XX' : String(status);
 
   // Some refusals have no description of their content.
-  return operation.responses[code]?.content === undefined
-    ? undefined
-    : findFault(
-        ANSWERS,
-        toPointer('paths', address, method, 'responses', code, 'content', JSON_TYPE, 'schema'),
-        body,
-      );
+  if (operation.responses[code]?.content === undefined) {
+    return undefined;
+  }
+
+  const pointer = toPointer(
+    'paths',
+    address,
+    method,
+    'responses',
+    code,
+    'content',
+    JSON_TYPE,
+    'schema',
+  );
+
+  const fault = findFault(ANSWERS, pointer, body);
+
+  return fault === undefined ? undefined : findFault(ANSWERS, pointer, dropNulls(body));
 }
 
 // The upload of a Worker has its settings in one part of a form.

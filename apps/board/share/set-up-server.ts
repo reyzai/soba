@@ -1,30 +1,20 @@
 import type { Config } from '@soba/config';
 
-import { CONFIG_FILE } from '@soba/config';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import pMap from 'p-map';
 
 import type { AllowedPeople } from './cloudflare/allowed-people.ts';
-import type { DeliveryOptions } from './cloudflare/service-token.ts';
 import type { Step } from './cloudflare/step.ts';
 import type { ServerContext } from './cloudflare/team-server.ts';
 
-import { findApplicationStep } from './cloudflare/access-application.ts';
-import { findPeoplePolicy, findPeoplePolicyStep } from './cloudflare/access-policies.ts';
-import { readAllowedPeople } from './cloudflare/allowed-people.ts';
-import { findBucketStep } from './cloudflare/bucket.ts';
+import { findPeoplePolicy } from './cloudflare/access-policies.ts';
+import { readAllowedPeople, refusePublicDomain } from './cloudflare/allowed-people.ts';
 import { checkServer } from './cloudflare/check-server.ts';
 import { createCloudflareClient } from './cloudflare/client.ts';
-import { findHostsStep, findHostWorker, refuseTakenHosts } from './cloudflare/hosts.ts';
-import { findLoginMethodStep } from './cloudflare/login-method.ts';
 import { readApiToken } from './cloudflare/read-api-token.ts';
 import { SETUP_RIGHTS } from './cloudflare/rights.ts';
-import { addServerAddress, findServerConfigStep } from './cloudflare/server-config.ts';
-import { listServiceTokenSteps } from './cloudflare/service-token.ts';
 import { findTeamServer, readHost } from './cloudflare/team-server.ts';
-import { findWorker, findWorkerStep } from './cloudflare/worker.ts';
 import { retryUnavailable } from './retry-unavailable.ts';
+import { listSetupSteps } from './setup-steps.ts';
 import { askPerson, hasPerson } from './terminal.ts';
 
 interface SetupOptions {
@@ -42,13 +32,6 @@ interface SetupOptions {
   readonly timeLimitMs: number;
 }
 
-interface Plan {
-  readonly context: ServerContext;
-  readonly delivery: DeliveryOptions;
-  readonly options: SetupOptions;
-  readonly people: AllowedPeople;
-}
-
 async function findPeople(
   context: ServerContext,
   allow: readonly string[],
@@ -60,6 +43,9 @@ async function findPeople(
   const current = await findPeoplePolicy(context);
 
   if (current !== undefined) {
+    // Somebody can add one in the dashboard.
+    refusePublicDomain(current.people);
+
     return current.people;
   }
 
@@ -74,53 +60,6 @@ async function findPeople(
   return readAllowedPeople(answer.split(','));
 }
 
-// A team that made its server by hand gave other names to its objects.
-async function refuseServerMadeByHand(context: ServerContext): Promise<void> {
-  const { server } = context;
-  const worker = await findHostWorker(context);
-
-  if (worker === undefined || worker === server.name) {
-    return;
-  }
-
-  const deployed = await findWorker(context, worker);
-
-  if (deployed?.address === server.address) {
-    throw new Error(
-      `${server.address} is a server of Soba already, in the Worker "${worker}". To bring this version to it, run soba deploy.`,
-    );
-  }
-}
-
-async function listSteps({ context, delivery, options, people }: Plan): Promise<Step[]> {
-  const { config, folder } = options;
-  const { address, name } = context.server;
-
-  await refuseServerMadeByHand(context);
-  await refuseTakenHosts(context, name);
-
-  const settings = await readFile(path.join(folder, CONFIG_FILE), 'utf-8');
-
-  const target = {
-    config: addServerAddress(settings, address),
-    defaultBranch: config.defaultBranch,
-    worker: name,
-  };
-
-  const steps = await Promise.all([
-    findLoginMethodStep(context),
-    findPeoplePolicyStep(context, people),
-    findApplicationStep(context),
-    findBucketStep(context),
-    findWorkerStep(context, target),
-    findHostsStep(context, name),
-    listServiceTokenSteps(context, delivery),
-    findServerConfigStep(folder, address),
-  ]);
-
-  return steps.flatMap((step) => step ?? []);
-}
-
 function printSteps({ server }: ServerContext, steps: readonly Step[]): void {
   const lines = steps.map(({ change }, index) => `  ${index + 1}. ${change}`);
 
@@ -128,7 +67,8 @@ function printSteps({ server }: ServerContext, steps: readonly Step[]): void {
     [
       `${server.address} in the Cloudflare account "${server.accountName}" gets:\n`,
       ...lines,
-      '\nSoba changes nothing else in the account, and deletes nothing.\n',
+      '\nIt costs nothing up to 50 people in Zero Trust and 10 GB in R2. Cloudflare asks this account for money above that.',
+      'Soba changes nothing else in the account, and deletes nothing.\n',
     ].join('\n'),
   );
 }
@@ -157,7 +97,8 @@ async function runSteps(steps: readonly Step[], firstRetryMs: number): Promise<v
 
 // Makes the server of a team, or what an earlier run did not reach.
 export async function setUpServer(options: SetupOptions): Promise<void> {
-  const { address, allow, config, firstRetryMs, isConfirmed, printsSecret, timeLimitMs } = options;
+  const { address, allow, config, firstRetryMs, folder, isConfirmed, printsSecret, timeLimitMs } =
+    options;
 
   // A wrong word of the person stops the command before it asks for a token.
   readHost(address);
@@ -170,10 +111,15 @@ export async function setUpServer(options: SetupOptions): Promise<void> {
   const server = await retryUnavailable(async () => findTeamServer(client, address), firstRetryMs);
   const context = { client, server };
   const people = await retryUnavailable(async () => findPeople(context, allow), firstRetryMs);
-  const delivery = { mayPrint: hasPerson() || printsSecret, usesGitHub: !printsSecret };
+
+  const delivery = {
+    mayPrint: hasPerson() || printsSecret,
+    mayReplace: hasPerson() && !isConfirmed,
+    usesGitHub: !printsSecret,
+  };
 
   const steps = await retryUnavailable(
-    async () => listSteps({ context, delivery, options, people }),
+    async () => listSetupSteps(context, { config, delivery, folder, people }),
     firstRetryMs,
   );
 

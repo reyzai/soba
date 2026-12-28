@@ -26,6 +26,8 @@ const BRIDGE_NAME = '@reyzai/soba-bridge';
 const INDENT = 2;
 const NOTICES_FILE = 'THIRD-PARTY-NOTICES.txt';
 const WORKER_EXAMPLE = 'wrangler.example.jsonc';
+// The lockfile with which `soba deploy` installs Wrangler.
+const WRANGLER_LOCKFILE = 'wrangler';
 
 const DEPENDENCIES = z.record(z.string(), z.string());
 const ENGINES = z.object({ node: z.string() });
@@ -150,6 +152,9 @@ async function buildSoba(): Promise<void> {
     ),
     cp(path.join(BOARD, 'PACKAGE.md'), path.join(SOBA, 'README.md')),
     cp(path.join(BOARD, WORKER_EXAMPLE), path.join(SOBA, WORKER_EXAMPLE)),
+    cp(path.join(BOARD, WRANGLER_LOCKFILE), path.join(SOBA, WRANGLER_LOCKFILE), {
+      recursive: true,
+    }),
     cp(path.join(ROOT, 'skills'), path.join(SOBA, 'skills'), { recursive: true }),
   ]);
 

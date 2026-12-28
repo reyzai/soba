@@ -23,7 +23,7 @@ export const DASHBOARD_SETTINGS = z
     logpush: z.boolean().optional(),
     observability: FIELDS.optional(),
     placement: PLACEMENT.optional(),
-    tail_consumers: z.array(FIELDS).nullish(),
+    tail_consumers: z.array(FIELDS).optional(),
   })
   .transform(({ cache_options: cache, placement = {}, ...settings }) => ({
     ...settings,

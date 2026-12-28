@@ -1,5 +1,8 @@
+import { checkGuard } from './cloudflare/access-application.ts';
 import { checkServer } from './cloudflare/check-server.ts';
 import { createCloudflareClient } from './cloudflare/client.ts';
+import { checkDefaultProject } from './cloudflare/default-project.ts';
+import { findWorker } from './cloudflare/deployed-worker.ts';
 import { findHostsStep, findHostWorker } from './cloudflare/hosts.ts';
 import { readApiToken } from './cloudflare/read-api-token.ts';
 import { DEPLOY_RIGHTS } from './cloudflare/rights.ts';
@@ -14,6 +17,8 @@ interface DeployOptions {
   readonly defaultBranch: string;
   // The first wait before the command asks Cloudflare again after no answer.
   readonly firstRetryMs: number;
+  // The project of the settings.
+  readonly project: string | undefined;
   // How long the command waits for a right answer of both hosts.
   readonly timeLimitMs: number;
 }
@@ -24,6 +29,7 @@ export async function deployServer({
   config,
   defaultBranch,
   firstRetryMs,
+  project,
   timeLimitMs,
 }: DeployOptions): Promise<void> {
   const client = createCloudflareClient(await readApiToken('Soba deploy', DEPLOY_RIGHTS));
@@ -35,6 +41,15 @@ export async function deployServer({
     firstRetryMs,
   );
 
+  await retryUnavailable(async () => {
+    // A policy that somebody opened stops the command before it changes anything.
+    await checkGuard(context);
+
+    const { bucket = server.name } = (await findWorker(context, worker)) ?? {};
+
+    await checkDefaultProject(context, bucket, project);
+  }, firstRetryMs);
+
   const deployment = await retryUnavailable(
     async () => findWorkerStep(context, { config, defaultBranch, worker }),
     firstRetryMs,
@@ -43,7 +58,7 @@ export async function deployServer({
   if (deployment === undefined) {
     process.stderr.write(`${address} has this version and your settings already.\n`);
   } else {
-    process.stderr.write(`Deploying the Worker "${worker}" for ${address}.\n`);
+    process.stderr.write(`${address} gets: ${deployment.change}\n`);
     await retryUnavailable(deployment.run, firstRetryMs);
   }
 

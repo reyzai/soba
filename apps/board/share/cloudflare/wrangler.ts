@@ -1,9 +1,11 @@
-import { mkdir } from 'node:fs/promises';
+import { cp, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { env, execPath } from 'node:process';
+import { execPath } from 'node:process';
 
 import packageJson from '#package.json' with { type: 'json' };
+import { PACKAGE_FOLDER } from '#share/package-folder.ts';
+import { toProgramEnvironment } from '#share/program-environment.ts';
 import { runProgram } from '#share/run-program.ts';
 
 const PRIVATE = 0o700;
@@ -17,6 +19,9 @@ export const WRANGLER = `wrangler@${packageJson.devDependencies.wrangler}`;
 export const CACHE = path.join(homedir(), '.cache/soba');
 
 const INSTALLATION = path.join(CACHE, 'wrangler');
+
+// The lockfile names each package that Wrangler needs, with its hash. So each team runs what this repository tested.
+const LOCKFILE = path.join(PACKAGE_FOLDER, 'wrangler');
 
 // What Wrangler needs of the computer. Another variable could lead the token to another place.
 const KEPT_VARIABLES = [
@@ -36,11 +41,12 @@ const KEPT_VARIABLES = [
 
 export async function installWrangler(): Promise<void> {
   await mkdir(INSTALLATION, { mode: PRIVATE, recursive: true });
+  await cp(LOCKFILE, INSTALLATION, { recursive: true });
 
   await runProgram(
     'npm',
     [
-      'install',
+      'ci',
       '--prefix',
       INSTALLATION,
       // Wrangler needs none of the scripts of its dependencies.
@@ -50,7 +56,6 @@ export async function installWrangler(): Promise<void> {
       '--prefer-offline',
       // A package manager that runs this command hands its own settings to npm, which names each one it does not know.
       '--loglevel=error',
-      WRANGLER,
     ],
     { cwd: INSTALLATION },
   );
@@ -62,6 +67,7 @@ export async function runWrangler(
   cwd: string,
 ): Promise<void> {
   const program = path.join(INSTALLATION, 'node_modules/wrangler/bin/wrangler.js');
+  const env = toProgramEnvironment();
 
   await runProgram(execPath, [program, ...args], {
     cwd,

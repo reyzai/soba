@@ -8,6 +8,7 @@ const RIGHTS = {
   'DNS Read': '82e64a83756745bbbb1c9c2701bf816b',
   'Workers R2 Storage Read': 'b4992e1108244f5d8bfbd5744320c2e1',
   'Workers R2 Storage Write': 'bf7481a1826f439697cb59a20b22293e',
+  'Workers Routes Read': '2072033d694d415a936eaeb94e6405b8',
   'Workers Scripts Write': 'e086da7e2179491d91ee5f35b3ca210a',
   'Zone Read': 'c8fed203ed3043cba015a93ad1616f1f',
 } as const;
@@ -17,6 +18,7 @@ export type Right = keyof typeof RIGHTS;
 export const SETUP_RIGHTS: readonly Right[] = [
   'Zone Read',
   'DNS Read',
+  'Workers Routes Read',
   'Access: Organizations, Identity Providers, and Groups Write',
   'Access: Apps and Policies Write',
   'Access: Service Tokens Write',

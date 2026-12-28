@@ -38,6 +38,7 @@ function addServerMadeByHand(account: CloudflareAccount): void {
       { bucket_name: 'pages', name: 'STORIES', type: 'r2_bucket' },
     ],
     hasOwnAddress: false,
+    hasPreviews: false,
     settings: {},
   });
 
@@ -121,6 +122,67 @@ describe.concurrent('soba deploy without a new version', () => {
   });
 });
 
+describe.concurrent('an address on workers.dev', () => {
+  it.for([
+    { command: 'deploy', hasOwnAddress: true, hasPreviews: false },
+    { command: 'deploy', hasOwnAddress: false, hasPreviews: true },
+    { command: 'setup --yes', hasOwnAddress: false, hasPreviews: true },
+  ])('goes away with %j, also without a new version', async (scene, { account, project }) => {
+    const { command, ...addresses } = scene;
+
+    await project.run(SETUP);
+    Object.assign(account.scripts.get(NAME) ?? {}, addresses);
+    account.writes.length = 0;
+
+    const { code } = await project.run(command.split(' '));
+
+    expect(code).toBe(0);
+    expect(account.writes).toStrictEqual([`POST workers/scripts/${NAME}/subdomain`]);
+    expect(account.scripts.get(NAME)).toMatchObject({ hasOwnAddress: false, hasPreviews: false });
+  });
+});
+
+describe.concurrent('the project of the settings', () => {
+  const settings = JSON.stringify({ ...JSON.parse(SETTINGS), project: 'press-kit' });
+
+  it.for([['deploy'], ['setup', '--yes']])(
+    'stops soba %s in the repository of another one',
+    async (args, { account, project }) => {
+      await project.run(SETUP);
+
+      const bucket = account.buckets.get(NAME);
+
+      if (bucket !== undefined) {
+        bucket.defaultProject = 'shop';
+      }
+
+      account.writes.length = 0;
+      await project.writeSettings(settings);
+
+      const { code, output } = await project.run(args);
+
+      expect(output).toContain('is the server of the project "shop"');
+      expect(output).toContain('soba share');
+      expect(code).toBe(1);
+      expect(account.writes).toStrictEqual([]);
+    },
+  );
+
+  it('gets the boards that are there already', async ({ project }) => {
+    const { output: firstOutput } = await project.run(SETUP);
+
+    expect(firstOutput).toContain('soba.config.json names no `project`');
+
+    await project.writeSettings(settings);
+
+    const { code, output } = await project.run(['deploy']);
+
+    expect(output).toContain('Its boards belong to the project "press-kit"');
+    expect(output).not.toContain('names no `project`');
+    expect(code).toBe(0);
+  });
+});
+
 describe.concurrent('a host that everybody could open', () => {
   it('stays closed', async ({ account, project }) => {
     await project.run(SETUP);
@@ -131,7 +193,7 @@ describe.concurrent('a host that everybody could open', () => {
 
     const { code, output } = await project.run(['deploy']);
 
-    expect(output).toContain('lets everybody in');
+    expect(output).toContain('lets strangers in');
     expect(code).toBe(1);
     expect(account.writes).toStrictEqual([]);
   });

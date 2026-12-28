@@ -38,9 +38,12 @@ export async function askSecret(question: string): Promise<string> {
     },
   });
 
+  // The terminal shows what a person pastes until the reading starts, so the question comes after that.
+  const reading = readAnswer('', silence);
+
   stderr.write(question);
 
-  const answer = await readAnswer('', silence);
+  const answer = await reading;
 
   stderr.write('\n');
 

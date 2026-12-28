@@ -1,7 +1,18 @@
 import publicDomains from 'free-email-domains';
 import { z } from 'zod';
 
-const PUBLIC_DOMAINS: ReadonlySet<string> = new Set(publicDomains);
+// The package does not have them.
+const OTHER_PUBLIC_DOMAINS = [
+  'disroot.org',
+  'hey.com',
+  'mailbox.org',
+  'startmail.com',
+  'vodafone.de',
+  'yandex.com.tr',
+  'zohomail.eu',
+];
+
+const PUBLIC_DOMAINS: ReadonlySet<string> = new Set([...publicDomains, ...OTHER_PUBLIC_DOMAINS]);
 
 const DOMAIN = z.hostname().regex(/\./u);
 
@@ -9,6 +20,21 @@ const DOMAIN = z.hostname().regex(/\./u);
 export interface AllowedPeople {
   readonly addresses: readonly string[];
   readonly domains: readonly string[];
+}
+
+// Whether everybody can get an address there.
+export function isPublicDomain(domain: string): boolean {
+  return PUBLIC_DOMAINS.has(domain.toLowerCase());
+}
+
+export function refusePublicDomain({ domains }: AllowedPeople): void {
+  const publicDomain = domains.find((domain) => isPublicDomain(domain));
+
+  if (publicDomain !== undefined) {
+    throw new Error(
+      `Everybody can get an address at ${publicDomain}, so it would let every person in. Name each person: --allow alice@${publicDomain}`,
+    );
+  }
 }
 
 // Reads what a person wrote, such as `example.com`, `@example.com` or `alice@example.com`.
@@ -24,15 +50,11 @@ export function readAllowedPeople(words: readonly string[]): AllowedPeople {
     );
   }
 
-  const publicDomain = domains.find((domain) => PUBLIC_DOMAINS.has(domain));
+  const people = { addresses, domains };
 
-  if (publicDomain !== undefined) {
-    throw new Error(
-      `Everybody can get an address at ${publicDomain}, so it would let every person in. Name each person: --allow alice@${publicDomain}`,
-    );
-  }
+  refusePublicDomain(people);
 
-  return { addresses, domains };
+  return people;
 }
 
 export function formatAllowedPeople({ addresses, domains }: AllowedPeople): string {

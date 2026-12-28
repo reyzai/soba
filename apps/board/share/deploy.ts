@@ -20,6 +20,7 @@ const isDone = await runAndPrintFailure(async () => {
     config: await readFile(path.join(folder, CONFIG_FILE), 'utf-8'),
     defaultBranch: config.defaultBranch,
     firstRetryMs: FIRST_RETRY_MS,
+    project: config.project,
     timeLimitMs: TIME_LIMIT_MS,
   });
 });

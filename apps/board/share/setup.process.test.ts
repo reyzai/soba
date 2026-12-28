@@ -6,6 +6,7 @@ import type { TeamProject } from '#test/share/team-project.fixture.ts';
 import { readOutput } from '#share/run-program.ts';
 import { API_TOKEN } from '#test/share/cloudflare-account.fixture.ts';
 import { HOST, it, NAME, PAGES_HOST, SETUP, TITLE } from '#test/share/setup-scene.fixture.ts';
+import { FOREIGN_SECRET } from '#test/share/team-project.fixture.ts';
 
 const UPLOAD = `POST workers/scripts/${NAME}/assets-upload-session`;
 
@@ -34,10 +35,13 @@ const POLICY = { decision: 'allow', id: 'b8a1c0de-0000-4000-8000-000000000001', 
 
 const OTHER_TOKEN = {
   clientId: 'other.access',
+  createdAt: '2027-01-04T08:00:00Z',
   id: 'b8a1c0de-0000-4000-8000-000000000002',
   name: 'Another CI',
   secret: 'of-another-ci',
 };
+
+const WORKER = { hasOwnAddress: true, hasPreviews: true, settings: {} };
 
 interface SetupScene {
   readonly account: CloudflareAccount;
@@ -73,7 +77,7 @@ async function expectServer({ account, project }: SetupScene): Promise<void> {
   expect(account.policies).toHaveLength(2);
   expect([...account.buckets.keys()]).toStrictEqual([NAME]);
   expect([...account.scripts.keys()]).toStrictEqual([NAME]);
-  expect(account.scripts.get(NAME)?.hasOwnAddress).toBe(false);
+  expect(account.scripts.get(NAME)).toMatchObject({ hasOwnAddress: false, hasPreviews: false });
 
   expect(account.domains).toMatchObject([
     { hostname: PAGES_HOST, service: NAME },
@@ -259,17 +263,12 @@ describe.concurrent('an object of somebody else', () => {
   });
 
   it('keeps a Worker with the same name', async ({ account, project }) => {
-    account.scripts.set(NAME, { annotations: {}, bindings: [], hasOwnAddress: true, settings: {} });
+    account.scripts.set(NAME, { ...WORKER, annotations: {}, bindings: [] });
     await expectRefusal({ account, project }, `The Worker "${NAME}" is there already`);
   });
 
   it('keeps a host of another Worker', async ({ account, project }) => {
-    account.scripts.set('website', {
-      annotations: {},
-      bindings: [],
-      hasOwnAddress: false,
-      settings: {},
-    });
+    account.scripts.set('website', { ...WORKER, annotations: {}, bindings: [] });
 
     account.attachHost(PAGES_HOST, 'website');
     await expectRefusal({ account, project }, `${PAGES_HOST} belongs to the Worker "website"`);
@@ -288,6 +287,75 @@ describe.concurrent('an object of somebody else', () => {
       'acme/shop on GitHub has a secret CF_ACCESS_CLIENT_ID already',
     );
   });
+
+  it('keeps a route of another Worker over the host', async ({ account, project }) => {
+    account.routes.push({ pattern: '*.example.com/*', script: 'website' });
+
+    await expectRefusal(
+      { account, project },
+      'The route "*.example.com/*" gives the requests for design.example.com to the Worker "website"',
+    );
+  });
+
+  it('goes on beside a route that leaves out the hosts', async ({ account, project }) => {
+    account.routes.push(
+      { pattern: '*example.com/*', script: 'website' },
+      { pattern: `${HOST}/*` },
+      { pattern: `${PAGES_HOST}/*` },
+      { pattern: 'www.example.com/*', script: 'website' },
+    );
+
+    const { code } = await project.run(SETUP);
+
+    expect(code).toBe(0);
+  });
+});
+
+describe.concurrent('the secrets of the repository on GitHub', () => {
+  it('stay when they are older than the service token', async ({ account, project }) => {
+    account.serviceTokens.push({ ...OTHER_TOKEN, name: TITLE });
+    await project.addGitHubSecret('CF_ACCESS_CLIENT_SECRET');
+
+    await expectRefusal(
+      { account, project },
+      'acme/shop on GitHub has a secret CF_ACCESS_CLIENT_SECRET already',
+    );
+  });
+
+  it('change after a yes, and the plan names them', async ({ account, project }) => {
+    await project.addGitHubSecret('CF_ACCESS_CLIENT_SECRET');
+
+    const output = await project.runInTerminal(
+      SETUP.filter((word) => word !== '--yes'),
+      new Map([
+        ['Paste the token.', API_TOKEN],
+        ['Make this now?', 'y'],
+      ]),
+      'The API token did its work.',
+    );
+
+    expect(output).toContain('replaces CF_ACCESS_CLIENT_SECRET');
+
+    await expect(project.readGitHubSecret('CF_ACCESS_CLIENT_SECRET')).resolves.toBe(
+      account.serviceTokens[0]?.secret,
+    );
+  });
+
+  it('stay after a no', async ({ account, project }) => {
+    await project.addGitHubSecret('CF_ACCESS_CLIENT_SECRET');
+
+    await project.runInTerminal(
+      SETUP.filter((word) => word !== '--yes'),
+      new Map([
+        ['Paste the token.', API_TOKEN],
+        ['Make this now?', 'n'],
+      ]),
+      'Nothing is changed.',
+    );
+
+    await expect(project.readGitHubSecret('CF_ACCESS_CLIENT_SECRET')).resolves.toBe(FOREIGN_SECRET);
+    expect(account.writes).toStrictEqual([]);
+  });
 });
 
 describe.concurrent('the account', () => {
@@ -297,6 +365,7 @@ describe.concurrent('the account', () => {
     'Access: Service Tokens Write',
     'DNS Read',
     'Workers R2 Storage Write',
+    'Workers Routes Read',
     'Workers Scripts Write',
     'Zone Read',
   ])('names the missing right "%s" before a change', async (right, { account, project }) => {
@@ -335,6 +404,36 @@ describe.concurrent('the account', () => {
     account.hasR2 = false;
     await expectRefusal({ account, project }, 'R2 is not on');
   });
+
+  it('says that nobody opened Workers yet', async ({ account, project }) => {
+    account.hasWorkersSubdomain = false;
+
+    await expectRefusal(
+      { account, project },
+      'This Cloudflare account has no workers.dev subdomain',
+    );
+  });
+});
+
+describe.concurrent('the programs that the command starts', () => {
+  it('come from the computer, and not from a dependency', async ({ account, project }) => {
+    const { code } = await project.run(SETUP, {
+      variables: await project.addDependencyPrograms(),
+    });
+
+    expect(code).toBe(0);
+    await expect(project.hasRunForeignProgram()).resolves.toBe(false);
+    await expectServer({ account, project });
+  });
+
+  it('get no key of Cloudflare', async ({ project }) => {
+    await project.run(SETUP, {
+      variables: { CF_API_KEY: 'key-of-a-person', CLOUDFLARE_API_KEY: 'key-of-a-person' },
+    });
+
+    await expect(project.readSeenVariables('npm')).resolves.not.toContain('key-of-a-person');
+    await expect(project.readSeenVariables('gh')).resolves.not.toContain('key-of-a-person');
+  });
 });
 
 describe.concurrent('the token', () => {
@@ -359,14 +458,12 @@ describe.concurrent('the token', () => {
     expect(code).toBe(1);
   });
 
-  it('shows the link for a new one, and asks nothing without a terminal', async ({ project }) => {
+  it.for([undefined, ''])('shows the link for a new one after %j', async (token, { project }) => {
     const { code, output } = await project.run(SETUP, {
-      variables: { CLOUDFLARE_API_TOKEN: undefined },
+      variables: { CLOUDFLARE_API_TOKEN: token },
     });
 
-    expect(output).toContain(
-      'Give an API token of Cloudflare in the variable CLOUDFLARE_API_TOKEN',
-    );
+    expect(output).toContain('The variable CLOUDFLARE_API_TOKEN is missing or empty');
 
     expect(output).toContain('https://dash.cloudflare.com/?to=/:account/api-tokens&');
     expect(code).toBe(1);
@@ -468,7 +565,7 @@ describe.concurrent('the people', () => {
     const { code, output } = await project.run(['setup', '--yes']);
 
     expect(output).toContain('The policy "Other"');
-    expect(output).toContain('lets everybody in');
+    expect(output).toContain('lets strangers in');
     expect(code).toBe(1);
     expect(account.writes).toStrictEqual([]);
   });
@@ -495,6 +592,7 @@ describe.concurrent('the answer of a person', () => {
       'The API token did its work.',
     );
 
+    expect(output).toContain('It costs nothing up to');
     expect(output).toContain(`The server is ready: https://${HOST}`);
     expect(output).not.toContain(API_TOKEN);
     expect(output).toContain(`CF_ACCESS_CLIENT_SECRET=${account.serviceTokens[0]?.secret}`);

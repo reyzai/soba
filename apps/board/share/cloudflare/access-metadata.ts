@@ -11,6 +11,9 @@ const CLAIMS = z.object({
   type: z.literal('match'),
 });
 
+// A host without an answer would hold the command longer than its time limit.
+const ANSWER_TIME_MS = 10_000;
+
 const FOUND = 302;
 const SEE_OTHER = 303;
 const TEMPORARY_REDIRECT = 307;
@@ -31,6 +34,7 @@ export async function readHostAccess(host: string): Promise<HostAccess> {
     headers: { 'cf-access-metadata-request': 'true' },
     method: 'HEAD',
     redirect: 'manual',
+    signal: AbortSignal.timeout(ANSWER_TIME_MS),
   });
 
   const token = headers.get('cf-access-metadata');
@@ -60,7 +64,11 @@ export async function readHostAccess(host: string): Promise<HostAccess> {
 
 // A person without a sign-in gets the login page of the team, and nothing of the board.
 export async function isSentToLogin(host: string, teamDomain: string): Promise<boolean> {
-  const { headers, status } = await fetch(`https://${host}/`, { redirect: 'manual' });
+  const { headers, status } = await fetch(`https://${host}/`, {
+    redirect: 'manual',
+    signal: AbortSignal.timeout(ANSWER_TIME_MS),
+  });
+
   const location = headers.get('location');
 
   return (

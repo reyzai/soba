@@ -63,7 +63,7 @@ const RULES = z
   .catchall(z.json());
 
 const POLICY_ITEMS = z.array(FIELDS);
-const DESTINATIONS = z.array(z.object({ uri: z.string() }));
+const DESTINATIONS = z.array(z.looseObject({ uri: z.string() }));
 
 const HASH = z.object({ hash: z.string() });
 const UPLOAD_SESSION = z.object({ manifest: z.record(z.string(), HASH) });
@@ -95,6 +95,8 @@ type Policy = z.infer<typeof RULES>;
 export type Application = z.infer<typeof APPLICATION>;
 
 interface Bucket {
+  // The project that the first publish fixed as the default one.
+  defaultProject?: string;
   readonly files: string[];
   readonly name: string;
   isPublic: boolean;
@@ -109,6 +111,7 @@ type Domain = typeof DOMAIN_FIELDS & { readonly hostname: string; readonly servi
 
 interface ServiceToken {
   readonly clientId: string;
+  readonly createdAt: string;
   readonly id: string;
   readonly name: string;
   secret: string;
@@ -117,8 +120,17 @@ interface ServiceToken {
 interface Script {
   readonly annotations: Readonly<Record<string, string>>;
   readonly bindings: readonly Fields[];
+  // Whether it answers on `workers.dev`.
   hasOwnAddress: boolean;
+  // Whether each of its versions has an address there too.
+  hasPreviews: boolean;
   settings: Fields;
+}
+
+interface Route {
+  readonly pattern: string;
+  // A route without a Worker takes its addresses out of a wider route.
+  readonly script?: string;
 }
 
 interface Problem {
@@ -128,6 +140,19 @@ interface Problem {
 }
 
 type WriteHook = (write: string, count: number) => Promise<void> | undefined;
+
+// Both answers are those of an account that never opened the page of the Workers.
+const NO_SUBDOMAIN: Problem = {
+  code: 10_007,
+  message: 'workers.api.error.subdomain_not_found',
+  status: NOT_FOUND,
+};
+
+const SUBDOMAIN_REQUIRED: Problem = {
+  code: 10_063,
+  message: 'You need a workers.dev subdomain in order to proceed.',
+  status: FORBIDDEN,
+};
 
 const NO_WORKER: Problem = {
   code: 10_007,
@@ -165,11 +190,18 @@ function createFailure({ code, message, status }: Problem): Response {
 }
 
 type TokenAnswer = Readonly<
-  Record<'client_id' | 'duration' | 'expires_at' | 'id' | 'name', string>
+  Record<'client_id' | 'created_at' | 'duration' | 'expires_at' | 'id' | 'name', string>
 >;
 
-function describeToken({ clientId, id, name }: ServiceToken): TokenAnswer {
-  return { client_id: clientId, duration: '8760h', expires_at: NEXT_YEAR, id, name };
+function describeToken({ clientId, createdAt, id, name }: ServiceToken): TokenAnswer {
+  return {
+    client_id: clientId,
+    created_at: createdAt,
+    duration: '8760h',
+    expires_at: NEXT_YEAR,
+    id,
+    name,
+  };
 }
 
 async function readBody(message: Request | Response): Promise<Json> {
@@ -195,8 +227,13 @@ export class CloudflareAccount {
   public readonly domains: Domain[] = [];
   // What does not fit to the schema. A test expects none.
   public readonly faults: string[] = [];
+  // The rule groups, which a policy names by their ID.
+  public readonly groups: Fields[] = [];
   public hasR2 = true;
+  public hasWorkersSubdomain = true;
   public hasZeroTrust = true;
+  // The applications of somebody else, as Cloudflare answers them.
+  public readonly foreignApplications: Fields[] = [];
   public readonly loginMethods: string[] = ['cloudflare'];
   // The hosts that a stranger could open after a write. A test expects none.
   public readonly openHosts: string[] = [];
@@ -207,9 +244,11 @@ export class CloudflareAccount {
     'Access: Service Tokens Write',
     'DNS Read',
     'Workers R2 Storage Write',
+    'Workers Routes Read',
     'Workers Scripts Write',
     'Zone Read',
   ]);
+  public readonly routes: Route[] = [];
   public readonly scripts = new Map<string, Script>();
   public serviceTokens: ServiceToken[] = [];
   public readonly teamDomain = 'acme.cloudflareaccess.com';
@@ -234,6 +273,7 @@ export class CloudflareAccount {
     this.#serveUploads();
     this.#serveScriptState();
     this.#serveScripts();
+    this.#serveScriptAddresses();
   }
 
   public async answer(request: Request): Promise<Response> {
@@ -432,9 +472,17 @@ export class CloudflareAccount {
 
       return createPage(context, records);
     });
+
+    this.#api.get('/zones/:zone/workers/routes', () =>
+      createAnswer(this.routes.map((route) => ({ ...route, id: createId() }))),
+    );
   }
 
   #serveLogins(): void {
+    this.#api.get('/accounts/:account/access/groups', (context) =>
+      createPage(context, this.groups),
+    );
+
     this.#api.get('/accounts/:account/access/organizations', () =>
       createAnswer({ auth_domain: this.teamDomain, name: 'Acme' }),
     );
@@ -510,16 +558,16 @@ export class CloudflareAccount {
     const address = '/accounts/:account/access/apps';
 
     this.#api.get(address, (context) =>
-      createPage(
-        context,
-        this.applications.map((application) => ({
+      createPage(context, [
+        ...this.foreignApplications,
+        ...this.applications.map((application) => ({
           ...FIELDS.parse(application),
           policies: application.policies.map((policy, index) => ({
             ...policy,
             precedence: index + 1,
           })),
         })),
-      ),
+      ]),
     );
 
     this.#api.post(address, async (context) => {
@@ -570,6 +618,7 @@ export class CloudflareAccount {
 
       const token = {
         clientId: `${createId()}.access`,
+        createdAt: new Date().toISOString(),
         id: randomUUID(),
         name,
         secret: randomBytes(SECRET_BYTES).toString('hex'),
@@ -619,11 +668,21 @@ export class CloudflareAccount {
       return createAnswer({ creation_date: NOW, name });
     });
 
-    this.#api.get(`${address}/:name/objects`, (context) =>
-      createAnswer(
-        (this.buckets.get(context.req.param('name'))?.files ?? []).map((key) => ({ key })),
-      ),
-    );
+    this.#api.get(`${address}/:name/objects`, (context) => {
+      const { defaultProject, files = [] } = this.buckets.get(context.req.param('name')) ?? {};
+      const prefix = context.req.query('prefix') ?? '';
+
+      const objects = files.map((key) => ({ custom_metadata: {}, key }));
+
+      const defaultProjects =
+        defaultProject === undefined
+          ? []
+          : [{ custom_metadata: { id: defaultProject }, key: 'default-project' }];
+
+      return createAnswer(
+        [...objects, ...defaultProjects].filter(({ key }) => key.startsWith(prefix)),
+      );
+    });
 
     this.#api.get(`${address}/:name/domains/managed`, (context) =>
       createAnswer({
@@ -752,7 +811,7 @@ export class CloudflareAccount {
         return createFailure(NO_WORKER);
       }
 
-      const { hasOwnAddress } = script;
+      const { hasOwnAddress, hasPreviews } = script;
 
       return createAnswer({
         created_on: NOW,
@@ -767,31 +826,11 @@ export class CloudflareAccount {
           queues: [],
           workers: [],
         },
-        subdomain: { enabled: hasOwnAddress, previews_enabled: hasOwnAddress },
+        subdomain: { enabled: hasOwnAddress, previews_enabled: hasPreviews },
         tags: [],
         tail_consumers: [],
         updated_on: NOW,
       });
-    });
-
-    this.#api.get(`${address}/subdomain`, (context) => {
-      const isOn = this.scripts.get(context.req.param('name'))?.hasOwnAddress ?? false;
-
-      return createAnswer({ enabled: isOn, previews_enabled: isOn });
-    });
-
-    this.#api.post(`${address}/subdomain`, async (context) => {
-      const { enabled } = z.object({ enabled: z.boolean() }).parse(await readFields(context));
-
-      const script = this.scripts.get(context.req.param('name'));
-
-      if (script !== undefined) {
-        script.hasOwnAddress = enabled;
-      }
-
-      this.#addWrite(context);
-
-      return createAnswer({ enabled, previews_enabled: enabled });
     });
 
     this.#api.put(address, async (context) => {
@@ -804,12 +843,21 @@ export class CloudflareAccount {
         this.faults.push(`The settings of the Worker: ${fault}`);
       }
 
+      if (!this.hasWorkersSubdomain) {
+        return createFailure(SUBDOMAIN_REQUIRED);
+      }
+
       const { annotations, bindings } = METADATA.parse(metadata);
+
+      // Each new Worker gets both addresses, and an upload leaves them as they are.
+      const { hasOwnAddress = true, hasPreviews = true } =
+        this.scripts.get(context.req.param('name')) ?? {};
 
       this.scripts.set(context.req.param('name'), {
         annotations,
         bindings,
-        hasOwnAddress: false,
+        hasOwnAddress,
+        hasPreviews,
         settings: FIELDS.parse(DASHBOARD_SETTINGS.parse(metadata)),
       });
 
@@ -821,6 +869,38 @@ export class CloudflareAccount {
         id: context.req.param('name'),
         startup_time_ms: 5,
       });
+    });
+  }
+
+  #serveScriptAddresses(): void {
+    const address = '/accounts/:account/workers/scripts/:name/subdomain';
+
+    this.#api.get('/accounts/:account/workers/subdomain', () =>
+      this.hasWorkersSubdomain ? createAnswer({ subdomain: 'acme' }) : createFailure(NO_SUBDOMAIN),
+    );
+
+    this.#api.get(address, (context) => {
+      const { hasOwnAddress = false, hasPreviews = false } =
+        this.scripts.get(context.req.param('name')) ?? {};
+
+      return createAnswer({ enabled: hasOwnAddress, previews_enabled: hasPreviews });
+    });
+
+    this.#api.post(address, async (context) => {
+      const { enabled, previews_enabled: hasPreviews } = z
+        .object({ enabled: z.boolean(), previews_enabled: z.boolean() })
+        .parse(await readFields(context));
+
+      const script = this.scripts.get(context.req.param('name'));
+
+      if (script !== undefined) {
+        script.hasOwnAddress = enabled;
+        script.hasPreviews = hasPreviews;
+      }
+
+      this.#addWrite(context);
+
+      return createAnswer({ enabled, previews_enabled: hasPreviews });
     });
   }
 }

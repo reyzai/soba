@@ -1,0 +1,8 @@
+{
+  "name": "soba-wrangler",
+  "private": true,
+  "license": "MIT",
+  "dependencies": {
+    "wrangler": "4.176.0"
+  }
+}

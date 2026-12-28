@@ -3,12 +3,13 @@ import type { Readable, Writable } from 'node:stream';
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { env } from 'node:process';
 import { text } from 'node:stream/consumers';
+
+import { toProgramEnvironment } from './program-environment.ts';
 
 interface RunOptions {
   readonly cwd: string;
-  // All variables of the program. Without it, the program gets those of this command.
+  // All variables of the program. Without it, the program gets those of this command that are for it.
   readonly env?: NodeJS.ProcessEnv;
   // What the program reads on its standard input.
   readonly input?: string;
@@ -25,7 +26,11 @@ async function waitForOutput(
 
 // Answers nothing when the program fails. What it prints about the failure can hold a secret.
 export async function readOutput(program: string, args: readonly string[]): Promise<string> {
-  const child = spawn(program, args, { stdio: ['ignore', 'pipe', 'ignore'] });
+  const child = spawn(program, args, {
+    env: toProgramEnvironment(),
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+
   const output = await waitForOutput(child);
 
   return child.exitCode === 0 ? output : '';
@@ -45,11 +50,11 @@ export async function hasProgram(program: string): Promise<boolean> {
 export async function runProgram(
   program: string,
   args: readonly string[],
-  { cwd, env: variables = env, input = '', signal }: RunOptions,
+  { cwd, env = toProgramEnvironment(), input = '', signal }: RunOptions,
 ): Promise<string> {
   const child = spawn(program, args, {
     cwd,
-    env: variables,
+    env,
     ...(signal && { signal }),
     stdio: ['pipe', 'pipe', 'inherit'],
   });

@@ -2,7 +2,7 @@ import type { Step } from './step.ts';
 import type { ServerContext } from './team-server.ts';
 
 import { callCloudflare, findObject } from './call-cloudflare.ts';
-import { findWorker } from './worker.ts';
+import { findWorker } from './deployed-worker.ts';
 
 const RIGHT = 'Workers R2 Storage Write';
 

@@ -334,6 +334,65 @@ export const CLOUDFLARE_API: unknown = {
         ]
       }
     },
+    "/zones/{zone_id}/workers/routes": {
+      "get": {
+        "parameters": [
+          {
+            "name": "zone_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/workers_identifier"
+            }
+          }
+        ],
+        "requestBody": {},
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/workers_api-response-common"
+                    },
+                    {
+                      "properties": {
+                        "result": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/workers_route"
+                          }
+                        }
+                      },
+                      "required": [
+                        "result"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workers_api-response-common-failure"
+                }
+              }
+            }
+          }
+        },
+        "x-api-token-group": [
+          "Workers Metadata Read-Only",
+          "Workers Routes Write",
+          "Workers Routes Read"
+        ]
+      }
+    },
     "/accounts/{account_id}/access/apps": {
       "get": {
         "parameters": [
@@ -1806,6 +1865,69 @@ export const CLOUDFLARE_API: unknown = {
         ]
       }
     },
+    "/accounts/{account_id}/access/groups": {
+      "get": {
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/access_identifier"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/access_page"
+          },
+          {
+            "$ref": "#/components/parameters/access_per_page"
+          }
+        ],
+        "requestBody": {},
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/access_response_collection-2"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/access_api-response-common-failure"
+                }
+              }
+            }
+          }
+        },
+        "x-api-token-group": [
+          "Access: Groups Write",
+          "Access: Groups Read",
+          "Zero Trust Read",
+          "Zero Trust Write",
+          "Access: Organizations, Identity Providers, and Groups Write",
+          "Access: Organizations, Identity Providers, and Groups Read"
+        ]
+      }
+    },
     "/accounts/{account_id}/access/identity_providers": {
       "get": {
         "parameters": [
@@ -2215,6 +2337,64 @@ export const CLOUDFLARE_API: unknown = {
           "Workers Editor",
           "Workers Admin",
           "Workers Scripts Write"
+        ]
+      }
+    },
+    "/accounts/{account_id}/workers/subdomain": {
+      "get": {
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/workers_identifier"
+            }
+          }
+        ],
+        "requestBody": {},
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/workers_api-response-common"
+                    },
+                    {
+                      "properties": {
+                        "result": {
+                          "$ref": "#/components/schemas/workers_subdomain-2"
+                        }
+                      },
+                      "required": [
+                        "result"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workers_api-response-common-failure"
+                }
+              }
+            }
+          }
+        },
+        "x-api-token-group": [
+          "Workers Metadata Read-Only",
+          "Workers Editor",
+          "Workers Content Read-Only",
+          "Workers Admin",
+          "Workers Scripts Write",
+          "Workers Scripts Read"
         ]
       }
     },
@@ -3940,6 +4120,125 @@ export const CLOUDFLARE_API: unknown = {
             "allOf": [
               {
                 "$ref": "#/components/schemas/dns-records_messages"
+              }
+            ]
+          },
+          "result": {
+            "type": "object",
+            "enum": [
+              null
+            ],
+            "nullable": true
+          },
+          "success": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "errors",
+          "messages",
+          "result"
+        ]
+      },
+      "workers_identifier": {
+        "type": "string",
+        "maxLength": 32
+      },
+      "workers_api-response-common": {
+        "type": "object",
+        "properties": {
+          "errors": {
+            "$ref": "#/components/schemas/workers_messages"
+          },
+          "messages": {
+            "$ref": "#/components/schemas/workers_messages"
+          },
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "errors",
+          "messages"
+        ]
+      },
+      "workers_messages": {
+        "type": "array",
+        "items": {
+          "properties": {
+            "code": {
+              "type": "integer",
+              "minimum": 1000
+            },
+            "documentation_url": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "source": {
+              "type": "object",
+              "properties": {
+                "pointer": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object",
+          "uniqueItems": true
+        }
+      },
+      "workers_route": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/workers_identifier"
+              }
+            ],
+            "readOnly": true
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "script": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "pattern"
+        ]
+      },
+      "workers_api-response-common-failure": {
+        "type": "object",
+        "properties": {
+          "errors": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/workers_messages"
+              }
+            ],
+            "minLength": 1
+          },
+          "messages": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/workers_messages"
               }
             ]
           },
@@ -8057,10 +8356,6 @@ export const CLOUDFLARE_API: unknown = {
           }
         ]
       },
-      "workers_identifier": {
-        "type": "string",
-        "maxLength": 32
-      },
       "workers_script_name": {
         "type": "string",
         "pattern": "^[a-z0-9_][a-z0-9-_]*$"
@@ -10781,59 +11076,6 @@ export const CLOUDFLARE_API: unknown = {
           }
         ]
       },
-      "workers_api-response-common": {
-        "type": "object",
-        "properties": {
-          "errors": {
-            "$ref": "#/components/schemas/workers_messages"
-          },
-          "messages": {
-            "$ref": "#/components/schemas/workers_messages"
-          },
-          "success": {
-            "type": "boolean",
-            "enum": [
-              true
-            ]
-          }
-        },
-        "required": [
-          "success",
-          "errors",
-          "messages"
-        ]
-      },
-      "workers_messages": {
-        "type": "array",
-        "items": {
-          "properties": {
-            "code": {
-              "type": "integer",
-              "minimum": 1000
-            },
-            "documentation_url": {
-              "type": "string"
-            },
-            "message": {
-              "type": "string"
-            },
-            "source": {
-              "type": "object",
-              "properties": {
-                "pointer": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "required": [
-            "code",
-            "message"
-          ],
-          "type": "object",
-          "uniqueItems": true
-        }
-      },
       "workers_script-response-upload": {
         "allOf": [
           {
@@ -11010,45 +11252,6 @@ export const CLOUDFLARE_API: unknown = {
         "type": "string",
         "maxLength": 1024,
         "pattern": "^[^,&]*$"
-      },
-      "workers_api-response-common-failure": {
-        "type": "object",
-        "properties": {
-          "errors": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/workers_messages"
-              }
-            ],
-            "minLength": 1
-          },
-          "messages": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/workers_messages"
-              }
-            ]
-          },
-          "result": {
-            "type": "object",
-            "enum": [
-              null
-            ],
-            "nullable": true
-          },
-          "success": {
-            "type": "boolean",
-            "enum": [
-              false
-            ]
-          }
-        },
-        "required": [
-          "success",
-          "errors",
-          "messages",
-          "result"
-        ]
       },
       "workers_exports_reconciliation_error_response": {
         "type": "object",
@@ -11819,6 +12022,75 @@ export const CLOUDFLARE_API: unknown = {
         ]
       },
       "access_client_secret": {
+        "type": "string"
+      },
+      "access_response_collection-2": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/access_api-response-collection"
+          },
+          {
+            "properties": {
+              "result": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/access_groups-2"
+                }
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "access_groups-2": {
+        "type": "object",
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/access_created_at"
+          },
+          "exclude": {
+            "$ref": "#/components/schemas/access_exclude"
+          },
+          "id": {
+            "$ref": "#/components/schemas/access_uuid"
+          },
+          "include": {
+            "$ref": "#/components/schemas/access_include"
+          },
+          "is_default": {
+            "$ref": "#/components/schemas/access_require"
+          },
+          "name": {
+            "$ref": "#/components/schemas/access_name-6"
+          },
+          "require": {
+            "$ref": "#/components/schemas/access_require"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/access_updated_at"
+          }
+        }
+      },
+      "access_exclude": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/access_rule"
+        }
+      },
+      "access_include": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/access_rule"
+        }
+      },
+      "access_require": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/access_rule"
+        }
+      },
+      "access_name-6": {
         "type": "string"
       },
       "access_response_collection": {
@@ -13097,6 +13369,17 @@ export const CLOUDFLARE_API: unknown = {
           "service",
           "previews_enabled",
           "enabled"
+        ]
+      },
+      "workers_subdomain-2": {
+        "type": "object",
+        "properties": {
+          "subdomain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subdomain"
         ]
       },
       "workers_Worker": {

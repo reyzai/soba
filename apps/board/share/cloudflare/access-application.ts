@@ -6,18 +6,25 @@ import type { Policy } from './access-policies.ts';
 import type { Step } from './step.ts';
 import type { ServerContext, TeamServer } from './team-server.ts';
 
-import { admitsEverybody, findPeoplePolicy, listPolicies, POLICY } from './access-policies.ts';
+import { refuseOpenApplication } from './access-guard.ts';
+import { findPeoplePolicy, listPolicies, POLICY } from './access-policies.ts';
+import { readAccessGroups } from './access-rules.ts';
 import { callCloudflare } from './call-cloudflare.ts';
+import { findWorker } from './deployed-worker.ts';
 
 const RIGHT = 'Access: Apps and Policies Write';
 
 const DESTINATION = z.looseObject({
+  // The paths that ask for no sign-in.
+  overrides: z.array(z.json()).optional(),
   type: z.string().default('public'),
   uri: z.string().optional(),
 });
 
 // It keeps the fields that a person set by hand, because an update replaces the whole application.
 const APPLICATION = z.looseObject({
+  // The login methods that it takes. Without one, it takes each one of the account.
+  allowed_idps: z.array(z.string()).optional(),
   // Some kinds, such as the login page of the team, have none.
   aud: z.string().default(''),
   destinations: z.array(DESTINATION).default([]),
@@ -66,7 +73,7 @@ function hasServerHost(application: Application, { host, pagesHost }: TeamServer
   });
 }
 
-async function listApplications({ client, server }: ServerContext): Promise<Application[]> {
+export async function listApplications({ client, server }: ServerContext): Promise<Application[]> {
   const applications = await callCloudflare('Access: Apps and Policies Read', async () =>
     Array.fromAsync(client.zeroTrust.access.applications.list({ account_id: server.accountId })),
   );
@@ -86,17 +93,6 @@ export async function findApplication(context: ServerContext): Promise<Applicati
   return findCovering(await listApplications(context), context.server);
 }
 
-// A policy that lets everybody in opens the boards, also beside one with the people of the team.
-function refuseOpenApplication({ name, policies }: Application): void {
-  const open = policies.find((policy) => admitsEverybody(policy));
-
-  if (open !== undefined) {
-    throw new Error(
-      `The policy "${open.name ?? open.id}" of the Access application "${name}" lets everybody in. Remove it in the Zero Trust dashboard, and run the command again.`,
-    );
-  }
-}
-
 // An update sends each policy as a link. A policy that only this application has could lose its rules then.
 function refuseUnsharedPolicy(
   { name, policies }: Application,
@@ -112,43 +108,64 @@ function refuseUnsharedPolicy(
   }
 }
 
-// The last look before a host exists. Without the application, everybody could ask the Worker.
+/*
+ * The last look before a host exists. Without the application, everybody could ask the Worker. An application for a
+ * path of a host decides about that path alone.
+ */
 export async function checkGuard(context: ServerContext): Promise<void> {
-  const { host, pagesHost } = context.server;
-  const application = await findApplication(context);
+  const { server } = context;
+  const { host, pagesHost } = server;
+  const applications = await listApplications(context);
 
-  if (application === undefined) {
+  if (findCovering(applications, server) === undefined) {
     throw new Error(
       `No Access application guards ${host} and ${pagesHost}, so they stay closed. Run soba setup.`,
     );
   }
 
-  refuseOpenApplication(application);
+  const groups = await readAccessGroups(context);
+
+  for (const application of applications.filter((other) => hasServerHost(other, server))) {
+    refuseOpenApplication(application, groups);
+  }
+}
+
+async function describeForeignApplication(
+  context: ServerContext,
+  application: Application,
+): Promise<string> {
+  const { host, pagesHost, title } = context.server;
+  const addresses = [...listAddresses(application)].join(', ');
+  const worker = await findWorker(context);
+
+  if (worker?.audience === application.aud) {
+    return `The Access application "${application.name}" guards this server, for ${addresses}, but not as Soba made it. Do not delete it, because that takes the sign-in away from ${host}. Give it the name "${title}" and the hostnames ${host} and ${pagesHost} again in the Zero Trust dashboard, and run the command again.`;
+  }
+
+  return `The Access application "${application.name}" is there already, for ${addresses}. It is not from Soba, so Soba does not touch it. Choose another host than ${host} and ${pagesHost}. When nobody needs the application, you can delete it in the Zero Trust dashboard.`;
 }
 
 // The application of the server. It refuses each other one that could decide about one of the hosts.
 async function findOwnApplication(context: ServerContext): Promise<Application | undefined> {
   const { server } = context;
-  const { host, pagesHost, title } = server;
   const applications = await listApplications(context);
 
   const own = applications.find(
-    (application) => application.name === title && isForServer(application, server),
+    (application) => application.name === server.title && isForServer(application, server),
   );
 
   const foreign = applications.find(
     (application) =>
-      application !== own && (application.name === title || hasServerHost(application, server)),
+      application !== own &&
+      (application.name === server.title || hasServerHost(application, server)),
   );
 
   if (foreign !== undefined) {
-    throw new Error(
-      `The Access application "${foreign.name}" is there already, for ${[...listAddresses(foreign)].join(', ')}. It is not from Soba, so Soba does not touch it. Delete it in the Zero Trust dashboard, or choose another host than ${host} and ${pagesHost}.`,
-    );
+    throw new Error(await describeForeignApplication(context, foreign));
   }
 
   if (own !== undefined) {
-    refuseOpenApplication(own);
+    refuseOpenApplication(own, await readAccessGroups(context));
     refuseUnsharedPolicy(own, await listPolicies(context));
   }
 

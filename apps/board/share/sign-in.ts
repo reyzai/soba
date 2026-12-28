@@ -2,10 +2,12 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 
 import { openAccessSession } from './access.ts';
+import { toProgramEnvironment } from './program-environment.ts';
 
 async function openLogin(address: string): Promise<void> {
   // The login prints the token on its standard output, and what the person has to do on the other.
   const login = spawn('cloudflared', ['access', 'login', '--quiet', address], {
+    env: toProgramEnvironment(),
     stdio: ['ignore', 'ignore', 2],
   });
 

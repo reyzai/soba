@@ -2,7 +2,7 @@ import type { ChildProcessByStdio } from 'node:child_process';
 import type { Readable } from 'node:stream';
 
 import { spawn } from 'node:child_process';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import wranglerPackage from 'wrangler/package.json' with { type: 'json' };
 
@@ -21,26 +21,32 @@ const SETTINGS = `{
 }
 `;
 
-// Puts the Wrangler of this repository into the folder. Like the scripts of a package, it can keep what it sees.
+// Puts the Wrangler of this repository into the folder, when the lockfile of the package names the same version. Like
+// the scripts of a package, it can keep what it sees.
 const NPM = [
   'env > "$HOME/seen-by-npm"',
-  'for word; do last="$word"; done',
-  `[ "$1 $2 $last" = "install --prefix wrangler@${wranglerPackage.version}" ] || exit 1`,
+  '[ "$1 $2" = "ci --prefix" ] || exit 1',
+  `grep -q "/wrangler-${wranglerPackage.version}.tgz" "$3/package-lock.json" || exit 1`,
   'mkdir -p "$3/node_modules"',
   `ln -sfn "${WRANGLER}" "$3/node_modules/wrangler"`,
 ].join('\n');
 
+export const FOREIGN_SECRET = 'of something else';
+
 // Another person of the computer can write into the shared folder for temporary files.
 const PLANTED = 'env > "$HOME/seen-by-stranger"';
 
-// Keeps each secret in a file, as GitHub keeps it for a repository.
+// Keeps each secret in a file, as GitHub keeps it for a repository. The time of the file is that of the secret.
 const GH = [
   'env > "$HOME/seen-by-gh"',
   'secrets="$(dirname "$0")/../secrets"',
   'mkdir -p "$secrets"',
   'case "$1 $2" in',
   '"repo view") echo \'{"nameWithOwner":"acme/shop"}\' ;;',
-  '"secret list") echo "[$(ls "$secrets" | sed \'s/.*/{"name":"&"}/\' | paste -sd , -)]" ;;',
+  '"secret list") cd "$secrets"',
+  'echo "[$(ls | while read -r file; do',
+  String.raw`printf '{"name":"%s","updatedAt":"%s"}\n' "$file" "$(date -u -r "$file" +%Y-%m-%dT%H:%M:%SZ)"`,
+  'done | paste -sd , -)]" ;;',
   '"secret set") cat > "$secrets/$3" ;;',
   '*) exit 1 ;;',
   'esac',
@@ -97,8 +103,33 @@ export class TeamProject {
     return readFile(this.#workspace.toPath(`secrets/${name}`), 'utf-8');
   }
 
+  // It is older than anything that a test makes.
   public async addGitHubSecret(name: string): Promise<void> {
-    await this.#workspace.writeFiles({ [`secrets/${name}`]: 'of something else' });
+    await this.#workspace.writeFiles({ [`secrets/${name}`]: FOREIGN_SECRET });
+    await utimes(this.#workspace.toPath(`secrets/${name}`), 0, 0);
+  }
+
+  // Puts programs of a dependency before those of the computer, as a package manager does for a command that it
+  // runs. Answers the variables for it.
+  public async addDependencyPrograms(): Promise<Readonly<Record<string, string>>> {
+    await this.#workspace.writeProgram('node_modules/.bin/npm', PLANTED);
+    await this.#workspace.writeProgram('node_modules/.bin/gh', PLANTED);
+
+    const folder = this.#workspace.toPath('node_modules/.bin');
+
+    return { PATH: [folder, this.#environment['PATH']].join(path.delimiter) };
+  }
+
+  // What a program that the command started could read.
+  public async readSeenVariables(program: 'gh' | 'npm'): Promise<string> {
+    return readFile(this.#workspace.toPath(`seen-by-${program}`), 'utf-8');
+  }
+
+  // Whether a program ran that somebody else put there.
+  public async hasRunForeignProgram(): Promise<boolean> {
+    const files = await readdir(this.#workspace.toPath('.'));
+
+    return files.includes('seen-by-stranger');
   }
 
   // Puts a Wrangler of somebody else where a program could look for it.

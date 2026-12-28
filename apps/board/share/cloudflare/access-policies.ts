@@ -9,23 +9,17 @@ import type { AllowedPeople } from './allowed-people.ts';
 import type { Step } from './step.ts';
 import type { ServerContext } from './team-server.ts';
 
+import { RULES } from './access-rules.ts';
 import { formatAllowedPeople } from './allowed-people.ts';
 import { callCloudflare } from './call-cloudflare.ts';
 
 const RIGHT = 'Access: Apps and Policies Write';
 
-// A rule of another kind, such as a group, keeps its name alone.
-const RULE = z.looseObject({
-  email: z.object({ email: z.string() }).optional(),
-  email_domain: z.object({ domain: z.string() }).optional(),
-  service_token: z.object({ token_id: z.string() }).optional(),
-});
-
 // It keeps the rules that a person set by hand, because an update replaces the whole policy.
 export const POLICY = z.looseObject({
+  ...RULES.shape,
   decision: z.string().optional(),
   id: z.string(),
-  include: z.array(RULE).default([]),
   name: z.string().optional(),
   precedence: z.number().optional(),
 });
@@ -66,20 +60,21 @@ async function putPolicy(
   policy: Policy | undefined,
   rules: Pick<PolicyCreateParams, 'decision' | 'include' | 'name'>,
 ): Promise<string> {
-  const params = { account_id: server.accountId, ...rules };
+  if (policy === undefined) {
+    const created = await callCloudflare(RIGHT, async () =>
+      client.zeroTrust.access.policies.create({ account_id: server.accountId, ...rules }),
+    );
 
-  const { id } = POLICY.parse(
-    await callCloudflare(RIGHT, async () =>
-      policy === undefined
-        ? client.zeroTrust.access.policies.create(params)
-        : client.zeroTrust.access.policies.update(policy.id, {
-            ...dropFields(policy, READ_ONLY_FIELDS),
-            ...params,
-          }),
-    ),
+    return POLICY.parse(created).id;
+  }
+
+  const body = { ...dropFields(policy, READ_ONLY_FIELDS), ...rules };
+
+  await callCloudflare(RIGHT, async () =>
+    client.put(`/accounts/${server.accountId}/access/policies/${policy.id}`, { body }),
   );
 
-  return id;
+  return policy.id;
 }
 
 function toPeopleRules({ addresses, domains }: AllowedPeople): AccessRule[] {
@@ -196,14 +191,5 @@ export async function putServicePolicy(
 export function admitsServiceToken({ decision, include }: Rules, tokenId: string): boolean {
   return (
     decision === 'non_identity' && include.some((rule) => rule.service_token?.token_id === tokenId)
-  );
-}
-
-// Include means "or". A rule for everyone lets a stranger in, and so does one for a login method that takes each
-// email address.
-export function admitsEverybody({ decision, include }: Rules): boolean {
-  return (
-    decision === 'bypass' ||
-    include.some((rule) => Object.hasOwn(rule, 'everyone') || Object.hasOwn(rule, 'login_method'))
   );
 }

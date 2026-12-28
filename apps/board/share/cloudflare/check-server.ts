@@ -54,7 +54,7 @@ export async function checkServer(context: ServerContext, timeLimitMs: number): 
     );
   } catch (error) {
     throw new Error(
-      `Everything is made, but ${server.host} and ${server.pagesHost} do not answer as they must yet. A new certificate can take some minutes. Run the same command again later. It only checks then.`,
+      `Everything is made, but ${server.host} and ${server.pagesHost} do not answer as they must yet. A new certificate can take some minutes. A computer that asked for a hostname before it existed can remember for up to 30 minutes that it does not exist. Run the same command again later. It only checks then.`,
       { cause: error },
     );
   }

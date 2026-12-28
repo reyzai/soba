@@ -38,6 +38,7 @@ export class SobaPackage {
         path.join(boardFolder, 'wrangler.example.jsonc'),
         path.join(folder, 'wrangler.example.jsonc'),
       ),
+      cp(path.join(boardFolder, 'wrangler'), path.join(folder, 'wrangler'), { recursive: true }),
       writeFile(path.join(folder, 'package.json'), '{ "type": "module" }'),
       writeFile(path.join(folder, 'dist/client/index.html'), '<html></html>'),
       writeFile(path.join(folder, 'dist/worker/server.js'), WORKER),

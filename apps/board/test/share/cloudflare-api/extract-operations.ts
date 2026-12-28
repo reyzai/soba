@@ -21,6 +21,7 @@ const SERVICE_TOKENS = `${ACCOUNT}/access/service_tokens`;
 const OPERATIONS = {
   '/zones': ['get'],
   '/zones/{zone_id}/dns_records': ['get'],
+  '/zones/{zone_id}/workers/routes': ['get'],
   [APPS]: ['get', 'post'],
   [`${APPS}/{app_id}`]: ['put'],
   [BUCKETS]: ['post'],
@@ -38,10 +39,12 @@ const OPERATIONS = {
   [`${SCRIPT}/subdomain`]: ['get', 'post'],
   [SERVICE_TOKENS]: ['get', 'post'],
   [`${SERVICE_TOKENS}/{service_token_id}/rotate`]: ['post'],
+  [`${ACCOUNT}/access/groups`]: ['get'],
   [`${ACCOUNT}/access/identity_providers`]: ['get', 'post'],
   [`${ACCOUNT}/access/organizations`]: ['get'],
   [`${ACCOUNT}/workers/assets/upload`]: ['post'],
   [`${ACCOUNT}/workers/domains`]: ['get', 'put'],
+  [`${ACCOUNT}/workers/subdomain`]: ['get'],
   [`${ACCOUNT}/workers/workers/{worker_id}`]: ['get'],
 } satisfies Readonly<Record<string, readonly string[]>>;
 

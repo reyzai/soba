@@ -1,37 +1,10 @@
-import { z } from 'zod';
-
-import type { DashboardSettings } from './dashboard-settings.ts';
 import type { Step } from './step.ts';
 import type { ServerContext } from './team-server.ts';
 
 import { findApplication } from './access-application.ts';
-import { findObject } from './call-cloudflare.ts';
-import { DASHBOARD_SETTINGS } from './dashboard-settings.ts';
+import { findWorker } from './deployed-worker.ts';
 import { deployWorker, hashDeployment } from './deployment.ts';
-
-const RIGHT = 'Workers Scripts Write';
-
-const BINDING = z.object({
-  bucket_name: z.string().optional(),
-  name: z.string(),
-  text: z.string().optional(),
-});
-
-const ANNOTATIONS = z.object({ 'workers/tag': z.string().optional() });
-
-const SETTINGS = z.object({
-  annotations: ANNOTATIONS.optional(),
-  bindings: z.array(BINDING).default([]),
-});
-
-interface DeployedWorker {
-  // The address of its boards. A Worker of something else has none.
-  readonly address: string | undefined;
-  readonly bucket: string | undefined;
-  readonly settings: DashboardSettings;
-  // The hash of what it runs.
-  readonly tag: string | undefined;
-}
+import { closeAddresses, hasOpenAddress } from './workers-dev.ts';
 
 export interface WorkerTarget {
   // The settings of the team, as the Worker gets them.
@@ -40,25 +13,15 @@ export interface WorkerTarget {
   readonly worker: string;
 }
 
-export async function findWorker(
-  { client, server }: ServerContext,
-  worker = server.name,
-): Promise<DeployedWorker | undefined> {
-  const answer = await findObject(RIGHT, async () =>
-    client.workers.scripts.scriptAndVersionSettings.get(worker, { account_id: server.accountId }),
-  );
-
-  if (answer === undefined) {
+// The Worker runs this version already, and still a person can turn on an address that Access does not guard.
+async function findAddressStep(context: ServerContext, worker: string): Promise<Step | undefined> {
+  if (!(await hasOpenAddress(context, worker))) {
     return undefined;
   }
 
-  const { annotations, bindings } = SETTINGS.parse(answer);
-
   return {
-    address: bindings.find(({ name }) => name === 'BOARD_ORIGIN')?.text,
-    bucket: bindings.find(({ name }) => name === 'STORIES')?.bucket_name,
-    settings: DASHBOARD_SETTINGS.parse(answer),
-    tag: annotations?.['workers/tag'],
+    change: `No more addresses on workers.dev for the Worker "${worker}", because Access does not guard them.`,
+    run: async () => closeAddresses(context, worker),
   };
 }
 
@@ -89,7 +52,7 @@ export async function findWorkerStep(
     const tag = await hashDeployment({ ...deployment, audience: application.aud });
 
     if (deployed.tag === tag) {
-      return undefined;
+      return findAddressStep(context, worker);
     }
   }
 
@@ -114,6 +77,8 @@ export async function findWorkerStep(
         { ...deployment, audience: guard.aud },
         current?.settings ?? {},
       );
+
+      await closeAddresses(context, worker);
     },
   };
 }

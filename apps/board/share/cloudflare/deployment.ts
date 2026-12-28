@@ -53,7 +53,7 @@ async function toSettings(
 
   const [bucketSettings] = example.r2_buckets;
 
-  const settings = {
+  return JSON.stringify({
     ...example,
     ...kept,
     account_id: server.accountId,
@@ -67,13 +67,7 @@ async function toSettings(
       BASELINE_BOARD: toBranchBoard(defaultBranch),
       BOARD_ORIGIN: server.address,
     },
-  };
-
-  // Cloudflare answers `null` for a setting without a value, and Wrangler refuses it.
-  return JSON.stringify(
-    settings,
-    (_name, value: z.core.util.JSONType | undefined) => value ?? undefined,
-  );
+  });
 }
 
 async function listFiles(folder: string): Promise<string[]> {

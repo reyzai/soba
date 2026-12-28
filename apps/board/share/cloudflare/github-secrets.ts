@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { readOutput, runProgram } from '#share/run-program.ts';
 
 const REPOSITORY = z.object({ nameWithOwner: z.string() });
-const SECRETS = z.array(z.object({ name: z.string() }));
+const SECRETS = z.array(z.object({ name: z.string(), updatedAt: z.coerce.date() }));
 
 export interface GitHubRepository {
   readonly name: string;
-  readonly secrets: ReadonlySet<string>;
+  // The time of the last change of each secret.
+  readonly secrets: ReadonlyMap<string, Date>;
 }
 
 // Answers nothing without `gh`, without a sign-in there, or without a right to see the secrets.
@@ -25,12 +26,15 @@ export async function findGitHubRepository(): Promise<GitHubRepository | undefin
           '--repo',
           repository.nameWithOwner,
           '--json',
-          'name',
+          'name,updatedAt',
         ]),
       ),
     );
 
-    return { name: repository.nameWithOwner, secrets: new Set(secrets.map(({ name }) => name)) };
+    return {
+      name: repository.nameWithOwner,
+      secrets: new Map(secrets.map(({ name, updatedAt }) => [name, updatedAt])),
+    };
   } catch {
     return undefined;
   }

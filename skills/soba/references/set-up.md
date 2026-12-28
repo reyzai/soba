@@ -61,7 +61,8 @@ for the API token in the chat. Do this:
 
 1. Ask for the hostname, such as `design.example.com`, and for the email domain of the team.
 2. Say what the person does by hand first: a Cloudflare account with a payment method, the domain as an active zone in it,
-   a Zero Trust organization, and R2 turned on.
+   a Zero Trust organization, R2 turned on, and "Workers & Pages" opened once. Only a Super Administrator of the account, or a
+   member with the role API Token Provisioning, can make the API token.
 3. Give the command, in the form that works in this project:
    `soba setup --server https://<host> --allow <email domain>`. It shows its plan and asks before it changes anything.
 4. When the person says that it is ready, check that `soba.config.json` has `server`, and say to commit it.

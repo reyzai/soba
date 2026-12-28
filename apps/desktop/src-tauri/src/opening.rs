@@ -22,6 +22,14 @@ pub enum BoardChoice {
     Last,
 }
 
+/// One wish of the person to open a server.
+#[derive(Clone, Copy)]
+pub struct Opening {
+    pub board: BoardChoice,
+    /// The ID in `OngoingNavigation`.
+    pub navigation: u64,
+}
+
 /// The last check of the sign-in at each server. A check sends requests and reads the Keychain.
 #[derive(Default)]
 pub struct SignInChecks(Cooldown);
@@ -41,20 +49,28 @@ pub async fn check_with_token<R: Runtime>(
     Ok((boards, saved))
 }
 
-/// Loads a board of the server behind the start page, or says why it cannot. A board that is open already
-/// comes to the front as it is.
+/// Opens a board of the server, or says why it cannot. A board that is open already comes to the front as it is.
 pub async fn open<R: Runtime>(
     app: &AppHandle<R>,
     server: &Server,
     board: BoardChoice,
 ) -> Result<(), OpenError> {
-    let ongoing = app.state::<OngoingNavigation>();
-    let navigation = ongoing.start();
+    let navigation = app.state::<OngoingNavigation>().start();
 
     if window::return_to_board(app, server).map_err(|error| report_failed_load(&error))? {
         return Ok(());
     }
 
+    load(app, server, Opening { board, navigation }).await
+}
+
+/// Loads a board of the server in a hidden window, or says why it cannot.
+pub async fn load<R: Runtime>(
+    app: &AppHandle<R>,
+    server: &Server,
+    Opening { board, navigation }: Opening,
+) -> Result<(), OpenError> {
+    let ongoing = app.state::<OngoingNavigation>();
     let saved = credentials::read(app, server).await?;
     let token = saved.as_ref().map(|saved| &saved.token);
 
@@ -611,44 +627,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn opens_two_servers_side_by_side() {
-        let stand_ins = [serve_two_boards().await, serve_two_boards().await];
-        let [first, second] = stand_ins.each_ref().map(StandIn::server);
-        let app = TestApp::start(&[&first, &second]);
-        let cards = name_board(&stand_ins[0], "cards");
+    async fn goes_back_to_the_open_board_as_it_is() {
+        let stand_in = serve_two_boards().await;
+        let (app, server, cards) = show_cards_of(&stand_in);
 
-        app.show_board(&first, cards.clone());
         start_page::show(app.handle(), Start::Servers)
             .await
             .expect("shows the servers");
-        open(app.handle(), &second, BoardChoice::Last)
-            .await
-            .expect("opens the second server");
-        app.finish_load(&second);
-
-        assert_eq!(app.find_url(&first), Some(cards.clone()));
-        assert_eq!(app.find_url(&second), Some(second.address.clone()));
-        assert_eq!(
-            last_view::read(app.handle(), &first.address),
-            Some(cards.clone())
-        );
-
-        let requests = stand_ins[0].requests().len();
 
         // It comes to the front as it is, so it keeps a comment that nobody sent.
-        open(app.handle(), &first, BoardChoice::Last)
+        open(app.handle(), &server, BoardChoice::Last)
             .await
-            .expect("goes back to the first server");
+            .expect("goes back to the board");
 
-        assert_eq!(app.find_url(&first), Some(cards));
-        assert_eq!(stand_ins[0].requests().len(), requests);
+        assert_eq!(app.find_url(&server), Some(cards));
+        assert_eq!(stand_in.requests(), Vec::<String>::new());
+    }
+
+    async fn start_with_two_servers() -> (TestApp, [Server; 2], [StandIn; 2]) {
+        let stand_ins = [serve_two_boards().await, serve_two_boards().await];
+        let servers = stand_ins.each_ref().map(StandIn::server);
+
+        (TestApp::start(&servers.each_ref()), servers, stand_ins)
     }
 
     #[tokio::test]
     async fn leaves_no_hidden_board_when_the_person_goes_back_to_an_open_one() {
-        let stand_ins = [serve_two_boards().await, serve_two_boards().await];
-        let [first, second] = stand_ins.each_ref().map(StandIn::server);
-        let app = TestApp::start(&[&first, &second]);
+        let (app, [first, second], _stand_ins) = start_with_two_servers().await;
 
         app.show_board(&first, first.address.clone());
         window::open_start(app.handle()).expect("opens the start page");
@@ -664,30 +669,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn closes_only_the_board_that_has_the_problem() {
-        let [good, bad] = [
-            serve_two_boards().await,
-            StandIn::start(|_| write_answer("502 Bad Gateway", "")).await,
-        ];
-        let app = TestApp::start(&[&good.server(), &bad.server()]);
+    async fn closes_a_board_whose_server_fails_at_a_reload() {
+        let failing = StandIn::start(|_| write_answer("502 Bad Gateway", "")).await;
+        let server = failing.server();
+        let app = TestApp::start(&[&server]);
 
-        app.show_board(&good.server(), good.server().address);
-        app.show_board(&bad.server(), bad.server().address);
-        reload(app.handle(), &bad.server()).await.expect("reloads");
+        app.show_board(&server, server.address.clone());
+        reload(app.handle(), &server).await.expect("reloads");
 
+        assert_eq!(app.find_url(&server), None);
         assert_eq!(
             app.read_start().await,
-            Start::Error(bad.server().address, OpenError::Failing { status: 502 })
+            Start::Error(server.address, OpenError::Failing { status: 502 })
         );
-        assert_eq!(app.find_url(&bad.server()), None);
-        assert_eq!(app.find_url(&good.server()), Some(good.server().address));
     }
 
     #[tokio::test]
     async fn leaves_no_hidden_board_when_the_person_goes_on_to_another_server() {
-        let stand_ins = [serve_two_boards().await, serve_two_boards().await];
-        let [first, second] = stand_ins.each_ref().map(StandIn::server);
-        let app = TestApp::start(&[&first, &second]);
+        let (app, [first, second], _stand_ins) = start_with_two_servers().await;
 
         for server in [&first, &second] {
             open(app.handle(), server, BoardChoice::Last)
@@ -767,17 +766,24 @@ mod tests {
         );
     }
 
-    /// Shows the second board of a server, and saves it as the last view.
-    async fn show_cards() -> (TestApp, Server, Url) {
-        let stand_in = serve_two_boards().await;
+    /// Shows the second board of a server.
+    fn show_cards_of(stand_in: &StandIn) -> (TestApp, Server, Url) {
         let server = stand_in.server();
         let app = TestApp::start(&[&server]);
-        let cards = name_board(&stand_in, "cards");
+        let cards = name_board(stand_in, "cards");
 
         app.show_board(&server, cards.clone());
-        last_view::save_open(app.handle());
 
         (app, server, cards)
+    }
+
+    /// Shows the second board of a server, and saves it as the last view.
+    async fn show_cards() -> (TestApp, Server, Url) {
+        let shown = show_cards_of(&serve_two_boards().await);
+
+        last_view::save_open(shown.0.handle());
+
+        shown
     }
 
     #[tokio::test]
@@ -797,28 +803,19 @@ mod tests {
 
     #[tokio::test]
     async fn closes_a_board_whose_story_takes_its_place_again_and_again() {
-        let [first, second] = [1, 2].map(StandIn::name_server);
-        let app = TestApp::start(&[&first, &second]);
+        let server = StandIn::name_server(1);
+        let app = TestApp::start(&[&server]);
 
-        for server in [&first, &second] {
-            app.show_board(server, server.address.clone());
-            app.leave_board(server, "about:blank");
-        }
+        app.show_board(&server, server.address.clone());
+        app.leave_board(&server, "about:blank");
 
-        assert_eq!(app.find_url(&first), Some(first.address.clone()));
+        assert_eq!(app.find_url(&server), Some(server.address.clone()));
 
-        app.leave_board(&first, "about:blank");
-
-        end_soon(async {
-            while app.find_url(&first).is_some() {
-                sleep(Duration::from_millis(5)).await;
-            }
-        })
-        .await;
+        app.leave_board(&server, "about:blank");
+        app.wait_for_close(&server).await;
 
         assert_eq!(app.read_start().await, Start::Servers);
         assert!(window::find_start(app.handle()).is_some());
-        assert_eq!(app.find_url(&second), Some(second.address));
     }
 
     #[tokio::test]

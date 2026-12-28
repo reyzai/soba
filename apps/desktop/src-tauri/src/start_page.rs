@@ -8,7 +8,7 @@ use crate::navigation::OngoingNavigation;
 use crate::open_error::OpenError;
 use crate::server_list::Servers;
 use crate::sign_in::RunningSignIn;
-use crate::{last_view, window};
+use crate::{last_view, server_switch, window};
 
 /// The height of a server in the list. The page gets it with its first state.
 pub const ROW_HEIGHT: u32 = 60;
@@ -69,7 +69,8 @@ pub fn launch<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Shows the board of a server. One that is open comes to the front as it is.
+/// Shows the board of a server. One that is open comes to the front as it is. Another one stays until the board of this
+/// server loaded, and no start page shows over it.
 pub async fn open_server<R: Runtime>(app: &AppHandle<R>, address: &Url) -> tauri::Result<()> {
     let Some(server) = app.state::<Servers>().find(address) else {
         return Ok(());
@@ -79,11 +80,15 @@ pub async fn open_server<R: Runtime>(app: &AppHandle<R>, address: &Url) -> tauri
         return Ok(());
     }
 
+    if window::find_start(app).is_none() && window::find_open_board(app).is_some() {
+        return server_switch::start(app, &server).await;
+    }
+
     show(app, Start::Server(server.address)).await
 }
 
 /// Shows the start page. A sign-in that the page started ends, and so does a board that still loads. The open
-/// boards stay with their own sign-ins, unless the page is about the server of one.
+/// board stays with its own sign-in, unless the page is about its server.
 pub async fn show<R: Runtime>(app: &AppHandle<R>, start: Start) -> tauri::Result<()> {
     last_view::save_open(app);
     app.state::<OngoingNavigation>().start();

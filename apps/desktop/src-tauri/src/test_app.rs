@@ -12,7 +12,7 @@ use tauri::test::{MockRuntime, mock_builder};
 use tauri::utils::config::AppDirectoriesOverride;
 use tauri::{App, AppHandle, Context, Manager, Url, WebviewWindow};
 use tempfile::TempDir;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use crate::agent_program::Programs;
 use crate::agents::Agents;
@@ -52,18 +52,20 @@ impl BoardScripts {
     }
 }
 
-/// The board with a comment that the person did not send. The windows of the tests hold no page.
-pub struct UnsentText(String);
+/// The label of a board with a comment that the person did not send. The windows of the tests hold no page.
+#[derive(Default)]
+pub struct UnsentText(Mutex<Option<String>>);
 
 impl UnsentText {
     pub fn is_in(&self, label: &str) -> bool {
-        label == self.0
+        self.0.lock().expect("reads the label").as_deref() == Some(label)
     }
 }
 
 fn build(context: Context<MockRuntime>, folder: &Path) -> App<MockRuntime> {
     let app = add_commands(mock_builder())
         .manage(BoardScripts::default())
+        .manage(UnsentText::default())
         .plugin(tauri_plugin_store::Builder::new().build())
         .build(context)
         .expect("builds the app");
@@ -288,7 +290,24 @@ impl TestApp {
     pub fn write_comment(&self, server: &Server) {
         let board = window::find_board(self.handle(), server).expect("finds the board");
 
-        self.handle().manage(UnsentText(board.label().to_owned()));
+        self.handle()
+            .state::<UnsentText>()
+            .0
+            .lock()
+            .expect("writes the label")
+            .replace(board.label().to_owned());
+    }
+
+    /// Waits until the board of a server is gone. The app closes one by itself, after a load or an answer.
+    pub fn wait_for_close(&self, server: &Server) -> impl Future<Output = ()> + use<> {
+        let app = self.handle().clone();
+        let server = server.clone();
+
+        end_soon(async move {
+            while window::find_board(&app, &server).is_some() {
+                sleep(Duration::from_millis(5)).await;
+            }
+        })
     }
 
     /// The view of the server's board, when one is open or loads.

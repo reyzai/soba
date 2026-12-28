@@ -30,25 +30,38 @@ public key of the updates. The checks and the tests of the crate run without the
 The start page has a small window of its own, as the welcome window of Xcode has. A board loads in a hidden
 window behind it. When it loaded, the two windows change places, so no empty page shows between them.
 
-Each server has one window. File > Show All Servers opens the start page again, and the open boards stay. So a
-person can use two teams side by side. A server that is open already comes to the front as it is. File > Add Server… opens
-the start page with an empty form.
+One board is open at a time. Another server takes its place, from the menu of the servers, from File > Open Server or from
+the start page. File > Show All Servers opens the start page again, and the open board stays. A server that is open
+already comes to the front as it is. File > Add Server… opens the start page with an empty form.
+
+A switch looks like one window that changes its content, but the app uses two. `WebKit` binds a web view to its data store
+for good, and each server has a store of its own. So the next board loads in a new hidden window, which takes the frame of
+the open one, shows, and closes the old one. `src-tauri/src/server_switch.rs` does this:
+
+- The open board stays until the next one loaded. When that fails, the start page says why over the open board. It also
+  shows after 5 seconds, and says which server opens.
+- When the open board holds a text that nobody sent, a sheet asks once the next board is ready. "Cancel" keeps the board.
+- In full screen, the next window fills the same display. macOS gives it a Space of its own and slides there. The old
+  window closes after that, because macOS can refuse the slide while another such window closes.
+- Tauri can put many web views into one window, but only with its `unstable` feature. Command-C and Command-V then
+  [do not reach the page](https://github.com/tauri-apps/tao/issues/1405).
 
 - `src-tauri/tauri.conf.json` describes both. `start` has a fixed width, and its height follows the number of
   servers, up to the height of the display. Then the list scrolls. `board` is the template of each board window,
   and not the label of one.
 - The label of a board window is `board-<id>`. The ID is random, and `servers.json` keeps it for the next start.
   A server that a person removes and adds again gets a new ID, so no right and no web data of the old one reaches it.
-- The menu bar belongs to the window with the focus. The zoom belongs to its window, and the appearance to the app.
+- The menu bar belongs to the window with the focus. The zoom belongs to the board of a server, and the appearance to the
+  app.
 - With two displays of different scales, a window can open at a wrong place. That is
   [an open bug of the window library](https://github.com/tauri-apps/tao/issues/816), and the app does not work
   around it.
-- The app saves the place and the size of each board window only. When the display is gone or smaller at the
-  next start, `src-tauri/src/window_frame.rs` moves the window back into view.
+- The app saves one place and one size for all boards. When the display is gone or smaller at the next start,
+  `src-tauri/src/window_frame.rs` moves the window back into view.
 - A board that opens by itself at the start shows no start page, unless it takes longer than about a second.
 
 The log is `~/Library/Logs/ai.reyz.soba/Soba.log`. It names each navigation and link that the app
-refused. The servers, the last board of each one, the appearance and the places of the board windows are in
+refused. The servers, the last board of each one, the appearance and the place of the board window are in
 `~/Library/Application Support/ai.reyz.soba`.
 
 ## The servers
@@ -115,12 +128,12 @@ holds it, on top of `tauri-plugin-updater`, and `update_schedule.rs` the times. 
 section `plugins.updater` of the config, and only a release has it. Every other build has no menu item for it and sends
 no request.
 
-- The app loads the new version by itself and checks its signature. It shows no sheet then. Each open board shows a card
+- The app loads the new version by itself and checks its signature. It shows no sheet then. The open board shows a card
   over the foot of its sidebar: "Soba 0.2.0 is ready", with "What’s New" and "Restart". The card stays until the restart.
   While the sidebar is closed, the button that opens it has a blue dot.
 - The item in the app menu reads "Restart to Update…" meanwhile. So the person also finds the update on the start page, and
   on the board of an older server, which does not know the card.
-- After a press on "Restart", the app asks each open board whether it holds a text that nobody sent. When one does, a
+- After a press on "Restart", the app asks the open board whether it holds a text that nobody sent. When it does, a
   sheet warns first. A board that gives no answer in a second counts as one that does.
 - The app then reads the manifest once more. It drops the file when the release does not offer it any more, and
   installs nothing without a network. A newer release takes the place of the one that waits.

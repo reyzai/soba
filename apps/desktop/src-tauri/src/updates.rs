@@ -272,7 +272,7 @@ async fn may_restart<R: Runtime>(board: &WebviewWindow<R>) -> bool {
         return false;
     }
 
-    let Some(server) = window::find_unsent_text(app).await else {
+    let Some((server, _)) = window::find_unsent_text(app).await else {
         return true;
     };
 
@@ -552,7 +552,8 @@ mod tests {
     use base64::engine::general_purpose::STANDARD;
     use serde::Deserialize;
     use serde_json::json;
-    use tauri::Manager;
+    use tauri::test::MockRuntime;
+    use tauri::{Manager, WebviewWindow};
     use tauri_plugin_store::StoreExt;
     use tauri_plugin_updater::Error;
     use tokio::net::TcpListener;
@@ -824,25 +825,26 @@ mod tests {
         assert_eq!(stand_in.requests().len(), 3);
     }
 
-    #[tokio::test]
-    async fn warns_before_a_restart_that_takes_a_text_of_any_board() {
+    /// An update is there, and the open board holds a comment that the person did not send.
+    async fn start_with_comment(
+        answers: &[Answer],
+    ) -> (InstalledApp, WebviewWindow<MockRuntime>, StandIn) {
         let stand_in = serve_update("99.0.0", SignedApp::read().archive()).await;
-        let pressed = StandIn::name_server(1);
-        let other = StandIn::name_server(2);
+        let server = StandIn::name_server(1);
+        let installed = InstalledApp::with_servers(&[&server], stand_in.port(), answers);
 
-        let installed = InstalledApp::with_servers(
-            &[&pressed, &other],
-            stand_in.port(),
-            &[Answer::Cancelled, Answer::Confirmed],
-        );
+        installed.0.show_board(&server, server.address.clone());
+        installed.0.write_comment(&server);
 
-        for server in [&pressed, &other] {
-            installed.0.show_board(server, server.address.clone());
-        }
+        let board = window::find_board(installed.0.handle(), &server).expect("finds the board");
 
-        let board = window::find_board(installed.0.handle(), &pressed).expect("finds the board");
+        (installed, board, stand_in)
+    }
 
-        installed.0.write_comment(&other);
+    #[tokio::test]
+    async fn warns_before_a_restart_that_takes_a_text_along() {
+        let (installed, board, _stand_in) =
+            start_with_comment(&[Answer::Cancelled, Answer::Confirmed]).await;
 
         // A page can ask while no update is ready.
         assert!(!may_restart(&board).await);
@@ -857,20 +859,7 @@ mod tests {
 
     #[tokio::test]
     async fn counts_a_whole_restart_as_one_question_of_the_page() {
-        let stand_in = serve_update("99.0.0", SignedApp::read().archive()).await;
-        let server = StandIn::name_server(1);
-
-        let installed = InstalledApp::with_servers(
-            &[&server],
-            stand_in.port(),
-            &[Answer::Confirmed, Answer::Confirmed],
-        );
-
-        installed.0.show_board(&server, server.address.clone());
-
-        installed.0.write_comment(&server);
-
-        let board = window::find_board(installed.0.handle(), &server).expect("finds the board");
+        let (installed, board, _stand_in) = start_with_comment(&[Answer::Confirmed; 2]).await;
 
         assert_eq!(installed.check(Check::Automatic).await, Ok(CheckEnd::Ready));
 

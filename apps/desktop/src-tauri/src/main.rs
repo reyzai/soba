@@ -33,6 +33,7 @@ mod server_check;
 mod server_file;
 mod server_list;
 mod server_menu;
+mod server_switch;
 mod session;
 mod sheet;
 mod sign_in;
@@ -82,6 +83,7 @@ fn main() -> tauri::Result<()> {
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
                 .with_denylist(&[window::START_LABEL])
+                .map_label(window::name_frame)
                 .build(),
         )
         .plugin(window::set_up_new_windows())
@@ -356,8 +358,9 @@ fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
         window::update_ready_version(&board, Some(&version));
     }
 
-    if let Err(error) = window::show_loaded_board(&board) {
-        log::error!("The board did not show: {error}");
+    // An open board loads again under the start page too, and that page stays then.
+    if app.state::<BoardPages>().finish(webview.label()) {
+        server_switch::finish(&board);
     }
 }
 

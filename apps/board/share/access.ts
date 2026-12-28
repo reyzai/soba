@@ -1,10 +1,24 @@
+import { toPagesOrigin } from '@soba/bridge/origins';
 import { decodeJwt } from 'jose';
 import { env } from 'node:process';
 import { z } from 'zod';
 
-import { readOutput } from './run-program.ts';
+import type { HostAccess } from './cloudflare/access-metadata.ts';
 
-const PERSON_CLAIMS = z.object({ sub: z.string() });
+import { readHostAccess } from './cloudflare/access-metadata.ts';
+import { MissingSignInError } from './missing-sign-in-error.ts';
+import { readOutput } from './run-program.ts';
+import { UnavailableError } from './unavailable-error.ts';
+
+// The claims of Access say for which server the token is, and which boards of the person to ask for.
+const PERSON_CLAIMS = z.object({ aud: z.array(z.string()), iss: z.string(), sub: z.string() });
+
+type PersonClaims = z.infer<typeof PERSON_CLAIMS>;
+
+interface PersonToken {
+  readonly claims: PersonClaims;
+  readonly headers: Headers;
+}
 
 interface AccessSession {
   readonly headers: Headers;
@@ -26,24 +40,95 @@ function toServiceHeaders(clientId: string, clientSecret: string): Headers {
   }
 }
 
-// Cloudflare Access knows CI by its service token, and a person by the token that `cloudflared` keeps.
+// An agent sees the message alone, so the reason stands in it.
+function createRefusal(address: string, reason: string): Error {
+  return new Error(
+    `No sign-in was sent to ${address}. ${reason} Check that it is the server of your team.`,
+  );
+}
+
+// The application of Access in front of the board and its pages, as Access itself signs it for these two hosts.
+async function readServerAccess(address: string): Promise<HostAccess> {
+  const pagesAddress = toPagesOrigin(address);
+
+  const [board, pages] = await Promise.all([
+    readHostAccess(new URL(address).host),
+    readHostAccess(new URL(pagesAddress).host),
+  ]);
+
+  if (board.audience !== pages.audience || board.teamDomain !== pages.teamDomain) {
+    throw new Error(`Another Access application guards ${pagesAddress}.`);
+  }
+
+  return board;
+}
+
+/*
+ * The address can come from the repository of a stranger. Undefined for a server on this computer, where no Access
+ * stands. The settings take `http:` for this computer alone.
+ */
+async function confirmAccess(address: string): Promise<HostAccess | undefined> {
+  if (address.startsWith('http:')) {
+    return undefined;
+  }
+
+  try {
+    return await readServerAccess(address);
+  } catch (error) {
+    throw error instanceof UnavailableError
+      ? error
+      : createRefusal(address, error instanceof Error ? error.message : String(error));
+  }
+}
+
+async function readPersonToken(address: string): Promise<PersonToken> {
+  try {
+    const token = await readOutput('cloudflared', ['access', 'token', `-app=${address}`]);
+
+    return {
+      // The server checks the signature.
+      claims: PERSON_CLAIMS.parse(decodeJwt(token)),
+      headers: new Headers({ 'cf-access-token': token }),
+    };
+  } catch {
+    // A computer without `cloudflared` has no token either. The caught error can quote the token.
+    throw new MissingSignInError(
+      `You are not signed in. Install cloudflared, then run: cloudflared access login ${address}`,
+    );
+  }
+}
+
+/*
+ * The audience alone proves nothing, because anybody can choose one in a team of their own. A server on this computer
+ * signs its tokens itself, so a token of a team never goes to one.
+ */
+function isTokenFor({ aud, iss }: PersonClaims, address: string, access?: HostAccess): boolean {
+  return access === undefined
+    ? iss === address
+    : iss === `https://${access.teamDomain}` && aud.includes(access.audience);
+}
+
+/*
+ * Cloudflare Access knows CI by its service token, and a person by the token that `cloudflared` keeps. Neither goes to a
+ * host before Access proves that it guards this host.
+ */
 export async function openAccessSession(address: string): Promise<AccessSession> {
   const { CF_ACCESS_CLIENT_ID: clientId, CF_ACCESS_CLIENT_SECRET: clientSecret } = env;
+  const access = await confirmAccess(address);
 
   if (clientId !== undefined && clientSecret !== undefined) {
     return { headers: toServiceHeaders(clientId, clientSecret), personId: undefined };
   }
 
-  try {
-    const token = await readOutput('cloudflared', ['access', 'token', `-app=${address}`]);
-    // The server checks the token. Here it only says which boards to ask for.
-    const { sub: personId } = PERSON_CLAIMS.parse(decodeJwt(token));
+  const { claims, headers } = await readPersonToken(address);
 
-    return { headers: new Headers({ 'cf-access-token': token }), personId };
-  } catch {
-    // A computer without `cloudflared` has no token either. The caught error can quote the token.
-    throw new Error(
-      `You are not signed in. Install cloudflared, then run: cloudflared access login ${address}`,
+  // `cloudflared` before 2026.8.0 believes a host that names the application of somebody else.
+  if (!isTokenFor(claims, address, access)) {
+    throw createRefusal(
+      address,
+      'The one that cloudflared gave is for another server. Update cloudflared to 2026.8.0 or later.',
     );
   }
+
+  return { headers, personId: claims.sub };
 }

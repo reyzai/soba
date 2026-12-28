@@ -54,9 +54,10 @@ class BranchShare {
       throw new Error('The branch changed during the build, so nothing is published.');
     }
 
-    await signIn(this.#address);
-
-    await retryUnavailable(async () => this.#publish(branch, configFile), this.#firstRetryMs);
+    await retryUnavailable(async () => {
+      await signIn(this.#address);
+      await this.#publish(branch, configFile);
+    }, this.#firstRetryMs);
 
     this.#published = state;
   }

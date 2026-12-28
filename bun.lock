@@ -107,10 +107,11 @@
         "zod": "catalog:",
       },
     },
-    "examples/shop": {
-      "name": "@soba/shop",
+    "examples/night-train": {
+      "name": "@soba/night-train",
       "version": "0.0.0",
       "dependencies": {
+        "@fontsource-variable/familjen-grotesk": "5.3.1",
         "react": "catalog:",
         "react-dom": "catalog:",
       },
@@ -493,6 +494,8 @@
     "@floating-ui/react-dom": ["@floating-ui/react-dom@2.1.10", "", { "dependencies": { "@floating-ui/dom": "^1.8.1" }, "peerDependencies": { "react": ">=16.8.0", "react-dom": ">=16.8.0" } }, "sha512-rbjyfi7cBNlrZQ1lV1v1WDz3U8C9licdR8uN0f2c3k3Oe7ows+ZEX8wXeMAeJDPaum007laTEP2P3KesMNOd3Q=="],
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.13", "", {}, "sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg=="],
+
+    "@fontsource-variable/familjen-grotesk": ["@fontsource-variable/familjen-grotesk@5.3.1", "", {}, "sha512-BePmNYuVVU2kAVccQLLwEFksm/yCPQr8AElWWJ8Jt/O7sU+tTLNFRBpru4wd5JzGTLvh3jULAQ6dCsY08+t+eA=="],
 
     "@google-automations/git-file-utils": ["@google-automations/git-file-utils@3.2.3", "", { "dependencies": { "@octokit/rest": "^20.1.1", "minimatch": "^11.0.1" } }, "sha512-2pddd+SOQayM5RORvRJUbz2K6S84JaAujej70dZ865fMJgAl82Y/cQ5I9lMX/hDDhYwcb5ONQRkRWLuk3Dl0nw=="],
 
@@ -986,13 +989,13 @@
 
     "@soba/lint-config": ["@soba/lint-config@workspace:packages/lint-config"],
 
+    "@soba/night-train": ["@soba/night-train@workspace:examples/night-train"],
+
     "@soba/notices": ["@soba/notices@workspace:packages/notices"],
 
     "@soba/oxlint-plugin-anti-slop": ["@soba/oxlint-plugin-anti-slop@workspace:packages/oxlint-plugin-anti-slop"],
 
     "@soba/oxlint-plugin-clean-code": ["@soba/oxlint-plugin-clean-code@workspace:packages/oxlint-plugin-clean-code"],
-
-    "@soba/shop": ["@soba/shop@workspace:examples/shop"],
 
     "@soba/test-config": ["@soba/test-config@workspace:packages/test-config"],
 

@@ -13,7 +13,7 @@ the Storybooks of the product. `apps/board/README.md` holds what it does, and `a
 | Check quickly: format, lint, types | `bun run verify:quick` |
 | Check the Mac app's Rust code | `bun run verify:rust` |
 | Fix lint and format | `bun run fix` |
-| Start the board with the example shop | `bun run start` |
+| Start the board with the example product | `bun run start` |
 | Work on the code of the board, with a fast reload | `bun run dev` |
 | Build the two packages of a release into `dist/` | `bun run pack` |
 | Open the pull request of a release. Only a person does it: [`docs/release.md`](docs/release.md) | `bun run release` |
@@ -42,7 +42,7 @@ Commit for a reader of the changelog. Do not edit `CHANGELOG.md` or a `version` 
 | `apps/board/dev` | The server on one computer, with people to sign in as |
 | `apps/desktop` | The Mac app. `src` is its start page, and `src-tauri` is Rust |
 | `docs` | How a person makes a release, and the settings on GitHub |
-| `examples/shop` | A product with six pages, for the tests, the board on your computer and the pictures |
+| `examples/night-train` | A product with nine pages, for the tests, the board on your computer and the pictures |
 | `skills/soba` | The skill that teaches an agent to use Soba. `.claude-plugin`, `plugin.json` and `mcp.json` make the repo a plugin |
 | `packages/bridge` | The messages between the board and a page in its frame. It is a Storybook addon |
 | `packages/config` | The schema of `soba.config.json` |

@@ -1,0 +1,165 @@
+@import 'tailwindcss' source('.');
+@import '@fontsource-variable/familjen-grotesk';
+@import './landscapes/landscapes.css';
+
+@custom-variant ja (&:lang(ja));
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans:
+    'Familjen Grotesk Variable', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic',
+    sans-serif;
+
+  --color-wall: var(--wall-color);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-quiet: var(--quiet);
+  --color-line: var(--line);
+  --color-frame: var(--frame);
+  --color-gasket: var(--gasket);
+  --color-stripe: var(--stripe);
+  --color-action: var(--action);
+  --color-on-action: var(--on-action);
+  --color-signal: var(--signal);
+  --color-lamp: var(--lamp-light);
+  --color-on-lamp: var(--on-lamp);
+  --text-giant: 14rem;
+
+  --color-linen: var(--linen);
+  --color-tray: var(--tray);
+  --color-tray-line: var(--tray-line);
+  --color-cutlery: var(--cutlery);
+  --color-crust: var(--crust);
+  --color-crust-dark: var(--crust-dark);
+  --color-coffee: var(--coffee);
+  --color-floor: var(--floor-plain);
+  --color-floor-lit: var(--floor-lit);
+  --color-berth: var(--berth);
+  --color-pillow: var(--pillow);
+  --color-blanket: var(--blanket);
+  --color-sleeper: var(--sleeper-hair);
+  --color-blind-bar: var(--blind-bar);
+  --color-blind-fold: var(--blind-fold);
+  --color-dusk: var(--dusk);
+  --color-deep: var(--deep);
+  --color-dawn: var(--dawn);
+}
+
+:root {
+  color-scheme: light;
+
+  --wall-color: #e6eeed;
+  --panel: #f9fbf9;
+  --ink: #0e2b33;
+  --quiet: #47616a;
+  --line: #c3d2d2;
+  --frame: #0f4a4c;
+  --gasket: #072d30;
+  --stripe: #f08a5d;
+  --action: #0f4a4c;
+  --on-action: #ffffff;
+  --signal: #b93820;
+  --lamp-light: #ffc861;
+  --on-lamp: #0e2b33;
+  --linen: #ffffff;
+  --tray: #e0a878;
+  --tray-line: #c98d5b;
+  --cutlery: #5d7780;
+  --crust: #d98f45;
+  --crust-dark: #a9642a;
+  --coffee: #4a2a1c;
+  --floor-plain: #17595a;
+  --floor-lit: #6d6034;
+  --berth: #2a6b6b;
+  --pillow: #4d8584;
+  --blanket: #0c3f42;
+  --sleeper-hair: #0a2f33;
+  --dusk: #f08a5d;
+  --deep: #1c4a63;
+  --dawn: #ffc98f;
+  --blind-lit: #f3dcbc;
+  --blind-shade: #e2c49d;
+  --blind-fold: #c9a57b;
+  --blind-bar: #fdf1df;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --wall-color: #081720;
+  --panel: #102632;
+  --ink: #f6ecd2;
+  --quiet: #a3b8bd;
+  --line: #234150;
+  --frame: #17343f;
+  --gasket: #03090e;
+  --stripe: #c96f4c;
+  --action: #ffc861;
+  --on-action: #0b1d27;
+  --signal: #ff9474;
+  --on-lamp: #0b1d27;
+  --linen: #d9d3c0;
+  --tray: #6b4a37;
+  --tray-line: #8a634a;
+  --cutlery: #7d8f92;
+  --crust: #c07d3e;
+  --crust-dark: #83491f;
+  --coffee: #2f1a12;
+  --floor-plain: #1f4351;
+  --floor-lit: #62532d;
+  --berth: #2b5262;
+  --pillow: #45707f;
+  --blanket: #112d39;
+  --sleeper-hair: #0a1d27;
+  --dusk: #c96f4c;
+  --deep: #2b5c78;
+  --dawn: #f2b27a;
+  --blind-lit: #2c4a58;
+  --blind-shade: #213b48;
+  --blind-fold: #142a35;
+  --blind-bar: #3f6272;
+}
+
+@layer base {
+  body {
+    @apply bg-wall font-sans text-ink antialiased;
+  }
+
+  /* A line ends after a comma or a full stop, so no line breaks inside a word. */
+  :lang(ja) {
+    line-break: strict;
+    overflow-wrap: break-word;
+    word-break: keep-all;
+  }
+}
+
+[data-landscape] {
+  background-image: linear-gradient(
+    var(--sky-high),
+    var(--sky-upper) 22%,
+    var(--sky-mid) 44%,
+    var(--sky-low) 64%
+  );
+}
+
+@utility bg-night-line {
+  background-image: linear-gradient(
+    to right,
+    var(--dusk),
+    var(--deep) 24%,
+    var(--deep) 74%,
+    var(--dawn)
+  );
+}
+
+@utility bg-blind {
+  background-image: repeating-linear-gradient(
+    var(--blind-lit) 0 10px,
+    var(--blind-shade) 10px 13px,
+    var(--blind-fold) 13px 14px
+  );
+}
+
+@utility bg-night-line-down {
+  background-image: linear-gradient(var(--dusk), var(--deep) 24%, var(--deep) 74%, var(--dawn));
+}

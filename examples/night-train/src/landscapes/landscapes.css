@@ -1,0 +1,399 @@
+/* The colors of each landscape, in the morning and at night. */
+
+[data-landscape='alps'] {
+  --meadow-shade: #6f9a78;
+  --sky-upper: #a6cbd0;
+  --sky-high: #5d9fbd;
+  --sky-mid: #f3d9c4;
+  --sky-low: #ffc49a;
+  --glow: #fff0cf;
+  --sun: #fffaea;
+  --crater: #e6d9b4;
+  --moon: #fff;
+  --star: #fff;
+  --cloud: #fff3e2;
+  --far: #b6a7b8;
+  --far-lit: #ffd2b0;
+  --peak-lit: #ffd9b5;
+  --peak-rock: #e79a72;
+  --peak-shade: #7f7f9f;
+  --peak-ice: #b7a5b4;
+  --mist: #ffe6cc;
+  --mid: #4f8086;
+  --meadow: #8fae83;
+  --water: #cfe2dd;
+  --water-lit: #fff6e2;
+  --wall: #fff6e8;
+  --wall-shade: #d8bfa6;
+  --roof: #a8452c;
+  --lamp: #3f5a66;
+  --stone: #b89c86;
+  --train: #0f4a4c;
+  --train-lamp: #ffe6ad;
+  --near: #23595a;
+  --front: #0f3739;
+}
+
+[data-landscape='lagoon'] {
+  --sky-upper: #b5cfcd;
+  --sky-high: #5b9fbf;
+  --sky-mid: #fbcfa9;
+  --sky-low: #ff9f73;
+  --glow: #fff2cc;
+  --sun: #fff8e2;
+  --crater: #e6d9b4;
+  --moon: #fff;
+  --star: #fff;
+  --cloud: #fff0dc;
+  --far: #d08a78;
+  --mid: #a8606a;
+  --near: #5b3350;
+  --landmark: #6d4c56;
+  --lamp: #ffd9a0;
+  --water: #f3ab84;
+  --water-lit: #fff3d3;
+  --ripple: #b8665f;
+  --front: #2a2036;
+  --accent: #cf4a2c;
+}
+
+[data-landscape='north'] {
+  --sky-upper: #bfdcdd;
+  --sky-high: #79b7cb;
+  --sky-mid: #f3efd9;
+  --sky-low: #ffe2a3;
+  --glow: #fff3d6;
+  --sun: #fffbef;
+  --star: #fff;
+  --cloud: #ffffff;
+  --aurora: #fff;
+  --aurora-high: #fff;
+  --far: #86a9b3;
+  --far-lit: #ffffff;
+  --mid: #4c7b7c;
+  --near: #255450;
+  --water: #c3dfdc;
+  --water-lit: #fff8e4;
+  --ripple: #7fa9ae;
+  --accent: #c8432b;
+  --accent-shade: #8f2c1e;
+  --roof: #2e3f45;
+  --lamp: #ffe7b4;
+  --front: #12383a;
+}
+
+[data-landscape='city'] {
+  --sky-upper: #c3cfca;
+  --sky-high: #5a93b8;
+  --sky-mid: #ffd3a0;
+  --sky-low: #ffb45e;
+  --glow: #fff0c4;
+  --sun: #fff7de;
+  --crater: #e6d9b4;
+  --moon: #fff;
+  --star: #fff;
+  --cloud: #ffe9cd;
+  --far: #c98f78;
+  --mid: #9b6a70;
+  --near: #6d5169;
+  --landmark: #48375a;
+  --lamp: #ffe0a0;
+  --water: #f2b87c;
+  --water-lit: #fff0c8;
+  --ripple: #c07f5f;
+  --quay: #3f3350;
+  --front: #28223a;
+}
+
+[data-landscape='coast'] {
+  --sky-upper: #8cc6d1;
+  --sky-high: #3f9bc0;
+  --sky-mid: #e9ead2;
+  --sky-low: #ffd593;
+  --glow: #fff2cc;
+  --sun: #fffbea;
+  --crater: #e6d9b4;
+  --moon: #fff;
+  --star: #fff;
+  --cloud: #fff6e6;
+  --far: #7aa3a6;
+  --mid: #6f9a7e;
+  --near: #2f6a5f;
+  --landmark: #fff8ec;
+  --lamp: #4d6b70;
+  --water: #5fb3c0;
+  --water-near: #2f93a8;
+  --water-lit: #fff3d0;
+  --ripple: #a9dcd8;
+  --wall: #fff3df;
+  --wall-warm: #f7cf96;
+  --wall-rose: #eda588;
+  --wall-shade: #c88f74;
+  --roof: #c2512f;
+  --sail: #fffaf0;
+  --accent: #cf4a2c;
+  --front: #143f3e;
+}
+
+[data-landscape='station'] {
+  --sky-high: #5d9fbd;
+  --sky-upper: #a6cbd0;
+  --sky-mid: #ffd9b0;
+  --sky-low: #ffb27c;
+  --glow: #fff0cf;
+  --sun: #fffaea;
+  --crater: #e6d9b4;
+  --moon: #fff;
+  --star: #fff;
+  --cloud: #fff3e2;
+  --far: #a06a72;
+  --roof-a: #cfe0dd;
+  --roof-b: #bdd3d2;
+  --rib: #1f4a50;
+  --ballast: #a98f84;
+  --platform: #e9d6c1;
+  --platform-edge: #fff6e6;
+  --accent: #cf4a2c;
+  --sleeper: #7c6660;
+  --rail: #fff3df;
+  --train: #0f4a4c;
+  --train-roof: #0a3335;
+  --train-lamp: #ffe6ad;
+  --lamp: #fff3cf;
+  --clock: #fffaf0;
+  --clock-hand: #12262e;
+  --front: #14333a;
+}
+
+[data-landscape='tunnel'] {
+  --sky-high: #0b2129;
+  --sky-upper: #0b2129;
+  --sky-mid: #0b2129;
+  --sky-low: #0b2129;
+  --bore-7: #0b2129;
+  --bore-6: #102b33;
+  --bore-5: #17373f;
+  --bore-4: #20444c;
+  --bore-3: #2c545a;
+  --bore-2: #3d676b;
+  --bore-1: #54807f;
+  --mouth: #ffd9a8;
+  --mouth-hill: #7f9f8a;
+  --floor: #0d252c;
+  --sleeper: #1d4048;
+  --rail: #ffcf9a;
+  --lamp: #ffd98a;
+}
+
+.dark [data-landscape='alps'] {
+  --meadow-shade: #0d2833;
+  --sky-upper: #0d2338;
+  --sky-high: #071626;
+  --sky-mid: #16374f;
+  --sky-low: #3a6a80;
+  --glow: #dfeaf0;
+  --sun: #fff;
+  --crater: #dccfa6;
+  --moon: #f3ecd6;
+  --star: #e9f1f2;
+  --cloud: #3c647a;
+  --far: #1f465d;
+  --far-lit: #648b9b;
+  --peak-lit: #b4c9d0;
+  --peak-rock: #5d8092;
+  --peak-shade: #27495f;
+  --peak-ice: #486d81;
+  --mist: #34607a;
+  --mid: #14384a;
+  --meadow: #102f3b;
+  --water: #2c5a6b;
+  --water-lit: #7fa9b2;
+  --wall: #38596a;
+  --wall-shade: #213f50;
+  --roof: #0d2430;
+  --lamp: #ffc861;
+  --stone: #2a4a5b;
+  --train: #050f18;
+  --train-lamp: #ffd27a;
+  --near: #0a2230;
+  --front: #04111b;
+}
+
+.dark [data-landscape='lagoon'] {
+  --sky-upper: #0b2433;
+  --sky-high: #06141f;
+  --sky-mid: #15404f;
+  --sky-low: #3f7d86;
+  --glow: #dfeaf0;
+  --sun: #fff;
+  --crater: #dccfa6;
+  --moon: #f3ecd6;
+  --star: #e9f1f2;
+  --cloud: #2f5c69;
+  --far: #24535f;
+  --mid: #174250;
+  --near: #0a2230;
+  --landmark: #0b2431;
+  --lamp: #ffc861;
+  --water: #164352;
+  --water-lit: #a9c7c4;
+  --ripple: #255a69;
+  --front: #030d15;
+  --accent: #8d3a2a;
+}
+
+.dark [data-landscape='north'] {
+  --sky-upper: #072029;
+  --sky-high: #04131c;
+  --sky-mid: #0c323d;
+  --sky-low: #24606a;
+  --glow: #fff;
+  --sun: #fff;
+  --star: #e9f1f2;
+  --cloud: #1c4a55;
+  --aurora: #63e0ae;
+  --aurora-high: #7cc6d8;
+  --far: #173c4a;
+  --far-lit: #6d95a0;
+  --mid: #0f2f3a;
+  --near: #092029;
+  --water: #0f3742;
+  --water-lit: #7ecfb4;
+  --ripple: #205561;
+  --accent: #8a3327;
+  --accent-shade: #531f1b;
+  --roof: #06141b;
+  --lamp: #ffc861;
+  --front: #030e14;
+}
+
+.dark [data-landscape='city'] {
+  --sky-upper: #172739;
+  --sky-high: #0a1626;
+  --sky-mid: #33445a;
+  --sky-low: #a0705a;
+  --glow: #f4e3c8;
+  --sun: #fff;
+  --crater: #dccfa6;
+  --moon: #f6ecd2;
+  --star: #efe9dc;
+  --cloud: #3e4a5c;
+  --far: #22344a;
+  --mid: #101c2b;
+  --near: #122030;
+  --landmark: #1c2230;
+  --lamp: #ffc35a;
+  --water: #1b2c3e;
+  --water-lit: #d8bf95;
+  --ripple: #31475a;
+  --quay: #0a131f;
+  --front: #060d17;
+}
+
+.dark [data-landscape='coast'] {
+  --sky-upper: #0c2740;
+  --sky-high: #061626;
+  --sky-mid: #16405c;
+  --sky-low: #3f7a8c;
+  --glow: #dfeaf0;
+  --sun: #fff;
+  --crater: #dccfa6;
+  --moon: #f6ecd2;
+  --star: #e9f1f2;
+  --cloud: #285468;
+  --far: #143c4f;
+  --mid: #103342;
+  --near: #0a2532;
+  --landmark: #7fa0a8;
+  --lamp: #ffc861;
+  --water: #0e3a50;
+  --water-near: #0b3044;
+  --water-lit: #b6cfcb;
+  --ripple: #235a6e;
+  --wall: #3b5a66;
+  --wall-warm: #4a5a5c;
+  --wall-rose: #4a4d58;
+  --wall-shade: #1f3c4b;
+  --roof: #0c2230;
+  --sail: #9db7bb;
+  --accent: #8d3a2a;
+  --front: #03101a;
+}
+
+.dark [data-landscape='station'] {
+  --sky-high: #0a1a2c;
+  --sky-upper: #12304a;
+  --sky-mid: #2c5268;
+  --sky-low: #7d6a63;
+  --glow: #dfeaf0;
+  --sun: #fff;
+  --crater: #dccfa6;
+  --moon: #f3ecd6;
+  --star: #e9f1f2;
+  --cloud: #3c647a;
+  --far: #152a3b;
+  --roof-a: #12283a;
+  --roof-b: #0f2333;
+  --rib: #040d15;
+  --ballast: #0c1a26;
+  --platform: #223a4a;
+  --platform-edge: #47616f;
+  --accent: #c8553a;
+  --sleeper: #071019;
+  --rail: #6d8894;
+  --train: #0b2530;
+  --train-roof: #071820;
+  --train-lamp: #ffd27a;
+  --lamp: #ffd98a;
+  --clock: #f6ecd2;
+  --clock-hand: #12262e;
+  --front: #030a11;
+}
+
+.dark [data-landscape='tunnel'] {
+  --sky-high: #02070c;
+  --sky-upper: #02070c;
+  --sky-mid: #02070c;
+  --sky-low: #02070c;
+  --bore-7: #02070c;
+  --bore-6: #040c13;
+  --bore-5: #071119;
+  --bore-4: #0a1820;
+  --bore-3: #0e2029;
+  --bore-2: #142a34;
+  --bore-1: #1b3743;
+  --mouth: #2f6478;
+  --mouth-hill: #123442;
+  --floor: #03090f;
+  --sleeper: #0b1820;
+  --rail: #4d7787;
+  --lamp: #ffc861;
+}
+
+/* Snow clouds hide the moon and the stars. */
+.dark [data-snowing] [data-landscape] {
+  --moon: transparent;
+  --crater: transparent;
+  --glow: transparent;
+  --star: transparent;
+}
+
+/* The end of the night: no moon, and the first light at the horizon. */
+.dark [data-dawn] [data-landscape='lagoon'] {
+  --sky-high: #0a1a2e;
+  --sky-upper: #1a3854;
+  --sky-mid: #4f6379;
+  --sky-low: #eb9a6f;
+  --moon: transparent;
+  --crater: transparent;
+  --glow: transparent;
+  --star: #e9f1f266;
+  --cloud: #a8717a;
+  --far: #4d4c66;
+  --mid: #2c3750;
+  --near: #131f35;
+  --water: #3d4c63;
+  --water-lit: #e79c78;
+  --ripple: #5d6177;
+  --front: #070e1a;
+}

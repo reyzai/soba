@@ -6,7 +6,7 @@
   "storybooks": [
     {
       "prefix": "press-kit",
-      "app": "../shop"
+      "app": "../night-train"
     }
   ],
   "commands": {

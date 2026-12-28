@@ -11,7 +11,7 @@ You need macOS 14 or later, the Xcode Command Line Tools, [rustup](https://rustu
 fetches the sign-in tool. Run each command from the root of the repo:
 
 1. `bun install` installs the packages.
-2. `bun run start` starts a board on this Mac, with the shop of `examples/shop`. Keep it running. A hosted board needs no such step.
+2. `bun run start` starts a board on this Mac, with the night trains of `examples/night-train`. Keep it running. A hosted board needs no such step.
 3. `bun run --filter @soba/desktop start` starts the app. The first build takes minutes.
 4. Select a server on the start page. The app opens that board again at the next start, unless you close it.
 

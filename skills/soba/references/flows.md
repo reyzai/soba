@@ -6,9 +6,9 @@ the file.
 ```json
 [
   {
-    "name": "Buy a lamp",
+    "name": "Book a night train",
     "steps": [
-      { "from": "shop/shop-cart--with-items", "action": "Check out", "to": "shop/shop-checkout--empty-form" }
+      { "from": "dormer/book-cabin--berth-chosen", "action": "Take this berth", "to": "dormer/book-checkout--empty-form" }
     ]
   }
 ]
@@ -17,7 +17,7 @@ the file.
 1. Write one flow for one goal of a person, such as to sign in or to pay. Its name says the goal.
 2. Take each ID from `search_board`. When a step needs a state that is not there, add it first with
    [states.md](states.md).
-3. Write `action` as what the person does: "Pick a product". Two steps from one state make a branch, such as a payment
+3. Write `action` as what the person does: "Take this berth". Two steps from one state make a branch, such as a payment
    that works and one that is refused.
 4. Put the main way first, because the board draws it as the top row. Use two or three words for an action, so that it fits
    between two cards. Give each flow a name of its own, because its address holds the name.

@@ -1,0 +1,127 @@
+[
+  {
+    "name": "Book a night train",
+    "steps": [
+      {
+        "from": "dormer/book-search--start",
+        "action": "Find a train",
+        "to": "dormer/book-search--loading"
+      },
+      {
+        "from": "dormer/book-search--loading",
+        "action": "The trains arrive",
+        "to": "dormer/book-search--results"
+      },
+      {
+        "from": "dormer/book-search--loading",
+        "action": "No train runs",
+        "to": "dormer/book-search--no-train-this-day"
+      },
+      {
+        "from": "dormer/book-search--loading",
+        "action": "The connection breaks",
+        "to": "dormer/book-search--connection-lost"
+      },
+      {
+        "from": "dormer/book-search--results",
+        "action": "See the route",
+        "to": "dormer/book-route--berths-free"
+      },
+      {
+        "from": "dormer/book-route--berths-free",
+        "action": "Choose a berth",
+        "to": "dormer/book-cabin--nothing-chosen"
+      },
+      {
+        "from": "dormer/book-cabin--nothing-chosen",
+        "action": "Press berth 32",
+        "to": "dormer/book-cabin--berth-chosen"
+      },
+      {
+        "from": "dormer/book-cabin--berth-chosen",
+        "action": "Take this berth",
+        "to": "dormer/book-checkout--empty-form"
+      },
+      {
+        "from": "dormer/book-checkout--empty-form",
+        "action": "Fill in the form",
+        "to": "dormer/book-checkout--filled-in"
+      },
+      {
+        "from": "dormer/book-checkout--filled-in",
+        "action": "Pay",
+        "to": "dormer/book-checkout--paying"
+      },
+      {
+        "from": "dormer/book-checkout--paying",
+        "action": "The bank says yes",
+        "to": "dormer/travel-ticket--tomorrow"
+      },
+      {
+        "from": "dormer/book-checkout--paying",
+        "action": "The bank says no",
+        "to": "dormer/book-checkout--card-refused"
+      },
+      {
+        "from": "dormer/book-checkout--card-refused",
+        "action": "Try another card",
+        "to": "dormer/book-checkout--paying"
+      }
+    ]
+  },
+  {
+    "name": "The train is late",
+    "steps": [
+      {
+        "from": "dormer/travel-ticket--tomorrow",
+        "action": "Snow at the pass",
+        "to": "dormer/travel-ticket--delayed-by-40-minutes"
+      },
+      {
+        "from": "dormer/travel-ticket--delayed-by-40-minutes",
+        "action": "Get on at 19:20",
+        "to": "dormer/on-board-where-we-are--running-late"
+      }
+    ]
+  },
+  {
+    "name": "A night on board",
+    "steps": [
+      {
+        "from": "dormer/travel-ticket--tomorrow",
+        "action": "The train arrives",
+        "to": "dormer/travel-ticket--boarding-now"
+      },
+      {
+        "from": "dormer/travel-ticket--boarding-now",
+        "action": "Get on",
+        "to": "dormer/on-board-where-we-are--on-time"
+      },
+      {
+        "from": "dormer/on-board-where-we-are--on-time",
+        "action": "Press breakfast",
+        "to": "dormer/on-board-breakfast--choosing"
+      },
+      {
+        "from": "dormer/on-board-breakfast--choosing",
+        "action": "Order",
+        "to": "dormer/on-board-breakfast--ordered"
+      },
+      {
+        "from": "dormer/on-board-where-we-are--on-time",
+        "action": "Press wake-up call",
+        "to": "dormer/on-board-wake-up-call--choose-the-time"
+      },
+      {
+        "from": "dormer/on-board-wake-up-call--choose-the-time",
+        "action": "It is 07:46",
+        "to": "dormer/on-board-wake-up-call--good-morning"
+      },
+      {
+        "from": "dormer/on-board-wake-up-call--good-morning",
+        "action": "Reach Venice",
+        "to": "dormer/travel-ticket--arrived"
+      }
+    ]
+  }
+]

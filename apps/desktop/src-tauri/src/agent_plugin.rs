@@ -6,6 +6,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use include_dir::{Dir, include_dir};
+use rustix::fs::{CWD, RenameFlags, renameat_with};
+use rustix::io::Errno;
+use semver::VersionReq;
 use serde_json::{Value, json};
 
 use crate::folder;
@@ -23,6 +26,9 @@ pub const PLUGIN: &str = "soba";
 /// The command that starts the MCP server. Node brings `npx`, and a Storybook needs Node too.
 pub const SERVER_COMMAND: [&str; 4] = ["npx", "-y", "@reyzai/soba", "mcp"];
 
+/// The versions of Node that run the package.
+const PACKAGE_MANIFEST: &str = include_str!("../../../../package.json");
+
 static SKILL: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../../skills/soba");
 
 const PLUGIN_MANIFEST: &str = include_str!("../../../../.claude-plugin/plugin.json");
@@ -34,7 +40,8 @@ pub fn find_folder(home: &Path) -> PathBuf {
     home.join(".soba/plugin")
 }
 
-/// Writes the plugin of this version of the app as a whole, in the place of an older one.
+/// Writes the plugin of this version of the app as a whole, in the place of an older one. An agent can read the folder
+/// at any time, so the new one takes its place in one step.
 pub fn write(folder: &Path, version: &str) -> io::Result<()> {
     let next = folder.with_extension("next");
     let manifests = next.join(".claude-plugin");
@@ -54,7 +61,64 @@ pub fn write(folder: &Path, version: &str) -> io::Result<()> {
     fs::write(manifests.join("plugin.json"), plugin.to_string())?;
     fs::write(manifests.join("marketplace.json"), marketplace.to_string())?;
     SKILL.extract(&skill)?;
+
+    match renameat_with(CWD, &next, CWD, folder, RenameFlags::EXCHANGE) {
+        Ok(()) => folder::delete(&next),
+        // There is no older one, or the disk cannot exchange two folders.
+        Err(Errno::NOENT | Errno::NOTSUP) => {
+            folder::delete(folder)?;
+
+            fs::rename(next, folder)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Deletes the plugin, and the folder around it when that one is empty then.
+pub fn delete(folder: &Path) -> io::Result<()> {
     folder::delete(folder)?;
 
-    fs::rename(next, folder)
+    if let Some(parent) = folder.parent() {
+        // Another program can keep a file there.
+        let _ = fs::remove_dir(parent);
+    }
+
+    Ok(())
+}
+
+/// The versions of Node that the MCP server runs on.
+pub fn read_node_versions() -> serde_json::Result<VersionReq> {
+    let manifest: Value = serde_json::from_str(PACKAGE_MANIFEST)?;
+
+    serde_json::from_value(manifest["engines"]["node"].clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::thread;
+
+    use tempfile::TempDir;
+
+    use super::{find_folder, write};
+
+    #[test]
+    fn stays_there_for_an_agent_that_reads_it_during_an_update() {
+        let home = TempDir::new().expect("makes a home");
+        let folder = find_folder(home.path());
+        let skill = folder.join("skills/soba/SKILL.md");
+
+        write(&folder, "1.0.0").expect("writes the plugin");
+
+        let updates = thread::spawn(move || {
+            for _ in 0..100 {
+                write(&folder, "1.0.1").expect("writes the plugin again");
+            }
+        });
+
+        while !updates.is_finished() {
+            assert!(skill.exists());
+        }
+
+        updates.join().expect("updates");
+    }
 }

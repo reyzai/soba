@@ -26,53 +26,44 @@ pub async fn read<R: Runtime>(app: &AppHandle<R>, server: &Server) -> Option<Age
 
 /// Asks the person, and then installs or updates the plugin. It answers with `false` when the agent did not take it.
 ///
-/// A board that may not see the states sends the same request for each of them. So the app shows what fits, and the
-/// board may see them from then on.
+/// A board that may not see the states gets another question: whether it may see them from now on. The app looks for
+/// the agents only after the answer, because the time that it takes would tell the board about them.
 pub async fn install<R: Runtime>(board: &WebviewWindow<R>, server: &Server, agent: Agent) -> bool {
     let app = board.app_handle();
-    let host = server.address.host_str().unwrap_or_default();
+    let question = PageQuestion::new(board);
 
-    let Some(question) = PageQuestion::open(board).await else {
+    if !may_view(app, server) {
+        let host = server.address.host_str().unwrap_or_default();
+
+        if question.ask(agent_sheets::describe_view(host)).await
+            && let Err(error) = allow_view(app, server)
+        {
+            log::error!("The app did not save who may see the agents: {error}");
+        }
+
         return true;
-    };
+    }
 
-    let sheet = match app.state::<Agents>().read().await.find(agent) {
-        AgentState::NotInstalled => Some(agent_sheets::describe_install(agent)),
-        AgentState::Outdated => Some(agent_sheets::describe_update(agent)),
-        _ => None,
-    };
+    let agents = app.state::<Agents>();
 
-    let has_change = sheet.is_some();
-
-    let sheet = match (sheet, may_view(app, server)) {
-        (Some(sheet), true) => sheet,
-        (Some(sheet), false) => agent_sheets::add_view(sheet, host),
-        (None, true) => return true,
-        (None, false) => agent_sheets::describe_view(host),
+    let sheet = match agents.read().await.find(agent) {
+        AgentState::NotInstalled => agent_sheets::describe_install(agent),
+        AgentState::Outdated => agent_sheets::describe_update(agent),
+        _ => return true,
     };
 
     if !question.ask(sheet).await {
         return true;
     }
 
-    drop(question);
-
-    if let Err(error) = allow_view(app, server) {
-        log::error!("The app did not save who may see the agents: {error}");
-    }
-
-    if !has_change {
-        return true;
-    }
-
-    app.state::<Agents>()
+    agents
         .install(agent)
         .await
         .inspect_err(|error| log::error!("{} did not install Soba: {error}", agent.name()))
         .is_ok()
 }
 
-/// Asks the person, and then removes the plugin of this app. It answers with `false` when the agent kept it.
+/// Asks the person, and then removes the plugin of this app. It answers with `false` when the agent kept a part of it.
 pub async fn remove<R: Runtime>(board: &WebviewWindow<R>, server: &Server, agent: Agent) -> bool {
     let app = board.app_handle();
 
@@ -80,21 +71,22 @@ pub async fn remove<R: Runtime>(board: &WebviewWindow<R>, server: &Server, agent
         return false;
     }
 
-    let Some(question) = PageQuestion::open(board).await else {
-        return true;
-    };
+    let question = PageQuestion::new(board);
+    let agents = app.state::<Agents>();
 
-    let state = app.state::<Agents>().read().await.find(agent);
+    let has_own_part = matches!(
+        agents.read().await.find(agent),
+        AgentState::Disabled
+            | AgentState::Installed
+            | AgentState::Outdated
+            | AgentState::PartlyRemoved
+    );
 
-    if !matches!(state, AgentState::Installed | AgentState::Outdated)
-        || !question.ask(agent_sheets::describe_removal(agent)).await
-    {
+    if !has_own_part || !question.ask(agent_sheets::describe_removal(agent)).await {
         return true;
     }
 
-    drop(question);
-
-    app.state::<Agents>()
+    agents
         .remove(agent)
         .await
         .inspect_err(|error| log::error!("{} did not remove Soba: {error}", agent.name()))
@@ -107,10 +99,6 @@ fn may_view<R: Runtime>(app: &AppHandle<R>, server: &Server) -> bool {
 }
 
 fn allow_view<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri_plugin_store::Result<()> {
-    if may_view(app, server) {
-        return Ok(());
-    }
-
     let mut viewers = read_viewers(app);
     let store = app.store(FILE)?;
 
@@ -140,6 +128,7 @@ mod tests {
     use crate::access_token::tests::protect;
     use crate::agents::tests::{add_programs, read_changes};
     use crate::agents::{Agent, AgentState, Agents};
+    use crate::renewal_question;
     use crate::server::Server;
     use crate::server_list::Servers;
     use crate::sheet::Answer;
@@ -178,7 +167,14 @@ mod tests {
             assert!(install(&open(&app, server), server, Agent::ClaudeCode).await);
         }
 
-        assert_eq!(read_titles(&app), ["Install Soba in Claude Code?"; 3]);
+        assert_eq!(
+            read_titles(&app),
+            [
+                "Show your agents to design.example.com?",
+                "Show your agents to design.other.com?",
+                "Install Soba in Claude Code?"
+            ]
+        );
         assert_eq!(
             read_changes(app.folder(), Agent::ClaudeCode),
             Vec::<String>::new()
@@ -187,8 +183,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn installs_the_plugin_and_shows_it_to_the_server_that_asked() {
-        let (app, [team, other, _]) = start(&[Answer::Confirmed]);
+    async fn installs_the_plugin_for_a_server_that_may_see_the_agents() {
+        let (app, [team, other, _]) = start(&[Answer::Confirmed, Answer::Confirmed]);
 
         add_programs(app.folder());
 
@@ -197,8 +193,15 @@ mod tests {
 
         let states = read(app.handle(), &team).await.expect("sees the agents");
 
-        assert_eq!(states.find(Agent::Codex), AgentState::Installed);
-        assert_eq!(states.find(Agent::ClaudeCode), AgentState::NotInstalled);
+        assert_eq!(states.find(Agent::Codex), AgentState::NotInstalled);
+        assert!(install(&open(&app, &team), &team, Agent::Codex).await);
+
+        let agents = app.handle().state::<Agents>();
+
+        assert_eq!(
+            agents.read().await.find(Agent::Codex),
+            AgentState::Installed
+        );
         assert_eq!(read(app.handle(), &other).await, None);
 
         let app = app.restart();
@@ -207,26 +210,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn keeps_a_server_blind_when_the_person_cancels() {
+    async fn looks_for_no_agent_before_the_person_lets_the_server_see_them() {
         let (app, [team, ..]) = start(&[Answer::Cancelled]);
 
         add_programs(app.folder());
         install(&open(&app, &team), &team, Agent::Codex).await;
+        remove(&open(&app, &team), &team, Agent::Codex).await;
+
+        for agent in ["claude", "codex"] {
+            assert!(!app.folder().join(agent).join("calls").exists());
+        }
 
         assert_eq!(read(app.handle(), &team).await, None);
     }
 
     #[tokio::test]
-    async fn asks_a_server_only_for_the_view_when_there_is_nothing_to_install() {
-        let (app, [team, ..]) = start(&[Answer::Confirmed]);
+    async fn leaves_the_window_free_while_an_agent_answers() {
+        let (app, [.., this_mac]) = start(&[Answer::Confirmed, Answer::Cancelled]);
+        let board = open(&app, &this_mac);
 
-        assert!(install(&open(&app, &team), &team, Agent::Codex).await);
+        add_programs(app.folder());
 
-        assert_eq!(
-            read_titles(&app),
-            ["Show your agents to design.example.com?"]
+        let (_, may_sign_in) = tokio::join!(
+            install(&board, &this_mac, Agent::Codex),
+            renewal_question::ask(&board, &this_mac)
         );
-        assert!(read(app.handle(), &team).await.is_some());
+
+        assert!(may_sign_in);
     }
 
     #[tokio::test]

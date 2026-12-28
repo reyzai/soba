@@ -10,16 +10,26 @@ tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
 base64 = "0.23.1"
+block2 = "0.6.2"
+dispatch2 = "0.3.1"
 include_dir = "0.7.4"
 log = "0.4.35"
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
   "std",
+  "block2",
+  "NSAlert",
+  "NSApplication",
   "NSBitmapImageRep",
+  "NSButton",
+  "NSControl",
   "NSFontDescriptor",
   "NSImage",
   "NSImageRep",
+  "NSResponder",
   "NSRunningApplication",
+  "NSView",
+  "NSWindow",
   "objc2-core-foundation",
   "objc2-core-graphics",
 ] }
@@ -47,7 +57,7 @@ jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust
 png = "0.18.1"
 # native-tls trusts the certificates of the macOS keychain, as the web view does.
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls"] }
-rfd = { version = "0.18.0", default-features = false }
+rustix = { version = "1.1.6", features = ["fs", "process"] }
 security-framework = "3.7.0"
 semver = "1.0.28"
 serde = { version = "1.0.229", features = ["derive"] }

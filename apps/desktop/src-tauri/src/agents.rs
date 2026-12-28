@@ -12,8 +12,7 @@ use tokio::time::timeout;
 
 use crate::agent_lists::{self, ListedPlugin, Marketplace};
 use crate::agent_plugin::{self, MARKETPLACE, PLUGIN, PLUGIN_ID};
-use crate::agent_program::Programs;
-use crate::folder;
+use crate::agent_program::{self, Programs};
 
 /// An agent answers in about half a second. One that hangs must not hold the settings.
 const READ_LIMIT: Duration = Duration::from_secs(10);
@@ -34,6 +33,8 @@ pub enum Agent {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum AgentState {
+    /// The person turned the plugin off.
+    Disabled,
     /// The program of the agent gave no answer.
     Failing,
     Installed,
@@ -43,6 +44,8 @@ pub enum AgentState {
     NotInstalled,
     /// The plugin is older than the app.
     Outdated,
+    /// The agent still has the marketplace of this app, and no plugin from it.
+    PartlyRemoved,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -51,7 +54,7 @@ pub enum AgentState {
 pub struct AgentStates {
     claude_code: AgentState,
     codex: AgentState,
-    /// Whether the MCP server can start.
+    /// Whether this Mac has a Node that the MCP server runs on.
     has_node: bool,
 }
 
@@ -67,6 +70,14 @@ impl Agent {
         match self {
             Self::ClaudeCode => "claude",
             Self::Codex => "codex",
+        }
+    }
+
+    /// The settings of the agent. They name the folder of each marketplace.
+    const fn settings(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => ".claude/settings.json",
+            Self::Codex => ".codex/config.toml",
         }
     }
 
@@ -89,8 +100,7 @@ impl AgentStates {
 
 pub struct Agents {
     programs: Programs,
-    /// The file with the settings of Claude Code. Its program would start each MCP server to list them.
-    claude_settings: PathBuf,
+    home: PathBuf,
     plugin: PathBuf,
     version: Version,
     /// The last answer. The lock lets one read or one change run at a time.
@@ -101,7 +111,7 @@ impl Agents {
     pub fn new(home: &Path, programs: Programs, version: Version) -> Self {
         Self {
             programs,
-            claude_settings: home.join(".claude.json"),
+            home: home.to_owned(),
             plugin: agent_plugin::find_folder(home),
             version,
             last: Mutex::default(),
@@ -125,10 +135,7 @@ impl Agents {
         let states = AgentStates {
             claude_code,
             codex,
-            has_node: self
-                .programs
-                .find(agent_plugin::SERVER_COMMAND[0])
-                .is_some(),
+            has_node: self.has_node().await,
         };
 
         *last = Some((Instant::now(), states));
@@ -151,28 +158,20 @@ impl Agents {
         let is_new = marketplace.is_none();
 
         // Claude Code would replace the other one without a question.
-        if marketplace.is_some_and(|marketplace| {
-            marketplace
-                .path
-                .is_none_or(|path| !self.is_own_folder(&path))
-        }) {
+        if marketplace.is_some_and(|marketplace| !self.is_own(&marketplace)) {
             return Err(io::Error::other(format!(
                 "{} has another marketplace with the name {MARKETPLACE}",
                 agent.name()
             )));
         }
 
-        agent_plugin::write(&self.plugin, &self.version.to_string())?;
-
-        let folder = self.plugin.to_str().ok_or(io::ErrorKind::InvalidFilename)?;
-
-        self.change(agent, &["plugin", "marketplace", "add", folder])
-            .await?;
-
         let added = self.add_plugin(agent).await;
 
-        if added.is_err() && is_new {
-            self.remove_marketplace(agent).await?;
+        if added.is_err()
+            && is_new
+            && let Err(error) = self.remove_marketplace(agent).await
+        {
+            log::warn!("{} kept a part of Soba: {error}", agent.name());
         }
 
         drop(last);
@@ -181,6 +180,12 @@ impl Agents {
     }
 
     async fn add_plugin(&self, agent: Agent) -> io::Result<()> {
+        let folder = self.plugin.to_str().ok_or(io::ErrorKind::InvalidFilename)?;
+
+        self.write_plugin()?;
+        self.change(agent, &["plugin", "marketplace", "add", folder])
+            .await?;
+
         match agent {
             Agent::ClaudeCode => {
                 self.change(agent, &["plugin", "install", PLUGIN_ID, "--scope", "user"])
@@ -193,7 +198,8 @@ impl Agents {
         }
     }
 
-    /// Removes the plugin of this app from an agent, and its folder with the last one.
+    /// Removes the plugin of this app from an agent, and its folder with the last one. It also ends a removal that
+    /// stopped half way.
     ///
     /// # Errors
     ///
@@ -203,41 +209,76 @@ impl Agents {
 
         *last = None;
 
-        match agent {
-            Agent::ClaudeCode => {
-                self.change(
-                    agent,
-                    &["plugin", "uninstall", PLUGIN_ID, "--scope", "user"],
-                )
-                .await?;
-            }
-            Agent::Codex => {
-                self.change(agent, &["plugin", "remove", PLUGIN_ID]).await?;
-            }
+        if self.find_plugin(&self.list_plugins(agent).await?).is_some() {
+            let arguments: &[&str] = match agent {
+                Agent::ClaudeCode => &["plugin", "uninstall", PLUGIN_ID, "--scope", "user"],
+                Agent::Codex => &["plugin", "remove", PLUGIN_ID],
+            };
+
+            self.change(agent, arguments).await?;
         }
 
         self.remove_marketplace(agent).await?;
-
-        // Codex lists no plugin at all while the folder of a marketplace is gone.
-        let other = agent.other();
-        let is_unused = self.programs.find(other.program()).is_none()
-            || self
-                .find_marketplace(other)
-                .await
-                .is_ok_and(|marketplace| marketplace.is_none());
-
-        if is_unused {
-            folder::delete(&self.plugin)?;
-        }
-
         drop(last);
 
         Ok(())
     }
 
+    /// Removes the marketplace of this app from an agent, and its folder when the other agent does not need it.
     async fn remove_marketplace(&self, agent: Agent) -> io::Result<()> {
-        self.change(agent, &["plugin", "marketplace", "remove", MARKETPLACE])
-            .await
+        if self.has_own_marketplace(agent).await? {
+            self.change(agent, &["plugin", "marketplace", "remove", MARKETPLACE])
+                .await?;
+        }
+
+        if self.may_need_folder(agent.other()).await {
+            return Ok(());
+        }
+
+        agent_plugin::delete(&self.plugin)
+    }
+
+    /// Whether an agent can still read the folder of the plugin. Its program can be in a folder that this app does
+    /// not know, and then its settings tell.
+    async fn may_need_folder(&self, agent: Agent) -> bool {
+        if self.programs.find(agent.program()).is_none() {
+            return self.is_in_settings(agent).unwrap_or(true);
+        }
+
+        self.has_own_marketplace(agent).await.unwrap_or(true)
+    }
+
+    /// Whether the settings of an agent name the folder of the plugin.
+    fn is_in_settings(&self, agent: Agent) -> io::Result<bool> {
+        match fs::read_to_string(self.home.join(agent.settings())) {
+            Ok(settings) => Ok(settings.contains(&*self.plugin.to_string_lossy())),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn write_plugin(&self) -> io::Result<()> {
+        agent_plugin::write(&self.plugin, &self.version.to_string())
+    }
+
+    /// Whether `npx` can start the MCP server.
+    async fn has_node(&self) -> bool {
+        if self
+            .programs
+            .find(agent_plugin::SERVER_COMMAND[0])
+            .is_none()
+        {
+            return false;
+        }
+
+        let Ok(Ok(version)) = timeout(READ_LIMIT, self.programs.run("node", &["--version"])).await
+        else {
+            return false;
+        };
+
+        agent_program::read_version(&String::from_utf8_lossy(&version))
+            .zip(agent_plugin::read_node_versions().ok())
+            .is_some_and(|(version, needed)| needed.matches(&version))
     }
 
     async fn read_state(&self, agent: Agent) -> AgentState {
@@ -255,16 +296,7 @@ impl Agents {
     async fn find_state(&self, agent: Agent) -> io::Result<AgentState> {
         let plugins = self.list_plugins(agent).await?;
 
-        // An older agent names no folder.
-        let own = plugins.iter().find(|plugin| {
-            plugin.id == PLUGIN_ID
-                && plugin
-                    .folder
-                    .as_deref()
-                    .is_none_or(|folder| self.is_own_folder(folder))
-        });
-
-        if let Some(own) = own {
+        if let Some(own) = self.find_plugin(&plugins) {
             let is_older = own
                 .version
                 .as_deref()
@@ -272,14 +304,17 @@ impl Agents {
                 .is_some_and(|version| version < self.version);
 
             return Ok(match own {
-                // An install turns it on again.
-                ListedPlugin { is_on: false, .. } => AgentState::NotInstalled,
+                ListedPlugin { is_on: false, .. } => AgentState::Disabled,
                 ListedPlugin {
                     is_broken: true, ..
                 } => AgentState::Outdated,
                 _ if is_older => AgentState::Outdated,
                 _ => AgentState::Installed,
             });
+        }
+
+        if self.has_own_marketplace(agent).await? {
+            return Ok(AgentState::PartlyRemoved);
         }
 
         let has_plugin = plugins.iter().any(|plugin| {
@@ -296,37 +331,74 @@ impl Agents {
         Ok(AgentState::NotInstalled)
     }
 
+    /// The plugin of this app in the list of an agent. An older agent names no folder.
+    fn find_plugin<'list>(&self, plugins: &'list [ListedPlugin]) -> Option<&'list ListedPlugin> {
+        plugins.iter().find(|plugin| {
+            plugin.id == PLUGIN_ID
+                && plugin
+                    .folder
+                    .as_deref()
+                    .is_none_or(|folder| self.is_own_folder(folder))
+        })
+    }
+
     async fn list_plugins(&self, agent: Agent) -> io::Result<Vec<ListedPlugin>> {
-        let list = self.ask(agent, &["plugin", "list", "--json"]).await?;
+        let list = self.list(agent, &["plugin", "list", "--json"]).await?;
 
         Ok(agent_lists::read_plugins(agent, &list)?)
     }
 
-    /// Whether the person added an MCP server of the same name by hand.
+    /// Whether the person added an MCP server of the same name by hand. The lists of both programs would contact each
+    /// server of the person.
     async fn has_server(&self, agent: Agent) -> io::Result<bool> {
         match agent {
-            Agent::ClaudeCode => match fs::read(&self.claude_settings) {
+            Agent::ClaudeCode => match fs::read(self.home.join(".claude.json")) {
                 Ok(settings) => Ok(agent_lists::has_claude_server(&settings)?),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
                 Err(error) => Err(error),
             },
-            Agent::Codex => {
-                let list = self.ask(agent, &["mcp", "list", "--json"]).await?;
-
-                Ok(agent_lists::has_codex_server(&list)?)
-            }
+            // Codex has the same error for a server that it does not know as for each other fault. It gave its other
+            // lists a moment before, so it works.
+            Agent::Codex => match self.ask(agent, &["mcp", "get", PLUGIN, "--json"]).await {
+                Ok(_) => Ok(true),
+                Err(error) if error.kind() == io::ErrorKind::Other => Ok(false),
+                Err(error) => Err(error),
+            },
         }
     }
 
     /// The marketplace of the name of this app, from whomever it is.
     async fn find_marketplace(&self, agent: Agent) -> io::Result<Option<Marketplace>> {
         let list = self
-            .ask(agent, &["plugin", "marketplace", "list", "--json"])
+            .list(agent, &["plugin", "marketplace", "list", "--json"])
             .await?;
 
         Ok(agent_lists::read_marketplaces(agent, &list)?
             .into_iter()
             .find(|marketplace| marketplace.name == MARKETPLACE))
+    }
+
+    async fn has_own_marketplace(&self, agent: Agent) -> io::Result<bool> {
+        let marketplace = self.find_marketplace(agent).await?;
+
+        Ok(marketplace.is_some_and(|marketplace| self.is_own(&marketplace)))
+    }
+
+    fn is_own(&self, marketplace: &Marketplace) -> bool {
+        marketplace
+            .path
+            .as_deref()
+            .is_some_and(|path| self.is_own_folder(path))
+    }
+
+    /// Asks an agent for one of its lists. Codex gives none at all, also of the plugins of others, while the folder of
+    /// one marketplace is gone. So the app first writes the folder again that the settings of the agent name.
+    async fn list(&self, agent: Agent, arguments: &[&str]) -> io::Result<Vec<u8>> {
+        if !self.plugin.exists() && self.is_in_settings(agent)? {
+            self.write_plugin()?;
+        }
+
+        self.ask(agent, arguments).await
     }
 
     fn is_own_folder(&self, folder: &Path) -> bool {
@@ -368,8 +440,21 @@ pub mod tests {
         cd "$(dirname "$0")/../$(basename "$0")" || exit 1
         echo "$*" >> calls
 
+        case "$(basename "$0")" in
+            claude) settings=../.claude/settings.json ;;
+            codex) settings=../.codex/config.toml ;;
+        esac
+
         folder() { cat marketplace 2>/dev/null; }
         read_version() { sed 's/.*"version":"\([^"]*\)".*/\1/' "$(folder)/.claude-plugin/plugin.json"; }
+
+        case "$(basename "$0") $*" in
+            "codex plugin list --json" | "codex plugin marketplace list --json")
+                if [ -f marketplace ] && [ ! -f "$(folder)/.claude-plugin/marketplace.json" ]; then
+                    echo "Error: failed to load marketplace(s):" >&2
+                    exit 1
+                fi ;;
+        esac
 
         case "$(basename "$0") $*" in
             "claude plugin list --json")
@@ -384,9 +469,13 @@ pub mod tests {
             "codex plugin marketplace list --json")
                 [ -f marketplace ] || { echo '{"marketplaces":[]}'; exit; }
                 echo "{\"marketplaces\":[{\"name\":\"soba-app\",\"root\":\"$(folder)\"}]}" ;;
-            "codex mcp list --json") cat servers 2>/dev/null || echo "[]" ;;
-            *" plugin marketplace add "*) printf %s "$4" > marketplace ;;
-            *" plugin marketplace remove soba-app") rm marketplace ;;
+            "codex mcp get soba --json") [ -f server ] || { echo "Error: No MCP server named 'soba' found." >&2; exit 1; } ;;
+            *" plugin marketplace add "*)
+                printf %s "$4" > marketplace
+                echo "$4" > "$settings" ;;
+            *" plugin marketplace remove soba-app")
+                [ ! -f keeps ] || { echo "busy" >&2; exit 1; }
+                rm marketplace "$settings" ;;
             "claude plugin install soba@soba-app --scope user" | "codex plugin add soba@soba-app")
                 [ ! -f refuses ] || { echo "no room" >&2; exit 1; }
                 [ -f marketplace ] || exit 1
@@ -409,7 +498,10 @@ pub mod tests {
     /// Puts both agents in the folder `bin` of a home.
     pub fn add_programs(home: &Path) {
         for agent in BOTH {
+            let settings = home.join(agent.settings());
+
             write_program(home, agent.program(), PROGRAM);
+            fs::create_dir_all(settings.parent().expect("has a folder")).expect("makes the folder");
         }
     }
 
@@ -468,12 +560,16 @@ pub mod tests {
     }
 
     #[tokio::test]
-    async fn finds_node_with_its_own_program() {
+    async fn finds_a_node_that_runs_the_server() {
         let (home, _agents) = start_with_programs();
 
         write_program(home.path(), "npx", "exit 1");
 
-        assert!(start(&home, "1.0.0").read().await.has_node);
+        for (version, has_node) in [("v26.0.0", true), ("v28.1.0", true), ("v24.9.0", false)] {
+            write_program(home.path(), "node", &format!("echo {version}"));
+
+            assert_eq!(start(&home, "1.0.0").read().await.has_node, has_node);
+        }
     }
 
     #[tokio::test]
@@ -493,7 +589,7 @@ pub mod tests {
             agents.remove(agent).await.expect("removes");
 
             assert_eq!(agents.read().await.find(agent), AgentState::NotInstalled);
-            assert_eq!(read_plugin(&home), None);
+            assert!(!home.path().join(".soba").exists());
         }
     }
 
@@ -550,18 +646,18 @@ pub mod tests {
     }
 
     #[tokio::test]
-    async fn installs_again_what_the_person_turned_off() {
+    async fn removes_what_the_person_turned_off() {
         for agent in BOTH {
             let (home, agents) = start_with_programs();
 
             agents.install(agent).await.expect("installs");
             write_file(&home, &format!("{}/plugin", agent.program()), "false");
 
+            assert_eq!(read_state(&home, agent).await, AgentState::Disabled);
+
+            agents.remove(agent).await.expect("removes");
+
             assert_eq!(read_state(&home, agent).await, AgentState::NotInstalled);
-
-            agents.install(agent).await.expect("installs again");
-
-            assert_eq!(read_state(&home, agent).await, AgentState::Installed);
         }
     }
 
@@ -598,7 +694,7 @@ pub mod tests {
             ".claude.json",
             r#"{"mcpServers":{"soba":{"command":"node"}},"projects":{}}"#,
         );
-        write_file(&home, "codex/servers", r#"[{"name":"soba"}]"#);
+        write_file(&home, "codex/server", "");
 
         for agent in BOTH {
             assert_eq!(
@@ -630,10 +726,14 @@ pub mod tests {
         for agent in BOTH {
             let (home, agents) = start_with_programs();
 
+            let another = home.path().join("another");
+
+            fs::create_dir_all(another.join(".claude-plugin")).expect("makes the folder");
+            write_file(&home, "another/.claude-plugin/marketplace.json", "{}");
             write_file(
                 &home,
                 &format!("{}/marketplace", agent.program()),
-                "/tmp/another",
+                &another.display().to_string(),
             );
             agents.install(agent).await.expect_err("installs nothing");
 
@@ -649,14 +749,67 @@ pub mod tests {
             write_file(&home, &format!("{}/refuses", agent.program()), "");
             agents.install(agent).await.expect_err("installs nothing");
 
-            assert!(
-                !home
-                    .path()
-                    .join(agent.program())
-                    .join("marketplace")
-                    .exists()
-            );
             assert_eq!(read_state(&home, agent).await, AgentState::NotInstalled);
+            assert!(!home.path().join(".soba").exists());
+        }
+    }
+
+    #[tokio::test]
+    async fn ends_a_removal_that_stopped_half_way() {
+        for agent in BOTH {
+            let (home, agents) = start_with_programs();
+            let keeps = format!("{}/keeps", agent.program());
+
+            agents.install(agent).await.expect("installs");
+            write_file(&home, &keeps, "");
+            agents.remove(agent).await.expect_err("keeps a part");
+
+            assert_eq!(read_state(&home, agent).await, AgentState::PartlyRemoved);
+
+            fs::remove_file(home.path().join(&keeps)).expect("lets it go");
+            agents.remove(agent).await.expect("removes the rest");
+
+            assert_eq!(read_state(&home, agent).await, AgentState::NotInstalled);
+            assert!(!home.path().join(".soba").exists());
+        }
+    }
+
+    #[tokio::test]
+    async fn writes_its_folder_again_when_it_is_gone() {
+        for agent in BOTH {
+            let (home, agents) = start_with_programs();
+
+            agents.install(agent).await.expect("installs");
+            fs::remove_dir_all(home.path().join(".soba")).expect("deletes the folder");
+
+            assert_eq!(read_state(&home, agent).await, AgentState::Installed);
+            assert!(read_plugin(&home).is_some());
+        }
+    }
+
+    #[tokio::test]
+    async fn writes_nothing_for_a_fault_of_the_agent() {
+        let (home, _agents) = start_with_programs();
+
+        write_file(&home, "codex/marketplace", "/tmp/another");
+
+        assert_eq!(read_state(&home, Agent::Codex).await, AgentState::Failing);
+        assert!(!home.path().join(".soba").exists());
+    }
+
+    #[tokio::test]
+    async fn keeps_the_folder_for_an_agent_whose_program_it_does_not_find() {
+        for agent in BOTH {
+            let (home, agents) = start_with_programs();
+
+            for agent in BOTH {
+                agents.install(agent).await.expect("installs");
+            }
+
+            fs::remove_file(home.path().join("bin").join(agent.program())).expect("hides it");
+            agents.remove(agent.other()).await.expect("removes");
+
+            assert!(read_plugin(&home).is_some());
         }
     }
 

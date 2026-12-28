@@ -2,10 +2,10 @@
 //! in a sheet of the app, which no page can press.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use tauri::{Manager, Runtime, State, WebviewWindow};
+use tauri::{Manager, Runtime, WebviewWindow};
 
 use crate::sheet::{self, Answer, Sheet};
 
@@ -13,104 +13,175 @@ use crate::sheet::{self, Answer, Sheet};
 /// without end.
 const QUESTION_PAUSE: Duration = Duration::from_secs(3);
 
-/// The end of the last question in each board window. An open question has none yet.
+/// Whether a window can take a question.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Turn {
+    #[default]
+    Free,
+    Asking,
+    /// Free again, with a pause since then.
+    Asked(Instant),
+    /// The window closed. A later window of the same label has a turn of its own.
+    Closed,
+}
+
+/// The turn of each open board window.
 #[derive(Default)]
-pub struct PageQuestions(Mutex<HashMap<String, Option<Instant>>>);
+pub struct PageQuestions(Mutex<HashMap<String, Arc<Mutex<Turn>>>>);
 
 impl PageQuestions {
-    /// Takes the window for a question, and answers how long the pause after the last one still is. It answers
-    /// with nothing while another question has the window.
-    fn open(&self, window: &str, now: Instant) -> Option<Duration> {
-        let mut questions = self.lock();
-
-        let pause = match questions.get(window) {
-            Some(None) => return None,
-            Some(Some(end)) => QUESTION_PAUSE.saturating_sub(now.saturating_duration_since(*end)),
-            None => Duration::ZERO,
-        };
-
-        questions.insert(window.to_owned(), None);
-        drop(questions);
-
-        Some(pause)
-    }
-
-    fn close(&self, window: &str, now: Instant) {
-        self.lock().insert(window.to_owned(), Some(now));
+    fn find_turn(&self, window: &str) -> Arc<Mutex<Turn>> {
+        Arc::clone(lock(&self.0).entry(window.to_owned()).or_default())
     }
 
     /// Forgets a window that closed. Its sheet went with it, and gives no answer.
     pub fn forget(&self, window: &str) {
-        self.lock().remove(window);
-    }
+        let turn = lock(&self.0).remove(window);
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<String, Option<Instant>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        if let Some(turn) = turn {
+            *lock(&turn) = Turn::Closed;
+        }
     }
 }
 
-/// The one question of a board window. The pause after it starts when it goes away.
+fn lock<Value>(value: &Mutex<Value>) -> MutexGuard<'_, Value> {
+    value.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The place for a question in the window that is open now. Make it before the first wait, because the window can
+/// close in the meantime.
 pub struct PageQuestion<'board, R: Runtime> {
     board: &'board WebviewWindow<R>,
-    questions: State<'board, PageQuestions>,
+    turn: Arc<Mutex<Turn>>,
 }
 
 impl<'board, R: Runtime> PageQuestion<'board, R> {
-    /// Waits for the end of the pause. It answers with nothing while another question has the window.
-    pub async fn open(board: &'board WebviewWindow<R>) -> Option<Self> {
-        let questions = board.state::<PageQuestions>();
-        let pause = questions.open(board.label(), Instant::now())?;
-        let question = Self { board, questions };
+    pub fn new(board: &'board WebviewWindow<R>) -> Self {
+        Self {
+            board,
+            turn: board.state::<PageQuestions>().find_turn(board.label()),
+        }
+    }
+
+    /// Asks after the pause of the last question, and answers whether the person said yes. Nobody can say yes while
+    /// another question has the window, and after the window closed.
+    pub async fn ask(&self, sheet: Sheet) -> bool {
+        let Some(pause) = self.start() else {
+            return false;
+        };
 
         tokio::time::sleep(pause).await;
 
-        Some(question)
+        if *lock(&self.turn) == Turn::Closed {
+            return false;
+        }
+
+        let answer = sheet::show(self.board, sheet).await;
+
+        self.end() && answer == Answer::Confirmed
     }
 
-    /// Answers whether the person pressed the default button.
-    pub async fn ask(&self, sheet: Sheet) -> bool {
-        sheet::show(self.board, sheet).await == Answer::Confirmed
-    }
-}
+    /// Takes the window, and answers how long the pause after the last question still is.
+    fn start(&self) -> Option<Duration> {
+        let mut turn = lock(&self.turn);
 
-impl<R: Runtime> Drop for PageQuestion<'_, R> {
-    fn drop(&mut self) {
-        self.questions.close(self.board.label(), Instant::now());
+        let pause = match *turn {
+            Turn::Free => Duration::ZERO,
+            Turn::Asked(end) => QUESTION_PAUSE.saturating_sub(end.elapsed()),
+            Turn::Asking | Turn::Closed => return None,
+        };
+
+        *turn = Turn::Asking;
+        drop(turn);
+
+        Some(pause)
+    }
+
+    /// Gives the window back, or answers with `false` when it closed.
+    fn end(&self) -> bool {
+        let mut turn = lock(&self.turn);
+        let is_open = *turn != Turn::Closed;
+
+        if is_open {
+            *turn = Turn::Asked(Instant::now());
+        }
+
+        drop(turn);
+
+        is_open
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
-    use super::PageQuestions;
+    use serde_json::json;
+    use tauri::Manager;
+    use tokio::time::timeout;
 
-    #[test]
-    fn asks_one_question_at_a_time_and_pauses_after_it() {
-        let questions = PageQuestions::default();
-        let start = Instant::now();
-        let after = |seconds| start + Duration::from_secs(seconds);
+    use super::{PageQuestion, PageQuestions};
+    use crate::access_token::tests::protect;
+    use crate::server::Server;
+    use crate::sheet::{Answer, Sheet};
+    use crate::test_app::{SheetAnswers, TestApp};
+    use crate::window;
 
-        assert_eq!(questions.open("first", start), Some(Duration::ZERO));
-        assert_eq!(questions.open("first", after(60)), None);
-        assert_eq!(questions.open("second", after(60)), Some(Duration::ZERO));
+    fn start(answers: &[Answer]) -> (TestApp, Server) {
+        let server = protect("https://design.example.com");
+        let app = TestApp::start_with(&json!([server]), &json!({}));
 
-        questions.close("first", after(60));
+        app.handle().manage(SheetAnswers::new(answers));
 
-        assert_eq!(
-            questions.open("first", after(61)),
-            Some(Duration::from_secs(2))
-        );
-        assert_eq!(questions.open("first", after(90)), None);
+        (app, server)
     }
 
-    #[test]
-    fn asks_again_in_a_window_that_closed_with_its_question() {
-        let questions = PageQuestions::default();
-        let now = Instant::now();
+    fn write_sheet() -> Sheet {
+        Sheet {
+            title: "Go on?".to_owned(),
+            text: String::new(),
+            confirm: "Go On",
+            cancel: Some("Cancel"),
+        }
+    }
 
-        assert!(questions.open("first", now).is_some());
-        questions.forget("first");
-        assert!(questions.open("first", now).is_some());
+    fn count_sheets(app: &TestApp) -> usize {
+        app.handle().state::<SheetAnswers>().titles().len()
+    }
+
+    #[tokio::test]
+    async fn pauses_between_two_questions() {
+        let (app, server) = start(&[Answer::Confirmed, Answer::Confirmed]);
+        let board = window::open_board(app.handle(), &server).expect("opens the board");
+        let question = PageQuestion::new(&board);
+
+        assert!(question.ask(write_sheet()).await);
+
+        timeout(Duration::from_secs(1), question.ask(write_sheet()))
+            .await
+            .expect_err("waits for the end of the pause");
+
+        assert_eq!(count_sheets(&app), 1);
+    }
+
+    #[tokio::test]
+    async fn asks_nothing_for_a_window_that_closed_in_the_meantime() {
+        let (app, server) = start(&[Answer::Confirmed, Answer::Confirmed]);
+        let board = window::open_board(app.handle(), &server).expect("opens the board");
+        let before = PageQuestion::new(&board);
+
+        assert!(before.ask(write_sheet()).await);
+
+        let (is_confirmed, ()) = tokio::join!(before.ask(write_sheet()), async {
+            app.handle().state::<PageQuestions>().forget(board.label());
+        });
+
+        assert!(!is_confirmed);
+        assert_eq!(count_sheets(&app), 1);
+
+        // A new window of the same server has a turn of its own, and the old question takes none of it.
+        assert!(PageQuestion::new(&board).ask(write_sheet()).await);
+        assert!(!before.ask(write_sheet()).await);
+        assert_eq!(count_sheets(&app), 2);
     }
 }

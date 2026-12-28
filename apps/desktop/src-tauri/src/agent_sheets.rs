@@ -48,26 +48,16 @@ pub fn describe_removal(agent: Agent) -> Sheet {
     }
 }
 
-/// A board of a team sees nothing about the agents before the person says yes.
+/// A board of a team sees nothing about the agents before the person says yes. The app has not looked for them yet,
+/// so this question tells the board nothing.
 pub fn describe_view(host: &str) -> Sheet {
     Sheet {
         title: format!("Show your agents to {host}?"),
-        text: format!("{} It changes nothing on this Mac.", write_view(host)),
+        text: format!(
+            "The board of {host} then sees whether Claude Code and Codex are on this Mac, and whether they have \
+            Soba. It changes nothing on this Mac."
+        ),
         confirm: "Show",
         cancel: Some("Cancel"),
     }
-}
-
-/// Adds what the board sees after this press.
-pub fn add_view(sheet: Sheet, host: &str) -> Sheet {
-    Sheet {
-        text: format!("{}\n\n{}", sheet.text, write_view(host)),
-        ..sheet
-    }
-}
-
-fn write_view(host: &str) -> String {
-    format!(
-        "The board of {host} then sees whether Claude Code and Codex are on this Mac, and whether they have Soba."
-    )
 }

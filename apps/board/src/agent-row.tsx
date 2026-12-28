@@ -28,15 +28,23 @@ interface RowAction {
   readonly label: string;
 }
 
+const FAILURES: Readonly<Record<Change, string>> = {
+  install: 'The install failed. Try again.',
+  remove: 'The removal failed. Try again.',
+};
+
 const ACTIONS: Readonly<Partial<Record<RowState, RowAction>>> = {
+  disabled: { change: 'remove', label: 'Remove' },
   failing: { change: null, label: 'Try again' },
-  hidden: { change: 'install', label: 'Set up…' },
+  hidden: { change: 'install', label: 'Show…' },
   installed: { change: 'remove', label: 'Remove' },
   notInstalled: { change: 'install', label: 'Install' },
   outdated: { change: 'install', label: 'Update' },
+  partlyRemoved: { change: 'remove', label: 'Remove' },
 };
 
 const DESCRIPTIONS: Readonly<Record<RowState, string>> = {
+  disabled: 'Installed, but turned off.',
   failing: 'It did not answer.',
   hidden: 'Soba asks you first.',
   installed: 'Installed, ready in each new session.',
@@ -44,11 +52,7 @@ const DESCRIPTIONS: Readonly<Record<RowState, string>> = {
   notFound: 'Not found on this Mac.',
   notInstalled: 'Not installed.',
   outdated: 'An update is ready.',
-};
-
-const FAILURES: Readonly<Record<Change, string>> = {
-  install: 'The install failed. Try again.',
-  remove: 'The removal failed. Try again.',
+  partlyRemoved: FAILURES.remove,
 };
 
 async function changePlugin(change: Change, agent: Agent): Promise<boolean> {
@@ -58,6 +62,7 @@ async function changePlugin(change: Change, agent: Agent): Promise<boolean> {
 export function AgentRow({ agent, name, onChange, state }: AgentRowProps): JSX.Element {
   const [isPending, startChange] = useTransition();
   const [failedChange, setFailedChange] = useState<Change | null>(null);
+  const [wasPressed, setWasPressed] = useState(false);
   const action = state === undefined ? undefined : ACTIONS[state];
   const description = state === undefined ? 'Checking…' : DESCRIPTIONS[state];
 
@@ -66,6 +71,7 @@ export function AgentRow({ agent, name, onChange, state }: AgentRowProps): JSX.E
 
   function runAction({ change }: RowAction): void {
     setFailedChange(null);
+    setWasPressed(true);
 
     startChange(async () => {
       const hasWorked = change === null || (await changePlugin(change, agent));
@@ -83,7 +89,10 @@ export function AgentRow({ agent, name, onChange, state }: AgentRowProps): JSX.E
         {hasFailed ? (
           <FieldDescription role="alert">{FAILURES[failedChange]}</FieldDescription>
         ) : (
-          <FieldDescription>{description}</FieldDescription>
+          // A press gets a spoken answer. The other changes of the text have no press.
+          <FieldDescription role={wasPressed ? 'status' : undefined}>
+            {description}
+          </FieldDescription>
         )}
       </FieldContent>
 
@@ -92,6 +101,7 @@ export function AgentRow({ agent, name, onChange, state }: AgentRowProps): JSX.E
           aria-label={`${action.label} ${name}`}
           className={capsuleVariants()}
           disabled={isPending}
+          focusableWhenDisabled
           size="sm"
           variant="outline"
           onClick={() => {

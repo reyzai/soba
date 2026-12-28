@@ -60,11 +60,6 @@ struct ClaudeSettings {
 }
 
 #[derive(Deserialize)]
-struct CodexServer {
-    name: String,
-}
-
-#[derive(Deserialize)]
 struct CodexMarketplaces {
     marketplaces: Vec<Marketplace>,
 }
@@ -131,10 +126,4 @@ pub fn has_claude_server(settings: &[u8]) -> Result<bool> {
     let settings: ClaudeSettings = serde_json::from_slice(settings)?;
 
     Ok(settings.mcp_servers.contains_key(PLUGIN))
-}
-
-pub fn has_codex_server(list: &[u8]) -> Result<bool> {
-    let servers: Vec<CodexServer> = serde_json::from_slice(list)?;
-
-    Ok(servers.iter().any(|server| server.name == PLUGIN))
 }

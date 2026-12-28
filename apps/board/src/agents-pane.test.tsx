@@ -1,6 +1,6 @@
 import type { AgentState } from '@soba/desktop/shell';
 
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { user } from '#test/render/commands.ts';
@@ -49,14 +49,19 @@ describe('The agents', () => {
 
     expect(calls).toContainEqual({ agent: 'claudeCode', command: 'install_plugin' });
 
-    expect(
-      within(pane).getByRole<HTMLButtonElement>('button', { name: 'Install Claude Code' }).disabled,
-    ).toBe(true);
+    const button = within(pane).getByRole('button', { name: 'Install Claude Code' });
+
+    // The person keeps the place in the pane while the button waits.
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(button);
 
     setStates('installed', 'notFound');
     answerPluginChange(true);
 
-    expect(await within(pane).findByText(/^Installed/u)).toBeTruthy();
+    const status = await within(pane).findByText(/^Installed/u);
+
+    expect(status.getAttribute('role')).toBe('status');
+    expect(document.activeElement).toBe(button);
     expect(within(pane).getByRole('button', { name: 'Remove Claude Code' })).toBeTruthy();
     expect(within(pane).getByText('Not found on this Mac.')).toBeTruthy();
     expect(within(pane).queryByRole('button', { name: /Codex/u })).toBeNull();
@@ -101,6 +106,23 @@ describe('The agents', () => {
     expect(within(pane).queryByRole('alert')).toBeNull();
   });
 
+  it.each([
+    ['is turned off', 'disabled', /turned off/u],
+    ['is only partly gone', 'partlyRemoved', /removal failed/u],
+  ] as const)('can lose a plugin that %s', async (_what, state, description) => {
+    const calls = watchApp();
+
+    setStates('notFound', state);
+
+    const pane = await openAgents();
+
+    expect(await within(pane).findByText(description)).toBeTruthy();
+
+    await user.click(within(pane).getByRole('button', { name: 'Remove Codex' }));
+
+    expect(calls).toContainEqual({ agent: 'codex', command: 'remove_plugin' });
+  });
+
   it('stay as they are when somebody else installed Soba there', async () => {
     watchApp();
     setStates('installedByOther', 'installedByOther');
@@ -129,33 +151,32 @@ describe('The agents', () => {
     expect(await within(pane).findByRole('button', { name: 'Remove Claude Code' })).toBeTruthy();
   });
 
-  it('stay hidden from a board until the person sets one up', async () => {
+  it('stay hidden from a board until the person lets it see them', async () => {
     const calls = watchApp();
 
     setAgents(null);
 
     const pane = await openAgents();
 
-    await user.click(await within(pane).findByRole('button', { name: 'Set up… Codex' }));
+    await user.click(await within(pane).findByRole('button', { name: 'Show… Codex' }));
 
     expect(calls).toContainEqual({ agent: 'codex', command: 'install_plugin' });
 
-    setStates('notFound', 'installed');
+    setStates('notFound', 'notInstalled');
     answerPluginChange(true);
 
-    await waitFor(() => {
-      expect(within(pane).queryByRole('button', { name: /Set up/u })).toBeNull();
-    });
+    expect(await within(pane).findByRole('button', { name: 'Install Codex' })).toBeTruthy();
+    expect(within(pane).queryByRole('button', { name: /Show/u })).toBeNull();
   });
 });
 
-it('says that the MCP server needs Node.js when the app did not find it', async () => {
+it('names the Node.js that the MCP server needs when the app did not find it', async () => {
   watchApp();
   setAgents({ claudeCode: 'installed', codex: 'installed', hasNode: false });
 
   const pane = await openAgents();
 
-  expect(await within(pane).findByText(/did not find Node\.js/u)).toBeTruthy();
+  expect(await within(pane).findByText(/did not find Node\.js 26 or newer/u)).toBeTruthy();
 });
 
 it('gives the command for another agent', async () => {

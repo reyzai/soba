@@ -36,7 +36,7 @@ export function AgentsPane(): JSX.Element {
 
       {states?.hasNode === false && (
         <p className="px-3 text-sm text-muted-foreground">
-          Soba did not find Node.js. The MCP server needs it.
+          Soba did not find Node.js 26 or newer. The MCP server needs it.
         </p>
       )}
 

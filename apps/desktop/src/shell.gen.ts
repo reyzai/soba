@@ -14,11 +14,11 @@ export type OpenError = { "kind": "appTooOld", version: string, } | { "kind": "a
 
 export type Agent = "claudeCode" | "codex";
 
-export type AgentState = "failing" | "installed" | "installedByOther" | "notFound" | "notInstalled" | "outdated";
+export type AgentState = "disabled" | "failing" | "installed" | "installedByOther" | "notFound" | "notInstalled" | "outdated" | "partlyRemoved";
 
 export type AgentStates = { claudeCode: AgentState, codex: AgentState, 
 /**
- * Whether the MCP server can start.
+ * Whether this Mac has a Node that the MCP server runs on.
  */
 hasNode: boolean, };
 

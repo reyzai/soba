@@ -138,7 +138,7 @@ export async function openAccessSession(address: string): Promise<AccessSession>
 export function requirePersonId({ personId }: AccessSession): string {
   if (personId === undefined) {
     throw new Error(
-      'This command runs as CI, because the shell has a service token of Cloudflare Access. CI has no live board, so give it the board of a branch: --board branch:<git branch>. A person runs this first: unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET',
+      'This command runs as CI, because the shell has a service token of Cloudflare Access. CI has no live board, so it runs `soba publish` with the board of a branch: --board branch:<git branch>. A person runs this first: unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET',
     );
   }
 

@@ -57,7 +57,7 @@ and the board of this Mac is there from the first start. `src-tauri/src/server_l
 `servers.json`, in the order of the person. No secret stands in it. `src-tauri/src/server_file.rs` writes the file as a
 whole and then puts it in the place of the old one, so a stop in the middle leaves the old list.
 
-1. **Add Server** takes an address such as `design.acme.com`, and always asks it over `https`.
+1. **Add Server** takes an address such as `design.example.com`, and always asks it over `https`.
    `src-tauri/src/access_metadata.rs` reads who signs the people in, and `src-tauri/src/new_server.rs` keeps the answer.
 2. The app shows the host of the team, and saves the server only after a press on "Add".
 3. The sign-in starts. After it, the app asks `GET /api/server` for the name of the server. An older server has no such
@@ -185,8 +185,9 @@ stays sharp at each zoom of the page:
   debug build, and a board asks once per load. So the app keeps no picture. A page gets 500 symbols at most.
 - A name has letters, digits and dots, and 200 characters at most. A name that macOS does not have gets no
   variable, so give `var()` a fallback.
-- The SF Symbols app shows since which macOS a symbol exists, and which ones may show only an Apple
-  product, such as `iphone`.
+- Apple allows some symbols only for one product, such as `iphone` and `icloud`. A board gets no variable for them.
+  The app reads their names from the `CoreGlyphs.bundle` of macOS, and without that file it draws only its own list.
+- The SF Symbols app shows since which macOS a symbol exists, and which ones Apple restricts.
 
 ## What a page may do
 
@@ -255,14 +256,16 @@ tool also when the lock has no hash, so the script runs `mise lock --check` firs
 
 Cloudflare supports a version for one year. The tool starts Sentry at each run, and no option turns it off. In
 2026.12.2 only the `tunnel` commands and the updater report an error to it, and `access login` reports none. A login
-that fails, watched through a proxy, called the address of the server alone. Look for `sentry.` in
+that fails, watched through a proxy, called the address of the server alone. A login that works also asks
+`login.cloudflareaccess.org` for the token. Look for `sentry.` in
 `cmd/cloudflared/access` and `token` of a new version.
 
 ### The notices of the other parts
 
 The app ships the licence of each part that somebody else wrote, as `Contents/Resources/THIRD-PARTY-NOTICES.txt`. The
-build writes it from the files of the window, from `Cargo.lock` and from the released `cloudflared`, and stops at a
-part with an unknown licence. [`@soba/notices`](../../packages/notices) says what to do then.
+build writes it from the files of the window, from `Cargo.lock`, from the page of `rustc` about the standard library and
+from the released `cloudflared`, and stops at a part with an unknown licence.
+[`@soba/notices`](../../packages/notices) says what to do then.
 
 - `cargo-about` reads the crates with `about.toml`. `mise.toml` pins it, for a Mac with an Apple chip.
 - Go lists the modules inside `cloudflared` and downloads their sources. Google's `licenseclassifier` finds the name of

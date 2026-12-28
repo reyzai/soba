@@ -38,6 +38,8 @@ Soba needs a Storybook 10, Git and Node 26. How you build, and with which packag
 `soba start` keeps the newest builds in `node_modules/.cache/soba`, beside `soba.config.json`. The next start shows the
 last one at once. When the sources changed since then, the terminal says so, and the new build shows when it is ready.
 
+Soba turns off the telemetry of Storybook in the builds that it starts, unless you set `STORYBOOK_DISABLE_TELEMETRY` yourself.
+
 ### When a task runner builds your Storybook
 
 `build` in `soba.config.json` names your own command. Soba sets the variable `SBCONFIG_OUTPUT_DIR` for it, and Storybook
@@ -49,7 +51,8 @@ the task that builds the Storybook:
 ```
 
 Use `env`, and not `passThroughEnv`. Each build has another folder, so with `env` Turborepo runs it. With
-`passThroughEnv` it can take an earlier build from its cache, and then writes nothing into the folder.
+`passThroughEnv` it can take an earlier build from its cache, and then writes nothing into the folder. Turborepo hides
+`STORYBOOK_DISABLE_TELEMETRY` too, so name it in the same way.
 
 ## Let an agent work with it
 
@@ -230,7 +233,8 @@ Each repository names its own project in its `soba.config.json`:
   `git remote get-url origin` in CI, and then `soba link <that address>` on your computer.
 - CI deletes the board of a merged or closed branch with `soba delete --board branch:<git branch>`, in a clone with
   `soba.config.json`. A server with several projects refuses a deletion that names no project, and one of another repository.
-- Every person of the server sees all its projects.
+- Everybody who can sign in to the server, and each of its service tokens, can reach all its projects. The check of the
+  repository prevents mistakes, and is no border between teams. Teams that do not trust each other need two servers.
 
 ### A server that has boards already
 

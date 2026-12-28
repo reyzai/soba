@@ -146,8 +146,8 @@ done
 After the first release, open the settings of each package on npm, and select "Require two-factor authentication and
 disallow tokens". Then only the workflow and a person with a second factor can publish.
 
-Now make [a normal release](#a-normal-release). After it, take the note "Soba has no release yet" out of the root README, and
-say there how to install the app.
+Now make [a normal release](#a-normal-release). After it, change the root README. Take out the note "Soba has no release yet",
+and say how to install the app, `@reyzai/soba` and `@reyzai/soba-bridge`.
 
 ## A bad release
 

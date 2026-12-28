@@ -70,8 +70,14 @@ async function run(cwd: string, program: string, ...args: readonly string[]): Pr
 
 const { engines, version, workspaces } = await readManifest(ROOT, ROOT_MANIFEST);
 
+const REPOSITORY = 'https://github.com/reyzai/soba';
+
 const SHARED_FIELDS = {
+  author: 'Reyz (https://reyz.ai)',
+  bugs: `${REPOSITORY}/issues`,
   engines: { node: engines.node },
+  homepage: `${REPOSITORY}#readme`,
+  keywords: ['storybook', 'canvas', 'design-review', 'collaboration'],
   license: 'MIT',
   type: 'module',
   version,
@@ -93,7 +99,7 @@ interface Manifest {
 
 async function writePackage(folder: string, { directory, ...manifest }: Manifest): Promise<void> {
   // Npm takes a package only from the repository in this address.
-  const repository = { type: 'git', url: 'git+https://github.com/reyzai/soba.git', directory };
+  const repository = { type: 'git', url: `git+${REPOSITORY}.git`, directory };
 
   await writeFile(
     path.join(folder, 'package.json'),
@@ -165,6 +171,8 @@ async function buildSoba(): Promise<void> {
     readBundleNotices(COMMANDS_METAFILE, folders),
     readBundleNotices(WORKER_METAFILE, folders),
     readNotices(path.join(ROOT, 'packages/ui/third-party-notices.json')),
+    // Bun and Wrangler put helper code of their bundlers into each bundle, and their metafiles do not list it.
+    readNotices(path.join(ROOT, 'packages/notices/bundler-notices.json')),
   ]);
 
   await writeFile(notices, formatNotices(parts.flat()));

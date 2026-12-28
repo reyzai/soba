@@ -9,10 +9,10 @@ use base64::prelude::BASE64_STANDARD;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSBitmapImageRep, NSImage, NSImageSymbolConfiguration};
 use objc2_core_graphics::{CGDataProvider, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo};
-use objc2_foundation::{NSData, NSSize, NSString};
+use objc2_foundation::{NSBundle, NSData, NSSize, NSString};
 
 /// The symbols of the board itself and of the start page. A page gets them before its first picture.
-/// macOS 14 has each one, and Apple limits none of them to its own products, as it does with `iphone`.
+/// macOS 14 has each one, and Apple restricts none of them to one product, as it does with `iphone`.
 const NAMES: [&str; 38] = [
     "arrow.counterclockwise",
     "arrow.down.right.and.arrow.up.left",
@@ -54,6 +54,16 @@ const NAMES: [&str; 38] = [
     "xmark",
 ];
 
+/// What macOS itself knows about its symbols. No API answers it.
+const SYMBOL_BUNDLE: &str = "/System/Library/CoreServices/CoreGlyphs.bundle";
+
+/// Holds a sentence for each symbol that may stand only for one product or service, most of them of Apple.
+/// The SF Symbols app shows the same sentence.
+const RESTRICTIONS: &str = "symbol_restrictions";
+
+/// Holds the present name of each symbol that had another one.
+const RENAMED_SYMBOLS: &str = "name_aliases";
+
 /// The longest name in macOS 27 has 100 characters.
 const LONGEST_NAME: usize = 200;
 
@@ -78,7 +88,7 @@ fn write_symbol_rule() -> String {
     let mut variables = String::new();
 
     for name in NAMES {
-        let Some(picture) = draw_named(name) else {
+        let Some(picture) = draw_as_css(name) else {
             log::warn!("The app has no picture of the symbol {name}");
 
             continue;
@@ -91,13 +101,17 @@ fn write_symbol_rule() -> String {
     format!(":root{{{variables}}}")
 }
 
-/// Draws the symbol as a CSS image. A board can send any text as the name, and gets nothing for a name that
-/// macOS does not have.
+/// Draws the symbol as a CSS image. A board can send any text as the name. It gets nothing for a name that
+/// macOS does not have, and for a symbol that Apple restricts to one product.
 pub fn draw_named(name: &str) -> Option<String> {
-    if !is_symbol_name(name) {
+    if !is_symbol_name(name) || is_restricted(name) {
         return None;
     }
 
+    draw_as_css(name)
+}
+
+fn draw_as_css(name: &str) -> Option<String> {
     let data = BASE64_STANDARD.encode(draw(name)?);
 
     Some(format!("url(data:image/png;base64,{data})"))
@@ -109,6 +123,30 @@ fn is_symbol_name(name: &str) -> bool {
         && name.split('.').all(|word| {
             !word.is_empty() && word.bytes().all(|letter| letter.is_ascii_alphanumeric())
         })
+}
+
+/// Asks the list of this macOS, so it knows the newest symbols too. Without the list, each symbol counts as
+/// restricted.
+fn is_restricted(name: &str) -> bool {
+    let Some(bundle) = NSBundle::bundleWithPath(&NSString::from_str(SYMBOL_BUNDLE)) else {
+        return true;
+    };
+
+    let table = NSString::from_str(RESTRICTIONS);
+    let file = bundle.pathForResource_ofType(Some(&table), Some(&NSString::from_str("strings")));
+
+    if file.is_none() {
+        return true;
+    }
+
+    // A bundle answers with the key itself when a table does not have it.
+    let present_name = bundle.localizedStringForKey_value_table(
+        &NSString::from_str(name),
+        None,
+        Some(&NSString::from_str(RENAMED_SYMBOLS)),
+    );
+
+    bundle.localizedStringForKey_value_table(&present_name, None, Some(&table)) != present_name
 }
 
 /// Draws the symbol in the middle of a transparent square, as a PNG file. `AppKit` itself writes a symbol
@@ -315,6 +353,22 @@ mod tests {
             &long,
         ] {
             assert_eq!(draw_named(name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn draws_no_symbol_that_apple_allows_only_for_one_of_its_products() {
+        // The last two are earlier names, of `apple.logo` and `vision.pro`.
+        for name in ["iphone", "icloud", "applelogo", "visionpro"] {
+            assert!(draw(name).is_some(), "macOS has no {name}");
+            assert_eq!(draw_named(name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn lists_no_symbol_that_apple_allows_only_for_one_of_its_products() {
+        for name in NAMES {
+            assert!(draw_named(name).is_some(), "{name}");
         }
     }
 

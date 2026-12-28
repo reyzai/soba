@@ -15,6 +15,14 @@ build. The server answers this computer alone, and only for `localhost` and `pag
 else can point its own name at this computer, and gets a 403. Like the Worker, it lets no website show the board in a frame, and
 only the board show a page.
 
+It also keeps comments, with the routes and the rules of the Worker, under `/api/boards/this-mac/threads`. The database is
+`soba/comments.sqlite` in the git folder of the worktree, or in `node_modules/.cache/soba` for a folder without Git. The
+stream sends every thread first, and then each change. Nobody signs in, so the API checks where a request comes from:
+
+- A request of another origin gets a 403. The pages of the stories are such an origin, and so is each website.
+- A write that is no JSON gets a 415, because a browser sends any other type to another site without asking it first.
+- A request with no header of a browser is one of an agent. It reads, answers and resolves, and does nothing else.
+
 ## Share a branch
 
 `bun run share`, at the root of the repo, runs `share.ts`. It builds the Storybooks of
@@ -162,8 +170,8 @@ relative folder on the path, can take `node` from the project. So the plugin of 
 | `take_screenshot` | A PNG of one state in a theme, a language and a size, at most 1,600 pixels long, with the errors of the story |
 | `show_on_board` | The link of a state, a flow or a thread |
 | `list_comments` | The threads of a board, with their page, state, element, size, theme and language |
-| `reply_to_comment` | An answer in a thread, under the name of the person and with the mark of an agent |
-| `resolve_comment` | Resolves a thread |
+| `reply_to_comment` | An answer in a thread of the named board, under the name of the person and with the mark of an agent |
+| `resolve_comment` | Resolves a thread of the named board |
 
 - It takes `soba.config.json` and the git branch from the folder of `--cwd`, or from the one where the agent starts it.
 - It can be older than the package of the project, because the Mac app starts the one of its own version. So it goes on without
@@ -171,8 +179,12 @@ relative folder on the path, can take `node` from the project. So the plugin of 
 - It reads the states from the board on this computer. It looks at the ports 6013 to 6022 for the one that `bun run start`
   runs with this `soba.config.json`, because each worktree can run its own. The variable `SOBA_PORT` names another port.
 - A Storybook that is not built stands in `missingStorybooks` of an answer. The others still show.
-- The comments come from the boards of the `project` in the settings, and first from the live board of the person and the branch. Without it, they come from the board of the
-  branch in CI, and then from the one of `defaultBranch`. Each answer names its board.
+- The comments come from the board on this computer, when it runs and has a thread, or when the settings name no server. The
+  board `this-mac` asks for it by name, and `team` for the one of the server.
+- On the server they come from the boards of the `project` in the settings, and first from the live board of the person and the
+  branch. Without it, they come from the board of the branch in CI, and then from the one of `defaultBranch`.
+- Each answer names its board, and a list says how to ask for the other one. Two boards can have a thread with the same ID, so
+  an answer and a resolve need the name of the board.
 - The sign-in is the one of [the other commands](#sign-in). An error names the command for it. No answer holds a token.
 - No tool takes an address, runs a command that the agent gives, or changes a file of the product.
 - `take_screenshot` opens the installed Google Chrome with no window, for one picture. It shows one screen of the page

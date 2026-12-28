@@ -19,7 +19,8 @@ Storybook with the `build` of its settings, and only when its sources changed.
 3. Give the link to the person. Done when you have seen the line "Published" with the link.
 4. The command runs until somebody stops it. Say that it runs, and stop it when the person is done.
 
-The board of a branch is for its person alone to publish to. Everyone on the server can open it and comment on it.
+The board of a branch is for its person alone to publish to. Everyone on the server can open it and comment on it, so it is the
+normal place for the feedback of the team. The comments of the board on this computer stay there.
 
 ### When the server refuses
 

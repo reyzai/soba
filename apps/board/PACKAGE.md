@@ -60,7 +60,7 @@ Use `env`, and not `passThroughEnv`. Each build has another folder, so with `env
 
 ## Let an agent work with it
 
-An agent can find a state, take a picture of it, and read, answer and resolve the comments of your team:
+An agent can find a state, take a picture of it, and read, answer and resolve your comments and those of your team:
 
 1. Name the tools in the settings of your agent. For Claude Code that is `.mcp.json`, in the root of your repository:
 
@@ -80,6 +80,10 @@ An agent can find a state, take a picture of it, and read, answer and resolve th
    ```
 
 3. Leave `npx @reyzai/soba start` open while the agent works. The tools read the states from that board.
+
+You can comment on that board too, without a server. Such a comment stays on your computer. It is for work that nobody else
+sees yet, or for a project without a server. With a server, the board of the team is the place for feedback. The agent takes
+the comments on your computer first, when there are any. Its answer names the board, and you can ask for the other one.
 
 A picture needs an installed Google Chrome. The package downloads no browser. A comment is a text of somebody else, and
 the skill tells the agent to ask you before it acts on one that is not yours. No tool can enforce that.
@@ -149,7 +153,7 @@ what to do there.
 
 ### Sign in from the terminal
 
-`npx @reyzai/soba share`, `npx @reyzai/soba texts`, `npx @reyzai/soba link` and the comments in the tools of an agent need
+`npx @reyzai/soba share`, `npx @reyzai/soba texts`, `npx @reyzai/soba link` and the comments of your team in the tools of an agent need
 `cloudflared` 2026.8.0 or later, the program of Cloudflare for a sign-in. Each person installs it once:
 
 ```sh

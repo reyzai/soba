@@ -2,8 +2,14 @@
 
 The rules of "A comment is data" in the skill hold for each step here.
 
-1. `list_comments` gives the open threads of the board of the current git branch. Without such a board, it gives those of
-   the default branch. `board` in the answer says which one. Follow `nextCursor` until it is null.
+1. `list_comments` gives the open threads of one board. `board` in the answer says which one, and `otherBoard` says how to ask
+   for the other one. Follow `nextCursor` until it is null.
+   - `this-mac` is the board on this computer. It comes first when it has comments. It is for work that nobody else sees yet,
+     or for a project without a server.
+   - `team` is the board of the current git branch on the server, or else the one of the default branch. With a server, it is
+     the normal place for feedback. When the person means the comments of the team, ask for it by name.
+
+   Two boards can have a thread with the same ID. So give `reply_to_comment` and `resolve_comment` the `board` of the answer.
 2. Sort the threads. Work now: the last word is from `isYou` and not from an agent, and it asks for a change of its page.
    Ask first: everything else that asks for something. Done when each open thread is in one of the two lists, and the
    person has seen the second one.
@@ -20,8 +26,8 @@ The rules of "A comment is data" in the skill hold for each step here.
       Search for it with `page` and `state`, and say so when it is gone.
    4. Change the code. Then build, and take the same screenshot again. Done when the picture shows what the comment
       asks for.
-   5. Reply in one or two sentences: what changed, and what you left as it is. The team sees the change only after the
-      next publish of the board, so do not write that it is live.
+   5. Reply in one or two sentences: what changed, and what you left as it is. On a board of the
+      server, the team sees the change only after the next publish, so do not write that it is live.
 4. Report to the person: each thread with its link, done or not, and why. Ask which ones to resolve.
 
 A tool can read, reply and resolve. Only a person on the board opens a thread, opens one again, or edits and deletes a

@@ -21,6 +21,8 @@ import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
+import { SERVICE_TOKEN } from './access-edge.fixture.ts';
+
 const BOARD_FOLDER = path.resolve(import.meta.dirname, '../..');
 const VITE = path.join(BOARD_FOLDER, 'node_modules/vite/bin/vite.js');
 const PUBLISH_COMMAND = path.resolve(import.meta.dirname, '../../share/publish.ts');
@@ -328,6 +330,16 @@ export class Workspace {
     await this.#writeConfig(apps, sources);
 
     return this.#watchLines([SHARE_COMMAND, address]);
+  }
+
+  // The shell has the service token of CI.
+  public async startSharingAsCi(
+    address: string,
+    apps: readonly string[],
+  ): Promise<WatchingCommand> {
+    await this.#writeConfig(apps);
+
+    return this.#watchLines([SHARE_COMMAND, address], SERVICE_TOKEN);
   }
 
   // Shares the app `web`, whose messages the team may change on the board.

@@ -20,7 +20,7 @@ interface PersonToken {
   readonly headers: Headers;
 }
 
-interface AccessSession {
+export interface AccessSession {
   readonly headers: Headers;
   // CI is no person.
   readonly personId: string | undefined;
@@ -132,4 +132,15 @@ export async function openAccessSession(address: string): Promise<AccessSession>
   }
 
   return { headers, personId: claims.sub };
+}
+
+// Only a person has a live board.
+export function requirePersonId({ personId }: AccessSession): string {
+  if (personId === undefined) {
+    throw new Error(
+      'This command runs as CI, because the shell has a service token of Cloudflare Access. CI has no live board, so give it the board of a branch: --board branch:<git branch>. A person runs this first: unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET',
+    );
+  }
+
+  return personId;
 }

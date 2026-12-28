@@ -208,3 +208,12 @@ it('ends when the sign-in fails', async () => {
   expect(await command.readLines('sign')).toContain('not signed in');
   expect(await command.readLines('ended')).toContain('The command ended.');
 });
+
+it('builds nothing with the service token of CI, which has no live board', async () => {
+  const command = await workspace.startSharingAsCi(edge.address, ['web']);
+  const output = await command.readLines('This command runs as CI');
+
+  expect(output).toContain('unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET');
+  expect(output).not.toContain('Building');
+  expect(await command.readLines('ended')).toBe('The command ended.');
+});

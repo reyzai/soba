@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 
+import type { AccessSession } from './access.ts';
+
 import { openAccessSession } from './access.ts';
 import { MissingSignInError } from './missing-sign-in-error.ts';
 import { toProgramEnvironment } from './program-environment.ts';
@@ -22,9 +24,9 @@ async function openLogin(address: string): Promise<void> {
 }
 
 // Opens the login page in the browser of a person whose sign-in ended.
-export async function signIn(address: string): Promise<void> {
+export async function signIn(address: string): Promise<AccessSession> {
   try {
-    await openAccessSession(address);
+    return await openAccessSession(address);
   } catch (error) {
     // The login page of a server that Access does not prove could be one of a stranger.
     if (!(error instanceof MissingSignInError)) {
@@ -32,6 +34,7 @@ export async function signIn(address: string): Promise<void> {
     }
 
     await openLogin(address);
-    await openAccessSession(address);
+
+    return openAccessSession(address);
   }
 }

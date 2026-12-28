@@ -41,7 +41,7 @@ window, the menus and the icons. [Its guide](apps/desktop#run-it) says how to bu
   normal page.
 - **The pages are real.** Each one is your own code from your Storybook. You can press, type and scroll in it.
 - **There is nothing to draw again.** A new story is on the board after the next build.
-- **Everybody looks at the same thing.** Comments, cursors and new texts are on the page itself, not on a picture of it.
+- **Everybody looks at the same thing.** Comments, cursors and new texts stand on the page itself.
 - **It runs where you choose.** The board runs on your own computer. A team puts it on a server in its own Cloudflare account.
 
 ## Features
@@ -56,7 +56,7 @@ window, the menus and the icons. [Its guide](apps/desktop#run-it) says how to bu
 
 ### Flows between the pages
 
-<img src="docs/screenshots/flows.png" alt="A flow from the products to the paid order, in the dark look, with a branch for the missing fields" width="100%">
+<img src="docs/screenshots/flows.png" alt="A flow on a phone, from the products over one product to the cart, with the action on each arrow" width="100%">
 
 - Show how a person gets from one page to the next, with the errors on the way. You write a flow in
   [one JSON file](apps/board#flows).
@@ -128,7 +128,7 @@ The switches for the theme and the language set the globals `theme` and `locale`
 
 ## For a team
 
-<img src="docs/screenshots/projects.png" alt="The menu with the two projects of one server" width="100%">
+<img src="docs/screenshots/projects.png" alt="The menu with the two projects on the server of a team" width="100%">
 
 The server is one Cloudflare Worker in your own account, behind the sign-in of Cloudflare Access. One person makes it, with one
 command in your product. It shows a plan, and changes nothing before you agree:
@@ -180,13 +180,15 @@ claude plugin install soba@soba
 A server uses Workers, Durable Objects, R2 and Zero Trust of Cloudflare. Above a free amount, the server stops until the next day
 or you pay Cloudflare. [The guide](apps/board/PACKAGE.md#what-it-costs) has each amount and price.
 
-Each page on the board is a whole app, and ten large pages take about 4 GB of memory. So the board holds
-[at most ten live pages](apps/board#memory).
+Each page on the board is a whole app. So a page that nobody uses turns into a picture, and loads again when you work in it.
+Ten large pages take 0.4 to 2.0 GB of memory as pictures. The first visit takes up to 5.7 GB for up to 18 seconds, while the
+pages draw. [The guide](apps/board#what-it-needs) has each number.
 
 ## Privacy
 
 - **No telemetry.** Soba sends no usage data. It also turns off the telemetry of Storybook in the builds that it starts.
 - **Your computer.** `soba start` answers this computer only. Your settings of the board stay in the app or the browser.
+- **Your pictures.** The pictures of the pages stay on your computer. No server gets one, and a sign-out deletes them.
 - **Your server.** It is in your own Cloudflare account. It gets the built Storybook, the comments, the new texts and a hash of
   the address of your repository. It knows each person by the name and the email address of the sign-in.
 - **Your sign-in.** The Mac app keeps it in the Keychain, and a sign-out deletes it.

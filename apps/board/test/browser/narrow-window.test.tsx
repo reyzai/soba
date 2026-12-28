@@ -45,9 +45,9 @@ it.for(WINDOW_WIDTHS)('keeps the toolbar whole beside the comments at %i px', as
   await page.getByRole('button', { name: /^Comments/u }).click();
   await expect.element(COMMENTS).toBeVisible();
 
+  // The list slides in from the right edge of the window.
+  await expect.poll(() => measure(COMMENTS).right).toBeLessThan(width);
   await expect.poll(() => isOverCanvas(TOOLBAR)).toBe(true);
-
-  expect(measure(COMMENTS).right).toBeLessThan(width);
 });
 
 it.for(WINDOW_WIDTHS)(

@@ -43,7 +43,7 @@ export const PROJECT_PUBLICATION = z.object({
 
 export type ProjectPublication = z.infer<typeof PROJECT_PUBLICATION>;
 
-// What an upload says about its sender. A client from before the projects says nothing.
+// What an upload or a deletion says about its sender. A client from before the projects says nothing.
 export const PROJECT_CLAIM = z.object({
   project: PROJECT_PUBLICATION.optional(),
   // The first one is the repository itself, and the others are what a clone knows too.

@@ -31,6 +31,10 @@ const BOARD_PREFIX = 'boards/';
 const END_PREFIX = 'ended-boards/';
 const DEFAULT_PROJECT = 'default-project';
 
+// R2 takes one write of a key in a second. It ends the message of an error with its code, and this one is
+// TooManyRequests.
+const TOO_MANY_REQUESTS = '(10058)';
+
 // Two publishes at the same time read one record. The second one reads it again.
 const MAX_TRIES = 5;
 
@@ -66,6 +70,8 @@ export type ProjectError =
   | 'UNKNOWN_PROJECT'
   | 'WRONG_PROJECT';
 
+export type LinkOutcome = ProjectError | 'linked' | 'linked-already';
+
 interface CountedProjects extends ProjectList {
   // The boards from before the counts.
   readonly uncountedBoards: readonly PublishedBoard[];
@@ -100,7 +106,14 @@ function toEndKey(boardProjectId: string | null): string {
 
 // An empty R2 object per project. Its upload time is the end of the last board that ended.
 export async function saveBoardEnd(stories: R2Bucket, boardName: string): Promise<void> {
-  await stories.put(toEndKey(findProjectId(boardName)), null);
+  try {
+    await stories.put(toEndKey(findProjectId(boardName)), null);
+  } catch (error) {
+    // Another board of the project ended in the same second, and wrote the same.
+    if (!(error instanceof Error && error.message.endsWith(TOO_MANY_REQUESTS))) {
+      throw error;
+    }
+  }
 }
 
 /*
@@ -275,6 +288,19 @@ export class ProjectStore {
   }
 
   /*
+   * Answers why CI may not delete the board, or null. A client that names no project means the default one,
+   * which is only sure while the server has no other.
+   */
+  public async findDeletionRefusal(
+    boardName: string,
+    claim: ProjectClaim,
+  ): Promise<ProjectError | null> {
+    return claim.project === undefined && (await this.#hasOtherProjects())
+      ? 'PROJECT_REQUIRED'
+      : this.findRefusal(boardName, claim);
+  }
+
+  /*
    * Makes the project, or takes its new name. R2 stores a first record only while there is none, so one of
    * two repositories gets a new ID.
    */
@@ -307,13 +333,17 @@ export class ProjectStore {
     });
   }
 
-  public async link(id: string, repository: string): Promise<ProjectError | null> {
-    return this.#change(id, (record) => {
+  public async link(id: string, repository: string): Promise<LinkOutcome> {
+    const outcome = { isLinkedAlready: false };
+
+    const error = await this.#change(id, (record) => {
       if (record === null) {
         return { error: 'UNKNOWN_PROJECT' };
       }
 
-      if (hasRepository(record, [repository])) {
+      outcome.isLinkedAlready = hasRepository(record, [repository]);
+
+      if (outcome.isLinkedAlready) {
         return { record };
       }
 
@@ -321,6 +351,8 @@ export class ProjectStore {
         ? { record: { ...record, repositories: [...record.repositories, repository] } }
         : { error: 'TOO_MANY_REPOSITORIES' };
     });
+
+    return error ?? (outcome.isLinkedAlready ? 'linked-already' : 'linked');
   }
 
   /*
@@ -387,12 +419,26 @@ export class ProjectStore {
     return pages.some(({ objects }) => objects.length > 0);
   }
 
-  async #saveDefaultProject(): Promise<void> {
-    const id = await this.readDefaultId();
+  async #hasOtherProjects(): Promise<boolean> {
+    const [defaultId, { objects }] = await Promise.all([
+      this.readDefaultId(),
+      this.#stories.list({ limit: 2, prefix: PREFIX }),
+    ]);
 
-    if (id !== null) {
+    return objects.some(({ key }) => key !== `${PREFIX}${defaultId ?? ''}`);
+  }
+
+  // Every publish comes here, and R2 takes one write of a key in a second.
+  async #saveDefaultProject(): Promise<void> {
+    if ((await this.#stories.head(DEFAULT_PROJECT)) !== null) {
+      return;
+    }
+
+    const { project } = await readConfig(this.#env);
+
+    if (project !== undefined) {
       await this.#stories.put(DEFAULT_PROJECT, null, {
-        customMetadata: { id },
+        customMetadata: { id: project },
         onlyIf: new Headers({ 'if-none-match': '*' }),
       });
     }

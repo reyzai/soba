@@ -22,7 +22,7 @@ const MAX_REPORT_BYTES = MAX_TEXT_BODY_BYTES / 2;
 
 interface BoardClientOptions extends ServerClientOptions {
   readonly board: string;
-  // Only an upload needs it.
+  // Only an upload and a deletion need it.
   readonly claim?: ProjectClaim;
   // The git commit of the stories, where the caller knows it.
   readonly commit?: string | undefined;
@@ -63,6 +63,11 @@ export class BoardClient {
     );
 
     await this.#send('POST', `/versions/${id}/publish`, body);
+  }
+
+  // With its files and its comments.
+  public async deleteBoard(): Promise<void> {
+    await this.#send('DELETE', '', this.#toBody(JSON.stringify(this.#claim ?? {})));
   }
 
   // The new texts of the board, the published ones too.

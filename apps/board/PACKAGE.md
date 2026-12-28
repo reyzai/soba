@@ -25,9 +25,10 @@ Soba needs a Storybook 10, Git and Node 26. How you build, and with which packag
 | `soba start` | The board on your computer. It builds a Storybook again when its sources change |
 | `soba share` | Publishes your git branch to the server of the team, and again after each change |
 | `soba publish` | Uploads built Storybooks, for CI |
+| `soba delete` | Deletes the board of a branch, for CI after the branch is merged or closed |
 | `soba texts` | Takes the published texts of the board into the code |
 | `soba check-flows` | Fails when a flow names a state that no story has |
-| `soba link` | Lets a moved repository publish to its project. A person runs it once |
+| `soba link` | Lets a moved repository, or another address of it, publish to its project. A person runs it once |
 | `soba mcp` | Gives an agent its tools. The agent starts it |
 
 `soba start` keeps the newest builds in `node_modules/.cache/soba`, beside `soba.config.json`. The next start shows the
@@ -126,21 +127,41 @@ Each repository names its own project in its `soba.config.json`:
 - The project in the settings of the server itself is its **default project**. Its first publish fixes that. A later change
   of the settings of the server moves no board.
 - Another repository with the same ID is refused. When a repository moved, a person runs `soba link` in it once.
+- CI can know the repository by another address than your clone, such as a host alias of SSH. Run
+  `git remote get-url origin` in CI, and then `soba link <that address>` on your computer.
+- CI deletes the board of a merged or closed branch with `soba delete --board branch:<git branch>`, in a clone with
+  `soba.config.json`. A server with several projects refuses a deletion that names no project, and one of another repository.
 - Every person of the server sees all its projects.
 
 ### A server that has boards already
 
 Its boards and comments keep their names and belong to the default project. Do these steps in this order:
 
-1. Add `project` to the `soba.config.json` that you deploy with the server, and to the one in your repository. Until the
-   server has it, the new package refuses to publish and changes nothing.
-2. Deploy the server from the new package. The older package goes on to publish to the same boards.
-3. Update the package in the repository of the product. Its next publish lands on the same boards, with their comments.
-4. Update the package in every other place that publishes, such as CI and the computers of the team.
-5. Now add the second repository, with another `project`.
+1. Deploy the server from the new package. Add `project` only to the copy that you deploy,
+   `soba-client/soba.config.json`. Do not add it to your repository yet: the commands of the older package refuse a
+   `soba.config.json` with a field that they do not know. They go on to publish to the same boards.
+2. In the repository of the product, update the package and add `project` to `soba.config.json`, in one change. Use the
+   same ID. The next publish lands on the same boards, with their comments. A branch without this change goes on with the
+   older package.
+3. When your CI deletes boards with a request of its own, let it run `soba delete` instead.
+4. Wait until each person and each open branch has the change of step 2.
+5. Now add the second repository, with another `project`. From then on the server refuses a deletion that names no project.
 
-To go back, deploy the server from the older package. The default project works as before. The older board lists the boards
-of the other projects, but it cannot open them. The server keeps them, and they open again with the newer package.
+When a repository gets the new package before the server, `soba publish` and `soba share` refuse and change nothing.
+
+### Go back to the older package
+
+1. Take the change of step 2 out of the repository, the package and `project` together. The older commands refuse
+   `project`, and the newer ones refuse a server without it.
+2. Run `wrangler rollback`. A version of a Worker
+   [holds its code, its client files and its settings](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/),
+   so the older `soba.config.json` of the server comes back too. It changes no board and no comment.
+
+To deploy the older package by hand instead of step 2, first take `project` and `symbol` out of
+`soba-client/soba.config.json`. The older server refuses both, and then its board does not open.
+
+The default project works as before. The older board lists the boards of the other projects, but it cannot open them. The
+server keeps them, and they open again with the newer package.
 
 [The guide of the board](https://github.com/reyzai/soba/tree/main/apps/board#several-projects-on-one-server) holds the
 rules, and how to change the default branch.

@@ -76,6 +76,23 @@ export interface Repository {
   readonly name: string;
 }
 
+function toRepository(name: string): Repository {
+  return { hash: createHash('sha256').update(name).digest('hex'), name };
+}
+
+// The address can hold a password, so no error repeats it.
+export function parseRepository(url: string): Repository {
+  const address = findRepositoryAddress(url);
+
+  if (address === null) {
+    throw new Error(
+      'Give the address as Git has it, such as https://example.com/team/shop.git or git@example.com:team/shop.git.',
+    );
+  }
+
+  return toRepository(address);
+}
+
 /*
  * What tells this repository from another one: the addresses of its remotes, or its first commits when it has
  * none.
@@ -84,5 +101,5 @@ export async function listRepositories(): Promise<readonly Repository[]> {
   const addresses = await listRemoteAddresses();
   const names = addresses.length > 0 ? addresses : await listFirstCommits();
 
-  return names.map((name) => ({ hash: createHash('sha256').update(name).digest('hex'), name }));
+  return names.map((name) => toRepository(name));
 }

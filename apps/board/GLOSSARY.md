@@ -29,7 +29,7 @@ settings of the deployment name it, and its first publish fixes it.
 _Avoid_: main project, first project, legacy project
 
 **Link**:
-To let a repository with a new address publish to its project. Only a person does it, with `soba link`.
+To let a repository publish to its project from another address too. Only a person does it, with `soba link`.
 _Avoid_: claim, transfer, connect
 
 **Server**:
@@ -99,8 +99,8 @@ prefixes of a version to its `storybooks.json`.
 _Avoid_: app name, namespace
 
 **Delete**:
-To remove a board with every version, file and thread. CI does it for a branch that is merged or closed. A
-live board does it itself, 30 days after its last use. The board closes its sockets with the code 4410, and a page then does not connect again.
+To remove a board with every version, file and thread. CI does it for a branch that is merged or closed, with
+`soba delete`. A live board does it itself, 30 days after its last use. The board closes its sockets with the code 4410, and a page then does not connect again.
 _Avoid_: archive, remove
 
 **Room**:

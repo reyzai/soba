@@ -1,16 +1,22 @@
 import { createInterface } from 'node:readline';
+import { parseArgs } from 'node:util';
 
 import type { ListedProject } from '#server/project.ts';
 
 import { PROJECT_LIST } from '#server/project.ts';
 
+import type { Repository } from './repository.ts';
+
 import { openAccessSession } from './access.ts';
 import { readConfigFile } from './config-file.ts';
 import { requireRepositories } from './project-claim.ts';
+import { parseRepository } from './repository.ts';
 import { runAndPrintFailure } from './run-command.ts';
-import { readServerAddress } from './server-address.ts';
+import { findServerAddress } from './server-address.ts';
 import { ServerClient } from './server-client.ts';
 import { signIn } from './sign-in.ts';
+
+const CREATED = 201;
 
 async function askPerson(question: string): Promise<boolean> {
   process.stderr.write(question);
@@ -34,8 +40,24 @@ async function requireProject(server: ServerClient, id: string): Promise<ListedP
   return project;
 }
 
+// The address that the person gives, such as the one that CI cloned from, or the one of this clone.
+async function findRepository(url: string | undefined): Promise<Repository> {
+  if (url !== undefined) {
+    return parseRepository(url);
+  }
+
+  const [repository] = await requireRepositories();
+
+  return repository;
+}
+
 // Lets a moved repository publish to its project from its new address too.
 async function linkRepository(): Promise<void> {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: { server: { type: 'string' } },
+  });
+
   const { config } = await readConfigFile();
   const { project: id } = config;
 
@@ -43,8 +65,8 @@ async function linkRepository(): Promise<void> {
     throw new Error('Set `project` in soba.config.json. It says which project to link to.');
   }
 
-  const [repository] = await requireRepositories();
-  const address = readServerAddress(config);
+  const repository = await findRepository(positionals[0]);
+  const address = findServerAddress(values.server, config);
 
   await signIn(address);
 
@@ -71,8 +93,9 @@ async function linkRepository(): Promise<void> {
     type: 'application/json',
   });
 
-  await server.send('POST', `/api/projects/${id}/repositories`, link);
-  process.stderr.write('Linked.\n');
+  const { status } = await server.send('POST', `/api/projects/${id}/repositories`, link);
+
+  process.stderr.write(status === CREATED ? 'Linked.\n' : 'It was linked already.\n');
 }
 
 if (!(await runAndPrintFailure(linkRepository))) {

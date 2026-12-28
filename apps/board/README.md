@@ -417,7 +417,17 @@ replace the pages of the first one.
   it is refused, with the text how to add a remote.
 - When a repository moved, a person runs `soba link` in it once. It names the repository, the project and the server, and asks first. A service token cannot link.
 - Some hosts have two addresses for one repository, such as `ssh.github.com`, a host alias of SSH, Azure DevOps and Bitbucket
-  Server. Link the second one.
+  Server. Link the one that is missing, with `soba link <address>`. For CI that is the output of `git remote get-url origin` there.
+
+### Delete the board of a branch
+
+`soba delete --board branch:<git branch>` deletes a board with every version and comment, for CI after the branch is merged
+or closed. It sends the project and the repository, as a publish does. The server refuses another project, and a
+repository that is not the one of the project.
+
+An older CI sends `DELETE /api/boards/branch:<git branch>` alone. The server takes that for the default project, and only
+while it has no other project. From the second project on it answers `PROJECT_REQUIRED`, because each repository
+has a `branch:main` and the request does not say whose it means.
 
 ### Change the default branch
 

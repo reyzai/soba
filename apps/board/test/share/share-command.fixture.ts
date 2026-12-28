@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 const BOARD_FOLDER = path.resolve(import.meta.dirname, '../..');
 const VITE = path.join(BOARD_FOLDER, 'node_modules/vite/bin/vite.js');
 const PUBLISH_COMMAND = path.resolve(import.meta.dirname, '../../share/publish.ts');
+const DELETE_COMMAND = path.resolve(import.meta.dirname, '../../share/delete.ts');
 const LINK_COMMAND = path.resolve(import.meta.dirname, '../../share/link.ts');
 const SHARE_COMMAND = fileURLToPath(import.meta.resolve('./share-branch.fixture.ts'));
 const START_COMMAND = fileURLToPath(import.meta.resolve('./start-board.fixture.ts'));
@@ -60,6 +61,11 @@ export interface CommandResult {
   readonly code: number | null;
   // What the command printed, on both streams.
   readonly output: string;
+}
+
+interface LinkOptions {
+  readonly args?: readonly string[];
+  readonly variables?: Readonly<Record<string, string>>;
 }
 
 interface TextsCommand {
@@ -237,9 +243,17 @@ export class Workspace {
   // Answers the question of the command with a line. An empty one is no answer.
   public async runLink(
     answer: string,
+    { args = [], variables = {} }: LinkOptions = {},
+  ): Promise<CommandResult> {
+    return this.#runCommand([LINK_COMMAND, ...args], variables, answer);
+  }
+
+  // Deletes a board, as CI does at the end of a branch.
+  public async runDelete(
+    args: readonly string[],
     variables: Readonly<Record<string, string>> = {},
   ): Promise<CommandResult> {
-    return this.#runCommand([LINK_COMMAND], variables, answer);
+    return this.#runCommand([DELETE_COMMAND, ...args], variables);
   }
 
   async #runCommand(

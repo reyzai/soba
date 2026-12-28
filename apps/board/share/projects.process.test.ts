@@ -214,6 +214,91 @@ describe('refuses', () => {
   });
 });
 
+describe('A person links the address that CI has', () => {
+  // The person cloned over a host alias of SSH, and CI over HTTPS.
+  const CI_ADDRESS = 'https://git.example.org/acme/press.git';
+
+  beforeEach(async () => {
+    await publishAsCi();
+    await workspace.runGit('remote', 'set-url', 'origin', CI_ADDRESS);
+  });
+
+  it('from a clone with another address', async () => {
+    await workspace.runGit('remote', 'set-url', 'origin', 'git@work:acme/press.git');
+
+    const { code, output } = await workspace.runLink('y\n', { args: [CI_ADDRESS] });
+
+    await workspace.runGit('remote', 'set-url', 'origin', CI_ADDRESS);
+
+    const published = await publishAsCi();
+
+    expect(code).toBe(0);
+    expect(output).toContain('the repository git.example.org/acme/press publish');
+    expect(published.code).toBe(0);
+  });
+
+  it('that has a password, and the command shows none', async () => {
+    const address = `https://alice:${PASSWORD}@git.example.org/acme/press.git`;
+    const { code, output } = await workspace.runLink('y\n', { args: [address] });
+
+    expect(code).toBe(0);
+    expect(output).not.toContain(PASSWORD);
+  });
+
+  it('but not a text that is no address, which the command does not repeat', async () => {
+    const { code, output } = await workspace.runLink('y\n', { args: [`/${PASSWORD}/press`] });
+
+    expect(code).toBe(1);
+    expect(output).toContain('Give the address as Git has it');
+    expect(output).not.toContain(PASSWORD);
+  });
+});
+
+describe('CI ends a branch', () => {
+  const BOARD = 'branch:feat/menu';
+
+  beforeEach(async () => {
+    await publishAsCi(BOARD);
+  });
+
+  it('with the board of its own project', async () => {
+    const { code, output } = await workspace.runDelete(['--board', BOARD], SERVICE_TOKEN);
+
+    expect(code).toBe(0);
+    expect(output).toContain(`Deleted ${toProjectId()}:${BOARD}.`);
+    expect(await stack.edge.listBoards()).not.toContain(`${toProjectId()}:`);
+  });
+
+  it('but not of another repository', async () => {
+    await workspace.runGit('remote', 'set-url', 'origin', 'https://example.com/acme/shop.git');
+
+    const { code, output } = await workspace.runDelete(['--board', BOARD], SERVICE_TOKEN);
+
+    expect(code).toBe(1);
+    expect(output).toContain('Another repository publishes this project.');
+    expect(await stack.edge.listBoards()).toContain(`${toProjectId()}:${BOARD}`);
+  });
+
+  it('and has to name its project on a server with several', async () => {
+    await workspace.writeFiles({
+      [CONFIG_FILE]: JSON.stringify({ storybooks: [{ app: 'press', prefix: 'press' }] }),
+    });
+
+    const args = ['--board', BOARD, '--server', stack.edge.address];
+    const { code, output } = await workspace.runDelete(args, SERVICE_TOKEN);
+
+    expect(code).toBe(1);
+    expect(output).toContain('Set `project` in soba.config.json');
+  });
+
+  it('and has to name the board', async () => {
+    const { code, output } = await workspace.runDelete([], SERVICE_TOKEN);
+
+    expect(code).toBe(1);
+    expect(output).toContain('--board branch:<git branch>');
+  });
+});
+
 describe('A moved repository', () => {
   beforeEach(async () => {
     await publishAsCi();
@@ -239,8 +324,18 @@ describe('A moved repository', () => {
     expect(published.code).toBe(1);
   });
 
+  it('says when it was linked already', async () => {
+    await workspace.runLink('y\n');
+
+    const { code, output } = await workspace.runLink('y\n');
+
+    expect(code).toBe(0);
+    expect(output).toContain('It was linked already.');
+    expect(output).not.toContain('Linked.');
+  });
+
   it('cannot be linked by CI', async () => {
-    const { code, output } = await workspace.runLink('y\n', SERVICE_TOKEN);
+    const { code, output } = await workspace.runLink('y\n', { variables: SERVICE_TOKEN });
     const published = await publishAsCi();
 
     expect(code).toBe(1);

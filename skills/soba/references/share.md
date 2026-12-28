@@ -23,6 +23,7 @@ The board of a branch is for its person alone to publish to. Everyone on the ser
 | The command says | Next step |
 | --- | --- |
 | "Another repository publishes this project." | Stop and tell the person. Either the ID belongs to another product, and this one needs its own `project`. Or the repository moved, and the person runs `soba link` |
+| "The server has several projects" | The team adds `project` to the `soba.config.json` of this repository |
 | "The settings of the server name no project" | The team adds `project` to the settings of the server and deploys it |
 | "runs an older Soba, which knows no projects" | The team deploys the newest server |
 

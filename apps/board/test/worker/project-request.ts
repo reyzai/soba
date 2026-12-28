@@ -26,6 +26,8 @@ const BOARDS = z.object({ boards: z.array(BOARD) });
 const CREATED_VERSION = z.object({ id: z.string() });
 
 interface ProjectBoard {
+  // What somebody else does while the files are there, and nobody published them yet.
+  readonly runBeforePublish?: () => Promise<void>;
   readonly board?: string;
   readonly claims?: JWTPayload;
   readonly files?: Files;
@@ -80,9 +82,22 @@ export async function publishToProject(options: ProjectBoard): Promise<Response>
     Object.values(files).map(async (text) => requireOk(await sendFile(claims, board, text))),
   );
 
+  await options.runBeforePublish?.();
+
   return send(claims, `${toBoardPath(board)}/versions/${id}/publish`, {
     body: JSON.stringify(toRequest(options)),
     method: 'POST',
+  });
+}
+
+// What the command does for the end of a branch.
+export async function deleteProjectBoard(options: ProjectBoard): Promise<Response> {
+  const { claims = CI, project } = options;
+  const { board = toProjectBoard(project.id, 'branch:main') } = options;
+
+  return send(claims, toBoardPath(board), {
+    body: JSON.stringify(toRequest(options)),
+    method: 'DELETE',
   });
 }
 

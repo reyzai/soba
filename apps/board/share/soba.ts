@@ -10,6 +10,11 @@ switch (name) {
     break;
   }
 
+  case 'delete': {
+    await import('./delete.ts');
+    break;
+  }
+
   case 'link': {
     await import('./link.ts');
     break;
@@ -42,7 +47,7 @@ switch (name) {
 
   default: {
     process.stderr.write(
-      'Give a command: soba start | share | publish | link | texts | check-flows | mcp\n',
+      'Give a command: soba start | share | publish | delete | link | texts | check-flows | mcp\n',
     );
 
     process.exitCode = 1;

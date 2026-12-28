@@ -228,15 +228,20 @@ export class Board extends DurableObject<Env> {
     return this.#announceTexts(this.#textEdits.dropEdit(id));
   }
 
-  // The list of projects asks a board from before the counts.
+  // The list of projects asks a board from before the counts. An error inside of `blockConcurrencyWhile` resets
+  // the board and closes its sockets, so a failed write leaves it first. The alarm then tries again.
   public async saveOpenThreadCount(): Promise<void> {
-    await this.ctx.blockConcurrencyWhile(async () => {
-      if (this.#versions.readCurrentVersion() !== undefined) {
-        await this.#openThreadCount.save(this.#threads.countOpenThreads());
-      }
-    });
+    const [write] = await this.ctx.blockConcurrencyWhile(async () =>
+      Promise.allSettled([this.#writeOpenThreadCount()]),
+    );
+
+    if (write.status === 'rejected') {
+      throw write.reason;
+    }
   }
 
+  // The board leaves the list last. So a deletion that breaks off before leaves a board that a person still sees,
+  // and that a second deletion ends.
   public async delete(): Promise<void> {
     await this.ctx.blockConcurrencyWhile(async () => {
       // A board that never had a version is no board of its project.
@@ -244,15 +249,15 @@ export class Board extends DurableObject<Env> {
         await saveBoardEnd(this.env.STORIES, this.#name);
       }
 
-      await removeBoardFromList(this.env.STORIES, this.#name);
       await this.#openThreadCount.delete();
       this.#versions.expireVersions();
+      this.#textEdits.deleteEdits();
+      this.#threads.deleteThreads();
+      await removeBoardFromList(this.env.STORIES, this.#name);
     });
 
     this.#lastUse.delete();
     this.#room.close();
-    this.#textEdits.deleteEdits();
-    this.#threads.deleteThreads();
     // A clean-up that breaks off starts again at this alarm.
     await this.#scheduleAlarm();
     await this.#deleteExpiredVersions();
@@ -317,6 +322,12 @@ export class Board extends DurableObject<Env> {
     const next = this.#findNextAlarm();
 
     await (next === Infinity ? this.ctx.storage.deleteAlarm() : this.ctx.storage.setAlarm(next));
+  }
+
+  async #writeOpenThreadCount(): Promise<void> {
+    if (this.#versions.readCurrentVersion() !== undefined) {
+      await this.#openThreadCount.save(this.#threads.countOpenThreads());
+    }
   }
 
   async #publishAndList(

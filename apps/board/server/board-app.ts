@@ -24,6 +24,7 @@ import {
 } from '#server/middleware.ts';
 import { PROJECT_ERROR_STATUSES, projectApi } from '#server/project-api.ts';
 import { ProjectStore } from '#server/project-store.ts';
+import { PROJECT_CLAIM } from '#server/project.ts';
 import { PUBLICATION } from '#server/publication.ts';
 import { textEditApi } from '#server/text-edit-api.ts';
 import { threadApi } from '#server/thread-api.ts';
@@ -143,6 +144,19 @@ boardApp.delete('/api/boards/:board', async (context) => {
 
   if (!canDelete(identity, boardName)) {
     return context.json({ error: 'FORBIDDEN' }, FORBIDDEN);
+  }
+
+  // A CI from before the projects sends no body.
+  const claim = PROJECT_CLAIM.safeParse(await context.req.json().catch(() => ({})));
+
+  if (!claim.success) {
+    return context.json({ error: 'INVALID_INPUT' }, BAD_REQUEST);
+  }
+
+  const refusal = await new ProjectStore(context.env).findDeletionRefusal(boardName, claim.data);
+
+  if (refusal !== null) {
+    return context.json({ error: refusal }, PROJECT_ERROR_STATUSES[refusal]);
   }
 
   await board.delete();

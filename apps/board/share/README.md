@@ -3,7 +3,7 @@
 > They upload built Storybooks to a board, take the new texts of a board into the code, and give an agent its tools.
 
 Node runs it as TypeScript. In the package `@reyzai/soba` they are built, and `soba.ts` starts each one: `soba start`,
-`soba share`, `soba publish`, `soba texts`, `soba link`, `soba check-flows` and `soba mcp`.
+`soba share`, `soba publish`, `soba delete`, `soba texts`, `soba link`, `soba check-flows` and `soba mcp`.
 
 ## The board on this computer
 
@@ -52,8 +52,15 @@ a person drops the one of the board.
 
 `soba link` runs `link.ts`. A project takes a publish of its own repository alone. After a move to another
 address, a person runs the command once in the moved repository. It names the repository, the project and the server, and
-changes nothing before a `y`. CI cannot run it, or the CI of any repository could link itself.
+changes nothing before a `y`. `soba link <address>` links another address of the repository, such as the one that CI cloned
+from. The command never prints a user or a password of an address. CI cannot run it, or the CI of any repository could link itself.
 [Which repository publishes a project](../README.md#which-repository-publishes-a-project) holds the rules.
+
+## Delete the board of a branch
+
+`soba delete --board branch:<git branch>` runs `delete.ts`, for CI after a branch is merged or closed. It needs `git` on
+the path, and a clone whose `soba.config.json` names the project.
+[Delete the board of a branch](../README.md#delete-the-board-of-a-branch) holds the rules.
 
 ## Tools for an agent
 

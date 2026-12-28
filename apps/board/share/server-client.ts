@@ -20,6 +20,10 @@ const REFUSAL_TEXTS: ReadonlyMap<string, string> = new Map([
     'NO_DEFAULT_PROJECT',
     'The settings of the server name no project. Set `project` in the soba.config.json that it is deployed with, and deploy it again.',
   ],
+  [
+    'PROJECT_REQUIRED',
+    'The server has several projects. Set `project` in soba.config.json, so that it knows which one you mean.',
+  ],
   ['WRONG_PROJECT', 'The board belongs to another project than `project` in soba.config.json.'],
 ]);
 

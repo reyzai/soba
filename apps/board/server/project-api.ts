@@ -13,6 +13,7 @@ import { ProjectStore } from '#server/project-store.ts';
 import { REPOSITORY } from '#server/project.ts';
 import { readBody } from '#server/read-body.ts';
 
+const CREATED = 201;
 const NO_CONTENT = 204;
 const BAD_REQUEST = 400;
 const NOT_FOUND = 404;
@@ -81,8 +82,12 @@ projectApi.post('/:project/repositories', requirePersonWithTool, async (context)
     return context.json({ error: 'INVALID_INPUT' }, BAD_REQUEST);
   }
 
-  return answerChange(
-    context,
-    id === null ? 'UNKNOWN_PROJECT' : await new ProjectStore(context.env).link(id, link.repository),
-  );
+  const outcome =
+    id === null ? 'UNKNOWN_PROJECT' : await new ProjectStore(context.env).link(id, link.repository);
+
+  if (outcome === 'linked' || outcome === 'linked-already') {
+    return context.body(null, outcome === 'linked' ? CREATED : NO_CONTENT);
+  }
+
+  return answerChange(context, outcome);
 });

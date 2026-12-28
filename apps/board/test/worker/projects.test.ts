@@ -2,12 +2,13 @@ import type { JWTPayload } from 'jose';
 
 import { runDurableObjectAlarm } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { THREAD_PAGE } from '#server/thread.ts';
 
 import { ALICE, ALICES_BOARD, BOB, CI } from './access-token.ts';
 import {
+  deleteProjectBoard,
   findProject,
   listProjects,
   publishPage,
@@ -21,6 +22,7 @@ import { createThread, toThreadsPath } from './thread-request.ts';
 import { requireOk, toBoardPath, toHash, toStoryUrl, uploadVersion } from './upload.ts';
 import { send } from './worker-request.ts';
 
+const CREATED = 201;
 const NO_CONTENT = 204;
 const BAD_REQUEST = 400;
 const FORBIDDEN = 403;
@@ -31,8 +33,9 @@ const PAGE = { 'web/iframe.html': 'page' };
 
 const LONGEST_NAME = 60;
 
-async function deleteBoard(board: string): Promise<void> {
-  await requireOk(await send(CI, toBoardPath(board), { method: 'DELETE' }));
+// The request of a CI from before the projects.
+async function deleteWithoutProject(board: string): Promise<Response> {
+  return send(CI, toBoardPath(board), { method: 'DELETE' });
 }
 
 async function listComments(board: string): Promise<readonly string[]> {
@@ -52,6 +55,10 @@ async function linkRepository(
     method: 'POST',
   });
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 it('makes a project with the first publish of its ID', async () => {
   const project = toProject('press-kit', { name: 'Press kit', symbol: 'newspaper' });
@@ -226,6 +233,7 @@ it('takes a moved repository after a person linked its new address', async () =>
   await requireOk(await publishToProject({ files: PAGE, project }));
 
   const linked = await linkRepository('moved', toHash('new address'));
+  const linkedAgain = await linkRepository('moved', toHash('new address'));
 
   const moved = await publishToProject({
     files: PAGE,
@@ -235,7 +243,9 @@ it('takes a moved repository after a person linked its new address', async () =>
 
   const before = await publishToProject({ files: PAGE, project });
 
-  expect(linked.status).toBe(NO_CONTENT);
+  expect(linked.status).toBe(CREATED);
+  // It was linked already.
+  expect(linkedAgain.status).toBe(NO_CONTENT);
   expect(moved.status).toBe(NO_CONTENT);
   expect(before.status).toBe(NO_CONTENT);
 });
@@ -362,7 +372,7 @@ describe('Only the default branch that the project has changes it', () => {
     const project = toProject(id, { ...OTHER, defaultBranch });
 
     await requireOk(await publishToProject({ files: PAGE, project: toProject(id) }));
-    await deleteBoard(`${id}:branch:main`);
+    await requireOk(await deleteProjectBoard({ project }));
 
     await requireOk(
       await publishToProject({ board: `${id}:${board}`, claims, files: PAGE, project }),
@@ -441,7 +451,7 @@ it('keeps a project whose boards are gone, until a person removes it', async () 
 
   await requireOk(await publishToProject({ files: PAGE, project: toProject('ended') }));
   await createThread(board);
-  await deleteBoard(board);
+  await requireOk(await deleteProjectBoard({ project: toProject('ended') }));
 
   const { endedAt, ...ended } = (await findProject('ended')) ?? {};
 
@@ -470,7 +480,7 @@ it('lets only a person at the page remove a project', async () => {
   const project = toProject('kept');
 
   await requireOk(await publishToProject({ files: PAGE, project }));
-  await deleteBoard('kept:branch:main');
+  await requireOk(await deleteProjectBoard({ project }));
 
   const ci = await removeProject('kept', CI);
   const tool = await send(ALICE, '/api/projects/kept', { method: 'DELETE' });
@@ -479,16 +489,17 @@ it('lets only a person at the page remove a project', async () => {
   expect(tool.status).toBe(FORBIDDEN);
 });
 
-it('ends a removal and a publish at the same time with a board that has its project', async () => {
+it('makes the project anew when a person removed it during the upload', async () => {
   const project = toProject('meanwhile');
 
   await requireOk(await publishToProject({ files: PAGE, project }));
-  await deleteBoard('meanwhile:branch:main');
+  await requireOk(await deleteProjectBoard({ project }));
 
-  const [published] = await Promise.all([
-    publishToProject({ files: PAGE, project }),
-    removeProject('meanwhile'),
-  ]);
+  const published = await publishToProject({
+    runBeforePublish: async () => requireOk(await removeProject('meanwhile')),
+    files: PAGE,
+    project,
+  });
 
   const other = await publishToProject({ project, repositories: [toHash('other')] });
 
@@ -497,11 +508,74 @@ it('ends a removal and a publish at the same time with a board that has its proj
   expect(await readError(other)).toBe('OTHER_REPOSITORY');
 });
 
+it('keeps the project when a removal comes right after the publish', async () => {
+  const project = toProject('in-time');
+
+  await requireOk(await publishToProject({ files: PAGE, project }));
+  await requireOk(await deleteProjectBoard({ project }));
+  await requireOk(await publishToProject({ files: PAGE, project }));
+
+  const removed = await removeProject('in-time');
+  const other = await publishToProject({ project, repositories: [toHash('other')] });
+
+  expect(await readError(removed)).toBe('PROJECT_HAS_BOARDS');
+  expect(await readError(other)).toBe('OTHER_REPOSITORY');
+});
+
+describe('CI deletes a board of a server with several projects', () => {
+  const board = 'branch:feat/login';
+  const project = toProject('shop');
+
+  beforeAll(async () => {
+    await requireOk(await publishToProject({ files: PAGE, project: toProject('second') }));
+    await requireOk(await publishToProject({ board, files: PAGE, project }));
+    await createThread(board, 'Keep me');
+  });
+
+  it('but not without its project', async () => {
+    const response = await deleteWithoutProject(board);
+
+    expect(await readError(response)).toBe('PROJECT_REQUIRED');
+    expect(await listComments(board)).toStrictEqual(['Keep me']);
+  });
+
+  it.each([
+    ['with another project', 'WRONG_PROJECT', { project: toProject('second') }],
+    ['from another repository', 'OTHER_REPOSITORY', { project, repositories: [toHash('second')] }],
+  ])('but not %s', async (_title, error, sender) => {
+    const response = await deleteProjectBoard({ board, ...sender });
+
+    expect(await readError(response)).toBe(error);
+    expect(await listComments(board)).toStrictEqual(['Keep me']);
+  });
+
+  it('with the project and the repository of the board', async () => {
+    const response = await deleteProjectBoard({ board, project });
+
+    expect(response.status).toBe(NO_CONTENT);
+    expect(await listComments(board)).toStrictEqual([]);
+  });
+});
+
+// Cloudflare takes one write of a key in a second, and every publish comes past this one.
+it('writes the default project once, however often somebody publishes', async () => {
+  await requireOk(await publishToProject({ files: PAGE, project: toProject('writer') }));
+
+  const put = vi.spyOn(env.STORIES, 'put');
+
+  await requireOk(await publishToProject({ files: PAGE, project: toProject('next-writer') }));
+
+  const keys = put.mock.calls.map(([key]) => key);
+
+  expect(keys).toContain('projects/next-writer');
+  expect(keys).not.toContain('default-project');
+});
+
 it('takes an ID again after its project was removed, also from another repository', async () => {
   const project = toProject('again');
 
   await requireOk(await publishToProject({ files: PAGE, project }));
-  await deleteBoard('again:branch:main');
+  await requireOk(await deleteProjectBoard({ project }));
   await requireOk(await removeProject('again'));
 
   const response = await publishToProject({

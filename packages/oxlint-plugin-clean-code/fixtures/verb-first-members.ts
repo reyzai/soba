@@ -17,10 +17,6 @@ export class ImageSource {
     return 0;
   }
 
-  public async shutdown(): Promise<void> {
-    await Promise.resolve();
-  }
-
   public readText(): string {
     return '';
   }
@@ -39,20 +35,6 @@ export const alerts = {
   readAlert: (): string => '',
 };
 
-export const logger = {
-  child: (): string => '',
-  error(): void {},
-  fatal(): void {},
-  info(): void {},
-};
-
-export const hook = {
-  handler: async (): Promise<void> => {},
-  matcher(): boolean {
-    return true;
-  },
-};
-
 function register(options: unknown): unknown {
   return options;
 }
@@ -62,15 +44,6 @@ export const registered = register({
     return '';
   },
 });
-
-type QueryResolvers = Record<'viewer', () => string>;
-type UserResolvers = Record<'photo', () => string>;
-
-export const viewer: NonNullable<QueryResolvers['viewer']> = () => '';
-
-export const User: UserResolvers = {
-  photo: () => '',
-};
 
 export const userCard = {
   photo: () => '',
@@ -130,8 +103,6 @@ export class StartedContainer extends Container {
     return 'started';
   }
 }
-
-export const turnstile = { ready: (callback: () => void): void => callback() };
 
 export const satisfiedTransition = { types: () => ['morph'] } satisfies Transition;
 

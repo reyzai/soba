@@ -83,7 +83,7 @@ Add this server only when you know this team. It can see your email address.`}
   return (
     <ServerForm
       onSubmit={check}
-      example="design.acme.com"
+      example="design.example.com"
       fault={isChecking ? null : fault}
       hint={isChecking ? 'Looking for the server…' : 'Ask your team for this address.'}
       label="Address"

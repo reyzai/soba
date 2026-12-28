@@ -9,6 +9,8 @@ A release holds the work of other people, and their licences ask for a notice. T
 | --- | --- |
 | npm packages | The files in each bundle: the client, the Worker, the commands and the window of the Mac app |
 | Copied components | `packages/ui/third-party-notices.json` |
+| Helper code of Bun and esbuild | `bundler-notices.json`. A bundler lists no helper of its own |
+| The Rust standard library | The page with its licences that `rustc` ships |
 | Rust crates | `cargo-about`, from `Cargo.lock` |
 | `cloudflared` and its Go modules | `go version -m`, from the released program |
 

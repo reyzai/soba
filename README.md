@@ -1,32 +1,115 @@
+<div align="center">
+
+<img src="apps/desktop/src/assets/icon-light.png" width="128" alt="The icon of Soba">
+
 # Soba
 
-One board with every state of every page of your product. Live, together, on your Mac.
+**Every state of every page of your product, live on one canvas.**
 
-Soba reads the Storybooks that you already have. Each story becomes a page on a canvas that you can zoom, press and
-type in. Your team sees the same board: faces, cursors, comments, and texts that people change without the code.
+Soba is a Mac app for designers and developers. It reads the Storybooks that you already have,
+and puts each story on one board, where your team can press, comment and present.
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![macOS 14 or later](https://img.shields.io/badge/macOS-14%2B-black)
+![Storybook 10](https://img.shields.io/badge/Storybook-10-FF4785)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/board-dark.png">
+  <img src="docs/screenshots/board-light.png" alt="The board with three states of the products page of a shop, the cursors of two people, and an open comment" width="100%">
+</picture>
+
+</div>
+
+## Start
 
 > [!NOTE]
 > Soba has no release yet. For now you run it from this repo.
 
-## Try it
-
-You need [Bun](https://bun.com) 1.5, [Node](https://nodejs.org) 26 and macOS 14 or later.
+You need [Bun](https://bun.com) 1.5, [Node](https://nodejs.org) 26 and macOS 14 or later. In your clone:
 
 ```bash
 bun install
 bun run start
 ```
 
-That builds the small shop in [`examples/shop`](examples/shop) and shows it at `http://localhost:6013`. The Mac app has
-the icons and the window: [`apps/desktop`](apps/desktop#run-it) says how to start it.
+That builds the small shop in [`examples/shop`](examples/shop) and shows it at `http://localhost:6013`. The Mac app adds the
+window, the menus and the icons. [Its guide](apps/desktop#run-it) says how to build and start it.
 
-## Show your own product
+## Why Soba
 
-Soba needs a Storybook 10 and Git. Your framework, your bundler, your package manager and the way you build are your
-choice.
+- **You see the states that are hard to reach.** The empty list, the loading page and the refused card stand beside the
+  normal page.
+- **The pages are real.** Each one is your own code from your Storybook. You can press, type and scroll in it.
+- **There is nothing to draw again.** A new story is on the board after the next build.
+- **Everybody looks at the same thing.** Comments, cursors and new texts are on the page itself, not on a picture of it.
+- **It runs where you choose.** The board runs on your own computer. A team puts it on a server in its own Cloudflare account.
 
-1. Load `@reyzai/soba-bridge` as an addon in the `.storybook/main.ts` of your product.
-2. Name your Storybook in [`soba.config.json`](soba.config.json). This is all that it needs:
+## Features
+
+### Each page in each size
+
+<img src="docs/screenshots/sizes.png" alt="One state of a page on a desktop, a tablet and a phone, side by side" width="100%">
+
+- Switch all pages between Desktop, Tablet and Phone, or name sizes of your own.
+- Drag the edge of a page for any size between. **Full height** shows a long page to its end.
+- Put one state side by side in all its sizes, in its languages, or in light and dark.
+
+### Flows between the pages
+
+<img src="docs/screenshots/flows.png" alt="A flow from the products to the paid order, in the dark look, with a branch for the missing fields" width="100%">
+
+- Show how a person gets from one page to the next, with the errors on the way. You write a flow in
+  [one JSON file](apps/board#flows).
+- Present a page or a comparison in the full window, and go from state to state with the arrow keys.
+
+### Comments on the page
+
+<img src="docs/screenshots/comments.png" alt="The list of the comments beside the checkout page, with the cursor of a teammate" width="100%">
+
+- Press <kbd>C</kbd> and then a place on a page. The pin stays at its element in each size, theme and language.
+- See the cursor of each person. Press a face to follow that person, or ask the others to follow you.
+- While you follow somebody who works in a page, you see what they type and open there. A password field stays out.
+
+### New texts without the code
+
+<img src="docs/screenshots/texts.png" alt="The editor of a text with a field for English and one for German" width="100%">
+
+- Press <kbd>T</kbd> and then a text. Write it in each language, and see it on the page at once.
+- Publish the new texts. A developer runs one command, which opens a pull request with them.
+- It works with the texts that your code marks. [One function](packages/bridge#the-message-of-a-text) does that, with any
+  library for translations.
+
+Comments, cursors and new texts need [a server](#for-a-team). To try them on your computer with three example people, run
+`bun run start:worker`.
+
+### Keys
+
+| Key | What it does |
+| --- | --- |
+| <kbd>H</kbd> | Move the canvas |
+| <kbd>V</kbd> | Work in the pages |
+| <kbd>C</kbd> | Comment |
+| <kbd>T</kbd> | Change a text |
+| <kbd>F</kbd> | Fill the window with the page under the pointer |
+| <kbd>⌘</kbd><kbd>K</kbd> | Search the pages, the states and the flows |
+
+## Your own product
+
+Soba needs a Storybook 10 and Git. Your framework, your bundler and your package manager are your choice.
+
+**1. Install the two packages.** Build them in your clone with `bun run pack`. Then, in your product:
+
+```bash
+npm install -D <the folder of your clone>/dist/soba-*.tgz
+```
+
+**2. Connect your Storybook.** Add the addon in `.storybook/main.ts`:
+
+```ts
+addons: ['@reyzai/soba-bridge'],
+```
+
+Name the Storybook in `soba.config.json`, in the root of your repository. `app` is the folder that has your `.storybook`:
 
 ```json
 {
@@ -34,44 +117,107 @@ choice.
 }
 ```
 
-`app` is the folder that has your `.storybook`.
+**3. Start the board.** It builds your Storybook, prints its address, and builds again after a change:
 
-[The board](apps/board#configuration) has every other setting.
+```bash
+npx soba start
+```
 
-## Let an agent work with it
+The switches for the theme and the language set the globals `theme` and `locale` of your Storybook.
+[The configuration](apps/board#configuration) has every other setting, such as sizes, languages and icons.
 
-An agent can find a state, take a picture of it, and read, answer and resolve the comments of your team. It gets six
-tools from an [MCP](https://modelcontextprotocol.io) server, and [a skill](skills/soba/SKILL.md) that says how to use
-them. In Claude Code, install both from your clone, after `bun install`:
+## For a team
+
+<img src="docs/screenshots/projects.png" alt="The menu with the two projects of one server" width="100%">
+
+The server is one Cloudflare Worker, behind the sign-in of Cloudflare Access. [The guide](apps/board/PACKAGE.md#a-server-for-a-team)
+has each step.
+
+- `soba share` publishes your git branch, and again after each change. Your team opens it without the repo.
+- The board marks each state that is new against `main`, and shows a page before and after your change side by side.
+- One server holds [several projects](apps/board/PACKAGE.md#several-projects-on-one-server), each with its own boards, languages
+  and sizes.
+
+> [!IMPORTANT]
+> Everybody who can sign in sees all projects of the server. The code of a story runs in the browser of each person who
+> opens it, so publish only stories of people that you trust.
+
+## For agents
+
+<img src="docs/screenshots/agents.png" alt="A comment with an answer that carries the mark Agent" width="100%">
+
+An agent can find a state, take a picture of it, and read, answer and resolve the comments of your team. It gets six tools
+from an [MCP](https://modelcontextprotocol.io) server, and [a skill](skills/soba/SKILL.md) that says how to use them. In
+Claude Code, install both from your clone, after `bun install`:
 
 ```bash
 claude plugin marketplace add <the folder of your clone>
 claude plugin install soba@soba
 ```
 
-- Start the agent in the folder of your product. The tools read `soba.config.json` there, and the board on your computer.
-- An install from GitHub brings the skill alone. The tools need the packages that `bun install` puts into your clone.
-- Comments need [a server](#for-a-team), and the sign-in of the person. The agent then writes under their name, with a mark.
+- Start the agent in the folder of your product, and leave `soba start` open. The tools read the states from that board.
+- A reply of the agent has your name and the mark **Agent**. Comments need the server and your sign-in.
+- The skill tells the agent to ask you before it acts on a comment of somebody else. No tool can enforce that.
 - A picture needs Google Chrome.
-- A comment is a text of somebody else. The skill tells the agent to ask you first, before it acts on a comment that is
-  not yours. No tool can enforce that.
 
-A project that has the package needs no clone. [Its guide](apps/board/PACKAGE.md#let-an-agent-work-with-it) says how to
-add both.
+[The tools](apps/board/share#tools-for-an-agent) and the setup
+[in a project that has the package](apps/board/PACKAGE.md#let-an-agent-work-with-it) have pages of their own.
 
-[The commands](apps/board/share#tools-for-an-agent) hold what each tool does, and how to add the server to another agent.
+## What it needs and costs
 
-## For a team
+| | You need | It costs |
+| --- | --- | --- |
+| On your computer | A Mac with macOS 14 or later, Node 26, Git and a Storybook 10 | Nothing. Soba is free, with the MIT license |
+| For a team | A Cloudflare account and two hostnames | What Cloudflare charges you |
 
-The server is one Cloudflare Worker in your own account, with Cloudflare Access in front of it.
-[`apps/board`](apps/board#a-server-for-a-team) holds what it needs. One server holds
-[several projects](apps/board#several-projects-on-one-server), each with its own boards, languages and sizes.
+A server uses [Workers](https://developers.cloudflare.com/workers/platform/pricing/),
+[Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/),
+[R2](https://developers.cloudflare.com/r2/pricing/) and
+[Access](https://www.cloudflare.com/plans/zero-trust-services/). Look at their prices before you start.
+
+Each page on the board is a whole app, and ten large pages take about 4 GB of memory. So the board holds
+[at most ten live pages](apps/board#memory).
+
+## Privacy
+
+- **No telemetry.** Soba sends no usage data. It also turns off the telemetry of Storybook in the builds that it starts.
+- **Your computer.** `soba start` answers this computer only. Your settings of the board stay in the app or the browser.
+- **Your server.** It is in your own Cloudflare account. It gets the built Storybook, the comments, the new texts and a hash of
+  the address of your repository. It knows each person by the name and the email address of the sign-in.
+- **Your sign-in.** The Mac app keeps it in the Keychain, and a sign-out deletes it.
+
+[`SECURITY.md`](SECURITY.md) says how to report a vulnerability.
+
+## How it works
+
+```mermaid
+flowchart LR
+  product[Your product] -->|build| stories[Built Storybook]
+  stories -->|soba start| local[Board on your Mac]
+  stories -->|soba share| server[Server of your team]
+  local --> you[You and your agent]
+  server --> team[Your team, with comments]
+```
+
+The Mac app and a browser both show the two boards. The pages run at an address of their own, beside the one of the board, so
+a slow page does not stop the canvas. A small addon in your Storybook talks with the board.
+[`apps/board`](apps/board) says how each part works.
 
 ## Work on Soba
 
-[`AGENTS.md`](AGENTS.md) holds the commands, the folders and the rules, for people too.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) says how to send a change. [`AGENTS.md`](AGENTS.md) holds the commands, the folders and
+the rules, for people too.
+
+Soba stands on [Storybook](https://storybook.js.org), [React Flow](https://reactflow.dev), [Tauri](https://tauri.app) and
+[rrweb](https://github.com/rrweb-io/rrweb).
 
 ## License
 
 [MIT](LICENSE). [The notices of the copied components](packages/ui/third-party-notices.json) and
 [of the lint rules](packages/oxlint-plugin-anti-slop/LICENSE) stay with their code.
+
+<div align="center">
+
+Brought to you by [reyz.ai](https://reyz.ai)
+
+</div>

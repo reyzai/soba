@@ -629,7 +629,7 @@ Each other field has a default or turns a part of Soba on:
 
 | Field | What it holds | Without it |
 | --- | --- | --- |
-| `server` | The `address` where the team shares its boards, and the `name` in the Mac app | Each board is only on its computer |
+| `server` | The `address` where the team shares its boards, and the `name` in the Mac app, or else its host | Each board is only on its computer |
 | `texts` | The `messageFolders` that may get new texts, and how to open the pull request | No Text mode |
 | `flows` | The file with the flows, for `verify:flows` | The check of the flows finds nothing to check |
 | `locales` | The language codes of the pages. The first one opens first | `en` alone, and no language menu |

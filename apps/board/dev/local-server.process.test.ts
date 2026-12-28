@@ -142,11 +142,18 @@ test('refuses a request that a page of a story sends to the board', async () => 
 });
 
 test('names the server by its host when the team gave it no name', async () => {
-  const response = await fetch(`http://alice.localhost:${port}/api/projects`, {
-    dispatcher: loopback,
-  });
+  const [projects, server] = await Promise.all(
+    ['projects', 'server'].map(async (route) => {
+      const response = await fetch(`http://alice.localhost:${port}/api/${route}`, {
+        dispatcher: loopback,
+      });
 
-  expect(await response.json()).toMatchObject({ serverName: `localhost:${port}` });
+      return response.json();
+    }),
+  );
+
+  expect(projects).toMatchObject({ serverName: `localhost:${port}` });
+  expect(server).toMatchObject({ name: `localhost:${port}` });
 });
 
 test('names the port that another program has, and starts nothing', async () => {

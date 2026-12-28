@@ -9,7 +9,13 @@ printWidth = 100
 semi = true
 singleQuote = true
 sortPackageJson = true
-ignorePatterns = ["**/*.md", "**/*.gen.ts", "apps/*/worker-configuration.d.ts", "bun.lock"]
+ignorePatterns = [
+  "**/*.md",
+  "**/*.gen.ts",
+  ".release-please-manifest.json",
+  "apps/*/worker-configuration.d.ts",
+  "bun.lock",
+]
 
 [fmt.sortImports]
 groups = [

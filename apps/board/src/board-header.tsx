@@ -22,6 +22,7 @@ import { CommentToggle } from './comment-toggle.tsx';
 import { isDesktopApp } from './is-desktop-app.ts';
 import { PeopleFaces } from './people-faces.tsx';
 import { ProjectPathItem } from './project-path-item.tsx';
+import { SideBySideExit } from './side-by-side-exit.tsx';
 import { SidebarToggle } from './sidebar-toggle.tsx';
 import { ViewControls } from './view-controls.tsx';
 
@@ -55,6 +56,8 @@ export function BoardHeader(props: BoardHeaderProps): JSX.Element {
             <SidebarToggle />
           </div>
         )}
+
+        {isSideBySide && stateHref !== null && <SideBySideExit href={stateHref} />}
 
         <Breadcrumb aria-label="Breadcrumb" className="min-w-0">
           <BreadcrumbList className="font-medium @3xl/header:flex-nowrap">
@@ -105,7 +108,7 @@ export function BoardHeader(props: BoardHeaderProps): JSX.Element {
       </div>
 
       <ViewControls sideBySide={sideBySide} />
-      {board !== undefined && <CommentToggle />}
+      <CommentToggle />
       <PeopleFaces />
     </header>
   );

@@ -5,7 +5,6 @@ import type { CanvasMode } from './use-canvas-mode.ts';
 import type { FullView } from './use-full-view.ts';
 import type { Slides } from './use-slides.ts';
 
-import { useBoard } from './board-context.ts';
 import { switchCommentList } from './open-comment-list.ts';
 import { showDialog } from './open-dialog.ts';
 import { focusOpenPage } from './open-page.ts';
@@ -26,6 +25,7 @@ interface CanvasActionsOptions {
   readonly fitAll: Camera['fitAll'];
   readonly fullView: FullView;
   readonly mode: CanvasMode;
+  readonly onBack: () => void;
   readonly setIsHandHeld: (isHeld: boolean) => void;
   readonly slides: Slides;
   readonly startComment: () => void;
@@ -34,10 +34,9 @@ interface CanvasActionsOptions {
 
 // Runs what a key, a button of the toolbar or a page asks for.
 export function useCanvasActions(options: CanvasActionsOptions): (action: CanvasAction) => void {
-  const { changeMode, fitAll, fullView, mode, setIsHandHeld } = options;
+  const { changeMode, fitAll, fullView, mode, onBack, setIsHandHeld } = options;
   const { slides, startComment, startText } = options;
   const { enterFullView, exitFullView, isOn } = fullView;
-  const { hasComments } = useBoard();
   const { switchFullHeight } = useScreenSize();
   const { changeZoom, changeZoomByWheel, resetZoom } = useZoom();
 
@@ -111,10 +110,10 @@ export function useCanvasActions(options: CanvasActionsOptions): (action: Canvas
   });
 
   useCanvasInput({
-    hasComments,
     hasFullView: isOn,
     mode,
     onAction: runAction,
+    onBack,
     onZoom: changeZoomByWheel,
   });
 

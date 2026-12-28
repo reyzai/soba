@@ -7,6 +7,7 @@ import type { PageMessageEvent } from './page-messages.ts';
 import type { CanvasMode } from './use-canvas-mode.ts';
 
 import { findOpenPage, isFullView } from './open-page.ts';
+import { hasOpenPopup } from './open-popover.ts';
 
 const POPUPS = '[role=alertdialog], [role=dialog], [role=listbox], [role=menu]';
 
@@ -22,11 +23,12 @@ export interface Turn {
 }
 
 interface CanvasInput {
-  readonly hasComments: boolean;
   // A page fills the window, or does so as soon as it is loaded.
   readonly hasFullView: boolean;
   readonly mode: CanvasMode;
   readonly onAction: (action: CanvasAction) => void;
+  // Runs for Escape when no mode, page or popup is left to close.
+  readonly onBack: () => void;
   readonly onZoom: (turn: Turn, point: Point) => void;
 }
 
@@ -54,7 +56,7 @@ function toBoardPoint({ x, y }: Point, frame: HTMLIFrameElement): Point {
 
 // Hears the keys and the zoom wheel of the canvas, also while the pointer or the focus is in a page.
 export function useCanvasInput(input: CanvasInput): void {
-  const { hasComments, hasFullView, mode, onAction, onZoom } = input;
+  const { hasFullView, mode, onAction, onBack, onZoom } = input;
 
   const takeKey = useEffectEvent((event: KeyboardEvent) => {
     // The arrow keys move the mark on the cover of a page, and they move inside a group of buttons.
@@ -66,10 +68,12 @@ export function useCanvasInput(input: CanvasInput): void {
     const action =
       isOtherArrow || isIn(event, POPUPS)
         ? undefined
-        : takeCanvasKey(event, { hasComments, mode: hasFullView ? 'full-screen' : mode });
+        : takeCanvasKey(event, { hasComments: true, mode: hasFullView ? 'full-screen' : mode });
 
     if (action !== undefined) {
       onAction(action);
+    } else if (event.type === 'keydown' && event.key === 'Escape' && !hasOpenPopup()) {
+      onBack();
     }
   });
 

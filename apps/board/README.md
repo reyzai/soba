@@ -30,7 +30,7 @@ The states of a page stand on a canvas, as in Figma:
   and the frame has a `sandbox` that refuses it. The Mac app and Chrome then do nothing, and Safari opens the story in
   a new tab. A link that the app of the story handles itself, as a router does, works as always.
 - Escape does one step at a time: it closes a menu or a dialog, then an open comment, then ends the Comment or
-  the Text mode, then the full view.
+  the Text mode, then the full view, then the states side by side.
   An older Safari or Firefox keeps Escape for itself. The first press there also ends the full screen of
   the browser, and the page then fills the window.
 - Press `+` and `-` to zoom, Shift+1 to see all states and Shift+0 for 100 %.
@@ -76,7 +76,7 @@ Mac app. The browser keeps each setting, and no server gets it.
 | --- | --- |
 | Account | Your name and email address, the end of your sign-in, and which board is open. Nothing here can be edited. |
 | Appearance | The light or dark look, the app color and its tint. **Neutral** brings the greys of macOS back. |
-| Board | The cursors and the comments of the team, a reset of the sidebar and the view, and the licenses of third-party software. |
+| Board | The cursors and the comments of the team, or your comments on the board of your computer, a reset of the sidebar and the view, and the licenses of third-party software. |
 | Shortcuts | Each key of the board. |
 
 The app color goes to the window, the panel and the accent. The screens keep their own colours.
@@ -200,7 +200,8 @@ built Storybook, so it reaches every board with the stories. A Storybook without
 Press the three dots beside the name of a state, and pick Languages, Themes or Screen sizes. The canvas then
 shows that one state in each of them. Its address is a link, and a person who follows you goes there too.
 
-- The name of the page in the header, or the state in the sidebar, goes back to all states.
+- The arrow before the name in the header goes back to all states, at the card that you came from. Escape does the same
+  in the Hand mode. The name of the page and the state in the sidebar go back too.
 - The states of the page give their places up, so only the pages side by side are loaded. The bound of ten
   pages holds here too: more than ten load from the middle of the canvas outwards, as below.
 - Each page starts at the first state of its story. The presses of a person in the card are not there.
@@ -308,7 +309,8 @@ The server of the board joins the people who have the same board open. Without i
 one person and shows no faces.
 
 - The header shows a face for each person. Point at it for the name and the page. Press it to follow.
-- Each person has a cursor with a name, on the same point of the page or the canvas at any zoom.
+- Each person has a cursor with a name, on the same point of the page or the canvas at any zoom. It stays at its
+  last point while the pointer rests. While the pointer is in the sidebar or the header, it stands at the edge of the canvas.
 - While you follow, your view goes where theirs goes. Any press, key or scroll of your own ends it. The
   screens then go back to your own size, theme and language.
 - The megaphone asks the others to follow you. Each of them can take or refuse it.
@@ -335,7 +337,15 @@ one person and shows no faces.
   back when the list closes. The button of the sidebar brings it back too, and closes the list.
 - The sidebar shows how many open comments each state, page and folder has.
 
-Without the server there is no Comment mode, and a story keeps the C key.
+The board of your computer has the same comments, for you alone. It has no cursors, no other people and no new texts.
+
+- Nobody signs in there. The author is the `user.name` of Git, or else the name of your user on the computer.
+- The comments are in the git folder of the worktree, in `soba/comments.sqlite`. So no commit has them, a new install leaves
+  them, and each worktree has its own. They go when you remove the worktree.
+- With a server, the board of the team is the place for feedback. The board of your computer is for work that nobody else
+  sees yet, and for a project without a server. No comment moves from one to the other.
+- Every open window shows a change at once. Two boards that run from one worktree have the same comments, and each shows a
+  change of the other after a reload.
 
 ## New texts
 

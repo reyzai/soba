@@ -5,6 +5,9 @@ import type { BoardThread } from './board-thread.ts';
 
 import { toBoardThread } from './board-thread.ts';
 
+// A connection starts with `welcome`. The people of it matter to the room alone.
+export type ThreadMessage = ServerMessage | { readonly type: 'welcome' };
+
 export interface ThreadList {
   // The answer of an earlier request can still bring one of these. The server gives no ID twice.
   readonly deletedIds: ReadonlySet<number>;
@@ -31,7 +34,7 @@ function addThreads(
 
 // Each connection reads all threads again, page by page. A thread that its page does not have was
 // deleted. The threads of the connection before stay until then, so an open one never closes.
-export function applyThreadMessage(list: ThreadList, message: ServerMessage): ThreadList {
+export function applyThreadMessage(list: ThreadList, message: ThreadMessage): ThreadList {
   switch (message.type) {
     case 'thread': {
       const { thread } = message;

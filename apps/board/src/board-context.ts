@@ -8,11 +8,9 @@ interface BoardContextValue {
   readonly changes: BoardChanges | null;
   readonly changeView: (change: Partial<View>) => void;
   readonly haveChangesFailed: boolean;
-  // Without a server nobody keeps a comment.
-  readonly hasComments: boolean;
   // Whether a person can change the texts of the pages here.
   readonly hasTexts: boolean;
-  // The board of the server. A board with no server has none.
+  // The board of the server. The board of a computer has none.
   readonly name: string | undefined;
   // Forgets what the person chose, and shows the view of a first visit.
   readonly resetView: () => void;

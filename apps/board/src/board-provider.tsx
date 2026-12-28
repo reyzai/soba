@@ -26,7 +26,6 @@ export function BoardProvider(props: BoardProviderProps): JSX.Element {
         changes,
         changeView,
         haveChangesFailed,
-        hasComments: openBoard !== undefined,
         hasTexts: openBoard !== undefined && config.texts !== undefined,
         name: openBoard,
         resetView,

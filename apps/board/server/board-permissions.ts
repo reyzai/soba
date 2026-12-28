@@ -1,4 +1,4 @@
-import type { Identity } from '#server/identity.ts';
+import type { Identity, Requester } from '#server/identity.ts';
 
 import { isLiveBoard, isOwnLiveBoard } from '#server/live-board.ts';
 
@@ -12,7 +12,7 @@ export function canPublish(identity: Identity, boardName: string): boolean {
 }
 
 // The comments on a person's live board are for people alone.
-export function canUseThreads(identity: Identity, boardName: string): boolean {
+export function canUseThreads(identity: Requester, boardName: string): boolean {
   return identity.kind === 'person' || !isLiveBoard(boardName);
 }
 

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { toProjectBoard } from '#server/project-board.ts';
+import { deleteLocalThreads, openLocalThread } from '#test/share/local-thread.fixture.ts';
 import {
   CART_PLACE,
   LIVE_BOARD,
@@ -159,7 +160,9 @@ describe('A thread that is too long for one answer', () => {
     const replies = Array.from({ length: 8 }, () => LONG_TEXT);
 
     await Promise.all(
-      replies.map(async (text) => project.agent.readJson('reply_to_comment', { text, threadId })),
+      replies.map(async (text) =>
+        project.agent.readJson('reply_to_comment', { board: LIVE_BOARD, text, threadId }),
+      ),
     );
 
     const answer = await listComments({ threadId });
@@ -175,7 +178,7 @@ describe('A thread that is too long for one answer', () => {
 describe('An answer of the agent', () => {
   it('stands on the board with the mark of an agent', async () => {
     const threadId = await project.openThread();
-    const input = { text: 'Moved it up.', threadId };
+    const input = { board: LIVE_BOARD, text: 'Moved it up.', threadId };
     const reply = await project.agent.readJson('reply_to_comment', input);
     const { threads } = await listComments({ threadId });
 
@@ -191,9 +194,9 @@ describe('An answer of the agent', () => {
     const threadId = await project.openThread();
     const text = `${LONG_TEXT}!`;
 
-    expect(await project.agent.readFailure('reply_to_comment', { text, threadId })).toContain(
-      '4000',
-    );
+    expect(
+      await project.agent.readFailure('reply_to_comment', { board: LIVE_BOARD, text, threadId }),
+    ).toContain('4000');
 
     const { threads } = await listComments({ threadId });
 
@@ -214,6 +217,43 @@ describe('An answer of the agent', () => {
     expect(await listComments({ board, status: 'resolved' })).toMatchObject({
       threads: [{ id: threadId }],
     });
+  });
+});
+
+describe('A project with a server and with comments on this computer', () => {
+  it('gives the comments of this computer, and names the way to those of the team', async () => {
+    const teamId = await project.openThread({ text: 'From the team' });
+    const localId = await openLocalThread(project.boardAddress, { text: 'From this computer' });
+    const local = await project.agent.readJson('list_comments');
+    const team = await project.agent.readJson('list_comments', { board: 'team', threadId: teamId });
+
+    expect(local).toMatchObject({
+      board: 'this-mac',
+      threads: [{ comments: [{ text: 'From this computer' }], id: localId }],
+    });
+
+    expect(team).toMatchObject({
+      board: LIVE_BOARD,
+      threads: [{ comments: [{ text: 'From the team' }] }],
+    });
+
+    // One line says how to get the other comments.
+    expect(local).toHaveProperty('otherBoard', expect.stringContaining('"team"'));
+    expect(team).toHaveProperty('otherBoard', expect.stringContaining('"this-mac"'));
+
+    await deleteLocalThreads(project.boardAddress);
+
+    expect(await listComments()).toMatchObject({ board: LIVE_BOARD });
+  });
+
+  it('answers a thread only on the board that the agent names', async () => {
+    const threadId = await openLocalThread(project.boardAddress, { text: 'Too high' });
+
+    expect(
+      await project.agent.readFailure('reply_to_comment', { text: 'Done.', threadId }),
+    ).toContain('board');
+
+    await deleteLocalThreads(project.boardAddress);
   });
 });
 

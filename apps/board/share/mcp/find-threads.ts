@@ -1,6 +1,6 @@
 import type { Thread, ThreadQuery } from '#server/thread.ts';
 
-import type { TeamBoard } from './team-server.ts';
+import type { CommentBoard } from './comment-board.ts';
 
 interface ThreadSearch extends ThreadQuery {
   readonly isWanted: (thread: Thread) => boolean;
@@ -10,7 +10,7 @@ interface ThreadSearch extends ThreadQuery {
 
 // The threads in the order of their creation. The server gives them in parts.
 export async function findThreads(
-  board: TeamBoard,
+  board: CommentBoard,
   search: ThreadSearch,
 ): Promise<readonly Thread[]> {
   const { after, isWanted, maxCount, status } = search;
@@ -30,7 +30,7 @@ export async function findThreads(
   return [...found, ...others];
 }
 
-export async function findThread(board: TeamBoard, id: number): Promise<Thread> {
+export async function findThread(board: CommentBoard, id: number): Promise<Thread> {
   const { threads } = await board.client.listThreads({ after: id - 1 });
   const thread = threads.find((candidate) => candidate.id === id);
 

@@ -1,6 +1,7 @@
 # Share a branch, and take texts into the code
 
-Both jobs send work to other people. The person asks for them by name.
+Both jobs send work to other people. The person asks for them by name. The rules of the project can also tell you to
+share a branch, for example an `AGENTS.md` that says that each new design goes to the board of the team.
 
 Both need a server in `soba.config.json`, and a sign-in. A tool or a command that says "You are not signed in" also
 names the command for it, `cloudflared access login <server>`. It opens a page in the browser, so the person does that part.

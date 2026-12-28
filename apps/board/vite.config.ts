@@ -13,6 +13,7 @@ import { defineConfig } from 'vite';
 import { listBuiltStorybooks } from './dev/built-storybooks.ts';
 import { addConfigToPage, requireConfigPlaceholder } from './server/config-page.ts';
 import { readConfigFile } from './share/config-file.ts';
+import { LocalComments } from './share/local-comments.ts';
 import { StoryServer } from './share/story-server.ts';
 
 const CHECK_EVERY_MS = 500;
@@ -23,7 +24,7 @@ const METAFILE = 'dist/client-metafile.json';
 
 async function addStories({ middlewares }: ViteDevServer): Promise<void> {
   const configFile = await readConfigFile();
-  const stories = new StoryServer(configFile.folder);
+  const stories = new StoryServer(configFile.folder, await LocalComments.open(configFile.folder));
 
   for (const storybook of listBuiltStorybooks(configFile)) {
     stories.show(storybook);

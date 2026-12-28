@@ -221,7 +221,7 @@ it('stays where it is after a double-click on a word of a comment', async () => 
   expect(location.hash).toBe('#size=desktop');
 });
 
-it('gives C to the story when nobody keeps a comment', async () => {
+it('keeps C from the story on the board of a computer too', async () => {
   renderBoard({ boards: [] });
 
   const { full } = await loadPages();
@@ -229,9 +229,9 @@ it('gives C to the story when nobody keeps a comment', async () => {
 
   document.body.dispatchEvent(key);
 
-  expect(key.defaultPrevented).toBe(false);
+  expect(key.defaultPrevented).toBe(true);
 
   await waitFor(() => {
-    expect(full.received).toContainEqual({ hasComments: false, mode: 'hand', type: 'mode' });
+    expect(full.received).toContainEqual({ hasComments: true, mode: 'comment', type: 'mode' });
   });
 });

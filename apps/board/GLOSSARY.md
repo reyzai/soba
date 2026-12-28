@@ -20,7 +20,8 @@ _Avoid_: project, which has many boards; canvas, which names the surface that th
 
 **Project**:
 The work of one repository on a server: its boards, its baseline, its name, languages and sizes. `project` in
-`soba.config.json` is its fixed ID. The first publish makes it, and it stays when its boards are gone.
+`soba.config.json` is its fixed ID. The first publish makes it, and it stays when its boards are gone. "Add Project…"
+gives a person the steps up to that publish, and makes nothing itself.
 _Avoid_: product; app, which is a part of a Storybook path; workspace, tenant, team
 
 **Default project**:

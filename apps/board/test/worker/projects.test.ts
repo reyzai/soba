@@ -3,6 +3,7 @@ import type { JWTPayload } from 'jose';
 import { runDurableObjectAlarm } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { THREAD_PAGE } from '#server/thread.ts';
 
@@ -33,6 +34,9 @@ const PAGE = { 'web/iframe.html': 'page' };
 
 const LONGEST_NAME = 60;
 
+const VERSION = z.object({ id: z.string() });
+const BOARD_PAGE = { 'sec-fetch-site': 'same-origin' };
+
 // The request of a CI from before the projects.
 async function deleteWithoutProject(board: string): Promise<Response> {
   return send(CI, toBoardPath(board), { method: 'DELETE' });
@@ -54,6 +58,14 @@ async function linkRepository(
     body: JSON.stringify({ repository }),
     method: 'POST',
   });
+}
+
+async function readAvailability(
+  id: string,
+  claims: JWTPayload = BOB,
+  headers: Readonly<Record<string, string>> = BOARD_PAGE,
+): Promise<Response> {
+  return send(claims, `/api/projects/${id}/availability`, { headers });
 }
 
 afterEach(() => {
@@ -85,6 +97,48 @@ it('lists no project of an upload that nobody published', async () => {
   await requireOk(await requestProjectVersion({ project: toProject('unpublished') }));
 
   expect(await findProject('unpublished')).toBeUndefined();
+});
+
+it('takes a new project with a free ID, and with no ID that a project has', async () => {
+  await requireOk(await publishToProject({ files: PAGE, project: toProject('listed') }));
+
+  // The files never arrive, so the first publish fails after it took the ID.
+  const project = toProject('failed-first');
+  const board = toBoardPath('failed-first:branch:main');
+  const created = await requestProjectVersion({ files: PAGE, project });
+  const { id: version } = VERSION.parse(await created.json());
+
+  const failed = await send(CI, `${board}/versions/${version}/publish`, {
+    body: JSON.stringify({ project, repositories: [toHash('failed-first')] }),
+    method: 'POST',
+  });
+
+  expect(await readError(failed)).toBe('FILES_MISSING');
+  expect(await findProject('failed-first')).toBeUndefined();
+
+  const answers = await Promise.all(
+    ['free', 'listed', 'failed-first', 'shop'].map(async (id) => {
+      const response = await readAvailability(id);
+
+      return response.json();
+    }),
+  );
+
+  const taken = { refusal: 'PROJECT_EXISTS' };
+
+  expect(answers).toStrictEqual([{ refusal: null }, taken, taken, taken]);
+});
+
+it('tells the availability of an ID only to a person on the page of the board', async () => {
+  const ci = await readAvailability('free', CI);
+  const tool = await send(ALICE, '/api/projects/free/availability');
+  const page = await readAvailability('free', ALICE, { 'sec-fetch-site': 'same-site' });
+  const wrong = await readAvailability('live');
+
+  expect(ci.status).toBe(FORBIDDEN);
+  expect(tool.status).toBe(FORBIDDEN);
+  expect(page.status).toBe(FORBIDDEN);
+  expect(wrong.status).toBe(BAD_REQUEST);
 });
 
 it('keeps the boards and the comments of one branch in two projects apart', async () => {

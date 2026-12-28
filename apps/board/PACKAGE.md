@@ -243,6 +243,9 @@ Keep `server.js.map` beside `server.js`. Wrangler stops without it.
 
 ## Several projects on one server
 
+**Add Project…** in the menu of the projects gives you the steps for the next repository, with the address of your server in
+them. You copy one prompt for Claude Code or Codex, or do four steps by hand. The window shows when the first board arrives.
+
 Each repository names its own project in its `soba.config.json`:
 
 ```json

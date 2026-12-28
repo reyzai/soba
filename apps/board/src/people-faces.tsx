@@ -14,7 +14,7 @@ import { MorePeople } from './more-people.tsx';
 import { PersonFace } from './person-face.tsx';
 import { findLeader, findMe } from './room-state.ts';
 import { useRoom } from './room.ts';
-import { requestSignIn, useSessionRenewal } from './session-renewal.ts';
+import { RENEWAL_TEXT, requestSignIn, useSessionRenewal } from './session-renewal.ts';
 
 const CONNECTION_TEXT: Readonly<Record<Connection, string | null>> = {
   alone: null,
@@ -25,13 +25,6 @@ const CONNECTION_TEXT: Readonly<Record<Connection, string | null>> = {
   reconnecting: 'Reconnecting',
   'signed-out': 'Signed out. Reload the page',
 };
-
-const RENEWAL_TEXT = {
-  failed: 'The sign-in did not finish',
-  idle: 'Signed out',
-  refused: 'This account has no access',
-  waiting: 'Continue in your browser',
-} as const;
 
 // More faces would push the controls of the header to a second row.
 const MAX_OTHER_FACES = 3;

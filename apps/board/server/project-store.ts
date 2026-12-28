@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 
 import type {
+  ProjectAvailability,
   ProjectClaim,
   ProjectList,
   ProjectPublication,
@@ -247,6 +248,21 @@ export class ProjectStore {
       serverName: findServerName(config, this.#env),
       uncountedBoards: boards.filter(({ name }) => !openThreadCounts.has(name)),
     };
+  }
+
+  // Answers why nobody can make a project with the ID, or null. A project whose first publish failed has its ID
+  // too, and no list shows it.
+  public async findNewProjectRefusal(id: string): Promise<ProjectAvailability['refusal']> {
+    const [defaultId, record] = await Promise.all([
+      this.readDefaultId(),
+      this.#stories.head(`${PREFIX}${id}`),
+    ]);
+
+    if (defaultId === null) {
+      return 'NO_DEFAULT_PROJECT';
+    }
+
+    return id === defaultId || record !== null ? 'PROJECT_EXISTS' : null;
   }
 
   // Answers why an upload may not go to the board, or null.

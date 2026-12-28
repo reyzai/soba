@@ -5,6 +5,13 @@ import { room } from './room.ts';
 
 type SessionRenewal = 'failed' | 'idle' | 'refused' | 'waiting';
 
+export const RENEWAL_TEXT: Readonly<Record<SessionRenewal, string>> = {
+  failed: 'The sign-in did not finish',
+  idle: 'Signed out',
+  refused: 'This account has no access',
+  waiting: 'Continue in your browser',
+};
+
 const REQUEST_EVENT = 'renew-session';
 
 // Null when the new session holds.

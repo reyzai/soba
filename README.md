@@ -163,7 +163,7 @@ settings to the server. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) s
   who gets in.
 - The board marks each state that is new against `main`, and shows a page before and after your change side by side.
 - One server holds [several projects](apps/board/PACKAGE.md#several-projects-on-one-server), each with its own boards, languages
-  and sizes.
+  and sizes. **Add Project…** in the menu of the projects gives you the prompt or the steps for the next one.
 
 > [!IMPORTANT]
 > Everybody who can sign in sees all projects of the server. The code of a story runs in the browser of each person who

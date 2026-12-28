@@ -77,6 +77,13 @@ async function readBoardNames(): Promise<readonly string[]> {
   return [...boards.matchAll(/"name":"(?<name>[^"]+)"/gu)].map(([, name = '']) => name);
 }
 
+// What the page asks before a person sets up a second project.
+async function readNewProjectRefusal(): Promise<string> {
+  const response = await stack.edge.sendFromPage('/api/projects/press-kit/availability');
+
+  return response.text();
+}
+
 /*
  * The steps of the guide for a server that has boards already. Each step can take a day, and people publish in
  * between.
@@ -117,6 +124,7 @@ describe('An existing server on its way to projects', () => {
 
     expect(code).toBe(1);
     expect(output).toContain('name no project');
+    expect(await readNewProjectRefusal()).toBe('{"refusal":"NO_DEFAULT_PROJECT"}');
     expect(await readBoardNames()).toStrictEqual([BOARD]);
   });
 
@@ -127,6 +135,7 @@ describe('An existing server on its way to projects', () => {
     // The old package refuses the project in the settings of its repository.
     expect(canOldPackageRead(toSettings('shop'))).toBe(false);
     expect(canOldPackageRead(toSettings())).toBe(true);
+    expect(await readNewProjectRefusal()).toBe('{"refusal":null}');
     expect(await readBoardNames()).toStrictEqual([BOARD]);
     expect(await readThreads()).toContain('From before');
   });

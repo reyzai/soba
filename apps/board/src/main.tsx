@@ -17,7 +17,7 @@ import { watchSettings } from './settings.ts';
 import { watchVersions } from './version-stories.ts';
 
 const root = document.querySelector('#root');
-const [boards, list] = await Promise.all([readBoards(), readProjects()]);
+const [boards, { list }] = await Promise.all([readBoards(), readProjects()]);
 
 function openPage(): JSX.Element | null {
   if (boards === null) {

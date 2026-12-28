@@ -7,16 +7,21 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 
 import type { BoardThread } from './board-thread.ts';
 
+import { AgentRunNote } from './agent-run-note.tsx';
+import { useThreadRuns } from './agent-runs.ts';
 import { capsuleVariants } from './capsule-variants.ts';
 import { CommentForm } from './comment-form.tsx';
 import { CommentItem } from './comment-item.tsx';
 import { toReplyDraftName } from './drafts.ts';
+import { findReplyStart } from './reply-start.ts';
+import { readThreadMentions } from './team.ts';
+import { useMyPersonId } from './use-my-person-id.ts';
 import { useThreadActions } from './use-thread-actions.ts';
 
 interface ThreadViewProps {
   // What a person must know of the place of the thread.
   readonly children: ReactNode;
-  readonly field: RefObject<HTMLTextAreaElement | null>;
+  readonly field: RefObject<HTMLDivElement | null>;
   // Takes the focus after the deletion of the thread.
   readonly findNextFocus: () => HTMLElement | null;
   readonly onClose: () => void;
@@ -30,7 +35,20 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
   const list = useRef<HTMLOListElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startChange] = useTransition();
+  const runs = useThreadRuns(thread);
+  const start = findReplyStart(thread, runs, useMyPersonId());
   const isResolved = status === 'resolved';
+
+  const participantIds = comments.flatMap(({ author }) =>
+    author.kind === 'person' ? [author.id] : [],
+  );
+
+  // A look at the thread is enough. It takes the mark away.
+  useEffect(() => {
+    if (comments.length > 0) {
+      readThreadMentions(id);
+    }
+  }, [comments.length, id]);
 
   // The newest reply stands at the end.
   useEffect(() => {
@@ -90,7 +108,7 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
         {children}
 
         <ol
-          className="relative -mr-4 flex max-h-80 min-h-0 flex-col gap-4 overflow-y-auto pr-4 *:shrink-0"
+          className="relative -mr-4 -mb-1 flex max-h-80 min-h-0 flex-col gap-4 overflow-y-auto pr-4 pb-1 *:shrink-0"
           ref={list}
         >
           {comments.map((comment, index) => (
@@ -98,18 +116,30 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
               comment={comment}
               findNextFocus={index === 0 ? findNextFocus : (): HTMLElement | null => field.current}
               key={comment.id}
+              participantIds={participantIds}
               replyCount={index === 0 ? comments.length - 1 : 0}
               threadId={id}
             />
           ))}
         </ol>
 
+        {runs.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {runs.map((run) => (
+              <AgentRunNote key={run.id} run={run} />
+            ))}
+          </div>
+        )}
+
         <CommentForm
           field={field}
+          firstText={start.firstText}
           draftName={toReplyDraftName(id)}
           label="Reply"
+          participantIds={participantIds}
           sendLabel="Send reply"
-          onSend={async (text, requestId) => addReply(id, { requestId, text })}
+          placeholder={start.placeholder}
+          onSend={async (comment, requestId) => addReply(id, { ...comment, requestId })}
         />
       </div>
     </section>

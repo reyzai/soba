@@ -4,6 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@soba/ui/components/ui/avat
 
 import type { Author } from '#server/thread.ts';
 
+import { AgentIcon } from './agent-icon.tsx';
 import { readAuthorName } from './board-thread.ts';
 
 interface AuthorAvatarProps {
@@ -11,6 +12,10 @@ interface AuthorAvatarProps {
 }
 
 export function AuthorAvatar({ author }: AuthorAvatarProps): JSX.Element {
+  if (author.kind === 'person' && author.isAgent) {
+    return <AgentIcon />;
+  }
+
   const photo = author.kind === 'ci' ? undefined : author.photo;
 
   return (

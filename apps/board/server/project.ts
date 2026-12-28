@@ -109,6 +109,8 @@ export const LISTED_PROJECT = z.object({
   id: z.string().nullable(),
   // Its boards have names without an ID.
   isDefault: z.boolean(),
+  // The threads on all its boards that mention this person, and that they did not open yet.
+  mentionCount: z.number().optional(),
   name: z.string(),
   // On all its boards.
   openCommentCount: z.number(),

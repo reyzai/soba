@@ -6,14 +6,19 @@ import { useRef } from 'react';
 
 import type { BoardThread } from './board-thread.ts';
 
+import { findRunAtWork, useThreadRuns } from './agent-runs.ts';
 import { AuthorAvatar } from './author-avatar.tsx';
 import { describeReplies, readAuthorName } from './board-thread.ts';
+import { describeRun } from './describe-run.ts';
 import { changeOpenPin, closePin, toPinName, useOpenComment } from './open-comment.ts';
 import { PagePopover } from './page-popover.tsx';
 import { PinPlace } from './pin-place.tsx';
 import { PinTrigger } from './pin-trigger.tsx';
+import { RunIcon } from './run-icon.tsx';
+import { useTeam } from './team.ts';
 import { ThreadNote } from './thread-note.tsx';
 import { ThreadView } from './thread-view.tsx';
+import { useMyPersonId } from './use-my-person-id.ts';
 import { ViewMismatchNote } from './view-mismatch-note.tsx';
 
 function describeThread({ comments: [first, ...replies] }: BoardThread): string {
@@ -34,8 +39,18 @@ interface ThreadPinProps {
 export function ThreadPin({ at, cover, isFullView, thread }: ThreadPinProps): JSX.Element {
   const { anchor, comments, id, place, point } = thread;
   const name = toPinName(id);
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<HTMLDivElement>(null);
   const isOpen = useOpenComment(({ openPinName }) => openPinName === name);
+  const isUnread = useTeam(({ unreadThreadIds }) => unreadThreadIds.has(id));
+  const myId = useMyPersonId();
+  const live = findRunAtWork(useThreadRuns(thread));
+
+  const label = [
+    describeThread(thread),
+    ...(live === undefined ? [] : [describeRun(live, myId)]),
+    ...(isUnread ? ['Mentions you'] : []),
+  ].join(' ');
+
   const isGone = at === null && anchor?.element !== null;
 
   return (
@@ -46,8 +61,18 @@ export function ThreadPin({ at, cover, isFullView, thread }: ThreadPinProps): JS
         }}
         open={isOpen}
       >
-        <PinTrigger label={describeThread(thread)}>
+        <PinTrigger label={label}>
           {comments[0] && <AuthorAvatar author={comments[0].author} />}
+
+          {live !== undefined && (
+            <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-popover text-foreground shadow-sm ring-1 ring-foreground/15">
+              <RunIcon className="size-3" status={live.status} />
+            </span>
+          )}
+
+          {isUnread && (
+            <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-primary ring-2 ring-popover" />
+          )}
         </PinTrigger>
 
         <PagePopover

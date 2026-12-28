@@ -83,6 +83,13 @@ export function ProjectMenu(props: ProjectMenuProps): JSX.Element {
                 </span>
               </span>
 
+              {project.mentionCount !== undefined && project.mentionCount > 0 && (
+                <Badge className="tabular-nums" size="xs">
+                  @{project.mentionCount}
+                  <span className="sr-only">{' for you'}</span>
+                </Badge>
+              )}
+
               {project.openCommentCount > 0 && (
                 <span className="flex shrink-0 items-center gap-1 text-xs font-medium tabular-nums">
                   <BoardIcon className="size-3.5" symbol="bubble.left" />

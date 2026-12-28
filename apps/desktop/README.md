@@ -305,7 +305,8 @@ answers `get-agents` with `null` until the person agreed, and a board then offer
 
 The app keeps no state of an agent, and asks its program each time. A read ends after 10 seconds, and a change after 60,
 with all processes of the program. `codex mcp list` contacts each MCP server of the person, so the app asks for the one
-server `soba` with `codex mcp get`.
+server `soba` with `codex mcp get`. `codex plugin list` waits up to 30 seconds for the server of Codex, so the app asks for
+the list without the remote plugins of Codex. When Soba comes from there, the app does not see it.
 
 #### Claude Code and Codex
 

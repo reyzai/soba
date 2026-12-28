@@ -156,6 +156,19 @@ export class ProjectStore {
     return this.#toFirstBoard(id, stored?.record.defaultBranch ?? config.defaultBranch);
   }
 
+  // The first board of the default project for an ID that has no project.
+  public async findFirstBoard(id: string): Promise<string> {
+    const [defaultId, stored, config] = await Promise.all([
+      this.readDefaultId(),
+      this.#read(id),
+      readConfig(this.#env),
+    ]);
+
+    return stored === null || id === defaultId
+      ? this.#env.BASELINE_BOARD
+      : this.#toFirstBoard(id, stored.record.defaultBranch ?? config.defaultBranch);
+  }
+
   // A person can publish any settings to a live board. So the commands to run, and what names the project, come
   // from its record, or from the server. The address of the Mac app comes from the server alone.
   public async readSettings(boardName: string): Promise<PageSettings> {

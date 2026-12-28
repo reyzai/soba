@@ -12,6 +12,8 @@ import { send } from './worker-request.ts';
 
 const NOT_FOUND = 404;
 const LONGEST_COMMAND = 200;
+// R2 throws for a longer one.
+const LONGEST_KEY = 1024;
 
 const STORYBOOK = {
   app: '../shop',
@@ -97,6 +99,12 @@ async function readBoardConfig(board: string): Promise<ClientConfig> {
   return readGivenConfig(await response.text());
 }
 
+async function readProjectConfig(id: string): Promise<ClientConfig> {
+  const response = await send(ALICE, `/?${new URLSearchParams({ project: id }).toString()}`);
+
+  return readGivenConfig(await response.text());
+}
+
 describe('The settings of a version', () => {
   it('give a project its own languages, sizes and name', async () => {
     const config = await readBoardConfig(await publishSettings('press', JSON.stringify(PRESS)));
@@ -142,6 +150,30 @@ describe('The settings of a version', () => {
       expect(await readBoardConfig(board)).toMatchObject({ locales: ['tr', 'en', 'de'] });
     },
   );
+});
+
+describe('The address of a project without a board', () => {
+  it('gives the page the settings of that project', async () => {
+    await publishSettings('press-address', JSON.stringify(PRESS));
+
+    expect(await readProjectConfig('press-address')).toMatchObject(PRESS);
+  });
+
+  it.each([
+    ['the default project', 'shop'],
+    ['a project that nobody made', 'nobody'],
+    ['no ID of a project', 'A'.repeat(LONGEST_KEY)],
+  ])('gives the page the settings of the default project for %s', async (_title, id) => {
+    await requireOk(
+      await publishToProject({
+        board: 'branch:main',
+        files: { [CONFIG_FILE]: JSON.stringify(PRESS), 'press/iframe.html': 'page' },
+        project: toProject('shop', { name: 'Shop design' }),
+      }),
+    );
+
+    expect(await readProjectConfig(id)).toMatchObject({ ...PRESS, name: 'Shop design' });
+  });
 });
 
 describe('What a board tells a person to run', () => {

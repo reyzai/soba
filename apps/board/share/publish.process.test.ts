@@ -198,10 +198,11 @@ describe('refuses', () => {
     expect(output).toContain(`cloudflared access login ${edge.address}`);
   });
 
-  it('CI without the name of its board', async () => {
+  it('a service token without the name of a board, also in the shell of a person', async () => {
     const output = await readRefusal(async () => workspace.run(toArgs(), SERVICE_TOKEN));
 
     expect(output).toContain('--board');
+    expect(output).toContain('unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET');
   });
 
   it('a person without a git branch', async () => {

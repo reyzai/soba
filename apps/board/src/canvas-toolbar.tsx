@@ -2,8 +2,8 @@ import type { CanvasAction } from '@soba/bridge';
 import type { JSX } from 'react';
 
 import { BoardIcon } from '@soba/ui/components/ui/board-icon';
-import { Button } from '@soba/ui/components/ui/button';
 import { Separator } from '@soba/ui/components/ui/separator';
+import { Toolbar, ToolbarButton } from '@soba/ui/components/ui/toolbar';
 import { Tooltip, TooltipTrigger } from '@soba/ui/components/ui/tooltip';
 import { cn } from '@soba/ui/lib/utils';
 import { useStore } from '@xyflow/react';
@@ -19,11 +19,20 @@ import { MAX_ZOOM, MIN_ZOOM } from './use-zoom.ts';
 const PERCENT = 100;
 
 const ICON_BUTTON = (
-  <Button className={capsuleVariants({ variant: 'plain' })} size="icon-sm" variant="ghost" />
+  <ToolbarButton className={capsuleVariants({ variant: 'plain' })} size="icon-sm" variant="ghost" />
+);
+
+const DISABLED_ICON_BUTTON = (
+  <ToolbarButton
+    className={capsuleVariants({ variant: 'plain' })}
+    disabled
+    size="icon-sm"
+    variant="ghost"
+  />
 );
 
 const LEVEL_BUTTON = (
-  <Button
+  <ToolbarButton
     className={cn(capsuleVariants({ variant: 'plain' }), 'w-9 px-0 tabular-nums')}
     size="sm"
     variant="ghost"
@@ -52,10 +61,9 @@ export function CanvasToolbar(props: CanvasToolbarProps): JSX.Element {
   const level = `${Math.round(zoom * PERCENT)}%`;
 
   return (
-    <div
+    <Toolbar
       aria-label="Canvas"
       className="pointer-events-auto flex items-center gap-0.5 rounded-full bg-toolbar p-1 shadow-raised"
-      role="toolbar"
     >
       <ModeToggle mode={mode} onChange={onAction} />
       <Separator className="mx-0.5 my-1" orientation="vertical" />
@@ -63,8 +71,7 @@ export function CanvasToolbar(props: CanvasToolbarProps): JSX.Element {
       <Tooltip>
         <TooltipTrigger
           aria-label="Zoom out"
-          disabled={zoom <= MIN_ZOOM}
-          render={ICON_BUTTON}
+          render={zoom <= MIN_ZOOM ? DISABLED_ICON_BUTTON : ICON_BUTTON}
           onClick={() => {
             onAction('zoom-out');
           }}
@@ -92,8 +99,7 @@ export function CanvasToolbar(props: CanvasToolbarProps): JSX.Element {
       <Tooltip>
         <TooltipTrigger
           aria-label="Zoom in"
-          disabled={zoom >= MAX_ZOOM}
-          render={ICON_BUTTON}
+          render={zoom >= MAX_ZOOM ? DISABLED_ICON_BUTTON : ICON_BUTTON}
           onClick={() => {
             onAction('zoom-in');
           }}
@@ -145,6 +151,6 @@ export function CanvasToolbar(props: CanvasToolbarProps): JSX.Element {
 
         <ToolHint label="Search" shortcut={readSearchShortcut()} />
       </Tooltip>
-    </div>
+    </Toolbar>
   );
 }

@@ -54,7 +54,9 @@ async function sendComment(
 ): Promise<ThreadDraft> {
   const count = drafts.length;
 
-  await user.type(await findNewCommentField(), `${text}{Enter}`);
+  await user.click(await findNewCommentField());
+  await user.paste(text);
+  await user.keyboard('{Enter}');
 
   await waitFor(() => {
     expect(drafts).toHaveLength(count + 1);
@@ -228,5 +230,7 @@ it('opens the thread of a new comment once the server has it', async () => {
   await pressPage('Full');
   await sendComment(drafts);
 
-  await waitForFocus(await screen.findByRole('textbox', { name: 'Reply' }));
+  await waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Reply' }));
+  });
 });

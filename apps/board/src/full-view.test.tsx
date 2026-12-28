@@ -91,6 +91,28 @@ it('changes the state with the buttons of the header, and goes back to the last 
   await waitForFocus(within(findCard('Empty')).getByRole('link', { name: 'Empty' }));
 });
 
+it('has no step before the first state and after the last one, and keeps the focus there', async () => {
+  renderBoard();
+  await loadPages();
+
+  const header = await openFullView('Full');
+  const previous = within(header).getByRole('button', { name: 'Previous state' });
+  const next = within(header).getByRole('button', { name: 'Next state' });
+
+  expect(previous.getAttribute('aria-disabled')).toBe('true');
+  expect(next.getAttribute('aria-disabled')).not.toBe('true');
+
+  await user.click(next);
+
+  await waitFor(() => {
+    expect(readFullViewCard()).toBe('Empty');
+  });
+
+  expect(previous.getAttribute('aria-disabled')).not.toBe('true');
+  expect(next.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(next);
+});
+
 it('changes the theme of the page in the full view', async () => {
   renderBoard();
   await loadPages();

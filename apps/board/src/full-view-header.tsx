@@ -11,6 +11,7 @@ import {
 } from '@soba/ui/components/ui/breadcrumb';
 import { Button } from '@soba/ui/components/ui/button';
 import { Tooltip, TooltipTrigger } from '@soba/ui/components/ui/tooltip';
+import { cn } from '@soba/ui/lib/utils';
 import { useEffect, useRef } from 'react';
 
 import type { CanvasCard } from './canvas.ts';
@@ -27,6 +28,19 @@ const EXIT_BUTTON = <Button className={capsuleVariants()} size="icon-sm" variant
 const STEP_BUTTON = (
   <Button
     className={capsuleVariants({ variant: 'plain' })}
+    focusableWhenDisabled
+    size="icon-sm"
+    variant="ghost"
+  />
+);
+
+const DISABLED_STEP_BUTTON = (
+  <Button
+    className={cn(
+      capsuleVariants({ variant: 'plain' }),
+      'aria-disabled:pointer-events-none aria-disabled:opacity-50',
+    )}
+    disabled
     focusableWhenDisabled
     size="icon-sm"
     variant="ghost"
@@ -92,8 +106,7 @@ export function FullViewHeader(props: FullViewHeaderProps): JSX.Element {
         <Tooltip>
           <TooltipTrigger
             aria-label="Previous state"
-            disabled={isFirst}
-            render={STEP_BUTTON}
+            render={isFirst ? DISABLED_STEP_BUTTON : STEP_BUTTON}
             onClick={() => {
               onAction('previous-state');
             }}
@@ -107,8 +120,7 @@ export function FullViewHeader(props: FullViewHeaderProps): JSX.Element {
         <Tooltip>
           <TooltipTrigger
             aria-label="Next state"
-            disabled={isLast}
-            render={STEP_BUTTON}
+            render={isLast ? DISABLED_STEP_BUTTON : STEP_BUTTON}
             onClick={() => {
               onAction('next-state');
             }}

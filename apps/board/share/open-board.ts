@@ -3,7 +3,7 @@ import type { Config } from '@soba/config';
 import { isOwnLiveBoard, toLiveBoard } from '#server/live-board.ts';
 import { findProjectId, toProjectBoard } from '#server/project-board.ts';
 
-import { openAccessSession } from './access.ts';
+import { openAccessSession, requirePersonId } from './access.ts';
 import { BoardClient } from './board-client.ts';
 import { findBoardProject } from './board-project.ts';
 import { findGitBranch } from './git-branch.ts';
@@ -26,12 +26,9 @@ export async function openLiveBoard(
   { address, config }: BoardServer,
   branch: string,
 ): Promise<OpenBoard> {
-  const { headers, personId } = await openAccessSession(address);
-
-  if (personId === undefined) {
-    throw new Error('Give the board of the branch: --board branch:<git branch>');
-  }
-
+  const session = await openAccessSession(address);
+  const personId = requirePersonId(session);
+  const { headers } = session;
   const project = await findBoardProject({ address, headers }, config?.project);
   const name = toProjectBoard(project, toLiveBoard(personId, branch));
   const claim = await readProjectClaim(config);

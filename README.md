@@ -18,12 +18,6 @@ and puts each story on one board, where your team can press, comment and present
   <img src="docs/screenshots/board-light.png" alt="The board with the five states of the search page of Dormer, a booking app for night trains, the cursors of two people, and an open comment" width="100%">
 </picture>
 
-<br>
-
-<a href="https://youtu.be/wq37GH6tIhc"><img src="docs/media/film.jpg" alt="A soba shop on a snowy night, with the lights on: the first picture of the film" width="100%"></a>
-
-[Watch the film, with sound (1:23)](https://youtu.be/wq37GH6tIhc)
-
 </div>
 
 ## Start
@@ -57,6 +51,12 @@ Leave the command open, and choose **This Mac** in the app. A browser shows the 
 - **There is nothing to draw again.** A new story is on the board after the next build.
 - **Everybody looks at the same thing.** Comments, cursors and new texts stand on the page itself.
 - **It runs where you choose.** The board runs on your own computer. A team puts it on a server in its own Cloudflare account.
+
+## The film
+
+Eighty-three seconds about the name, and why a design belongs in the code.
+
+<a href="https://youtu.be/wq37GH6tIhc"><img src="docs/media/film.jpg" alt="Watch the film on YouTube, with sound. The picture shows a soba shop on a snowy night" width="100%"></a>
 
 ## Features
 

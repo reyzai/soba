@@ -1,32 +1,24 @@
-import type { Agent } from '@soba/desktop/shell';
 import type { JSX } from 'react';
 
 import { Button } from '@soba/ui/components/ui/button';
 import { CopyButton } from '@soba/ui/components/ui/copy-button';
 import { Field, FieldContent, FieldDescription, FieldTitle } from '@soba/ui/components/ui/field';
 
+import { AGENTS } from './agent-names.ts';
 import { AgentRow } from './agent-row.tsx';
+import { canRunAgents, openAgentAccess } from './agent-run-requests.ts';
 import { readAgentNames, readServerCommand } from './agents.ts';
 import { capsuleVariants } from './capsule-variants.ts';
-import { openAgentAccess } from './run-control.ts';
 import { SettingGroup } from './setting-group.tsx';
 import { useAgents } from './use-agents.ts';
-
-interface Row {
-  readonly agent: Agent;
-  readonly name: string;
-}
-
-const ROWS: readonly Row[] = [
-  { agent: 'udon', name: 'Udon' },
-  { agent: 'claudeCode', name: 'Claude Code' },
-  { agent: 'codex', name: 'Codex' },
-];
+import { useRunProject } from './use-run-project.ts';
 
 export function AgentsPane(): JSX.Element {
   const { refresh, states } = useAgents();
   const known = readAgentNames();
+  const rows = AGENTS.filter(({ agent }) => known.has(agent));
   const serverCommand = readServerCommand() ?? '';
+  const project = useRunProject();
 
   return (
     <>
@@ -35,7 +27,7 @@ export function AgentsPane(): JSX.Element {
       </p>
 
       <SettingGroup title="MCP server and skill">
-        {ROWS.filter(({ agent }) => known.has(agent)).map(({ agent, name }) => (
+        {rows.map(({ agent, name }) => (
           <AgentRow
             agent={agent}
             key={agent}
@@ -46,24 +38,28 @@ export function AgentsPane(): JSX.Element {
         ))}
       </SettingGroup>
 
-      <SettingGroup title="When you mention an agent">
-        <Field className="has-[>[data-slot=field-content]]:items-center" orientation="horizontal">
-          <FieldContent>
-            <FieldTitle>Internet and MCP servers</FieldTitle>
-            <FieldDescription>Your choice for this project</FieldDescription>
-          </FieldContent>
+      {canRunAgents() && (
+        <SettingGroup title="When you mention an agent">
+          <Field className="has-[>[data-slot=field-content]]:items-center" orientation="horizontal">
+            <FieldContent>
+              <FieldTitle>Internet and MCP servers</FieldTitle>
+              <FieldDescription>Your choice for this project</FieldDescription>
+            </FieldContent>
 
-          <Button
-            aria-label="Change internet and MCP servers"
-            className={capsuleVariants({ variant: 'raised' })}
-            size="sm"
-            variant="outline"
-            onClick={openAgentAccess}
-          >
-            Change…
-          </Button>
-        </Field>
-      </SettingGroup>
+            <Button
+              aria-label="Change internet and MCP servers"
+              className={capsuleVariants({ variant: 'raised' })}
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                openAgentAccess(project);
+              }}
+            >
+              Change…
+            </Button>
+          </Field>
+        </SettingGroup>
+      )}
 
       {states?.hasNode === false && (
         <p className="px-3 text-sm text-muted-foreground">

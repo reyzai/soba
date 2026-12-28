@@ -1,0 +1,42 @@
+# Changelog
+
+## 0.1.0 (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* the bridge has no Paraglide plugin. A project with Paraglide writes its own on `markText`.
+
+### Features
+
+* **board:** let the comments panel float, with its filter in a menu ([#13](https://github.com/reyzai/soba/issues/13)) ([161598a](https://github.com/reyzai/soba/commit/161598a8f6ebe465ebec4a880a64efcf3e0ef77a))
+* **board:** show Lucide icons where no app draws an SF Symbol ([#30](https://github.com/reyzai/soba/issues/30)) ([65ad02e](https://github.com/reyzai/soba/commit/65ad02e29fc19aa1db734319430e5ea17e8446a7))
+* build the packages of a release, soba start and the notices ([#5](https://github.com/reyzai/soba/issues/5)) ([4920b00](https://github.com/reyzai/soba/commit/4920b002d2dd25a0ce28c1af66842f26e5d2a818))
+* **desktop:** check each update with the public key of the releases ([#35](https://github.com/reyzai/soba/issues/35)) ([70234a5](https://github.com/reyzai/soba/commit/70234a5ce612d1825ed10bef98356cc4e494e162))
+* **desktop:** give each server its own window, rights and web data ([#3](https://github.com/reyzai/soba/issues/3)) ([bc30fe7](https://github.com/reyzai/soba/commit/bc30fe7eb03f51449e3a2db5c19779f2a5a62ce8))
+* **desktop:** let a person add, rename, move and remove a server ([#8](https://github.com/reyzai/soba/issues/8)) ([b84de03](https://github.com/reyzai/soba/commit/b84de0321fe90ef749d75d5dbea95d47b392b034))
+* **examples:** show Dormer, a booking app for night trains, in place of the shop ([#33](https://github.com/reyzai/soba/issues/33)) ([d6f5349](https://github.com/reyzai/soba/commit/d6f534922dcaa65dab687f21d7ceb247f39a31cb))
+* give an agent the tools and the skill to work with a board ([#2](https://github.com/reyzai/soba/issues/2)) ([c94cdd6](https://github.com/reyzai/soba/commit/c94cdd6169aa2c45ea2aa6db4b99d42ff9f857c2))
+* install Soba in Claude Code and Codex from the settings ([#18](https://github.com/reyzai/soba/issues/18)) ([4b29375](https://github.com/reyzai/soba/commit/4b293755dd3d7fa05e67ca038f569d4542cfd25f))
+* make and update the server of a team with soba setup and soba deploy ([#17](https://github.com/reyzai/soba/issues/17)) ([f3781ad](https://github.com/reyzai/soba/commit/f3781adaadda6b53dbe01fe68e2236fed6f40100))
+* open a server by a link, and let the app update itself ([#15](https://github.com/reyzai/soba/issues/15)) ([c164354](https://github.com/reyzai/soba/commit/c16435476c1d0374b23dc797b736df54ffcecf8e))
+* preset no build tool and no translation library of a team ([#4](https://github.com/reyzai/soba/issues/4)) ([793921b](https://github.com/reyzai/soba/commit/793921b2d85bd067545db983e0367fb988ac143f))
+* **share:** lead a person through the whole setup of a server ([#28](https://github.com/reyzai/soba/issues/28)) ([7c8e55c](https://github.com/reyzai/soba/commit/7c8e55c98b8b9afff265a036f9e7828500478d1c))
+* show a picture in the place of each page that nobody uses ([#11](https://github.com/reyzai/soba/issues/11)) ([cce35e2](https://github.com/reyzai/soba/commit/cce35e2c57d522567a3194ee72e1797c63c0f6ab))
+* show every state of every page of a product on one shared board ([4b2fb68](https://github.com/reyzai/soba/commit/4b2fb689d193e011da14ba2917288dccfb85bc97))
+* show several projects on one server ([#16](https://github.com/reyzai/soba/issues/16)) ([5dd88ef](https://github.com/reyzai/soba/commit/5dd88ef3a674c721f74fa8195f5c475053ec765b))
+* switch the server in the open window ([#31](https://github.com/reyzai/soba/issues/31)) ([597173f](https://github.com/reyzai/soba/commit/597173f3a1527c1f715b59a6633f829eb4977120))
+
+
+### Bug Fixes
+
+* **board:** close the gap after a long board name, and keep the settings below the close button ([#12](https://github.com/reyzai/soba/issues/12)) ([0425368](https://github.com/reyzai/soba/commit/0425368b267edc87368f19a1c4b47dd02a74713a))
+* **board:** keep every part in view in a narrow window ([#23](https://github.com/reyzai/soba/issues/23)) ([09fcbaa](https://github.com/reyzai/soba/commit/09fcbaa6f075e15bb841a1d7678c0330825bb956))
+* **board:** keep the card filled when a page gives way to its picture ([#22](https://github.com/reyzai/soba/issues/22)) ([229e708](https://github.com/reyzai/soba/commit/229e708832570a83b9534d8a4e1fbabd23147537))
+* **board:** set the arrow of the board menu level with its name ([#6](https://github.com/reyzai/soba/issues/6)) ([fcb5335](https://github.com/reyzai/soba/commit/fcb5335e8075c00b47f7887712e729ffa6a93dd0))
+* complete the notices of a release, and turn off the telemetry of Storybook ([#19](https://github.com/reyzai/soba/issues/19)) ([aaaa2d1](https://github.com/reyzai/soba/commit/aaaa2d19f3ea368c6996cbe69d2178fd4788dac1))
+* **desktop:** switch the server without the zoom of macOS ([#32](https://github.com/reyzai/soba/issues/32)) ([bf0bc82](https://github.com/reyzai/soba/commit/bf0bc82223ee0d6da21c51725d96176019aa6585))
+* keep the board in its window, and name servers and licenses ([#29](https://github.com/reyzai/soba/issues/29)) ([30812ed](https://github.com/reyzai/soba/commit/30812ed695eb81890485114f995e818c4f6d3af1))
+* send a sign-in only to the server of the team, and name the npm package in each command ([#25](https://github.com/reyzai/soba/issues/25)) ([7bf8d3f](https://github.com/reyzai/soba/commit/7bf8d3f437d0f891bc4b33b9e4883119ee896642))
+* show the cursors of others over the card under the pointer ([#34](https://github.com/reyzai/soba/issues/34)) ([eab90ff](https://github.com/reyzai/soba/commit/eab90fff0a6756ec091d61e2e0a1c2c682240738))
+* **start:** say on which port Soba cannot listen, and end a test run that hangs ([#24](https://github.com/reyzai/soba/issues/24)) ([99008b2](https://github.com/reyzai/soba/commit/99008b261c6c2dad9e4f7ae60ac17fbe9d4ab367))

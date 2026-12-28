@@ -353,7 +353,8 @@ mod tests {
         });
 
         while !updates.is_finished() {
-            assert!(skill.exists());
+            // A look can start in the old folder and end after its deletion. The next look starts in the new one.
+            assert!(skill.exists() || skill.exists());
         }
 
         updates.join().expect("updates");

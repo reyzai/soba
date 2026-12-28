@@ -63,7 +63,7 @@ mod tests {
     use crate::access_token::tests::protect;
     use crate::agents::tests::{add_programs, read_changes};
     use crate::agents::{Agent, AgentState, Agents};
-    use crate::press::LastPress;
+    use crate::press::{LastPress, read_uptime};
     use crate::server_list::Servers;
     use crate::test_app::{TestApp, read_team_section};
     use crate::window;
@@ -95,7 +95,7 @@ mod tests {
     fn press(board: &WebviewWindow<MockRuntime>) {
         board
             .state::<LastPress>()
-            .save(Some(board.label().to_owned()));
+            .save(read_uptime(), Some(board.label().to_owned()));
     }
 
     #[tokio::test]
@@ -137,7 +137,7 @@ mod tests {
         let (_app, [team, _]) = start();
 
         press(&team);
-        team.state::<LastPress>().save(None);
+        team.state::<LastPress>().save(read_uptime(), None);
 
         assert!(!change(&team, Agent::Codex, Change::Install).await);
         assert_eq!(read_codex(&team).await, AgentState::NotInstalled);

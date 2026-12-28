@@ -295,11 +295,12 @@ A page must not change an agent alone, so the app takes only a real press:
 
 - `press.rs` reads the event that macOS gave to the app, and counts a click, Return or Space only when its window is the one
   of the board. A press in a sheet, a menu or another window counts for no board. No script can make such an event.
-- The press must be less than 2 seconds old, and it counts for one change alone.
+- The press must be less than 2 seconds old by the time of its event, and it counts for one change alone. An item of the
+  menu bar uses it up, also by its keys.
 - `WebKit` is no witness for it. It takes each script that the app runs in a board for a press, and the page can react
   inside of that script.
-- The button takes Return and Space with `VoiceOver` too. Its own press command, Control-Option-Space, gives the app no
-  event, so the app refuses that one.
+- With `VoiceOver`, press Return or Space. Its own press command, Control-Option-Space, can give the app no event, and the
+  app then refuses the change.
 - The right to the change holds only at the origin of a server that the person added, and in the main frame.
 - The page names an agent and nothing else. The app installs its own fixed plugin, and removes no other one.
 

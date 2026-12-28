@@ -91,7 +91,10 @@ fn main() -> tauri::Result<()> {
         )
         .plugin(window::set_up_new_windows())
         .menu(app_menu::build)
-        .on_menu_event(|app, event| app_menu::run_item(app, &event))
+        .on_menu_event(|app, event| {
+            press::use_up(app);
+            app_menu::run_item(app, &event);
+        })
         .on_window_event(follow_window)
         .on_page_load(|webview, load| match load.event() {
             PageLoadEvent::Started => commit_load(webview, load.url()),

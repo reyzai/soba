@@ -15,7 +15,7 @@ and puts each story on one board, where your team can press, comment and present
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/board-dark.png">
-  <img src="docs/screenshots/board-light.png" alt="The board with the five states of the search page of Dormer, a booking app for night trains, the cursors of two people, and an open comment" width="100%">
+  <img src="docs/screenshots/board-light.png" alt="The board with the five states of the search page of Dormer, a booking app for night trains. The sidebar lists three branches over the pages. Two people have their cursor on the board, and a comment is open" width="100%">
 </picture>
 
 </div>
@@ -45,6 +45,7 @@ Leave the command open, and choose **This Mac** in the app. A browser shows the 
 
 ## Why Soba
 
+- **You show your work before it merges.** One command puts your branch on the board, and your team opens it without the repo.
 - **You see the states that are hard to reach.** The empty list, the loading page and the refused card stand beside the
   normal page.
 - **The pages are real.** Each one is your own code from your Storybook. You can press, type and scroll in it.
@@ -59,6 +60,17 @@ Eighty-three seconds about the name, and why a design belongs in the code.
 <a href="https://youtu.be/wq37GH6tIhc"><img src="docs/media/film.jpg" alt="Watch the film on YouTube, with sound. The picture shows a soba shop on a snowy night" width="100%"></a>
 
 ## Features
+
+### Branches of your team
+
+<img src="docs/screenshots/branches.png" alt="The branch of a teammate, open on the ticket page. Two states carry the mark New, and the sidebar lists the three branches with their new states and comments" width="100%">
+
+- Run `npx @reyzai/soba share` on your branch. It publishes the branch to [the server of your team](#for-a-team), and again after
+  each change.
+- **Branches** in the sidebar shows the three branches that somebody published last. Each row has the person, the number of new
+  states, the time and the open comments. A blue dot marks a branch that you did not open yet.
+- Press a branch to see the same page on it. **Back to main** leads back.
+- The board marks each state that is new against `main`, and shows a page before and after the change side by side.
 
 ### Each page in each size
 
@@ -78,7 +90,7 @@ Eighty-three seconds about the name, and why a design belongs in the code.
 
 ### Comments on the page
 
-<img src="docs/screenshots/comments.png" alt="The list of the comments beside the page with the night trains, with a comment on a window and the cursor of a teammate" width="100%">
+<img src="docs/screenshots/comments.png" alt="The list of the comments beside the page with the night trains. The first one mentions Alice Adams and has a blue dot, as its pin on the page does" width="100%">
 
 - Press <kbd>C</kbd> and then a place on a page. The pin stays at its element in each size, theme and language.
 - Type `@` to mention a person who opened the project. They see a dot at the comment, and find it under **Mentions**.
@@ -87,7 +99,7 @@ Eighty-three seconds about the name, and why a design belongs in the code.
 
 ### New texts without the code
 
-<img src="docs/screenshots/texts.png" alt="The editor of a text on the German ticket, with a field for English, one for German and one for Japanese" width="100%">
+<img src="docs/screenshots/texts.png" alt="The editor of a text on the German ticket, with a field for German, one for English and one for Japanese" width="100%">
 
 - Press <kbd>T</kbd> and then a text. Write it in each language, and see it on the page at once.
 - Publish the new texts. A developer runs one command, which opens a pull request with them.
@@ -148,7 +160,7 @@ The switches for the theme and the language set the globals `theme` and `locale`
 
 ## For a team
 
-<img src="docs/screenshots/projects.png" alt="The menu with the two projects on the server of a team" width="100%">
+<img src="docs/screenshots/projects.png" alt="The menu with the two projects on the server of a team, and Add Project below them" width="100%">
 
 The server is one Cloudflare Worker in your own account, behind the sign-in of Cloudflare Access. One person makes it, with one
 command in your product. It shows a plan, and changes nothing before you agree:
@@ -158,14 +170,13 @@ npx @reyzai/soba setup --server https://design.example.com --allow example.com
 ```
 
 `--allow` names the email domain of the people who may sign in. `npx @reyzai/soba deploy` brings a new version of Soba and new
-settings to the server. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) says what you do by hand first, and how to remove the server.
+settings to the server. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) says what you do by hand first, and how to
+remove the server.
 
-- `npx @reyzai/soba share` publishes your git branch, and again after each change. Your team opens it without the repo.
 - `share` and the comments of an agent sign you in with `cloudflared` 2026.8.0 or later. Install it with
   `brew install cloudflared`.
 - **Copy Invitation Link** in the File menu gives you the address for a teammate. It holds no secret: the sign-in still decides
   who gets in.
-- The board marks each state that is new against `main`, and shows a page before and after your change side by side.
 - One server holds [several projects](apps/board/PACKAGE.md#several-projects-on-one-server), each with its own boards, languages
   and sizes. **Add Project…** in the menu of the projects gives you the prompt or the steps for the next one.
 
@@ -175,27 +186,29 @@ settings to the server. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) s
 
 ## For agents
 
-<img src="docs/screenshots/agents.png" alt="A comment on the page of a refused card, with an answer that carries the mark Agent" width="100%">
+<img src="docs/screenshots/agents.png" alt="A comment on the page of a refused card, with an answer from the agent of Alice Adams" width="100%">
 
-An agent can find a state, take a picture of it, and read, answer and resolve your comments and those of your team. It gets six tools
-from an [MCP](https://modelcontextprotocol.io) server, and [a skill](skills/soba/SKILL.md) that says how to use them. In
-Claude Code, install both from your clone, after `bun install`:
+An agent can find a state, take a picture of it, and read, answer and resolve your comments and those of your team. It gets
+six tools from an [MCP](https://modelcontextprotocol.io) server, and [a skill](skills/soba/SKILL.md) that says how to use them.
+
+The Mac app installs both in [Udon](https://github.com/reyzai/udon), Claude Code and Codex. Open **Settings**, then **Agents**,
+on a board, and press **Install**. The same pane has the command for another agent. For Claude Code, you can also install both
+from your clone, after `bun install`:
 
 ```bash
 claude plugin marketplace add <the folder of your clone>
 claude plugin install soba@soba
 ```
 
-The Mac app can install both too, in [Udon](https://github.com/reyzai/udon), in Claude Code and in Codex. Open **Settings**, then **Agents**, on a board, and press
-**Install**. The same pane has the command for another agent.
-
 - Start the agent in the folder of your product, and leave `soba start` open. The tools read the states from that board.
-- A reply of the agent has your name and the mark **Agent**. The comments of your team need the server, `cloudflared` and
-  your sign-in. Those on your computer need none of them.
+- A reply of the agent says that it comes from an agent, and for whom. The comments of your team need the server, `cloudflared`
+  and your sign-in. Those on your computer need none of them.
 - The skill tells the agent to ask you before it acts on a comment of somebody else. No tool can enforce that.
 - A picture needs Google Chrome.
 
 ### Mention an agent in a comment
+
+<img src="docs/screenshots/mentions.png" alt="A thread with a mention of Claude Code and its answer. Below, Udon works on the next mention. The thread shows its step and a Stop button" width="100%">
 
 In the Mac app, write `@udon`, `@claude` or `@codex` in a comment. Your agent does the work in your checkout of that branch, and
 its answer is the next comment of the thread. The agent of the person who writes the mention does the work, with the sign-in of
@@ -203,9 +216,11 @@ that person and on their Mac.
 
 - The first time, the app shows the folder and asks you. The agent can change the files there and run the commands of the project.
   Its commands cannot commit or push, so you decide what goes to the branch.
-- **Internet** and your **MCP servers** are off at the start. Turn them on for a project in **Settings**, then **Agents**.
-- Claude Code goes on from the conversation that you have open in that folder, as a copy. When it is busy there, the run waits, and
-  **Start Now** does not. Udon and Codex start a new conversation with their memory of the project.
+- Internet and your MCP servers are off at the start. To turn them on for a project, press **Change…** in **Settings**, then
+  **Agents**.
+- Claude Code goes on from the conversation that you have open in that folder, as a copy. When it is busy there, the run waits.
+  **Start Now** starts it at once, without that conversation. Udon and Codex start a new one.
+- A later mention in the same thread goes on with the conversation of the first.
 - You see each step of the run in the thread, and can stop it. The team sees that the agent works, and its answer.
 - Runs in the same folder wait for each other.
 
@@ -239,8 +254,8 @@ pages draw. [The guide](apps/board#what-it-needs) has each number.
 - **Your server.** It is in your own Cloudflare account. It gets the built Storybook, the comments, the new texts and a hash of
   the address of your repository. It knows each person by the name and the email address of the sign-in. For the list
   of the mentions, it keeps who opened each project until 90 days after the last visit.
-- **Your agents.** The steps of a run stay in the Mac app. The server gets the answer of the agent, without the folders of your Mac.
-  What the agent reads goes to its own provider, as in your terminal.
+- **Your agents.** The steps of a run stay in the Mac app. The server learns that your agent works or waits, and gets its answer
+  without the folders of your Mac. What the agent reads goes to its own provider, as in your terminal.
 - **Your sign-in.** The Mac app keeps it in the Keychain, and a sign-out deletes it.
 - **Updates.** A release of the Mac app asks GitHub for a newer version once a day. It checks the signature, then
   shows a card in the sidebar. It restarts only when you press **Restart**.

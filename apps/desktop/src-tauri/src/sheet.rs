@@ -22,12 +22,14 @@ use crate::test_app::SheetAnswers;
 /// A question can show in the middle of a press that the person meant for the page.
 const CONFIRM_DELAY: Duration = Duration::from_secs(1);
 
+const ESCAPE: &str = "\u{1b}";
+
 pub struct Sheet {
     pub title: String,
     pub text: String,
     /// The button that says yes. In a question, no key presses it at once.
     pub confirm: &'static str,
-    /// A message has none.
+    /// The button that changes nothing, also for Escape. A message has none.
     pub cancel: Option<&'static str>,
 }
 
@@ -106,12 +108,13 @@ fn begin(window: &NSWindow, sheet: &Sheet, answer: oneshot::Sender<Answer>) -> R
 
     let confirm = alert.addButtonWithTitle(&NSString::from_str(sheet.confirm));
 
-    // `AppKit` gives Return to the first button, and Escape to the one that says "Cancel". The person can type in a
+    // `AppKit` gives Return to the first button, and Escape only to one that says "Cancel". The person can type in a
     // page when a question shows, so Return must not answer it. Tab and Space still reach each button.
     if let Some(cancel) = sheet.cancel {
         let cancel = alert.addButtonWithTitle(&NSString::from_str(cancel));
 
         confirm.setKeyEquivalent(&NSString::new());
+        cancel.setKeyEquivalent(&NSString::from_str(ESCAPE));
         alert.window().setInitialFirstResponder(Some(&cancel));
     }
 

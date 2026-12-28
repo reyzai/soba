@@ -1,12 +1,14 @@
 import { z } from 'zod';
 
-const MAX_AGENT_NAME_LENGTH = 40;
 const MAX_PERSON_NAME_LENGTH = 200;
 const MAX_ID_LENGTH = 64;
 
 const START = z.int().nonnegative();
 
-export const AGENT_NAME = z.string().min(1).max(MAX_AGENT_NAME_LENGTH);
+// The agents that the Mac app can start.
+export const AGENT_NAME = z.enum(['Udon', 'Claude Code', 'Codex']);
+
+export type AgentName = z.infer<typeof AGENT_NAME>;
 
 // Where the text names somebody. The text itself holds "@" and the name, so an older app and an agent read it too.
 export const MENTION = z.discriminatedUnion('kind', [

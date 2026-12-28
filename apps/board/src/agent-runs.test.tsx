@@ -48,6 +48,7 @@ function toRun(run: Partial<AgentRun>): AgentRun {
     board: BOARD,
     branch: null,
     fault: null,
+    folder: null,
     id: 'run-1',
     missing: null,
     status: 'working',
@@ -248,6 +249,13 @@ describe('A run of the person at the board', () => {
       detail: 'A branch of this repository changed during its work.',
       run: { status: 'branchMoved' },
       title: 'Claude Code is done',
+    },
+    {
+      button: 'OK',
+      detail:
+        'It left a Git repository in packages/new. Look at it before you open the project in an editor.',
+      run: { folder: 'packages/new', status: 'nestedRepository' },
+      title: 'Claude Code needs a look',
     },
     {
       button: 'Continue',

@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
 import type { Requester } from '#server/identity.ts';
+import type { AgentName } from '#server/mention.ts';
 import type { GuardEnv } from '#server/request-guards.ts';
 import type {
   CommentAddress,
@@ -90,7 +91,7 @@ type ThreadContext = Context<ThreadEnv>;
 export const threadApi = new Hono<ThreadEnv>();
 
 // The name counts only for a tool, so no page can name an agent.
-function toAuthor(identity: Requester, tool?: { readonly name: string | undefined }): Author {
+function toAuthor(identity: Requester, tool?: { readonly name: AgentName | undefined }): Author {
   if (identity.kind === 'ci') {
     return { kind: 'ci' };
   }

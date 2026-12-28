@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 import { AGENT_NAME, MENTION } from '#server/mention.ts';
 import { PLACE } from '#server/place.ts';
-import { toShownText } from '#server/shown-text.ts';
 
 export const MAX_TEXT_LENGTH = 4000;
 export const MAX_ANCHOR_LENGTH = 1024;
@@ -30,8 +29,12 @@ export type CommentDraft = z.infer<typeof COMMENT_DRAFT>;
 const REQUEST_ID = z.uuid().optional();
 
 export const REPLY_DRAFT = COMMENT_DRAFT.extend({
-  // A tool says which agent it is. The page has none.
-  agentName: AGENT_NAME.transform(toShownText).pipe(AGENT_NAME).optional(),
+  // A tool says which agent it is. The page has none. The answer of an agent that this server does not know stays, and
+  // has no name.
+  agentName: z
+    .string()
+    .transform((name) => AGENT_NAME.safeParse(name).data)
+    .optional(),
   requestId: REQUEST_ID,
 });
 
@@ -54,7 +57,7 @@ export const AUTHOR = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ci') }),
   z.object({
     // The name that the agent gave. It is as much of a hint as the mark.
-    agentName: z.string().optional(),
+    agentName: AGENT_NAME.optional(),
     id: z.string(),
     // A tool wrote the comment with the token of the person. This is a hint and no proof.
     isAgent: z.boolean(),

@@ -27,7 +27,6 @@ const BAD_REQUEST = 400;
 const FORBIDDEN = 403;
 const UNPROCESSABLE_CONTENT = 422;
 
-const MAX_AGENT_NAME_LENGTH = 40;
 const MAX_MENTIONS = 20;
 const MAX_PLACE_LENGTH = 1024;
 const MAX_RUNS = 8;
@@ -240,15 +239,12 @@ describe('a mention', () => {
 
   it.each([
     ['whose name is not at its place', { mentions: [AT_CLAUDE], text: 'Hi @Claude Code' }],
-    [
-      'inside of another one',
-      { mentions: [AT_CLAUDE, { ...AT_CLAUDE, name: 'Claude' }], text: '@Claude Code' },
-    ],
+    ['at the place of another one', { mentions: [AT_CLAUDE, AT_CLAUDE], text: '@Claude Code' }],
     [
       'beyond 20 in one comment',
       {
-        mentions: Array.from({ length: MAX_MENTIONS + 1 }, (_mention, index) => ({
-          ...AT_CLAUDE,
+        mentions: Array.from({ length: MAX_MENTIONS + 1 }, (_mention, index): Mention => ({
+          kind: 'agent',
           name: 'Udon',
           start: index * '@Udon '.length,
         })),
@@ -454,7 +450,7 @@ describe('the agent of a person', () => {
     const board = 'branch:agent-name';
     const thread = await openThread(board);
     const alice = await openBoard(ALICE, board);
-    const body = { agentName: ' Claude\nCode ', text: 'Done.' };
+    const body = { agentName: 'Claude Code', text: 'Done.' };
     const answer = await readThread(await addComment(sendFromTool, { board, thread }, body));
 
     expect(answer.comments.at(-1)).toMatchObject({
@@ -462,6 +458,21 @@ describe('the agent of a person', () => {
     });
 
     expect(await readChange(alice)).toMatchObject({ isUnread: true });
+  });
+
+  it('keeps its answer without a name that the server does not know', async () => {
+    const board = 'branch:unknown-agent';
+    const body = { agentName: 'Admin', text: 'Done.' };
+
+    const answer = await readThread(
+      await addComment(sendFromTool, { board, thread: await openThread(board) }, body),
+    );
+
+    const { author, text } = answer.comments.at(-1) ?? {};
+
+    expect(author).toMatchObject({ isAgent: true, name: 'Alice Adams' });
+    expect(author).not.toHaveProperty('agentName');
+    expect(text).toBe('Done.');
   });
 
   it('has no name in a comment of the page', async () => {
@@ -501,7 +512,7 @@ describe('the agent of a person', () => {
     const { alice, bob } = await openForBoth(board);
 
     const runs = Array.from({ length: MAX_RUNS }, (_run, index) => ({
-      agentName: 'x'.repeat(MAX_AGENT_NAME_LENGTH),
+      agentName: 'Claude Code' as const,
       status: 'works' as const,
       threadId: Number.MAX_SAFE_INTEGER - index,
     }));

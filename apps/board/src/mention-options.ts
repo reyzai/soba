@@ -1,8 +1,9 @@
 import type { RunAgent } from '@soba/desktop/shell';
 
+import type { AgentName } from '#server/mention.ts';
 import type { ProjectPerson } from '#server/people-list.ts';
 
-import { AGENTS, readAgentName } from './agent-names.ts';
+import { AGENTS, findAgentName } from './agent-names.ts';
 
 // Without a name, the list shows only the first people, so the agents stay in view.
 const MAX_FIRST_PEOPLE = 4;
@@ -10,7 +11,7 @@ const MAX_FIRST_PEOPLE = 4;
 const MAX_FOUND_PEOPLE = 20;
 
 type Choice =
-  | { readonly isTooOld: boolean; readonly kind: 'agent'; readonly name: string }
+  | { readonly isTooOld: boolean; readonly kind: 'agent'; readonly name: AgentName }
   | { readonly kind: 'person'; readonly person: ProjectPerson }
   | { readonly kind: 'setup' };
 
@@ -67,9 +68,9 @@ function findAgentOptions(
 
   return (agents ?? [])
     .flatMap(({ agent, isTooOld }) => {
-      const name = readAgentName(agent);
+      const name = findAgentName(agent);
 
-      return hasWord(name, query) ? [{ isTooOld, name }] : [];
+      return name !== undefined && hasWord(name, query) ? [{ isTooOld, name }] : [];
     })
     .toSorted((one, other) => rankName(one.name, query) - rankName(other.name, query))
     .map(({ isTooOld, name }) => ({

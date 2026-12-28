@@ -9,7 +9,7 @@ import { MAX_AGENT_RUNS } from '#server/agent-run.ts';
 import type { BoardThread } from './board-thread.ts';
 import type { ThreadRun } from './describe-run.ts';
 
-import { readAgentName } from './agent-names.ts';
+import { findAgentName } from './agent-names.ts';
 import { canRunAgents, followRuns, readRuns } from './agent-run-requests.ts';
 import { describeMyRun, describeQuestion, describeSharedRun, NO_START } from './describe-run.ts';
 import { ExternalStore, useExternalStore } from './external-store.ts';
@@ -38,11 +38,12 @@ const SHARED_STATUSES: ReadonlyMap<string, SharedAgentRun['status']> = new Map([
 function toSharedRuns(runs: readonly AgentRun[]): readonly SharedAgentRun[] {
   return runs
     .flatMap(({ agent, status, threadId }) => {
+      const agentName = findAgentName(agent);
       const shared = SHARED_STATUSES.get(status);
 
-      return shared === undefined
+      return agentName === undefined || shared === undefined
         ? []
-        : [{ agentName: readAgentName(agent), status: shared, threadId }];
+        : [{ agentName, status: shared, threadId }];
     })
     .slice(0, MAX_AGENT_RUNS);
 }

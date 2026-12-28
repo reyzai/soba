@@ -3,7 +3,7 @@ import type { AgentRun, RunAction } from '@soba/desktop/shell';
 import type { SharedAgentRun } from '#server/agent-run.ts';
 import type { ServerParticipant } from '#server/board-messages.ts';
 
-import { readAgentName } from './agent-names.ts';
+import { findAgentName } from './agent-names.ts';
 import { formatDayAndTime } from './format-day-and-time.ts';
 
 interface RunButton {
@@ -115,6 +115,15 @@ const STATUS_TEXTS: ReadonlyMap<string, RunText> = new Map([
     },
   ],
   [
+    'nestedRepository',
+    {
+      ...FAULT,
+      button: { action: 'stop', label: 'OK' },
+      detail: 'It left a Git repository in your project. Look at it before you open an editor.',
+      title: 'needs a look',
+    },
+  ],
+  [
     'queued',
     {
       ...WAIT,
@@ -156,7 +165,11 @@ function findText({ fault, status }: AgentRun): RunText {
     : (FAULT_TEXTS.get(fault) ?? FAILURE);
 }
 
-function findDetail({ branch, step, until }: AgentRun): string | null {
+function findDetail({ branch, folder, step, until }: AgentRun): string | null {
+  if (folder !== null) {
+    return `It left a Git repository in ${folder}. Look at it before you open the project in an editor.`;
+  }
+
   if (step !== null) {
     return step;
   }
@@ -179,7 +192,7 @@ export function describeMyRun(run: AgentRun): ThreadRun {
     id: run.id,
     isMine: true,
     isQuestion: false,
-    title: `${readAgentName(run.agent)} ${title}`,
+    title: `${findAgentName(run.agent) ?? 'Your agent'} ${title}`,
   };
 }
 

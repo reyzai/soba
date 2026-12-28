@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises';
 import path from 'node:path';
 import { execPath } from 'node:process';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { Agent } from '#test/share/agent.fixture.ts';
 import { Workspace } from '#test/share/share-command.fixture.ts';
@@ -10,7 +10,7 @@ import { START_COMMAND, writeIndex } from '#test/share/shop-project.fixture.ts';
 const CONFIG = {
   commands: { start: START_COMMAND },
   project: 'shop',
-  server: { address: 'https://design.example.com' },
+  server: { address: 'http://localhost:6999' },
   storybooks: [{ app: 'shop', prefix: 'shop' }],
 };
 
@@ -55,12 +55,25 @@ it.each(['.claude-plugin/plugin.json', 'mcp.json'])(
   },
 );
 
-it('starts cloudflared where no file of the project chooses its version', async () => {
-  await workspace.writeFiles({ '.tool-versions': 'cloudflared path:./tools\n' });
-  await workspace.writeProgram('bin/cloudflared', `[ ! -f .tool-versions ] || ${MARK}`);
+describe('cloudflared starts where no file of the project chooses its version', () => {
+  beforeEach(async () => {
+    await workspace.writeFiles({ '.tool-versions': 'cloudflared path:./tools\n' });
+    await workspace.writeProgram('bin/cloudflared', `[ ! -f .tool-versions ] || ${MARK}`);
+  });
 
-  agent = await Agent.start(workspace, await workspace.startDevServer());
+  it('for a tool of the agent', async () => {
+    agent = await Agent.start(workspace, await workspace.startDevServer());
 
-  expect(await agent.readFailure('list_comments')).toContain('You are not signed in');
-  await expectNoProgramOfTheProject();
+    expect(await agent.readFailure('list_comments')).toContain('You are not signed in');
+    await expectNoProgramOfTheProject();
+  });
+
+  it('for the login of a person', async () => {
+    const { output } = await workspace.runLink('', {
+      args: ['https://example.com/acme/lamps.git'],
+    });
+
+    expect(output).toContain('You are not signed in');
+    await expectNoProgramOfTheProject();
+  });
 });

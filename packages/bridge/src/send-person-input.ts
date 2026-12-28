@@ -5,7 +5,7 @@ import { onPersonInput } from './person-input.ts';
 import { Throttle } from './throttle.ts';
 
 // The other boards draw a smooth way from these points.
-export const POINTER_INTERVAL_MS = 60;
+export const POINTER_INTERVAL_MS = 40;
 
 interface PersonInput {
   readonly mirror: PageMirror;

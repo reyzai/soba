@@ -309,7 +309,8 @@ The server of the board joins the people who have the same board open. Without i
 one person and shows no faces.
 
 - The header shows a face for each person. Point at it for the name and the page. Press it to follow.
-- Each person has a cursor with a name, on the same point of the page or the canvas at any zoom.
+- Each person has a cursor with a name, on the same point of the page or the canvas at any zoom. It stays at its
+  last point while the pointer rests. While the pointer is in the sidebar or the header, it stands at the edge of the canvas.
 - While you follow, your view goes where theirs goes. Any press, key or scroll of your own ends it. The
   screens then go back to your own size, theme and language.
 - The megaphone asks the others to follow you. Each of them can take or refuse it.

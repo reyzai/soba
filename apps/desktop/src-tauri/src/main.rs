@@ -66,7 +66,7 @@ use crate::new_server::{CheckedServer, NewServer};
 use crate::opening::{BoardReturns, SignInChecks};
 use crate::page_question::PageQuestions;
 use crate::page_zoom::PageZoom;
-use crate::press::LastUse;
+use crate::press::LastPress;
 use crate::second_copy::SavedLink;
 use crate::server_list::Servers;
 use crate::server_menu::OpenServerMenu;
@@ -91,11 +91,7 @@ fn main() -> tauri::Result<()> {
         )
         .plugin(window::set_up_new_windows())
         .menu(app_menu::build)
-        .on_menu_event(|app, event| {
-            // A press on the menu is none on the board, and some items run a script in it.
-            app.state::<LastUse>().save();
-            app_menu::run_item(app, &event);
-        })
+        .on_menu_event(|app, event| app_menu::run_item(app, &event))
         .on_window_event(follow_window)
         .on_page_load(|webview, load| match load.event() {
             PageLoadEvent::Started => commit_load(webview, load.url()),
@@ -125,6 +121,7 @@ fn main() -> tauri::Result<()> {
         .build(read_context())?;
 
     app.run(|app, event| match event {
+        RunEvent::MainEventsCleared => press::watch(app),
         RunEvent::Opened { urls } => {
             if let Some(link) = urls.into_iter().next() {
                 follow_link(app, link);
@@ -252,7 +249,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         ])
         .manage(CheckedServer::default())
         .manage(CurrentStart::default())
-        .manage(LastUse::default())
+        .manage(LastPress::default())
         .manage(NewServer::default())
         .manage(SignOuts::default())
         .manage(BoardPages::default())

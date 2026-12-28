@@ -4,7 +4,7 @@
 use tauri::{Manager, Runtime, WebviewWindow};
 
 use crate::agents::{Agent, AgentState, Agents};
-use crate::press::LastUse;
+use crate::press::LastPress;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Change {
@@ -31,7 +31,7 @@ impl Change {
 
 /// Changes the plugin of this app in an agent. It answers with `false` without a press, and when the agent refused.
 pub async fn change<R: Runtime>(board: &WebviewWindow<R>, agent: Agent, change: Change) -> bool {
-    if !board.state::<LastUse>().take_press(board) {
+    if !board.state::<LastPress>().take(board.label()) {
         return false;
     }
 
@@ -63,9 +63,9 @@ mod tests {
     use crate::access_token::tests::protect;
     use crate::agents::tests::{add_programs, read_changes};
     use crate::agents::{Agent, AgentState, Agents};
-    use crate::press::LastUse;
+    use crate::press::LastPress;
     use crate::server_list::Servers;
-    use crate::test_app::{PressedBoard, TestApp, read_team_section};
+    use crate::test_app::{TestApp, read_team_section};
     use crate::window;
 
     /// Starts with the board of a team and the one of this Mac.
@@ -93,7 +93,9 @@ mod tests {
     }
 
     fn press(board: &WebviewWindow<MockRuntime>) {
-        board.state::<PressedBoard>().press(board.label());
+        board
+            .state::<LastPress>()
+            .save(Some(board.label().to_owned()));
     }
 
     #[tokio::test]
@@ -131,11 +133,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn takes_no_press_on_the_menu_for_one_on_the_board() {
+    async fn takes_no_press_on_a_sheet_or_another_window_for_one_on_the_board() {
         let (_app, [team, _]) = start();
 
         press(&team);
-        team.state::<LastUse>().save();
+        team.state::<LastPress>().save(None);
 
         assert!(!change(&team, Agent::Codex, Change::Install).await);
         assert_eq!(read_codex(&team).await, AgentState::NotInstalled);

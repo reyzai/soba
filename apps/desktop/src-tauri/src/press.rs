@@ -1,80 +1,89 @@
-//! The press of the person on a board, for a change that its page must not cause alone. macOS itself says when the last
-//! press was. `WebKit` cannot say it: it takes each script that the app runs in a page for a press, and the code of the
-//! page runs inside of it.
+//! The press of the person on a board, for a change that its page must not cause alone. It comes from the event that macOS
+//! gave to the window of the board. `WebKit` cannot say it: it takes each script that the app runs in a page for a press,
+//! and the code of the page runs inside of it.
 
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
-#[cfg(test)]
-use tauri::Manager;
-use tauri::{Runtime, WebviewWindow};
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSEvent, NSEventType};
+use tauri::{AppHandle, Manager, Runtime};
 
-#[cfg(test)]
-use crate::test_app::PressedBoard;
+use crate::{native_window, window};
 
 /// The page asks for the change right after the press.
 const PRESS_LIMIT: Duration = Duration::from_secs(2);
 
-/// The end of a click, and a key. `VoiceOver` presses a button after a key too.
-const PRESSES: [CGEventType; 2] = [CGEventType::LeftMouseUp, CGEventType::KeyDown];
+/// Return, Enter and Space, the keys that press a button.
+const KEYS: [u16; 3] = [36, 76, 49];
 
-/// When a press last counted for something. A later change needs a later press.
+/// The last press that nobody used yet, with the label of its board. A press on anything else takes its place.
 #[derive(Default)]
-pub struct LastUse(Mutex<Option<Instant>>);
+pub struct LastPress {
+    press: Mutex<Option<(String, Instant)>>,
+    /// The time of the last event that `watch` read.
+    event: Mutex<f64>,
+}
 
-impl LastUse {
-    /// Uses up each press until now.
-    pub fn save(&self) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .replace(Instant::now());
+impl LastPress {
+    pub fn save(&self, board: Option<String>) {
+        *self.press.lock().unwrap_or_else(PoisonError::into_inner) =
+            board.map(|board| (board, Instant::now()));
     }
 
-    /// Whether the person pressed on this board a moment ago. The press then counts for this one change alone.
-    pub fn take_press<R: Runtime>(&self, board: &WebviewWindow<R>) -> bool {
-        // The time comes first, so the press never looks newer than it is.
-        let now = Instant::now();
+    /// Takes the press on a board, so that it counts for one change alone.
+    pub fn take(&self, board: &str) -> bool {
+        self.press
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take_if(|(pressed, _)| pressed == board)
+            .is_some_and(|(_, time)| time.elapsed() < PRESS_LIMIT)
+    }
 
-        let Some(pressed) = measure_press(board)
-            .filter(|age| *age < PRESS_LIMIT)
-            .and_then(|age| now.checked_sub(age))
-        else {
-            return false;
-        };
+    /// An event stays the current one until the next.
+    fn is_new(&self, event: &NSEvent) -> bool {
+        let mut last = self.event.lock().unwrap_or_else(PoisonError::into_inner);
+        let time = event.timestamp();
+        let is_new = time > *last;
 
-        let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let is_new = last.is_none_or(|last| last < pressed);
-
-        *last = Some(Instant::now());
+        *last = time;
         drop(last);
 
         is_new
     }
 }
 
-/// How long ago the person pressed something, when this board has the focus. A click on a window gives it the focus.
-fn measure_press<R: Runtime>(board: &WebviewWindow<R>) -> Option<Duration> {
-    // Nobody presses on the windows of the tests, and they have no focus.
-    #[cfg(test)]
-    if let Some(pressed) = board.try_state::<PressedBoard>() {
-        return pressed.measure(board.label());
-    }
+/// Reads the event that the app handled just now. It runs on the main thread after each one.
+pub fn watch<R: Runtime>(app: &AppHandle<R>) {
+    let last = app.state::<LastPress>();
 
-    if !board.is_focused().unwrap_or(false) {
-        return None;
-    }
+    let Some(main) = MainThreadMarker::new() else {
+        return;
+    };
 
-    PRESSES
+    let Some(event) = NSApplication::sharedApplication(main)
+        .currentEvent()
+        .filter(|event| is_press(event) && last.is_new(event))
+    else {
+        return;
+    };
+
+    // A sheet is a window of its own, and a menu has none.
+    let pressed = event.window(main);
+
+    let board = window::find_boards(app)
         .into_iter()
-        .filter_map(|press| {
-            let age = CGEventSource::seconds_since_last_event_type(
-                CGEventSourceStateID::CombinedSessionState,
-                press,
-            );
+        .map(|(_, board)| board)
+        .find(|board| pressed.is_some() && native_window::find(board, main) == pressed)
+        .map(|board| board.label().to_owned());
 
-            Duration::try_from_secs_f64(age).ok()
-        })
-        .min()
+    last.save(board);
+}
+
+fn is_press(event: &NSEvent) -> bool {
+    match event.r#type() {
+        NSEventType::LeftMouseUp => true,
+        NSEventType::KeyDown => KEYS.contains(&event.keyCode()),
+        _ => false,
+    }
 }

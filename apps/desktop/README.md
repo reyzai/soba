@@ -293,15 +293,17 @@ without a shell. It looks for the program only in the folders of `agent_program.
 
 A page must not change an agent alone, so the app takes only a real press:
 
-- macOS itself tells when the last click or key was, and `press.rs` asks it. The board needs the focus, the press must be
-  less than 2 seconds old, and it counts for one change alone. No script can make such a press.
+- `press.rs` reads the event that macOS gave to the app, and counts a click, Return or Space only when its window is the one
+  of the board. A press in a sheet, a menu or another window counts for no board. No script can make such an event.
+- The press must be less than 2 seconds old, and it counts for one change alone.
 - `WebKit` is no witness for it. It takes each script that the app runs in a board for a press, and the page can react
   inside of that script.
-- A press on an item of the menu bar counts for no board.
+- The button takes Return and Space with `VoiceOver` too. Its own press command, Control-Option-Space, gives the app no
+  event, so the app refuses that one.
 - The right to the change holds only at the origin of a server that the person added, and in the main frame.
 - The page names an agent and nothing else. The app installs its own fixed plugin, and removes no other one.
 
-The app cannot see what the press was on. So a hostile server can wait for any click or key in its board, and use it to
+The app cannot see what the press was on. So a hostile server can wait for the next click, Return or Space in its board, and use it to
 install or remove this plugin. It gains no code of its own on the Mac, and a new press takes the change back. Each board
 also reads the states, so its server can learn which of the agents this Mac has.
 

@@ -120,13 +120,18 @@ fn main() -> tauri::Result<()> {
         .build(read_context())?;
 
     app.run(|app, event| match event {
-        RunEvent::ExitRequested { .. } => last_view::save_open(app),
         RunEvent::Opened { urls } => {
             if let Some(link) = urls.into_iter().next() {
                 follow_link(app, link);
             }
         }
+        // A quit of macOS sends no `ExitRequested`. The windows are still there now.
         RunEvent::Exit => {
+            // A second copy can end before it read the servers.
+            if app.try_state::<Servers>().is_some() {
+                last_view::save_open(app);
+            }
+
             tauri::async_runtime::block_on(app.state::<RunningSignIn>().cancel_any());
         }
         _ => {}

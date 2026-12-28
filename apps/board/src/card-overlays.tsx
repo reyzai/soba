@@ -1,3 +1,4 @@
+import type { AnchorPoint } from '@soba/bridge';
 import type { JSX } from 'react';
 
 import type { CanvasCard } from './canvas.ts';
@@ -15,12 +16,14 @@ interface CardOverlaysProps {
   readonly isCoverTarget: boolean;
   readonly isFullView: boolean;
   readonly mode: CanvasMode;
+  // Undefined without a picture.
+  readonly picturePoints: readonly AnchorPoint[] | undefined;
   readonly sideBySide: SideBySide | null;
 }
 
 // What the board shows over the page of a card: its comments, and the texts that a person can change.
 export function CardOverlays(props: CardOverlaysProps): JSX.Element | null {
-  const { card, frame, isCoverTarget, isFullView, mode, sideBySide } = props;
+  const { card, frame, isCoverTarget, isFullView, mode, picturePoints, sideBySide } = props;
   const { isBaseline, name, screen, state, url, view } = card;
   const board = useBoard();
 
@@ -37,6 +40,7 @@ export function CardOverlays(props: CardOverlaysProps): JSX.Element | null {
         isCoverTarget={isCoverTarget || isFullView}
         isFullView={isFullView}
         mode={mode}
+        picturePoints={picturePoints}
         screen={screen}
         sideBySide={sideBySide}
         state={state}

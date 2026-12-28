@@ -2,6 +2,7 @@ import { SERVER_ADDRESS } from '@soba/config';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
+import { COMMANDS } from './commands.ts';
 import { findConfigFile } from './config-file.ts';
 import { findGitBranch } from './git-branch.ts';
 import { openLiveBoard, openNamedBoard } from './open-board.ts';
@@ -36,11 +37,7 @@ type Command = z.infer<typeof COMMAND>;
 function readCommand(): Command {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: {
-      board: { type: 'string' },
-      server: { type: 'string' },
-      watch: { default: false, type: 'boolean' },
-    },
+    options: COMMANDS.publish.options,
   });
 
   const command = COMMAND.safeParse({ ...values, storybooks: positionals });

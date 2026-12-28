@@ -14,13 +14,13 @@ import { useCamera } from './use-camera.ts';
 import { useCanvasActions } from './use-canvas-actions.ts';
 import { useCanvasGraph } from './use-canvas-graph.ts';
 import { useCanvasMode } from './use-canvas-mode.ts';
+import { useCanvasPages } from './use-canvas-pages.ts';
 import { useCoverMode } from './use-cover-mode.ts';
 import { useFullView } from './use-full-view.ts';
 import { useGestureMarks } from './use-gesture-marks.ts';
-import { usePagesInUse } from './use-pages-in-use.ts';
+import { usePointerRest } from './use-pointer-rest.ts';
 import { useSharedCanvas } from './use-shared-canvas.ts';
 import { useSlides } from './use-slides.ts';
-import { useStateLoads } from './use-state-loads.ts';
 import { MAX_ZOOM, MIN_ZOOM } from './use-zoom.ts';
 import { ZoomScope } from './zoom-scope.tsx';
 
@@ -35,39 +35,38 @@ interface StateCanvasProps {
 // The states of one screen or of one flow on a canvas, as in Figma, or one state side by side.
 export function StateCanvas(props: StateCanvasProps): JSX.Element {
   const { canvas, view } = props;
-  const { build, cards, name: canvasName } = canvas;
-  const { locale, theme, viewport: size } = view;
-  // A page takes a new size with no load.
-  const loadKey = [build, theme, locale].join('|');
+  const { cards, name: canvasName } = canvas;
+  const { viewport: size } = view;
   const camera = useCamera(canvasName, size.preset.value);
   const { changeMode, mode, pointerMode, setIsHandHeld } = useCanvasMode();
   const slides = useSlides(cards);
-  const pagesInUse = usePagesInUse({ canvas, slides, viewport: size.name });
-
-  const loads = useStateLoads({
-    ...pagesInUse,
-    loadKey,
-    states: cards,
-    requestedCard: slides.requestedCard,
-  });
-
+  const pages = useCanvasPages({ canvas, slides, view });
+  const { loads, readyNames } = pages;
   const { results, unloadedNames } = loads;
-  const fullView = useFullView({ mode, results, slides });
+  const fullView = useFullView({ mode, readyNames, results, slides });
   const { fullViewCard, slideNote } = fullView;
   const { markEnd, markStart } = useGestureMarks();
-  const { coverTarget, startComment, startText } = useCoverMode({ changeMode, results });
+
+  const { coverTarget, startComment, startText } = useCoverMode({
+    changeMode,
+    readyNames,
+    wake: loads.wake,
+  });
 
   const { edges, nodes } = useCanvasGraph({
     canvas,
     coverTarget,
     fullView,
-    loads,
     mode,
+    pages,
     slides,
-    view,
   });
 
-  const events = createCanvasEvents({ mode, showState: camera.showState });
+  const pointerRest = usePointerRest((name) => {
+    loads.wake(name, 'point');
+  });
+
+  const events = createCanvasEvents({ mode, pointerRest, showState: camera.showState });
 
   const runAction = useCanvasActions({
     changeMode,

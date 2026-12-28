@@ -4,7 +4,7 @@ import type { AddressCheck } from './shell.gen.ts';
 export function describeAddressCheck(check: AddressCheck): string | null {
   switch (check.kind) {
     case 'invalidAddress': {
-      return 'Write the address like design.acme.com.';
+      return 'Write the address like design.example.com.';
     }
 
     case 'invalidSignIn': {

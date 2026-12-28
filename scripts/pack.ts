@@ -20,12 +20,14 @@ const SOBA_BRIDGE = path.join(OUTPUT, 'soba-bridge');
 
 const COMMANDS_METAFILE = path.join(OUTPUT, 'commands-metafile.json');
 const WORKER_METAFILE = path.join(OUTPUT, 'worker-metafile.json');
-// It finds its own files beside it, so it cannot be a part of a bundle.
+// It finds its own files beside it, so the build of the commands leaves it out.
 const BROWSER_DRIVER = 'playwright-core';
 const BRIDGE_NAME = '@reyzai/soba-bridge';
 const INDENT = 2;
 const NOTICES_FILE = 'THIRD-PARTY-NOTICES.txt';
 const WORKER_EXAMPLE = 'wrangler.example.jsonc';
+// The lockfile with which `soba deploy` installs Wrangler.
+const WRANGLER_LOCKFILE = 'wrangler';
 
 const DEPENDENCIES = z.record(z.string(), z.string());
 const ENGINES = z.object({ node: z.string() });
@@ -68,8 +70,14 @@ async function run(cwd: string, program: string, ...args: readonly string[]): Pr
 
 const { engines, version, workspaces } = await readManifest(ROOT, ROOT_MANIFEST);
 
+const REPOSITORY = 'https://github.com/reyzai/soba';
+
 const SHARED_FIELDS = {
+  author: 'Reyz (https://reyz.ai)',
+  bugs: `${REPOSITORY}/issues`,
   engines: { node: engines.node },
+  homepage: `${REPOSITORY}#readme`,
+  keywords: ['storybook', 'canvas', 'design-review', 'collaboration'],
   license: 'MIT',
   type: 'module',
   version,
@@ -91,7 +99,7 @@ interface Manifest {
 
 async function writePackage(folder: string, { directory, ...manifest }: Manifest): Promise<void> {
   // Npm takes a package only from the repository in this address.
-  const repository = { type: 'git', url: 'git+https://github.com/reyzai/soba.git', directory };
+  const repository = { type: 'git', url: `git+${REPOSITORY}.git`, directory };
 
   await writeFile(
     path.join(folder, 'package.json'),
@@ -118,11 +126,8 @@ async function buildSoba(): Promise<void> {
   await run(
     BOARD,
     'bun',
-    'build',
-    'share/soba.ts',
-    '--target=node',
-    `--external=${BROWSER_DRIVER}`,
-    '--splitting',
+    'run',
+    'build:commands',
     `--outdir=${path.join(SOBA, 'commands')}`,
     `--metafile=${COMMANDS_METAFILE}`,
   );
@@ -153,6 +158,9 @@ async function buildSoba(): Promise<void> {
     ),
     cp(path.join(BOARD, 'PACKAGE.md'), path.join(SOBA, 'README.md')),
     cp(path.join(BOARD, WORKER_EXAMPLE), path.join(SOBA, WORKER_EXAMPLE)),
+    cp(path.join(BOARD, WRANGLER_LOCKFILE), path.join(SOBA, WRANGLER_LOCKFILE), {
+      recursive: true,
+    }),
     cp(path.join(ROOT, 'skills'), path.join(SOBA, 'skills'), { recursive: true }),
   ]);
 
@@ -163,6 +171,8 @@ async function buildSoba(): Promise<void> {
     readBundleNotices(COMMANDS_METAFILE, folders),
     readBundleNotices(WORKER_METAFILE, folders),
     readNotices(path.join(ROOT, 'packages/ui/third-party-notices.json')),
+    // Bun and Wrangler put helper code of their bundlers into each bundle, and their metafiles do not list it.
+    readNotices(path.join(ROOT, 'packages/notices/bundler-notices.json')),
   ]);
 
   await writeFile(notices, formatNotices(parts.flat()));

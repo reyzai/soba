@@ -37,7 +37,7 @@ export function createBrowserConfig(setupFiles: readonly string[]): ViteUserConf
         screenshotDirectory: './reports/screenshots',
       },
 
-      include: ['test/browser/**/*.test.tsx'],
+      include: ['test/browser/**/*.test.{ts,tsx}'],
       name: 'browser',
       setupFiles: [...setupFiles],
     },

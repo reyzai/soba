@@ -1,6 +1,5 @@
 import { startTransition, useEffect, useRef, useState } from 'react';
 
-import type { LoadResult } from './load-states.ts';
 import type { CanvasMode } from './use-canvas-mode.ts';
 import type { Slides } from './use-slides.ts';
 import type { LoadResults } from './use-state-loads.ts';
@@ -16,16 +15,16 @@ declare global {
   }
 }
 
-function measureToMiddle({ frame }: LoadResult): number {
-  const { height, left, top, width } = frame.getBoundingClientRect();
+function measureToMiddle(card: Element): number {
+  const { height, left, top, width } = card.getBoundingClientRect();
 
   return Math.hypot(left + width / 2 - innerWidth / 2, top + height / 2 - innerHeight / 2);
 }
 
 // The state under the pointer, then the picked state, then the state nearest the middle.
-export function findTargetState(results: LoadResults): string | undefined {
+export function findTargetState(names: ReadonlySet<string>): string | undefined {
   const pointed = document.querySelector<HTMLElement>('[data-card-name]:hover');
-  const picked = listPickedCards().find((name) => results.has(name));
+  const picked = listPickedCards().find((name) => names.has(name));
 
   // The person means this page also while it is empty.
   if (pointed !== null) {
@@ -36,11 +35,11 @@ export function findTargetState(results: LoadResults): string | undefined {
     return picked;
   }
 
-  const [nearest] = [...results].toSorted(
-    ([, one], [, other]) => measureToMiddle(one) - measureToMiddle(other),
-  );
+  const [nearest] = [...document.querySelectorAll<HTMLElement>('[data-card-name]')]
+    .filter(({ dataset }) => names.has(dataset['cardName'] ?? ''))
+    .toSorted((one, other) => measureToMiddle(one) - measureToMiddle(other));
 
-  return nearest?.[0];
+  return nearest?.dataset['cardName'];
 }
 
 // A browser keeps Escape for itself in full screen, and gives it to a page that asks for it. Chrome and
@@ -56,6 +55,8 @@ async function requestScreen(): Promise<void> {
 
 interface FullViewOptions {
   readonly mode: CanvasMode;
+  // The cards that show their page or a picture of it.
+  readonly readyNames: ReadonlySet<string>;
   readonly results: LoadResults;
   readonly slides: Slides;
 }
@@ -76,7 +77,8 @@ export interface FullView {
 }
 
 // Says which card fills the window: one page, or the slide of a presentation.
-export function useFullView({ mode, results, slides }: FullViewOptions): FullView {
+export function useFullView(options: FullViewOptions): FullView {
+  const { mode, readyNames, results, slides } = options;
   const { clearRequest, isPresenting, names, showCard, requestedCard } = slides;
   const [shownCard, setShownCard] = useState<string | null>(null);
   const isFollowing = useRoom((room) => findLeaderId(room) !== null);
@@ -90,21 +92,22 @@ export function useFullView({ mode, results, slides }: FullViewOptions): FullVie
   }
 
   // The button of each card has this function, so it stays the same after each load.
-  const latestResults = useRef(results);
+  const latestNames = useRef(readyNames);
 
   useEffect(() => {
-    latestResults.current = results;
-  }, [results]);
+    latestNames.current = readyNames;
+  }, [readyNames]);
 
-  // The browser allows its full screen only just after a press, and a page can load for longer.
+  // The browser allows its full screen only just after a press, and a page can load for longer. The page of a
+  // picture loads at once.
   async function openBrowserScreen(name: string | undefined): Promise<void> {
-    if (name !== undefined && latestResults.current.has(name)) {
+    if (name !== undefined && latestNames.current.has(name)) {
       await requestScreen();
     }
   }
 
   function enterFullView(chosenName?: string): void {
-    const name = chosenName ?? findTargetState(latestResults.current);
+    const name = chosenName ?? findTargetState(latestNames.current);
 
     if (name === undefined) {
       return;

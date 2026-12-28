@@ -98,7 +98,7 @@ it('shows the host once when the server has no name yet', () => {
 });
 
 it('shows the end of a host that is too long for its row', () => {
-  const host = 'design.acme.com.boards-of-the-design-team.sign-in.example.com';
+  const host = 'design.example.com.boards-of-the-design-team.sign-in.example.com';
 
   installShell();
 
@@ -288,7 +288,7 @@ it('says that the app could not save the new server, and adds it at the next pre
 });
 
 it.for([
-  [{ kind: 'invalidAddress' }, 'Write the address like design.acme.com.'],
+  [{ kind: 'invalidAddress' }, 'Write the address like design.example.com.'],
   [{ kind: 'invalidSignIn' }, 'The sign-in of this server is not valid.'],
   [{ kind: 'notProtected' }, 'This address is not protected by Cloudflare Access.'],
   [{ address: TEAM.address, kind: 'unreachable' }, 'design.example.com does not answer.'],

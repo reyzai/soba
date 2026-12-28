@@ -13,31 +13,21 @@ export interface NamedFunction {
 // A predicate names a relation or a state, as ECMAScript's `isPrototypeOf` and `hasOwn` do.
 export const PREDICATE_PREFIXES: readonly string[] = ['is', 'has', 'can'];
 
-// Member names that ECMAScript, the DOM, Service Workers, lodash or Cloudflare Turnstile fix, such as the iterator's `next`
-// and Turnstile's `ready(callback)`, so an implementer keeps them. A free function with one of these names names its object
-// instead.
+// Member names that ECMAScript, the DOM or Service Workers fix, such as the iterator's `next`, so an implementer keeps
+// them. A free function with one of these names names its object instead.
 const FIXED_MEMBER_NAMES: ReadonlySet<string> = new Set([
   'charAt',
   'charCodeAt',
   'codePointAt',
-  'countBy',
   'getPrototypeOf',
   'groupBy',
   'indexOf',
   'insertBefore',
-  'keyBy',
   'lastIndexOf',
-  'maxBy',
-  'minBy',
   'next',
-  'orderBy',
-  'ready',
   'scrollBy',
   'scrollTo',
   'setPrototypeOf',
-  'sortBy',
-  'sumBy',
-  'uniqBy',
   'valueOf',
   'waitUntil',
 ]);
@@ -110,7 +100,7 @@ export function visitFunctionNames(check: (named: NamedFunction) => void): Visit
   }
 
   function checkMethod(node: ESTree.MethodDefinition | ESTree.TSMethodSignature): void {
-    // An `override` method takes its name from the base class, as Testcontainers' `containerStarted`.
+    // An `override` method takes its name from the base class.
     const overrides = node.type === 'MethodDefinition' && node.override === true;
 
     if (node.kind === 'method' && !node.computed && !overrides) {

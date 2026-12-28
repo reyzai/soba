@@ -20,7 +20,7 @@ export function issuedTokens(): number {
   return 0;
 }
 
-export function findCandidate(): string {
+export function findPageIcon(): string {
   return '';
 }
 
@@ -72,10 +72,6 @@ export async function withClient(work: (client: string) => Promise<void>): Promi
 }
 
 export const indexOf = ['a', 'b'].indexOf('b');
-
-export function smoothstep(edge: number, value: number): number {
-  return Math.min(Math.max(value / edge, 0), 1);
-}
 
 interface Plugin {
   readonly name: string;

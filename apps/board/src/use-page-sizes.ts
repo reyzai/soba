@@ -4,10 +4,14 @@ import type { Dimensions } from '@xyflow/react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import type { Canvas, CanvasCard } from './canvas.ts';
-import type { PageHeights } from './page-height.ts';
+import type { MeasuredHeight, PageHeights } from './page-height.ts';
 import type { PageMessageEvent } from './page-messages.ts';
 
+import { useBoard } from './board-context.ts';
+import { useExternalStore } from './external-store.ts';
 import { measurePages, toHeightKey } from './page-height.ts';
+import { toPageId, toPictureKey } from './picture-key.ts';
+import { pictures } from './pictures.ts';
 
 const NO_HEIGHTS: PageHeights = new Map();
 
@@ -21,12 +25,38 @@ export interface PageSizes {
   readonly readPageSize: (card: CanvasCard) => Dimensions;
 }
 
+// A card with a right picture has no page that tells its height.
+function listPictureHeights(
+  cards: Canvas['cards'],
+  known: typeof pictures.state,
+  { board, build }: { readonly board: string | undefined; readonly build: number },
+): readonly (readonly [string, MeasuredHeight])[] {
+  return cards.flatMap((card) => {
+    const picture = card.view.viewport.isFullHeight ? known.get(toPageId(card, board)) : undefined;
+
+    return picture !== undefined &&
+      picture !== 'none' &&
+      picture.key === toPictureKey(card, picture.page, board === undefined ? build : null)
+      ? [[toHeightKey(card), { growthCount: 0, height: picture.page.height }] as const]
+      : [];
+  });
+}
+
 // The size of each page on the canvas: that of the screen, or at full height that of its content.
 export function usePageSizes({ build, cards }: Canvas, locale: string): PageSizes {
   // A new build or another language gives other content.
   const contentKey = `${build}|${locale}`;
   const [measured, setMeasured] = useState({ contentKey, heights: NO_HEIGHTS });
-  const heights = measured.contentKey === contentKey ? measured.heights : NO_HEIGHTS;
+  const { name: board } = useBoard();
+  const knownPictures = useExternalStore(pictures, (state) => state);
+
+  const pictureHeights = listPictureHeights(cards, knownPictures, { board, build });
+
+  function listHeights({ contentKey: measuredKey, heights: told }: typeof measured): PageHeights {
+    return new Map([...pictureHeights, ...(measuredKey === contentKey ? told : NO_HEIGHTS)]);
+  }
+
+  const heights = listHeights(measured);
 
   // The last report of each page, by the name of its card. A page tells its height once, also while a person
   // holds its edge or while the full height is off.
@@ -40,7 +70,7 @@ export function usePageSizes({ build, cards }: Canvas, locale: string): PageSize
     );
 
     setMeasured((before) => {
-      const known = before.contentKey === contentKey ? before.heights : NO_HEIGHTS;
+      const known = listHeights(before);
       const changed = measurePages(known, cards, told);
 
       return changed === known ? before : { contentKey, heights: changed };

@@ -76,25 +76,9 @@ const FIXED_FUNCTION_NAMES: ReadonlySet<string> = new Set([
   'children',
   // The shadcn/ui registry: every component imports `cn` from `lib/utils`.
   'cn',
-  // Pino's logger, Yoga's `YogaLogger` and KafkaJS's `Logger`.
-  'child',
-  'error',
-  'fatal',
-  'info',
-  // The GLSL built-in `smoothstep` of the Khronos GLSL specification: the Hermite step.
-  'smoothstep',
-  // OpenTelemetry's `NodeSDK`, `SpanExporter` and `MetricReader`.
-  'shutdown',
-  // Better Auth: `auth.handler`, a hook entry `{ matcher, handler }` and a plugin's `init(context)`.
-  'handler',
-  'matcher',
-  'init',
 ]);
 
 const FIRST_WORD = /^[a-z][\da-z]*/u;
-
-// GraphQL Code Generator's resolver map types, such as `QueryResolvers` and `UserResolvers`.
-const RESOLVERS_TYPE = /\b\w*Resolvers\b/u;
 
 // Vite's and Rollup's plugin types. A plugin factory takes its plugin's name, as `mdx()` does.
 const PLUGIN_TYPES: ReadonlySet<string> = new Set(['Plugin', 'PluginOption']);
@@ -202,21 +186,6 @@ export const requireVerbFirstFunctionNamesRule = defineRule({
       );
     }
 
-    // A resolver takes its SDL field name: a `const` or a resolver map member typed `…Resolvers`.
-    function isResolver({ key }: NamedFunction): boolean {
-      const declarator =
-        key.parent.type === 'VariableDeclarator' ? key.parent : key.parent.parent?.parent;
-
-      const annotation =
-        declarator?.type === 'VariableDeclarator' ? declarator.id.typeAnnotation : null;
-
-      return (
-        annotation !== null &&
-        annotation !== undefined &&
-        RESOLVERS_TYPE.test(context.sourceCode.getText(annotation))
-      );
-    }
-
     // A `with…` wrapper returns a function or calls the callback it takes.
     function isWrapper(value: FunctionValue | null): boolean {
       return value !== null && (returnsFunction(value) || callsParameter(value));
@@ -225,7 +194,7 @@ export const requireVerbFirstFunctionNamesRule = defineRule({
     return visitFunctionNames((named) => {
       const word = FIRST_WORD.exec(named.name)?.[0];
 
-      if (word === undefined || isExempt(word, named) || isResolver(named)) {
+      if (word === undefined || isExempt(word, named)) {
         return;
       }
 
@@ -247,7 +216,7 @@ export const requireVerbFirstFunctionNamesRule = defineRule({
     },
     messages: {
       missingVerb:
-        'Start `{{name}}` with a verb that says what it does, such as `findCandidate` or `parseLocale`.',
+        'Start `{{name}}` with a verb that says what it does, such as `findPageIcon` or `parseConfig`.',
       withoutWrapper:
         'Start `{{name}}` with a verb. A `with…` name is for a wrapper that returns a function or calls the callback it takes.',
     },

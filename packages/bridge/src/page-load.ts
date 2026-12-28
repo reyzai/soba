@@ -5,6 +5,8 @@ export const PAGE_OPENED = 'page-opened';
 
 // The message after the load of a story and its presses.
 export const LOAD_END = z.object({
+  // A Storybook that was built before the pictures answers no `take-picture`.
+  canTakePicture: z.boolean().default(false),
   // The error of the story. A story that shows its state has none.
   error: z.string().nullable(),
   // The page marked its messages during the presses, and a press can fail because of a mark.

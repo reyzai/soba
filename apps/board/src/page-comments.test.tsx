@@ -230,5 +230,7 @@ it('opens the thread of a new comment once the server has it', async () => {
   await pressPage('Full');
   await sendComment(drafts);
 
-  await waitForFocus(await screen.findByRole('textbox', { name: 'Reply' }));
+  await waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Reply' }));
+  });
 });

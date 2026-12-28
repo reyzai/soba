@@ -4,6 +4,8 @@ import { useRef } from 'react';
 
 import type { TextEdit } from '#server/text-edit.ts';
 
+import { useBoard } from './board-context.ts';
+import { findCodeStatus, useAwaitedShare } from './code-status.ts';
 import { config } from './config.ts';
 import { isInPullRequest } from './describe-edit.ts';
 import { TextListItem } from './text-list-item.tsx';
@@ -15,13 +17,34 @@ interface TextListProps {
 // Each new text of the board, and what happens to it next.
 export function TextList({ edits }: TextListProps): JSX.Element {
   const list = useRef<HTMLDivElement>(null);
-  const newEdits = edits.filter(({ publication }) => publication === null);
+  const { owner } = useBoard();
+  const awaitedShare = useAwaitedShare();
+
+  // Only the board of a person has a share that writes texts.
+  function isInCode(edit: TextEdit): boolean {
+    return owner !== null && findCodeStatus(edit) === 'in-code';
+  }
+
+  const newEdits = edits.filter((edit) => edit.publication === null && !isInCode(edit));
+
   const pullRequestEdits = edits.filter((edit) => isInPullRequest(edit));
 
   const waitingEdits = edits.filter((edit) => edit.publication !== null && !isInPullRequest(edit));
 
   const groups = [
-    { edits: newEdits, note: 'Everybody on this board sees them.', title: 'New' },
+    {
+      edits: newEdits,
+      note:
+        awaitedShare === null
+          ? 'Everybody on this board sees them.'
+          : `They wait for ${awaitedShare}.`,
+      title: 'New',
+    },
+    {
+      edits: edits.filter((edit) => isInCode(edit)),
+      note: 'They go off this list with the next version.',
+      title: 'In the code',
+    },
     {
       edits: waitingEdits,
       note: `They wait for “${config.commands.texts}”.`,

@@ -7,6 +7,7 @@ import type {
   NewText,
   PullRequestReport,
   Refusal,
+  ShareReport,
   TextDraft,
   TextEdit,
   TextPlace,
@@ -25,6 +26,7 @@ export type TextEditOutcome = TextEditFailure | { readonly edits: readonly TextE
 
 interface EditRow extends Record<string, SqlStorageValue> {
   readonly catalog: string;
+  readonly code_text: string | null;
   readonly conflict: string | null;
   readonly file: string;
   readonly id: number;
@@ -134,10 +136,27 @@ export class TextEditStore {
     return { edits: this.listEdits() };
   }
 
-  public dropEdit(id: number): TextEditOutcome {
-    const { rowsWritten } = this.#sql.exec('DELETE FROM text_edits WHERE id = ?', id);
+  public dropEdit(id: number, person: Editor): TextEditOutcome {
+    const edit = this.listEdits().find((other) => other.id === id);
 
-    return rowsWritten === 0 ? { error: 'UNKNOWN_EDIT' } : { edits: this.listEdits() };
+    if (edit === undefined) {
+      return { error: 'UNKNOWN_EDIT' };
+    }
+
+    // The original text goes back into the code, so it is the new text now. Nothing more goes back after that.
+    if (this.#isInCode(edit) && edit.from !== edit.to) {
+      this.#sql.exec(
+        'UPDATE text_edits SET new_text = ?, people = ?, saved_at = ? WHERE id = ?',
+        edit.from,
+        JSON.stringify(this.#joinPeople(edit.people, [person])),
+        new Date().toISOString(),
+        id,
+      );
+    } else {
+      this.#deleteEdit(id);
+    }
+
+    return { edits: this.listEdits() };
   }
 
   public takeReport({ texts, url }: PullRequestReport): TextEditOutcome {
@@ -161,9 +180,30 @@ export class TextEditStore {
     return { edits: this.listEdits() };
   }
 
+  public takeShareReport({ texts }: ShareReport): TextEditOutcome {
+    for (const { refusal, text, ...place } of texts) {
+      const { saved } = this.#findEdits(place);
+
+      if (saved !== undefined && refusal !== null) {
+        this.#setRefusal(saved, text, refusal);
+      } else if (saved?.from === saved?.to && saved?.to === text) {
+        // The original text is back in the code, so nothing of this place waits any more.
+        this.#deleteEdit(saved.id);
+      } else if (saved !== undefined) {
+        this.#sql.exec(
+          'UPDATE text_edits SET code_text = ?, refusal = NULL WHERE id = ?',
+          text,
+          saved.id,
+        );
+      }
+    }
+
+    return { edits: this.listEdits() };
+  }
+
   /*
    * Compares each edit with the message files of a new version. An edit ends when the code has its text. When
-   * the code has a text that nobody published here, the edit stays beside it until a person decides.
+   * the code has a text that came from nobody here, the edit stays beside it until a person decides.
    */
   public settleEdits(catalogs: Catalogs): TextEditOutcome {
     this.#sql.exec('UPDATE text_edits SET refusal = NULL');
@@ -173,12 +213,13 @@ export class TextEditStore {
     );
 
     for (const edits of places.values()) {
-      const publishedTexts = edits.flatMap(({ publication, to }) =>
-        publication === null ? [] : [to, publication.pullRequest?.text ?? to],
-      );
+      const sentTexts = edits.flatMap(({ codeText, publication, to }) => [
+        ...(codeText === null ? [] : [codeText]),
+        ...(publication === null ? [] : [to, publication.pullRequest?.text ?? to]),
+      ]);
 
       for (const edit of edits) {
-        this.#settleEdit(edit, catalogs[edit.catalog], publishedTexts);
+        this.#settleEdit(edit, catalogs[edit.catalog], sentTexts);
       }
     }
 
@@ -197,21 +238,26 @@ export class TextEditStore {
     const { published, saved } = this.#findEdits({ ...message, locale, path });
     const latest = saved ?? published;
 
-    if (latest?.conflict === null && text === latest.to) {
+    if (latest?.conflict === null && latest.codeRefusal === null && text === latest.to) {
       return;
     }
 
+    const codeText = saved !== undefined && this.#isInCode(saved) ? saved.codeText : null;
+
     this.#deleteEdit(saved?.id);
 
-    // The board shows this text already without an edit.
-    if (text === (published?.conflict === null ? published.to : original.text)) {
+    // The board shows this text already without an edit. The code of a running share can have an earlier one.
+    if (
+      text === (published?.conflict === null ? published.to : original.text) &&
+      codeText === null
+    ) {
       return;
     }
 
     this.#sql.exec(
       `INSERT INTO text_edits
-       (catalog, key, locale, path, file, old_text, new_text, placeholders, people, saved_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (catalog, key, locale, path, file, old_text, new_text, code_text, placeholders, people, saved_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       message.catalog,
       message.key,
       locale,
@@ -219,17 +265,14 @@ export class TextEditStore {
       file,
       original.text,
       text,
+      codeText,
       JSON.stringify(original.placeholders),
       JSON.stringify(this.#joinPeople(saved?.people ?? [], [person])),
       new Date().toISOString(),
     );
   }
 
-  #settleEdit(
-    edit: TextEdit,
-    catalog: Catalog | undefined,
-    publishedTexts: readonly string[],
-  ): void {
+  #settleEdit(edit: TextEdit, catalog: Catalog | undefined, sentTexts: readonly string[]): void {
     const original = this.#findText(catalog, edit);
 
     if (catalog === undefined || original === undefined) {
@@ -239,13 +282,14 @@ export class TextEditStore {
     } else if (original.text === edit.to) {
       this.#deleteEdit(edit.id);
     } else if (
-      publishedTexts.includes(original.text) &&
+      sentTexts.includes(original.text) &&
       hasSamePlaceholders(edit.to, original, catalog.reserved)
     ) {
       // The code took an earlier text of this place, and this edit now replaces that one.
       this.#sql.exec(
         `UPDATE text_edits
-         SET old_text = ?, placeholders = ?, pull_request = NULL, conflict = NULL WHERE id = ?`,
+         SET old_text = ?, placeholders = ?, code_text = NULL, pull_request = NULL, conflict = NULL
+         WHERE id = ?`,
         original.text,
         JSON.stringify(original.placeholders),
         edit.id,
@@ -281,6 +325,11 @@ export class TextEditStore {
     };
   }
 
+  // Whether the message file has a text of this place that the running share wrote. After a conflict it has not.
+  #isInCode({ codeRefusal, codeText, conflict }: TextEdit): boolean {
+    return codeText !== null && codeRefusal === null && conflict === null;
+  }
+
   #countEdits(): number {
     return this.#sql.exec<{ count: number }>('SELECT count(*) AS count FROM text_edits').one()
       .count;
@@ -292,7 +341,7 @@ export class TextEditStore {
     return [...people.filter(({ id }) => !ids.has(id)), ...later];
   }
 
-  // Somebody can publish a later text during the run, and the refusal says nothing about that one.
+  // Somebody can write a later text during the run, and the refusal says nothing about that one.
   #setRefusal({ id, to }: TextEdit, text: string, refusal: Refusal): void {
     if (to === text) {
       this.#sql.exec('UPDATE text_edits SET refusal = ? WHERE id = ?', refusal, id);
@@ -316,6 +365,8 @@ export class TextEditStore {
   #toEdit(row: EditRow): TextEdit {
     const { catalog, file, id, key, locale } = row;
 
+    const refusal = TEXT_EDIT.shape.codeRefusal.parse(row.refusal);
+
     const publication =
       row.published_at === null || row.published_by === null
         ? null
@@ -325,11 +376,13 @@ export class TextEditStore {
             pullRequest: TEXT_PUBLICATION.shape.pullRequest.parse(
               JSON.parse(row.pull_request ?? 'null'),
             ),
-            refusal: TEXT_PUBLICATION.shape.refusal.parse(row.refusal),
+            refusal,
           };
 
     return {
       catalog,
+      codeRefusal: publication === null ? refusal : null,
+      codeText: row.code_text,
       conflict: TEXT_EDIT.shape.conflict.parse(JSON.parse(row.conflict ?? 'null')),
       file,
       from: row.old_text,

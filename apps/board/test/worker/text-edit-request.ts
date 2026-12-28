@@ -78,8 +78,13 @@ function toTextsFile({ count, invite }: Texts): string {
   });
 }
 
-export async function uploadTexts(board: string, texts: Texts = TEXTS): Promise<string> {
-  return uploadVersion(CI, board, {
+// CI publishes to the board of a branch, and a person to their live board.
+export async function uploadTexts(
+  board: string,
+  texts: Texts = TEXTS,
+  claims: JWTPayload = CI,
+): Promise<string> {
+  return uploadVersion(claims, board, {
     'web/iframe.html': board,
     'web/texts.json': toTextsFile(texts),
   });

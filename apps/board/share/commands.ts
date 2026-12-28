@@ -114,7 +114,17 @@ export const COMMANDS = {
     summary: 'Makes the server of the team in your Cloudflare account',
   },
   share: {
-    options: { server: SERVER },
+    notes: [
+      'While it runs, each text that somebody saves on your board goes into your message files. It prints the text and its author, and commits nothing.',
+    ],
+    options: {
+      'no-texts': {
+        default: false,
+        description: 'Leaves your message files as they are. The texts then wait on the board.',
+        type: 'boolean',
+      },
+      server: SERVER,
+    },
     summary: 'Publishes your git branch to the server of the team, and again after each change',
   },
   start: {

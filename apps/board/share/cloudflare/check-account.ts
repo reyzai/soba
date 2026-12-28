@@ -4,7 +4,6 @@ import { refuseOpenApplications } from './access-application.ts';
 import { refusePublicBucket } from './bucket.ts';
 import { checkDefaultProject } from './default-project.ts';
 import { refuseWorkerRoutes } from './worker-routes.ts';
-import { refuseMissingSubdomain } from './workers-dev.ts';
 
 interface AccountTarget {
   readonly bucket: string;
@@ -18,7 +17,6 @@ export async function checkAccount(
   context: ServerContext,
   { bucket, project, worker }: AccountTarget,
 ): Promise<void> {
-  await refuseMissingSubdomain(context);
   await refuseWorkerRoutes(context, worker);
   await refuseOpenApplications(context);
   await refusePublicBucket(context, bucket);

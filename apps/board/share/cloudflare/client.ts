@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 
+import { BaseAccounts } from 'cloudflare/resources/accounts/accounts';
 import { BaseRecords } from 'cloudflare/resources/dns/records';
 import { BaseBuckets } from 'cloudflare/resources/r2/buckets/buckets';
 import { BaseCustom } from 'cloudflare/resources/r2/buckets/domains/custom';
@@ -21,6 +22,7 @@ import { createClient } from 'cloudflare/tree-shakable';
 
 // The parts that Soba uses, because the whole client is large.
 const RESOURCES = [
+  BaseAccounts,
   BaseApplications,
   BaseBuckets,
   BaseCustom,
@@ -43,6 +45,9 @@ const RESOURCES = [
 export type CloudflareClient = ReturnType<typeof createClient<typeof RESOURCES>>;
 
 const NO_CONTENT = 204;
+
+// `fetch` quotes a header that it refuses, and this one is a secret.
+const TOKEN = /^[!-~]+$/u;
 
 /*
  * Cloudflare answers `null` for a field without a value, also where its schema names no `null`. Without these fields,
@@ -68,6 +73,12 @@ async function fetchWithoutNulls(input: RequestInfo | URL, init?: RequestInit): 
  * account signs in, and a log shows both.
  */
 export function createCloudflareClient(apiToken: string): CloudflareClient {
+  if (!TOKEN.test(apiToken)) {
+    throw new Error(
+      'This is no API token of Cloudflare. A token is one word, without a space or a line break.',
+    );
+  }
+
   return createClient({
     apiEmail: null,
     apiKey: null,

@@ -141,6 +141,13 @@ interface Problem {
 
 type WriteHook = (write: string, count: number) => Promise<void> | undefined;
 
+interface AccountOptions {
+  readonly name?: string;
+  readonly token?: string;
+  // The one domain of the account. An empty account has none.
+  readonly zoneName?: string | undefined;
+}
+
 // Both answers are those of an account that never opened the page of the Workers.
 const NO_SUBDOMAIN: Problem = {
   code: 10_007,
@@ -230,8 +237,9 @@ export class CloudflareAccount {
   // The rule groups, which a policy names by their ID.
   public readonly groups: Fields[] = [];
   public hasR2 = true;
-  public hasWorkersSubdomain = true;
   public hasZeroTrust = true;
+  // Whether a token with these rights gets the name of its account from the list of accounts.
+  public isListed = true;
   // The applications of somebody else, as Cloudflare answers them.
   public readonly foreignApplications: Fields[] = [];
   public readonly loginMethods: string[] = ['cloudflare'];
@@ -252,17 +260,26 @@ export class CloudflareAccount {
   public readonly scripts = new Map<string, Script>();
   public serviceTokens: ServiceToken[] = [];
   public readonly teamDomain = 'acme.cloudflareaccess.com';
+  public readonly token: string;
+  // An account that never opened the page of the Workers has none.
+  public workersSubdomain: string | undefined = 'acme';
   // Each request that changed something, in order.
   public readonly writes: string[] = [];
   public zoneStatus = 'active';
 
   readonly #api = new Hono().basePath(API);
+  readonly #name: string;
+  readonly #zoneName: string | undefined;
   #isLost = false;
   #hookRun: Promise<void> | undefined;
   #onWrite: WriteHook | undefined;
   #refusals = 0;
 
-  public constructor() {
+  public constructor({ name = 'Acme', token = API_TOKEN, ...zone }: AccountOptions = {}) {
+    this.#name = name;
+    this.#zoneName = 'zoneName' in zone ? zone.zoneName : 'example.com';
+    this.token = token;
+    this.#serveAccounts();
     this.#serveZones();
     this.#serveLogins();
     this.#servePolicies();
@@ -343,7 +360,7 @@ export class CloudflareAccount {
     }
 
     // The files of a Worker go up with the token that their session gave.
-    if (authorization !== `Bearer ${API_TOKEN}` && authorization !== `Bearer ${JWT}`) {
+    if (authorization !== `Bearer ${this.token}` && authorization !== `Bearer ${JWT}`) {
       return { code: 9109, message: 'Invalid access token', status: FORBIDDEN };
     }
 
@@ -423,29 +440,38 @@ export class CloudflareAccount {
     this.#hookRun = this.#onWrite?.(write, this.writes.length);
   }
 
+  #serveAccounts(): void {
+    this.#api.get('/accounts', (context) =>
+      createPage(
+        context,
+        this.isListed ? [{ id: ACCOUNT_ID, name: this.#name, type: 'standard' }] : [],
+      ),
+    );
+  }
+
   #serveZones(): void {
     const zone = {
-      account: { id: ACCOUNT_ID, name: 'Acme' },
+      account: { id: ACCOUNT_ID, name: this.#name },
       activated_on: NOW,
       created_on: NOW,
       development_mode: 0,
       id: ZONE_ID,
       meta: {},
       modified_on: NOW,
-      name: 'example.com',
+      name: this.#zoneName ?? '',
       name_servers: ['ada.ns.cloudflare.com', 'bob.ns.cloudflare.com'],
       original_dnshost: null,
       original_name_servers: null,
       original_registrar: null,
-      owner: { id: ACCOUNT_ID, name: 'Acme', type: 'organization' },
+      owner: { id: ACCOUNT_ID, name: this.#name, type: 'organization' },
       plan: {},
     };
 
     this.#api.get('/zones', (context) => {
-      const name = context.req.query('name');
-      const zones = name === zone.name ? [{ ...zone, status: this.zoneStatus }] : [];
+      const name = context.req.query('name') ?? this.#zoneName;
+      const isKnown = this.#zoneName !== undefined && name === this.#zoneName;
 
-      return createPage(context, zones);
+      return createPage(context, isKnown ? [{ ...zone, status: this.zoneStatus }] : []);
     });
 
     this.#api.get('/zones/:zone/dns_records', (context) => {
@@ -843,7 +869,7 @@ export class CloudflareAccount {
         this.faults.push(`The settings of the Worker: ${fault}`);
       }
 
-      if (!this.hasWorkersSubdomain) {
+      if (this.workersSubdomain === undefined) {
         return createFailure(SUBDOMAIN_REQUIRED);
       }
 
@@ -876,8 +902,19 @@ export class CloudflareAccount {
     const address = '/accounts/:account/workers/scripts/:name/subdomain';
 
     this.#api.get('/accounts/:account/workers/subdomain', () =>
-      this.hasWorkersSubdomain ? createAnswer({ subdomain: 'acme' }) : createFailure(NO_SUBDOMAIN),
+      this.workersSubdomain === undefined
+        ? createFailure(NO_SUBDOMAIN)
+        : createAnswer({ subdomain: this.workersSubdomain }),
     );
+
+    this.#api.put('/accounts/:account/workers/subdomain', async (context) => {
+      const { subdomain } = z.object({ subdomain: z.string() }).parse(await readFields(context));
+
+      this.workersSubdomain = subdomain;
+      this.#addWrite(context);
+
+      return createAnswer({ subdomain });
+    });
 
     this.#api.get(address, (context) => {
       const { hasOwnAddress = false, hasPreviews = false } =

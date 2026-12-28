@@ -3,6 +3,10 @@ import { z } from 'zod';
 
 import { UnavailableError } from '#share/unavailable-error.ts';
 
+import type { AskHost } from './ask-host.ts';
+
+import { askHost } from './ask-host.ts';
+
 // One label, so the keys come from Cloudflare and from no other website.
 const TEAM_DOMAIN = /^[\da-z-]+\.cloudflareaccess\.com$/iu;
 
@@ -12,9 +16,6 @@ const CLAIMS = z.object({
   hostname: z.string(),
   type: z.literal('match'),
 });
-
-// A host without an answer would hold the command longer than its time limit.
-const ANSWER_TIME_MS = 10_000;
 
 const FOUND = 302;
 const SEE_OTHER = 303;
@@ -29,23 +30,14 @@ export interface HostAccess {
   readonly teamDomain: string;
 }
 
-// Asks as `cloudflared` does. Access answers this question itself, before a sign-in.
-async function fetchMetadata(host: string): Promise<Response> {
-  try {
-    return await fetch(`https://${host}/`, {
-      headers: { 'cf-access-metadata-request': 'true' },
-      method: 'HEAD',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(ANSWER_TIME_MS),
-    });
-  } catch (error) {
-    throw new UnavailableError(`https://${host} gives no answer.`, { cause: error });
-  }
-}
-
 // Access signs its answer with a key of the team, so no host can say that it is another one.
-export async function readHostAccess(host: string): Promise<HostAccess> {
-  const { headers, status } = await fetchMetadata(host);
+export async function readHostAccess(host: string, ask: AskHost = askHost): Promise<HostAccess> {
+  // Asks as `cloudflared` does. Access answers this question itself, before a sign-in.
+  const { headers, status } = await ask(host, {
+    headers: { 'cf-access-metadata-request': 'true' },
+    method: 'HEAD',
+  });
+
   const token = headers.get('cf-access-metadata');
 
   if (token === null) {
@@ -76,12 +68,12 @@ export async function readHostAccess(host: string): Promise<HostAccess> {
 }
 
 // A person without a sign-in gets the login page of the team, and nothing of the board.
-export async function isSentToLogin(host: string, teamDomain: string): Promise<boolean> {
-  const { headers, status } = await fetch(`https://${host}/`, {
-    redirect: 'manual',
-    signal: AbortSignal.timeout(ANSWER_TIME_MS),
-  });
-
+export async function isSentToLogin(
+  host: string,
+  teamDomain: string,
+  ask: AskHost,
+): Promise<boolean> {
+  const { headers, status } = await ask(host, { method: 'GET' });
   const location = headers.get('location');
 
   return (

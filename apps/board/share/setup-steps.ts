@@ -19,6 +19,7 @@ import { findLoginMethodStep } from './cloudflare/login-method.ts';
 import { addServerAddress, findServerConfigStep } from './cloudflare/server-config.ts';
 import { listServiceTokenSteps } from './cloudflare/service-token.ts';
 import { findWorkerStep } from './cloudflare/worker.ts';
+import { findSubdomainStep } from './cloudflare/workers-dev.ts';
 
 interface SetupTarget {
   readonly config: Config;
@@ -70,6 +71,7 @@ export async function listSetupSteps(
     findPeoplePolicyStep(context, people),
     findApplicationStep(context),
     findBucketStep(context),
+    findSubdomainStep(context),
     findWorkerStep(context, target),
     findHostsStep(context, name),
     listServiceTokenSteps(context, delivery),

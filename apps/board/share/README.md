@@ -53,7 +53,7 @@ a person drops the one of the board.
 
 ## The server of a team
 
-`soba setup` makes these objects, in this order. Each one has the hostname in its name. `cloudflare/` holds one file for
+`soba setup` makes these objects, in this order. Each one that only the server uses has the hostname in its name. `cloudflare/` holds one file for
 each kind.
 
 | # | Object | What a stranger reaches when the command stops here |
@@ -62,24 +62,31 @@ each kind.
 | 2 | The Access policy with the people | Nothing |
 | 3 | The Access application for both hostnames | Nothing. The hostnames do not exist |
 | 4 | The R2 bucket, with no public address | Nothing |
-| 5 | The Worker, with no address | Nothing |
-| 6 | The hostnames, `pages.` first | The login page. The application is there before them |
-| 7 | The service token for CI, and its policy | The login page |
-| 8 | `server` in `soba.config.json` | The login page |
+| 5 | The `workers.dev` subdomain of the account, when it has none | Nothing |
+| 6 | The Worker, with no address | Nothing |
+| 7 | The hostnames, `pages.` first | The login page. The application is there before them |
+| 8 | The service token for CI, and its policy | The login page |
+| 9 | `server` in `soba.config.json` | The login page |
 
 - The command first looks each object up, and the plan holds only what is missing. So there is no file with the state of
   an earlier run. Each step looks again before it writes.
 - An object with the same name that does not fit stops the command before the first change. It deletes nothing.
-- Before the plan, the command asks for what an account can miss: a Zero Trust organization, R2 and a `workers.dev`
-  subdomain. It also reads the DNS records and the Worker routes of the zone. Cloudflare asks a route before the Worker that
-  has the hostname, so a route such as `*.example.com/*` would send each request to another Worker.
+- `cloudflare/prerequisites.ts` looks at what an account can miss: the active zone, the Zero Trust organization, R2 and
+  the `workers.dev` subdomain. It looks at each one alone, so the list always has all of them. With a person at the
+  terminal, `soba setup` prints the list and looks again after Enter. Without one, and in `soba deploy`, the list is the error.
+- A person turns on Zero Trust and R2, because Cloudflare asks for a plan or a payment method there. The API has a call that
+  makes a Zero Trust organization, but its docs do not say that it works before that.
+- The name of the account comes from the list of accounts, or from another zone that the token sees. Cloudflare documents no
+  right for that list, so it can be empty. Then the command says that it does not know the account.
+- Before the plan, the command also reads the DNS records and the Worker routes of the zone. Cloudflare asks a route
+  before the Worker that has the hostname, so a route such as `*.example.com/*` would send each request to another Worker.
 - The login method is for the whole account. An application that names no login methods takes each one. So the command stops
   when the new one would open such an application of somebody else.
 - `cloudflare/access-rules.ts` says which rule of a policy lets a stranger in. Each rule is open that is not in its list of
   closed kinds, so a new kind of Cloudflare stops the command. It reads the rule groups, but not an IP list or an email list.
-- `cloudflare/check-account.ts` is the one list of what stops `soba setup` and `soba deploy` alike: no `workers.dev`
-  subdomain, a route of another Worker, an application for one of the hostnames that lets strangers in, a public bucket, and
-  the settings of another project. The routes and the applications get a second look right before a hostname exists.
+- `cloudflare/check-account.ts` is the one list of what stops `soba setup` and `soba deploy` alike: a route of another
+  Worker, an application for one of the hostnames that lets strangers in, a public bucket, and the settings of another
+  project. The routes and the applications get a second look right before a hostname exists.
 - Both commands turn `workers.dev` and the preview addresses of the Worker off, also when there is nothing to deploy.
 - `cloudflare/client.ts` leaves out each `null` of an answer. So an update sends no field back that has no value.
 - A program that a command starts comes from the computer, and never from `node_modules/.bin`. It gets no variable that
@@ -99,7 +106,11 @@ each kind.
   files, because npm would start a program there that another person of the computer made.
 - At the end, the command asks both hostnames as a stranger. Access must answer for the right application, and send the
   request to the login page of the team.
-- `soba deploy` is the look-up of the server and the steps 5 and 6. It takes the Worker that has the hostname, by any name.
+- The DNS of a computer can have an old address, for up to a day after a change of nameservers. So when that check fails,
+  `cloudflare/ask-host.ts` asks `cloudflare-dns.com` for the address and sends the same requests there. The certificate must
+  still be for the hostname. When this check passes and nothing answers this computer, the server is ready, and the command
+  says that only this computer is late. Another answer at this computer never passes.
+- `soba deploy` is the look-up of the server and the steps 6 and 7. It takes the Worker that has the hostname, by any name.
 - The settings of the server are those of its default project. Both commands read the object `default-project` in the bucket,
   and stop when `soba.config.json` names another project.
 - A secret of GitHub is of this command when it is not older than the service token. Another one needs the `y` of a person,

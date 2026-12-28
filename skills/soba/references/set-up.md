@@ -60,9 +60,9 @@ It costs a decision and an account, so the person runs it. Do not run `npx @reyz
 for the API token in the chat. Do this:
 
 1. Ask for the hostname, such as `design.example.com`, and for the email domain of the team.
-2. Say what the person does by hand first: a Cloudflare account with a payment method, the domain as an active zone in it,
-   a Zero Trust organization, R2 turned on, and "Workers & Pages" opened once. Only a Super Administrator of the account, or a
-   member with the role API Token Provisioning, can make the API token.
+2. Say what the person needs: a Cloudflare account, a payment method for it, and the sign-in at the company where the domain
+   was bought. Only a Super Administrator of the account, or a member with the role API Token Provisioning, can make the API
+   token. The command lists everything else that is missing, with the links, and waits for the person.
 3. Give the command:
    `npx @reyzai/soba setup --server https://<host> --allow <email domain>`. It shows its plan and asks before it changes anything.
 4. When the person says that it is ready, check that `soba.config.json` has `server`, and say to commit it.

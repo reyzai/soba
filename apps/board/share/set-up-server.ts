@@ -10,12 +10,14 @@ import { findPeoplePolicy } from './cloudflare/access-policies.ts';
 import { readAllowedPeople, refusePublicDomain } from './cloudflare/allowed-people.ts';
 import { checkServer } from './cloudflare/check-server.ts';
 import { createCloudflareClient } from './cloudflare/client.ts';
+import { findTeamServer } from './cloudflare/prerequisites.ts';
 import { readApiToken } from './cloudflare/read-api-token.ts';
-import { SETUP_RIGHTS } from './cloudflare/rights.ts';
-import { findTeamServer, readHost } from './cloudflare/team-server.ts';
+import { SETUP_RIGHTS, toTokenLink } from './cloudflare/rights.ts';
+import { readHost } from './cloudflare/team-server.ts';
 import { retryUnavailable } from './retry-unavailable.ts';
+import { printFailure } from './run-command.ts';
 import { listSetupSteps } from './setup-steps.ts';
-import { askPerson, hasPerson } from './terminal.ts';
+import { askPerson, askSecret, hasPerson } from './terminal.ts';
 
 interface SetupOptions {
   readonly address: string;
@@ -30,6 +32,40 @@ interface SetupOptions {
   readonly printsSecret: boolean;
   // How long the command waits for the certificates of new hosts.
   readonly timeLimitMs: number;
+}
+
+const TOKEN_LINK = toTokenLink('Soba setup', SETUP_RIGHTS);
+
+/*
+ * Looks at the account until it has every part, or until the person stops the command. So the person makes one token,
+ * and starts the command once.
+ */
+async function connectToAccount(
+  token: string,
+  options: Pick<SetupOptions, 'address' | 'firstRetryMs'>,
+): Promise<ServerContext> {
+  try {
+    const client = createCloudflareClient(token);
+
+    const server = await retryUnavailable(
+      async () => findTeamServer(client, options.address, TOKEN_LINK),
+      options.firstRetryMs,
+    );
+
+    return { client, server };
+  } catch (error) {
+    if (!hasPerson() || !(error instanceof Error)) {
+      throw error;
+    }
+
+    printFailure(error);
+  }
+
+  const nextToken = await askSecret(
+    '\nPress Enter when it is done, and Soba looks again. Or paste another token, which does not show here. Ctrl+C ends the command: ',
+  );
+
+  return connectToAccount(nextToken || token, options);
 }
 
 async function findPeople(
@@ -107,9 +143,8 @@ export async function setUpServer(options: SetupOptions): Promise<void> {
     readAllowedPeople(allow);
   }
 
-  const client = createCloudflareClient(await readApiToken('Soba setup', SETUP_RIGHTS));
-  const server = await retryUnavailable(async () => findTeamServer(client, address), firstRetryMs);
-  const context = { client, server };
+  const context = await connectToAccount(await readApiToken(TOKEN_LINK), options);
+  const { server } = context;
   const people = await retryUnavailable(async () => findPeople(context, allow), firstRetryMs);
 
   const delivery = {
@@ -142,8 +177,7 @@ export async function setUpServer(options: SetupOptions): Promise<void> {
 
   process.stderr.write(
     [
-      `\nThe server is ready: ${server.address}`,
-      'Send this address to your team. Each person whom the policy names can sign in there.',
+      '\nSend this address to your team. Each person whom the policy names can sign in there.',
       `To share your git branch, run: ${config.commands.publish}`,
       'The API token did its work. You can delete it at Cloudflare.\n',
     ].join('\n'),

@@ -52,6 +52,9 @@ const GH = [
   'esac',
 ].join('\n');
 
+// A part of a question, the answer, and what the person does in the browser before the answer.
+type Dialog = readonly (readonly [question: string, answer: string, act?: () => void])[];
+
 interface RunOptions {
   // Gets the function that ends the command and each program that it started, with no time to clean up.
   readonly onStart?: (kill: () => void) => void;
@@ -171,11 +174,11 @@ export class TeamProject {
     await this.#workspace.writeProgram('bin/gh', 'exit 1');
   }
 
-  // Runs the command as a person does, with a terminal. It writes each answer after its question, and ends the
-  // input after the last words.
+  // Runs the command as a person does, with a terminal. It answers each question in turn, and ends the input after
+  // the last words.
   public async runInTerminal(
     args: readonly string[],
-    answers: ReadonlyMap<string, string>,
+    dialog: Dialog,
     lastWords: string,
   ): Promise<string> {
     const command = [process.execPath, this.#command, ...args].map((word) => `'${word}'`).join(' ');
@@ -192,17 +195,21 @@ export class TeamProject {
       stdio: ['pipe', 'pipe', 'inherit'],
     });
 
-    const waiting = new Map(answers);
+    const waiting = [...dialog];
     let output = '';
+    // Where the output after the last answer starts.
+    let position = 0;
 
     for await (const chunk of child.stdout.setEncoding('utf-8')) {
       output += String(chunk);
 
-      for (const [question, answer] of waiting) {
-        if (output.includes(question)) {
-          waiting.delete(question);
-          child.stdin.write(`${answer}\r`);
-        }
+      const [question = '', answer = '', act] = waiting[0] ?? [];
+
+      if (waiting.length > 0 && output.includes(question, position)) {
+        waiting.shift();
+        position = output.length;
+        act?.();
+        child.stdin.write(`${answer}\r`);
       }
 
       if (output.includes(lastWords)) {

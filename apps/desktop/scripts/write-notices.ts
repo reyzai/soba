@@ -5,10 +5,20 @@ import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import { readCrateNotices } from './read-crate-notices.ts';
+import { readOutput } from './read-output.ts';
+import { readRustNotices } from './read-rust-notices.ts';
 
 const PACKAGE = fileURLToPath(new URL('../', import.meta.url));
 const REPOSITORY = fileURLToPath(new URL('../../../', import.meta.url));
 const BINARIES = `${PACKAGE}src-tauri/binaries/`;
+
+// The toolchain that compiles the app.
+const [sysroot, rustc] = await Promise.all([
+  readOutput('rustc', ['--print', 'sysroot']),
+  readOutput('rustc', ['--version']),
+]);
+
+const [, rustVersion = ''] = rustc.split(' ');
 
 const notices = await Promise.all([
   readBundleNotices(`${PACKAGE}src-tauri/gen/window-metafile.json`, {
@@ -16,6 +26,7 @@ const notices = await Promise.all([
     repository: REPOSITORY,
   }),
   readCrateNotices(),
+  readRustNotices(sysroot, rustVersion),
   readNotices(`${BINARIES}cloudflared-notices.json`),
 ]);
 

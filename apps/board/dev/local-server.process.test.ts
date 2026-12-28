@@ -1,11 +1,10 @@
 import { CONFIG_FILE, parseConfig } from '@soba/config';
-import { once } from 'node:events';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Agent, fetch, WebSocket } from 'undici';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, onTestFinished, test } from 'vitest';
 
 import type { ServerMessage } from '#server/board-messages.ts';
 
@@ -30,16 +29,6 @@ const loopback = new Agent({
   },
 });
 
-async function findFreePort(): Promise<number> {
-  const server = createServer();
-  const freePort = await listenOnFreePort(server);
-
-  server.close();
-  await once(server, 'close');
-
-  return freePort;
-}
-
 // The client of the tests, with settings that give the server no name.
 async function makeClient(): Promise<string> {
   const folder = await mkdtemp(path.join(tmpdir(), 'soba-client-'));
@@ -59,14 +48,14 @@ async function makeClient(): Promise<string> {
 
 let client: string;
 let localServer: LocalServer;
-let port: number;
+let port: string;
 let store: string;
 
 beforeAll(async () => {
-  port = await findFreePort();
   store = await mkdtemp(path.join(tmpdir(), 'soba-'));
   client = await makeClient();
-  localServer = await startLocalServer({ client, port, store });
+  localServer = await startLocalServer({ client, port: 0, store });
+  ({ port } = new URL(localServer.address));
 }, START_TIMEOUT_MS);
 
 afterAll(async () => {
@@ -158,4 +147,17 @@ test('names the server by its host when the team gave it no name', async () => {
   });
 
   expect(await response.json()).toMatchObject({ serverName: `localhost:${port}` });
+});
+
+test('names the port that another program has, and starts nothing', async () => {
+  const other = createServer();
+  const taken = await listenOnFreePort(other);
+
+  onTestFinished(() => {
+    other.close();
+  });
+
+  await expect(startLocalServer({ client, port: taken, store })).rejects.toThrow(
+    `Soba cannot listen on 127.0.0.1:${taken}.`,
+  );
 });

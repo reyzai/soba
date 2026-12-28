@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | `./register-dom` | A page of [happy-dom](https://github.com/capricorn86/happy-dom) in the globals. Name it in `preload` of a `bunfig.toml`. | `bun test` |
 | `createProcessConfig` | The Vitest config for tests that start real processes, one file at a time | Vitest |
+| `REPORTERS` | The reporters of Vitest, and one that ends a run in which nothing happens for two minutes and names its tests. The two configs of this package have it | Vitest |
 | `./worker-network` | `installWorkerNetwork`, which answers each `fetch` of a Worker from MSW | Vitest in workerd |
 | `./browser` | `createBrowserConfig`, for tests that need a real layout. It starts Chromium without a window. | Vitest |
 

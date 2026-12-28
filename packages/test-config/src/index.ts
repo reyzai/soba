@@ -1,5 +1,9 @@
 import type { ViteUserConfig } from 'vitest/config';
 
+import { REPORTERS } from './hanging-test-reporter.ts';
+
+export { REPORTERS } from './hanging-test-reporter.ts';
+
 // A machine with other work takes long to start a real process.
 const PROCESS_TIMEOUT_MS = 60_000;
 
@@ -10,6 +14,7 @@ export function createProcessConfig(include: readonly string[]): ViteUserConfig 
       fileParallelism: false,
       include: [...include],
       name: 'process',
+      reporters: REPORTERS,
       testTimeout: PROCESS_TIMEOUT_MS,
     },
   };

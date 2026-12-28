@@ -9,13 +9,15 @@ import { findAgentName } from './agent-names.ts';
 import { formatDayAndTime } from './format-day-and-time.ts';
 
 interface RunButton {
-  // `openAccess` shows the sheet of the app with the switches. The others change the run.
-  readonly action: RunAction | 'openAccess';
+  // `openAccess` shows the sheet of the app with the switches, and `copyAnswer` works in the page. The others change the run.
+  readonly action: RunAction | 'copyAnswer' | 'openAccess';
   readonly label: string;
 }
 
 // The work of one agent for one mention, in words.
 export interface ThreadRun {
+  // The words that the server refused, for the person to copy.
+  readonly answer: string | null;
   readonly button: RunButton | null;
   readonly detail: string | null;
   // The ID of the run in the app, for one that has a button.
@@ -27,24 +29,54 @@ export interface ThreadRun {
   readonly isMine: boolean;
   // The agent asked something, and its person did not reply yet.
   readonly isQuestion: boolean;
+  // The way out, beside a first button that goes on.
+  readonly quietButton: RunButton | null;
   readonly title: string;
 }
 
 // The title goes on after the name of the agent.
-type RunText = Omit<ThreadRun, 'id' | 'isMine' | 'isQuestion'>;
+type RunText = Omit<ThreadRun, 'answer' | 'id' | 'isMine' | 'isQuestion'>;
 
 const STOP: RunButton = { action: 'stop', label: 'Stop' };
+const CANCEL: RunButton = { action: 'stop', label: 'Cancel' };
+const DISMISS: RunButton = { action: 'stop', label: 'Dismiss' };
+const OK: RunButton = { action: 'stop', label: 'OK' };
 const CONTINUE: RunButton = { action: 'continue', label: 'Continue' };
 const TRY_AGAIN: RunButton = { action: 'start', label: 'Try Again' };
 const CHANGE: RunButton = { action: 'openAccess', label: 'Change…' };
 
-const FAULT = { button: TRY_AGAIN, detail: null, icon: 'fault', isMarked: true } as const;
-const WAIT = { button: STOP, detail: null, icon: 'agent', isMarked: true } as const;
-const WORK = { button: STOP, detail: null, icon: 'work', isMarked: true } as const;
+const FAULT = {
+  button: TRY_AGAIN,
+  detail: null,
+  icon: 'fault',
+  isMarked: true,
+  quietButton: DISMISS,
+} as const;
+
+const WAIT = {
+  button: STOP,
+  detail: null,
+  icon: 'agent',
+  isMarked: true,
+  quietButton: null,
+} as const;
+
+const WORK = { ...WAIT, icon: 'work' } as const;
 
 const FAILURE: RunText = { ...FAULT, detail: 'It ended with an error.', title: 'did not finish' };
 
+const CHANGES = 'The changes so far are in your folder.';
+
 const FAULT_TEXTS: ReadonlyMap<string, RunText> = new Map([
+  [
+    'answerRefused',
+    {
+      ...FAULT,
+      button: { action: 'copyAnswer', label: 'Copy Answer' },
+      detail: 'The server did not take its answer. This thread can be full.',
+      title: 'could not answer',
+    },
+  ],
   ['error', FAILURE],
   ['limit', { ...FAULT, detail: 'Try again later.', title: 'reached its limit' }],
   [
@@ -81,8 +113,9 @@ const STATUS_TEXTS: ReadonlyMap<string, RunText> = new Map([
     'branchMoved',
     {
       ...FAULT,
-      button: { action: 'stop', label: 'OK' },
+      button: OK,
       detail: 'A branch of this repository changed during its work.',
+      quietButton: null,
       title: 'is done',
     },
   ],
@@ -92,6 +125,7 @@ const STATUS_TEXTS: ReadonlyMap<string, RunText> = new Map([
       ...WAIT,
       button: { action: 'start', label: 'Start Now' },
       detail: 'It works in the same folder now.',
+      quietButton: CANCEL,
       title: 'waits for your open session',
     },
   ],
@@ -101,7 +135,8 @@ const STATUS_TEXTS: ReadonlyMap<string, RunText> = new Map([
     {
       ...WAIT,
       button: CONTINUE,
-      detail: 'Soba closed during the work. The changes so far are in your folder.',
+      detail: 'Soba closed during the work.',
+      quietButton: DISMISS,
       title: 'did not finish',
     },
   ],
@@ -113,6 +148,7 @@ const STATUS_TEXTS: ReadonlyMap<string, RunText> = new Map([
       detail: 'Off for agents in this project.',
       // Its answer has a mark of its own.
       isMarked: false,
+      quietButton: DISMISS,
       title: 'had no access',
     },
   ],
@@ -120,9 +156,10 @@ const STATUS_TEXTS: ReadonlyMap<string, RunText> = new Map([
     'nestedRepository',
     {
       ...FAULT,
-      button: { action: 'stop', label: 'OK' },
+      button: OK,
       detail:
         'Look at the project before you open it in an editor. The agent left a Git repository there.',
+      quietButton: null,
       title: 'needs a look',
     },
   ],
@@ -130,7 +167,7 @@ const STATUS_TEXTS: ReadonlyMap<string, RunText> = new Map([
     'queued',
     {
       ...WAIT,
-      button: { action: 'stop', label: 'Cancel' },
+      button: CANCEL,
       detail: 'Another agent works in the same folder.',
       title: 'is next',
     },
@@ -141,8 +178,8 @@ const STATUS_TEXTS: ReadonlyMap<string, RunText> = new Map([
     {
       ...WAIT,
       button: CONTINUE,
-      detail: 'The changes so far are in your folder.',
       isMarked: false,
+      quietButton: DISMISS,
       title: 'was stopped',
     },
   ],
@@ -196,14 +233,21 @@ function findDetail({ branch, folder, step, until }: AgentRun): string | null {
   return branch === null ? null : `No folder on this Mac has the branch “${toShownName(branch)}”.`;
 }
 
+// A stop can come before the agent changed a file.
+function findChanges({ hasChanges }: AgentRun, { button }: RunText): string | null {
+  return hasChanges && button === CONTINUE ? CHANGES : null;
+}
+
 // What the author of the mention sees.
 export function describeMyRun(run: AgentRun): ThreadRun {
   const text = findText(run);
   const title = ACCESS_TITLES.get(run.missing) ?? text.title;
+  const details = [findDetail(run) ?? text.detail, findChanges(run, text)];
 
   return {
     ...text,
-    detail: findDetail(run) ?? text.detail,
+    answer: run.answer,
+    detail: details.filter((detail) => detail !== null).join(' ') || null,
     id: run.id,
     isMine: true,
     isQuestion: false,
@@ -217,6 +261,7 @@ export function describeSharedRun(
   owner: Pick<ServerParticipant, 'id' | 'name'>,
 ): ThreadRun {
   return {
+    answer: null,
     button: null,
     detail: null,
     icon: status === 'works' ? 'work' : 'agent',
@@ -224,6 +269,7 @@ export function describeSharedRun(
     isMarked: true,
     isMine: false,
     isQuestion: false,
+    quietButton: null,
     title:
       status === 'works'
         ? `${agentName} works on this for ${owner.name}`
@@ -234,6 +280,7 @@ export function describeSharedRun(
 // The agent asked something in its answer. Null stands for the person at this Mac.
 export function describeQuestion(agentName: string, ownerName: string | null): ThreadRun {
   return {
+    answer: null,
     button: null,
     detail: null,
     icon: 'agent',
@@ -241,6 +288,7 @@ export function describeQuestion(agentName: string, ownerName: string | null): T
     isMarked: false,
     isMine: ownerName === null,
     isQuestion: true,
+    quietButton: null,
     title:
       ownerName === null
         ? `${agentName} waits for your reply`
@@ -250,6 +298,7 @@ export function describeQuestion(agentName: string, ownerName: string | null): T
 
 // The comment is on the board, but the app took no claim for it.
 export const NO_START: ThreadRun = {
+  answer: null,
   button: null,
   detail: 'Mention it again to start it.',
   icon: 'fault',
@@ -257,5 +306,6 @@ export const NO_START: ThreadRun = {
   isMarked: true,
   isMine: true,
   isQuestion: false,
+  quietButton: null,
   title: 'Your agent did not start',
 };

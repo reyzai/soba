@@ -264,8 +264,20 @@ describe('A run of the person at the board', () => {
     {
       button: 'Continue',
       detail: 'The changes so far are in your folder.',
-      run: { status: 'stopped' },
+      run: { hasChanges: true, status: 'stopped' },
       title: 'Claude Code was stopped',
+    },
+    {
+      button: 'Continue',
+      detail: 'Soba closed during the work. The changes so far are in your folder.',
+      run: { hasChanges: true, status: 'interrupted' },
+      title: 'Claude Code did not finish',
+    },
+    {
+      button: 'Continue',
+      detail: 'Soba closed during the work.',
+      run: { status: 'interrupted' },
+      title: 'Claude Code did not finish',
     },
   ] as const)('says "$detail" with one next step', async ({ button, detail, run, title }) => {
     watchApp();
@@ -275,6 +287,57 @@ describe('A run of the person at the board', () => {
     expect(await screen.findByText(title)).toBeTruthy();
     expect(screen.getByText(detail)).toBeTruthy();
     expect(screen.getByRole('button', { name: button })).toBeTruthy();
+  });
+
+  it('says nothing of changes when the agent made none before the stop', async () => {
+    watchApp();
+    await openThreadInApp();
+    setRuns([toRun({ status: 'stopped' })]);
+    await screen.findByText('Claude Code was stopped');
+
+    expect(screen.queryByText(/changes/u)).toBeNull();
+  });
+
+  // Without a way out, a mention by mistake holds the folder, and its mark stays at the pin.
+  it.each([
+    { label: 'Cancel', next: 'Start Now', run: { status: 'busy' } },
+    { label: 'Dismiss', next: 'Try Again', run: { fault: 'error', status: 'failed' } },
+    { label: 'Dismiss', next: 'Change…', run: { missing: 'internet', status: 'limited' } },
+    { label: 'Dismiss', next: 'Continue', run: { status: 'interrupted' } },
+    { label: 'Dismiss', next: 'Continue', run: { status: 'stopped' } },
+  ] as const)('goes away with "$label" beside "$next"', async ({ label, next, run }) => {
+    const calls = watchApp();
+
+    await openThreadInApp();
+    setRuns([toRun(run)]);
+
+    expect(await screen.findByRole('button', { name: next })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: label }));
+
+    expect(calls).toContainEqual({
+      command: 'change_agent_run',
+      request: { action: 'stop', runId: 'run-1' },
+    });
+  });
+
+  it('gives the person the answer that the server refused', async () => {
+    const calls = watchApp();
+
+    await openThreadInApp();
+    setRuns([toRun({ answer: 'It is red now.', fault: 'answerRefused', status: 'failed' })]);
+    await screen.findByText('Claude Code could not answer');
+    await user.click(screen.getByRole('button', { name: 'Copy Answer' }));
+
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+    await expect(navigator.clipboard.readText()).resolves.toBe('It is red now.');
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    expect(calls).toContainEqual({
+      command: 'change_agent_run',
+      request: { action: 'stop', runId: 'run-1' },
+    });
   });
 
   // The agent can choose a name that hides or turns the words around it.

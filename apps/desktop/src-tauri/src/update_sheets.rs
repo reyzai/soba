@@ -37,8 +37,8 @@ pub fn describe_error(error: &UpdateError, own: &PackageInfo) -> Sheet {
         UpdateError::AppMoved(path) => tell(
             format!("{name} did not install the update"),
             format!(
-                "Your {name} {version} is now at {}. Quit {name}, then move that app back to the Applications folder \
-                as {name}.app.",
+                "Your {name} {version} is now here:\n{}\nQuit {name}, then move that app back to the Applications \
+                folder as {name}.app.",
                 path.display()
             ),
         ),

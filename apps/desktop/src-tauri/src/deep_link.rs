@@ -17,8 +17,8 @@ const SCHEME: &str = "soba";
 /// The app saves the view of a link. A link of the board is far shorter.
 const LONGEST_LINK: usize = 4096;
 
-/// The file of a link that waits for an app that is set up. macOS gives the link that starts the app before the
-/// setup, and it can start a second copy for it, which ends and leaves the link to the first one.
+/// The file of a link that came to a copy of the app that has not started. A second copy ends without a start, and
+/// leaves its link to the first one.
 const WAITING_LINK: &str = "waiting-link.txt";
 
 pub fn save_waiting<R: Runtime>(app: &AppHandle<R>, link: &Url) {

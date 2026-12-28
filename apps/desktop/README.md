@@ -97,8 +97,9 @@ macOS starts the app for it, by the scheme in `src-tauri/Info.plist`. `src-tauri
   opens after the first sign-in.
 - Any website can hold such a link. So it names a host alone, with a dot in it: no port, no path, no account, no
   `localhost` and no IP address. The app drops every other link, and only comes to the front. The log says so.
-- macOS can start a second copy of the app for a link. That copy leaves the link in `waiting-link.txt` in the data folder
-  and ends, and the first copy opens it.
+- macOS can start a second copy of the app for a link, and gives the link only after the setup. So a copy that finds
+  another one waits up to two seconds for a link, in `src-tauri/src/second_copy.rs`. It leaves the link in
+  `waiting-link.txt` in the data folder and ends, and the first copy opens it.
 
 macOS binds the scheme to an app that it knows, so a link reaches a built app, and not `bun run start` in this folder.
 
@@ -106,8 +107,9 @@ macOS binds the scheme to an app that it knows, so a link reaches a built app, a
 
 A release looks for a newer version 20 seconds after its start and then once a day, by the clock of the Mac.
 Without a network it tries again after 15 minutes, then after 30, and so on up to a day. `src-tauri/src/updates.rs`
-holds it, on top of `tauri-plugin-updater`, and `update_schedule.rs` the times. The address and the public key are the section `plugins.updater` of the config, and
-only a release has it. Every other build has no menu item for it and sends no request.
+holds it, on top of `tauri-plugin-updater`, and `update_schedule.rs` the times. The address and the public key are the
+section `plugins.updater` of the config, and only a release has it. Every other build has no menu item for it and sends
+no request.
 
 - The app loads the new version by itself and checks its signature. Then it asks once: "Restart Now" or "Later". It asks
   when the person comes back to a window of the app, so the sheet takes no key of a text that they write. After "Later",

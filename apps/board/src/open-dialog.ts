@@ -2,7 +2,7 @@ import { ExternalStore, useExternalStore } from './external-store.ts';
 
 type DialogName = 'search' | 'settings' | 'sign-out';
 
-export type SettingsPane = 'account' | 'appearance' | 'board' | 'shortcuts';
+export type SettingsPane = 'account' | 'agents' | 'appearance' | 'board' | 'shortcuts';
 
 // The menu of a person, the sidebar and the menu bar of the Mac app open the same dialogs.
 const openDialog = new ExternalStore<DialogName | null>(null);

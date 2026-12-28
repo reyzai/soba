@@ -7,9 +7,12 @@ const COMMANDS: &[&str] = &[
     "check_server",
     "copy_invitation_link",
     "draw_symbol",
+    "get_agents",
     "get_start",
+    "install_plugin",
     "move_server",
     "open_board",
+    "remove_plugin",
     "remove_server",
     "rename_server",
     "renew_session",
@@ -19,6 +22,9 @@ const COMMANDS: &[&str] = &[
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // `agent_plugin.rs` embeds the folder, and Cargo does not see a new file in it.
+    println!("cargo::rerun-if-changed=../../../skills/soba");
+
     // With this manifest, Tauri refuses each command that no capability grants.
     let commands = tauri_build::AppManifest::new().commands(COMMANDS);
 

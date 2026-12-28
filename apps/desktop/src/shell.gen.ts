@@ -12,6 +12,16 @@ startCommand: string | null, };
 
 export type OpenError = { "kind": "appTooOld", version: string, } | { "kind": "accountRefused" } | { "kind": "boardDeleted", board: string, } | { "kind": "failing", status: number, } | { "kind": "notProtected" } | { "kind": "notSoba" } | { "kind": "signInFailed" } | { "kind": "signedOut" } | { "kind": "teamChanged", teamHost: string, } | { "kind": "unreachable" };
 
+export type Agent = "claudeCode" | "codex";
+
+export type AgentState = "failing" | "installed" | "installedByOther" | "notFound" | "notInstalled" | "outdated";
+
+export type AgentStates = { claudeCode: AgentState, codex: AgentState, 
+/**
+ * Whether the MCP server can start.
+ */
+hasNode: boolean, };
+
 export type ServerStatus = "accountRefused" | "failing" | "notProtected" | "ready" | "signedOut" | "teamChanged" | "unreachable";
 
 export type AddressCheck = { "kind": "invalidAddress" } | { "kind": "invalidSignIn" } | { "kind": "known", address: string, } | { "kind": "new", address: string, teamHost: string, } | { "kind": "notProtected" } | { "kind": "unreachable", address: string, };

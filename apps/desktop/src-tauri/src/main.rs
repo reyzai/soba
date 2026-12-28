@@ -1,6 +1,12 @@
 mod access_cookies;
 mod access_metadata;
 mod access_token;
+mod agent_lists;
+mod agent_plugin;
+mod agent_program;
+mod agent_settings;
+mod agent_sheets;
+mod agents;
 mod app_menu;
 mod appearance;
 mod board_menu;
@@ -16,6 +22,7 @@ mod navigation;
 mod new_server;
 mod open_error;
 mod opening;
+mod page_question;
 mod page_zoom;
 mod removal;
 mod renewal_question;
@@ -44,13 +51,15 @@ use tauri::{
 use tauri_plugin_log::log::LevelFilter;
 use tauri_plugin_window_state::StateFlags;
 
+use crate::agent_program::{Programs, list_folders};
+use crate::agents::Agents;
 use crate::credentials::SignOuts;
 use crate::deep_link::LaunchLink;
 use crate::navigation::{BoardPages, OngoingNavigation};
 use crate::new_server::{CheckedServer, NewServer};
 use crate::opening::SignInChecks;
+use crate::page_question::PageQuestions;
 use crate::page_zoom::PageZoom;
-use crate::renewal_question::RenewalQuestions;
 use crate::server_list::Servers;
 use crate::sign_in::RunningSignIn;
 use crate::start_page::CurrentStart;
@@ -84,6 +93,14 @@ fn main() -> tauri::Result<()> {
             PageLoadEvent::Finished => finish_load(webview, load.url()),
         })
         .setup(|app| {
+            let home = app.path().home_dir()?;
+
+            app.manage(Agents::new(
+                &home,
+                Programs::new(list_folders(&home)),
+                app.package_info().version.clone(),
+            ));
+
             prepare(app.handle())?;
 
             if let Err(error) = cloudflared::delete_files(app.handle()) {
@@ -159,9 +176,12 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::check_server,
             commands::copy_invitation_link,
             commands::draw_symbol,
+            commands::get_agents,
             commands::get_start,
+            commands::install_plugin,
             commands::move_server,
             commands::open_board,
+            commands::remove_plugin,
             commands::remove_server,
             commands::rename_server,
             commands::renew_session,
@@ -177,7 +197,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .manage(BoardPages::default())
         .manage(OngoingNavigation::default())
         .manage(PageZoom::default())
-        .manage(RenewalQuestions::default())
+        .manage(PageQuestions::default())
         .manage(RunningSignIn::default())
         .manage(SignInChecks::default())
         .manage(Updates::default())
@@ -213,7 +233,7 @@ fn follow_window<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             let window = window.clone();
 
             app.state::<BoardPages>().close(window.label());
-            app.state::<RenewalQuestions>().forget(window.label());
+            app.state::<PageQuestions>().forget(window.label());
 
             // A sign-in that goes on would save a token for a person who no longer waits for it.
             tauri::async_runtime::spawn(async move {
@@ -304,13 +324,16 @@ mod tests {
         "sign_in",
     ];
 
-    const BOARD_COMMANDS: [&str; 6] = [
+    const BOARD_COMMANDS: [&str; 9] = [
         "plugin:window|start_dragging",
         "plugin:window|internal_toggle_maximize",
         "draw_symbol",
         "set_appearance",
         "renew_session",
         "sign_out",
+        "get_agents",
+        "install_plugin",
+        "remove_plugin",
     ];
 
     const TEAM: &str = "https://design.example.com/";

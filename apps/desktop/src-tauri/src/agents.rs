@@ -1,0 +1,685 @@
+//! The agents on this Mac, and the plugin of Soba in each of them. The app saves nothing about it: the agents know.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use semver::Version;
+use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex;
+use tokio::time::timeout;
+
+use crate::agent_lists::{self, ListedPlugin, Marketplace};
+use crate::agent_plugin::{self, MARKETPLACE, PLUGIN, PLUGIN_ID};
+use crate::agent_program::Programs;
+
+/// An agent answers in about half a second. One that hangs must not hold the settings.
+const READ_LIMIT: Duration = Duration::from_secs(10);
+const CHANGE_LIMIT: Duration = Duration::from_secs(60);
+
+/// A page can ask without end, and each answer starts programs.
+const READ_PAUSE: Duration = Duration::from_secs(1);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum Agent {
+    ClaudeCode,
+    Codex,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum AgentState {
+    /// The program of the agent gave no answer.
+    Failing,
+    Installed,
+    /// Soba is there, and somebody else put it there.
+    InstalledByOther,
+    NotFound,
+    NotInstalled,
+    /// The plugin is older than the app.
+    Outdated,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AgentStates {
+    claude_code: AgentState,
+    codex: AgentState,
+    /// Whether the MCP server can start.
+    has_node: bool,
+}
+
+impl Agent {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "Claude Code",
+            Self::Codex => "Codex",
+        }
+    }
+
+    const fn program(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "claude",
+            Self::Codex => "codex",
+        }
+    }
+
+    const fn other(self) -> Self {
+        match self {
+            Self::ClaudeCode => Self::Codex,
+            Self::Codex => Self::ClaudeCode,
+        }
+    }
+}
+
+impl AgentStates {
+    pub const fn find(self, agent: Agent) -> AgentState {
+        match agent {
+            Agent::ClaudeCode => self.claude_code,
+            Agent::Codex => self.codex,
+        }
+    }
+}
+
+pub struct Agents {
+    programs: Programs,
+    /// The file with the settings of Claude Code. Its program would start each MCP server to list them.
+    claude_settings: PathBuf,
+    plugin: PathBuf,
+    version: Version,
+    /// The last answer. The lock lets one read or one change run at a time.
+    last: Mutex<Option<(Instant, AgentStates)>>,
+}
+
+impl Agents {
+    pub fn new(home: &Path, programs: Programs, version: Version) -> Self {
+        Self {
+            programs,
+            claude_settings: home.join(".claude.json"),
+            plugin: agent_plugin::find_folder(home),
+            version,
+            last: Mutex::default(),
+        }
+    }
+
+    pub async fn read(&self) -> AgentStates {
+        let mut last = self.last.lock().await;
+
+        if let Some((time, states)) = *last
+            && time.elapsed() < READ_PAUSE
+        {
+            return states;
+        }
+
+        let (claude_code, codex) = tokio::join!(
+            self.read_state(Agent::ClaudeCode),
+            self.read_state(Agent::Codex)
+        );
+
+        let states = AgentStates {
+            claude_code,
+            codex,
+            has_node: self
+                .programs
+                .find(agent_plugin::SERVER_COMMAND[0])
+                .is_some(),
+        };
+
+        *last = Some((Instant::now(), states));
+        drop(last);
+
+        states
+    }
+
+    /// Installs the plugin of this app in an agent, or updates it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the agent refuses it, and when it knows another marketplace of the same name.
+    pub async fn install(&self, agent: Agent) -> io::Result<()> {
+        let mut last = self.last.lock().await;
+
+        *last = None;
+
+        let marketplace = self.find_marketplace(agent).await?;
+        let is_new = marketplace.is_none();
+
+        // Claude Code would replace the other one without a question.
+        if marketplace.is_some_and(|marketplace| {
+            marketplace
+                .path
+                .is_none_or(|path| !self.is_own_folder(&path))
+        }) {
+            return Err(io::Error::other(format!(
+                "{} has another marketplace with the name {MARKETPLACE}",
+                agent.name()
+            )));
+        }
+
+        agent_plugin::write(&self.plugin, &self.version.to_string())?;
+
+        let folder = self.plugin.to_str().ok_or(io::ErrorKind::InvalidFilename)?;
+
+        self.change(agent, &["plugin", "marketplace", "add", folder])
+            .await?;
+
+        let added = self.add_plugin(agent).await;
+
+        if added.is_err() && is_new {
+            self.remove_marketplace(agent).await?;
+        }
+
+        drop(last);
+
+        added
+    }
+
+    async fn add_plugin(&self, agent: Agent) -> io::Result<()> {
+        match agent {
+            Agent::ClaudeCode => {
+                self.change(agent, &["plugin", "install", PLUGIN_ID, "--scope", "user"])
+                    .await?;
+
+                // `install` leaves a plugin that is there at its version.
+                self.change(agent, &["plugin", "update", PLUGIN_ID]).await
+            }
+            Agent::Codex => self.change(agent, &["plugin", "add", PLUGIN_ID]).await,
+        }
+    }
+
+    /// Removes the plugin of this app from an agent, and its folder with the last one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the agent keeps a part of it.
+    pub async fn remove(&self, agent: Agent) -> io::Result<()> {
+        let mut last = self.last.lock().await;
+
+        *last = None;
+
+        match agent {
+            Agent::ClaudeCode => {
+                self.change(
+                    agent,
+                    &["plugin", "uninstall", PLUGIN_ID, "--scope", "user"],
+                )
+                .await?;
+            }
+            Agent::Codex => {
+                self.change(agent, &["plugin", "remove", PLUGIN_ID]).await?;
+            }
+        }
+
+        self.remove_marketplace(agent).await?;
+
+        // Codex lists no plugin at all while the folder of a marketplace is gone.
+        let other = agent.other();
+        let is_unused = self.programs.find(other.program()).is_none()
+            || self
+                .find_marketplace(other)
+                .await
+                .is_ok_and(|marketplace| marketplace.is_none());
+
+        if is_unused {
+            agent_plugin::delete(&self.plugin)?;
+        }
+
+        drop(last);
+
+        Ok(())
+    }
+
+    async fn remove_marketplace(&self, agent: Agent) -> io::Result<()> {
+        self.change(agent, &["plugin", "marketplace", "remove", MARKETPLACE])
+            .await
+    }
+
+    async fn read_state(&self, agent: Agent) -> AgentState {
+        if self.programs.find(agent.program()).is_none() {
+            return AgentState::NotFound;
+        }
+
+        self.find_state(agent).await.unwrap_or_else(|error| {
+            log::warn!("{} did not list its plugins: {error}", agent.name());
+
+            AgentState::Failing
+        })
+    }
+
+    async fn find_state(&self, agent: Agent) -> io::Result<AgentState> {
+        let plugins = self.list_plugins(agent).await?;
+
+        // An older agent names no folder.
+        let own = plugins.iter().find(|plugin| {
+            plugin.id == PLUGIN_ID
+                && plugin
+                    .folder
+                    .as_deref()
+                    .is_none_or(|folder| self.is_own_folder(folder))
+        });
+
+        if let Some(own) = own {
+            let is_older = own
+                .version
+                .as_deref()
+                .and_then(|version| Version::parse(version).ok())
+                .is_some_and(|version| version < self.version);
+
+            return Ok(match own {
+                // An install turns it on again.
+                ListedPlugin { is_on: false, .. } => AgentState::NotInstalled,
+                ListedPlugin {
+                    is_broken: true, ..
+                } => AgentState::Outdated,
+                _ if is_older => AgentState::Outdated,
+                _ => AgentState::Installed,
+            });
+        }
+
+        let has_plugin = plugins.iter().any(|plugin| {
+            plugin
+                .id
+                .split_once('@')
+                .is_some_and(|(name, _)| name == PLUGIN)
+        });
+
+        if has_plugin || self.has_server(agent).await? {
+            return Ok(AgentState::InstalledByOther);
+        }
+
+        Ok(AgentState::NotInstalled)
+    }
+
+    async fn list_plugins(&self, agent: Agent) -> io::Result<Vec<ListedPlugin>> {
+        let list = self.ask(agent, &["plugin", "list", "--json"]).await?;
+
+        Ok(agent_lists::read_plugins(agent, &list)?)
+    }
+
+    /// Whether the person added an MCP server of the same name by hand.
+    async fn has_server(&self, agent: Agent) -> io::Result<bool> {
+        match agent {
+            Agent::ClaudeCode => match fs::read(&self.claude_settings) {
+                Ok(settings) => Ok(agent_lists::has_claude_server(&settings)?),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+                Err(error) => Err(error),
+            },
+            Agent::Codex => {
+                let list = self.ask(agent, &["mcp", "list", "--json"]).await?;
+
+                Ok(agent_lists::has_codex_server(&list)?)
+            }
+        }
+    }
+
+    /// The marketplace of the name of this app, from whomever it is.
+    async fn find_marketplace(&self, agent: Agent) -> io::Result<Option<Marketplace>> {
+        let list = self
+            .ask(agent, &["plugin", "marketplace", "list", "--json"])
+            .await?;
+
+        Ok(agent_lists::read_marketplaces(agent, &list)?
+            .into_iter()
+            .find(|marketplace| marketplace.name == MARKETPLACE))
+    }
+
+    fn is_own_folder(&self, folder: &Path) -> bool {
+        folder == self.plugin
+            || folder
+                .canonicalize()
+                .is_ok_and(|folder| self.plugin.canonicalize().is_ok_and(|own| own == folder))
+    }
+
+    async fn ask(&self, agent: Agent, arguments: &[&str]) -> io::Result<Vec<u8>> {
+        timeout(READ_LIMIT, self.programs.run(agent.program(), arguments)).await?
+    }
+
+    async fn change(&self, agent: Agent, arguments: &[&str]) -> io::Result<()> {
+        timeout(CHANGE_LIMIT, self.programs.run(agent.program(), arguments))
+            .await?
+            .map(drop)
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
+
+    use semver::Version;
+    use serde_json::{Value, json};
+    use tempfile::TempDir;
+
+    use super::{Agent, AgentState, Agents};
+    use crate::agent_program::Programs;
+
+    const BOTH: [Agent; 2] = [Agent::ClaudeCode, Agent::Codex];
+
+    /// A stand-in for the program of an agent, with the answers and the errors of the real one. It writes each call
+    /// to `calls`, and keeps the marketplace and the plugin as files beside itself.
+    const PROGRAM: &str = r#"
+        cd "$(dirname "$0")/../$(basename "$0")" || exit 1
+        echo "$*" >> calls
+
+        folder() { cat marketplace 2>/dev/null; }
+        read_version() { sed 's/.*"version":"\([^"]*\)".*/\1/' "$(folder)/.claude-plugin/plugin.json"; }
+
+        case "$(basename "$0") $*" in
+            "claude plugin list --json")
+                [ -f plugin ] || { cat others 2>/dev/null || echo "[]"; exit; }
+                echo "[{\"id\":\"soba@soba-app\",\"scope\":\"user\",\"enabled\":$(cat plugin),\"version\":\"0.0.1\",\"folderVersion\":\"$(read_version)\",\"readFromFolder\":\"$(folder)\"}]" ;;
+            "codex plugin list --json")
+                [ -f plugin ] || { cat others 2>/dev/null || echo '{"installed":[]}'; exit; }
+                echo "{\"installed\":[{\"pluginId\":\"soba@soba-app\",\"enabled\":$(cat plugin),\"version\":\"$(cat version)\",\"source\":{\"path\":\"$(folder)\"}}]}" ;;
+            "claude plugin marketplace list --json")
+                [ -f marketplace ] || { echo "[]"; exit; }
+                echo "[{\"name\":\"soba-app\",\"path\":\"$(folder)\"}]" ;;
+            "codex plugin marketplace list --json")
+                [ -f marketplace ] || { echo '{"marketplaces":[]}'; exit; }
+                echo "{\"marketplaces\":[{\"name\":\"soba-app\",\"root\":\"$(folder)\"}]}" ;;
+            "codex mcp list --json") cat servers 2>/dev/null || echo "[]" ;;
+            *" plugin marketplace add "*) printf %s "$4" > marketplace ;;
+            *" plugin marketplace remove soba-app") rm marketplace ;;
+            "claude plugin install soba@soba-app --scope user" | "codex plugin add soba@soba-app")
+                [ ! -f refuses ] || { echo "no room" >&2; exit 1; }
+                [ -f marketplace ] || exit 1
+                read_version > version
+                printf true > plugin ;;
+            "claude plugin update soba@soba-app") [ -f plugin ] ;;
+            "claude plugin uninstall soba@soba-app --scope user" | "codex plugin remove soba@soba-app") rm plugin ;;
+            *) exit 2 ;;
+        esac"#;
+
+    fn write_program(home: &Path, name: &str, body: &str) {
+        let program = home.join("bin").join(name);
+
+        fs::create_dir_all(home.join("bin")).expect("makes the folder of the programs");
+        fs::create_dir_all(home.join(name)).expect("makes the folder of the agent");
+        fs::write(&program, format!("#!/bin/sh\n{body}\n")).expect("writes the program");
+        fs::set_permissions(program, Permissions::from_mode(0o755)).expect("lets it run");
+    }
+
+    /// Puts both agents in the folder `bin` of a home.
+    pub fn add_programs(home: &Path) {
+        for agent in BOTH {
+            write_program(home, agent.program(), PROGRAM);
+        }
+    }
+
+    /// The calls that change an agent.
+    pub fn read_changes(home: &Path, agent: Agent) -> Vec<String> {
+        fs::read_to_string(home.join(agent.program()).join("calls"))
+            .unwrap_or_default()
+            .lines()
+            .filter(|call| !call.ends_with("--json"))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn start(home: &TempDir, version: &str) -> Agents {
+        Agents::new(
+            home.path(),
+            Programs::new(vec![home.path().join("bin")]),
+            Version::parse(version).expect("parses the version"),
+        )
+    }
+
+    fn start_with_programs() -> (TempDir, Agents) {
+        let home = TempDir::new().expect("makes a home");
+
+        add_programs(home.path());
+
+        let agents = start(&home, "1.0.0");
+
+        (home, agents)
+    }
+
+    /// Asks the agents as a new app does, without the last answer.
+    async fn read_state(home: &TempDir, agent: Agent) -> AgentState {
+        start(home, "1.0.0").read().await.find(agent)
+    }
+
+    /// Writes a file of an agent, such as `codex/servers`.
+    fn write_file(home: &TempDir, name: &str, text: &str) {
+        fs::write(home.path().join(name), text).expect("writes the file");
+    }
+
+    fn read_plugin(home: &TempDir) -> Option<Value> {
+        let text = fs::read(home.path().join(".soba/plugin/.claude-plugin/plugin.json")).ok()?;
+
+        Some(serde_json::from_slice(&text).expect("parses the plugin"))
+    }
+
+    #[tokio::test]
+    async fn finds_no_agent_and_no_node() {
+        let home = TempDir::new().expect("makes a home");
+        let states = start(&home, "1.0.0").read().await;
+
+        assert_eq!(states.find(Agent::ClaudeCode), AgentState::NotFound);
+        assert_eq!(states.find(Agent::Codex), AgentState::NotFound);
+        assert!(!states.has_node);
+    }
+
+    #[tokio::test]
+    async fn finds_node_with_its_own_program() {
+        let (home, _agents) = start_with_programs();
+
+        write_program(home.path(), "npx", "exit 1");
+
+        assert!(start(&home, "1.0.0").read().await.has_node);
+    }
+
+    #[tokio::test]
+    async fn installs_and_removes_the_plugin() {
+        for agent in BOTH {
+            let (home, agents) = start_with_programs();
+
+            assert_eq!(agents.read().await.find(agent), AgentState::NotInstalled);
+
+            agents.install(agent).await.expect("installs");
+
+            let states = agents.read().await;
+
+            assert_eq!(states.find(agent), AgentState::Installed);
+            assert_eq!(states.find(agent.other()), AgentState::NotInstalled);
+
+            agents.remove(agent).await.expect("removes");
+
+            assert_eq!(agents.read().await.find(agent), AgentState::NotInstalled);
+            assert_eq!(read_plugin(&home), None);
+        }
+    }
+
+    #[tokio::test]
+    async fn gives_the_agent_the_skill_and_the_command_of_the_server() {
+        let (home, agents) = start_with_programs();
+
+        agents.install(Agent::Codex).await.expect("installs");
+
+        let plugin = read_plugin(&home).expect("has a plugin");
+
+        assert_eq!(plugin["name"], "soba");
+        assert_eq!(plugin["version"], "1.0.0");
+        assert_eq!(
+            plugin["mcpServers"]["soba"],
+            json!({ "command": "npx", "args": ["-y", "@reyzai/soba", "mcp"] })
+        );
+        assert_eq!(
+            fs::read(home.path().join(".soba/plugin/skills/soba/SKILL.md")).expect("has a skill"),
+            include_bytes!("../../../../skills/soba/SKILL.md")
+        );
+    }
+
+    #[tokio::test]
+    async fn keeps_the_folder_while_the_other_agent_uses_it() {
+        let (home, agents) = start_with_programs();
+
+        for agent in BOTH {
+            agents.install(agent).await.expect("installs");
+        }
+
+        agents.remove(Agent::ClaudeCode).await.expect("removes");
+
+        assert!(read_plugin(&home).is_some());
+        assert_eq!(read_state(&home, Agent::Codex).await, AgentState::Installed);
+    }
+
+    #[tokio::test]
+    async fn updates_the_plugin_of_an_older_app() {
+        for agent in BOTH {
+            let (home, _agents) = start_with_programs();
+
+            start(&home, "0.9.0")
+                .install(agent)
+                .await
+                .expect("installs");
+
+            assert_eq!(read_state(&home, agent).await, AgentState::Outdated);
+
+            start(&home, "1.0.0").install(agent).await.expect("updates");
+
+            assert_eq!(read_state(&home, agent).await, AgentState::Installed);
+        }
+    }
+
+    #[tokio::test]
+    async fn installs_again_what_the_person_turned_off() {
+        for agent in BOTH {
+            let (home, agents) = start_with_programs();
+
+            agents.install(agent).await.expect("installs");
+            write_file(&home, &format!("{}/plugin", agent.program()), "false");
+
+            assert_eq!(read_state(&home, agent).await, AgentState::NotInstalled);
+
+            agents.install(agent).await.expect("installs again");
+
+            assert_eq!(read_state(&home, agent).await, AgentState::Installed);
+        }
+    }
+
+    #[tokio::test]
+    async fn leaves_the_plugin_of_somebody_else() {
+        let (home, _agents) = start_with_programs();
+
+        write_file(
+            &home,
+            "claude/others",
+            r#"[{"id":"soba@soba","scope":"user","enabled":true}]"#,
+        );
+        write_file(
+            &home,
+            "codex/others",
+            r#"{"installed":[{"pluginId":"soba@soba","enabled":true,"source":{"path":"/tmp/soba"}}]}"#,
+        );
+
+        for agent in BOTH {
+            assert_eq!(
+                read_state(&home, agent).await,
+                AgentState::InstalledByOther,
+                "{agent:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn leaves_a_server_that_the_person_added_by_hand() {
+        let (home, _agents) = start_with_programs();
+
+        write_file(
+            &home,
+            ".claude.json",
+            r#"{"mcpServers":{"soba":{"command":"node"}},"projects":{}}"#,
+        );
+        write_file(&home, "codex/servers", r#"[{"name":"soba"}]"#);
+
+        for agent in BOTH {
+            assert_eq!(
+                read_state(&home, agent).await,
+                AgentState::InstalledByOther,
+                "{agent:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn takes_no_plugin_of_a_single_project_for_its_own() {
+        let (home, _agents) = start_with_programs();
+
+        write_file(
+            &home,
+            "claude/others",
+            r#"[{"id":"soba@soba","scope":"project","enabled":true}]"#,
+        );
+
+        assert_eq!(
+            read_state(&home, Agent::ClaudeCode).await,
+            AgentState::NotInstalled
+        );
+    }
+
+    #[tokio::test]
+    async fn keeps_a_marketplace_of_the_same_name() {
+        for agent in BOTH {
+            let (home, agents) = start_with_programs();
+
+            write_file(
+                &home,
+                &format!("{}/marketplace", agent.program()),
+                "/tmp/another",
+            );
+            agents.install(agent).await.expect_err("installs nothing");
+
+            assert_eq!(read_changes(home.path(), agent), Vec::<String>::new());
+        }
+    }
+
+    #[tokio::test]
+    async fn takes_its_marketplace_back_when_the_agent_refuses_the_plugin() {
+        for agent in BOTH {
+            let (home, agents) = start_with_programs();
+
+            write_file(&home, &format!("{}/refuses", agent.program()), "");
+            agents.install(agent).await.expect_err("installs nothing");
+
+            assert!(
+                !home
+                    .path()
+                    .join(agent.program())
+                    .join("marketplace")
+                    .exists()
+            );
+            assert_eq!(read_state(&home, agent).await, AgentState::NotInstalled);
+        }
+    }
+
+    #[tokio::test]
+    async fn tells_that_an_agent_does_not_answer() {
+        let (home, _agents) = start_with_programs();
+
+        write_program(home.path(), "claude", "echo broken >&2; exit 1");
+        write_program(home.path(), "codex", "echo no list");
+
+        for agent in BOTH {
+            assert_eq!(read_state(&home, agent).await, AgentState::Failing);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stops_an_agent_that_hangs() {
+        let (home, _agents) = start_with_programs();
+
+        write_program(home.path(), "claude", "exec /usr/bin/tail -f /dev/null");
+
+        assert_eq!(
+            read_state(&home, Agent::ClaudeCode).await,
+            AgentState::Failing
+        );
+    }
+}

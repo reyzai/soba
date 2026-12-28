@@ -169,6 +169,7 @@ The app adds these to `<html>` before the page's own code runs. A browser has no
 | `data-tauri-drag-region="deep"` (page) | The page sets it on each area that moves the window.          |
 | `data-app-appearance`                  | The look that the person chose: `system`, `light` or `dark`.  |
 | `--symbol-chevron-right` and others    | An SF Symbol.                                                 |
+| `data-agent-server-command`            | The command that starts the MCP server. Only a board gets it, and then shows the agents in its settings. |
 
 The start page and the boards get them. A product page gets no symbol and no size, in a frame or alone in
 the window.
@@ -189,13 +190,34 @@ A board asks for another sign-in with the event `renew-session` on `window`, and
 - `renew-session` answers with `null` once the new sign-in holds, or with `{ kind }`, a kind of `OpenError` in
   `src/shell.gen.ts`. A page can send the event with no press of the person, so the app asks first, in a sheet on the
   window of the board. The browser opens only after a press on its "Sign In" button. The kind is `signedOut` after
-  "Cancel", while a sheet is open, and in the 3 seconds after one. A call that does not reach the app answers with
+  "Cancel" and while a sheet is open. Between two sheets are 3 seconds, so the person can close a page that asks
+  without end. A call that does not reach the app answers with
   `signInFailed`.
 - `sign-out` answers with `false` when the person is still signed in. Else the board closes with no answer. A start
   page that is open stays as it is, so a page cannot end the sign-in to another server.
 - The app sends `session-end` on `window` when a page of the open board met the sign-in page of Access, and the
   server then refused the token. The board stays, so it keeps a comment that nobody sent. The app asks the server
   once in 10 seconds at most, because a page can navigate without end.
+
+### The agents
+
+"Agents" in the settings of a board installs the plugin of Soba in Claude Code and Codex. The page sends one of three
+events on `window`, and can name only one of the two agents:
+
+- `get-agents` answers with the state of each agent, or with `null` for a board that may not see them.
+- `install-plugin` also updates the plugin, and `remove-plugin` removes it. The `detail` has `agent` and `takeAnswer`.
+  The answer is `false` when the agent refused the change, and else `true`, also after "Cancel".
+
+The app asks before each change, in a sheet that lists what the plugin holds. It then runs the program of the agent
+with fixed arguments and without a shell. It looks for the program only in the folders of `agent_program.rs`.
+
+The board of this Mac may see the states at once. The board of a server sees nothing until the person agreed in a sheet
+that names the server. The app keeps that in `agents.json`. It keeps no state of an agent, and asks its program each
+time. A read ends after 10 seconds, and a change after 60.
+
+The plugin is in `~/.soba/plugin`, with a marketplace `soba-app` of its own, because both agents take a plugin only from
+one. It holds `skills/soba` and starts the MCP server with `npx`, from the npm package. A plugin, a marketplace or an
+MCP server of somebody else stays as it is.
 
 ### The menu bar
 
@@ -231,9 +253,10 @@ stays sharp at each zoom of the page:
 
 ## What a page may do
 
-`src-tauri/src/window.rs` gives each server six rights, at its exact origin and in its own window: move the window,
-zoom it, change the look of the app to one of three, get the picture of a symbol, renew the session, and sign out.
-The last two act on the server of that board alone, and no answer holds a token. A page in a frame has no right.
+`src-tauri/src/window.rs` gives each server nine rights, at its exact origin and in its own window: move the window,
+zoom it, change the look of the app to one of three, get the picture of a symbol, renew the session, sign out, read the state
+of the agents, and install or remove the plugin in one of them. The session is the one of that board alone, and no
+answer holds a token. A page in a frame has no right.
 No page can start a download, use the camera, or leave the two origins of its server. A pressed link to another
 site opens in the default browser.
 

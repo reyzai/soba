@@ -3,7 +3,9 @@ import { screen, within } from '@testing-library/react';
 import { user } from './commands.ts';
 
 // Opens the settings with the gear, and then one of the panes.
-export async function openSettings(pane?: 'Account' | 'Board' | 'Shortcuts'): Promise<HTMLElement> {
+export async function openSettings(
+  pane?: 'Account' | 'Agents' | 'Board' | 'Shortcuts',
+): Promise<HTMLElement> {
   const buttons = await screen.findAllByRole('button', { name: 'Settings' });
   // The folder of the test page has the same name, and it opens and closes.
   const gear = buttons.find((button) => !button.hasAttribute('aria-expanded'));

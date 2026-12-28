@@ -1,8 +1,16 @@
-import type { OpenError } from '#src/shell.gen.ts';
+import type { Agent, AgentStates, OpenError } from '#src/shell.gen.ts';
 
 declare global {
+  interface AgentRequest {
+    readonly agent: Agent;
+    readonly takeAnswer: (hasWorked: boolean) => void;
+  }
+
   // The events that need an answer of the app. The `detail` takes it.
   interface WindowEventMap {
+    'get-agents': CustomEvent<(states: AgentStates | null) => void>;
+    'install-plugin': CustomEvent<AgentRequest>;
+    'remove-plugin': CustomEvent<AgentRequest>;
     'renew-session': CustomEvent<(answer: OpenError | null) => void>;
     'sign-out': CustomEvent<(hasEnded: boolean) => void>;
   }

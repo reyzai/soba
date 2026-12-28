@@ -17,7 +17,7 @@ use crate::page_zoom::PageZoom;
 use crate::server::Server;
 use crate::server_list::Servers;
 use crate::window_frame::{Frame, center, find_free_place, fit};
-use crate::{default_browser, last_view, opening, start_page, symbols};
+use crate::{agent_plugin, default_browser, last_view, opening, start_page, symbols};
 
 /// The small window of the start page.
 pub const START_LABEL: &str = "start";
@@ -31,12 +31,15 @@ const CASCADE_STEP: f64 = 28.0;
 /// The rights of a board page, and only at the exact origin of its own server. The page's title
 /// bar can move the window, and zoom it on a double click. `WebKit` has no other way to do these from a
 /// web page. It can also change the look of the app, to one of three, get the picture of a symbol, and
-/// end or renew the session on its own server. No call names a server or gives a token to the page.
+/// end or renew the session on its own server. It can ask for the plugin in an agent, and the person answers. No call names a server or gives a token to the page.
 /// The pages in the frames get no right.
-const BOARD_PERMISSIONS: [&str; 6] = [
+const BOARD_PERMISSIONS: [&str; 9] = [
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
     "allow-draw-symbol",
+    "allow-get-agents",
+    "allow-install-plugin",
+    "allow-remove-plugin",
     "allow-renew-session",
     "allow-set-appearance",
     "allow-sign-out",
@@ -448,8 +451,22 @@ fn write_page_script(server: Option<&Server>, version: &str) -> String {
         .and_then(Server::pages_address)
         .map(|pages| pages.origin().ascii_serialization());
 
+    // The start page has no settings. A board shows the agents in its own ones only with the command.
+    let agents = server.map_or_else(String::new, |_| {
+        let script = write_call(
+            include_str!("../scripts/forward-agents.js"),
+            "(onAnswer, onFail) => __TAURI_INTERNALS__.invoke('get_agents').then(onAnswer, onFail), \
+            (agent, onAnswer, onFail) => __TAURI_INTERNALS__.invoke('install_plugin', { agent }).then(onAnswer, onFail), \
+            (agent, onAnswer, onFail) => __TAURI_INTERNALS__.invoke('remove_plugin', { agent }).then(onAnswer, onFail)",
+        );
+
+        let command = Value::from(agent_plugin::SERVER_COMMAND.join(" "));
+
+        format!("{script} document.documentElement.dataset.agentServerCommand = {command};")
+    });
+
     format!(
-        "if (location.origin !== {}) {{ {} {} {} {} document.documentElement.dataset.appVersion = {}; }}",
+        "if (location.origin !== {}) {{ {} {} {} {} {} document.documentElement.dataset.appVersion = {}; }}",
         Value::from(pages),
         write_call(include_str!("../scripts/describe-title-bar.js"), ""),
         write_call(
@@ -468,6 +485,7 @@ fn write_page_script(server: Option<&Server>, version: &str) -> String {
                 Value::from(symbols::SYMBOL_RULE.as_str())
             ),
         ),
+        agents,
         Value::from(version),
     )
 }
@@ -570,6 +588,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::{BOARD_PERMISSIONS, write_board_config, write_page_script};
+    use crate::access_token::tests::protect;
 
     #[test]
     fn gives_each_server_a_data_store_of_its_own() {
@@ -586,7 +605,8 @@ mod tests {
 
     #[test]
     fn calls_only_the_commands_that_a_board_may_call() {
-        let script = write_page_script(None, "1.0.0");
+        let server = protect("https://design.example.com");
+        let script = write_page_script(Some(&server), "1.0.0");
 
         let mut calls: Vec<String> = script
             .split("invoke('")

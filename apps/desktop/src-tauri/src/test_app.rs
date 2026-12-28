@@ -12,6 +12,8 @@ use tauri::{App, AppHandle, Context, Manager, Url};
 use tempfile::TempDir;
 use tokio::time::timeout;
 
+use crate::agent_program::Programs;
+use crate::agents::Agents;
 use crate::navigation::BoardPages;
 use crate::server::Server;
 use crate::start_page::{CurrentStart, Start};
@@ -49,6 +51,13 @@ pub fn build_app(folder: &Path, saved: Option<&Value>, section: &Value) -> App<M
         .plugin(tauri_plugin_store::Builder::new().build())
         .build(context)
         .expect("builds the app");
+
+    // The agents of the person stay out of the tests.
+    app.manage(Agents::new(
+        folder,
+        Programs::new(vec![folder.join("bin")]),
+        app.package_info().version.clone(),
+    ));
 
     if let Some(saved) = saved {
         let folder = app.path().app_data_dir().expect("finds the folder");
@@ -137,6 +146,11 @@ impl TestApp {
         set_mode(0o500);
         action();
         set_mode(0o700);
+    }
+
+    /// The home folder of the person, and the place of `bin`, the one folder with programs.
+    pub fn folder(&self) -> &Path {
+        self.folder.path()
     }
 
     pub fn handle(&self) -> &AppHandle<MockRuntime> {

@@ -69,13 +69,13 @@ origin that they trust, with no setting.
 15. The page sends `page-height`: its size, and how much higher it must be to show everything with nothing
     to scroll. The first one comes before `load-end`, and the next ones after a change of the size or the
     content. An app often has a fixed frame, so the page also looks at the scrolled part in its middle.
-16. The board sends `take-picture` with an ID to a page whose `load-end` had `canTakePicture`, to one page at a
-    time and while the person rests. The page waits
-    until it rests: no change, no running animation, no canvas that still draws, and its fonts and pictures
-    there. Then it draws itself with [`@zumer/snapdom`](https://github.com/zumerlab/snapdom), and once more when
-    it changed under the drawing. It answers with `picture`: a JPEG or a PNG,
-    its size, and the messages of its texts. A JavaScript heap and the layers of a page need about 200 MB in
-    WebKit, and a picture needs 6 MB, so the board keeps few pages and shows the pictures of the others.
+16. The board sends `take-picture` with a new ID and the anchors of the comments to a page whose `load-end` had
+    `canTakePicture`, to one page at a time and while the person rests. The page waits until it rests: no change, no
+    running animation, no canvas that still draws, no open request, and its fonts and pictures there. Then it draws
+    itself with [`@zumer/snapdom`](https://github.com/zumerlab/snapdom), and once more when it changed under the
+    drawing. It answers with `picture`: a JPEG or a PNG, its size, the messages of its texts, and where the anchors
+    are in it. A JavaScript heap and the layers of a page need about 200 MB in WebKit, and a picture needs 6 MB, so the
+    board keeps few pages and shows the pictures of the others.
 17. The board sends `wait-for-rest` to a page that takes the place of its picture. The page answers with `rest`
     once it stops to change, and after 2 seconds in any case. An app can be empty at `load-end` and draw a
     moment later.
@@ -85,10 +85,17 @@ A wrong picture is worse than the memory of a page. So `picture` is `null`, and 
 these cases:
 
 - The page does not come to rest in 8 seconds, it changed under each of three drawings, or a person used it.
+- The page stands still for 2 seconds and still loads. It has an open `fetch` or `XMLHttpRequest`, or an element with
+  `aria-busy="true"`. A story can be the state of a page that loads, with a mocked answer that never comes. Nothing
+  tells it apart from a page whose answer is late, so it stays live too.
 - The library warns that it left something out, such as a picture of another origin without CORS headers.
 - The picture has one colour only.
 - The page shows something that the library draws wrong with no warning: a native field for a date or a time, a
-  video, an empty canvas, or an element with a closed shadow root.
+  `progress`, a `meter`, a video, a player of a sound, an empty canvas, or an element with a closed shadow root.
+
+An animation without an end can be a skeleton, or only a dot that pulses. So a page with one gives its picture 2 seconds
+after its last change. A file that takes longer than that behind a skeleton can put the skeleton into the picture. The
+page shows again when the pointer rests on it.
 
 A page only names a message. The board takes the message from `texts.json`, and only the board talks to the
 server.

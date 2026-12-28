@@ -227,9 +227,11 @@ itself, and the picture takes its place on the card.
 - In the Interact mode a card is as good as live. The page loads when the pointer rests on its card, and it
   takes the press that woke it. Until the page is there, the picture stays.
 - Three pages at most stay beside the pictures, in this order. Only the first group can be larger:
-  1. the page in the full view, the picked state, the page with the open comment, the page that you used last, a
-     page with a comment or a text that is not saved, and a page that a follow needs
-  2. the pages that you changed, and those that you pointed at. The one that nobody changed goes first
+  1. the page in the full view, the picked state, the page with the open comment, the page with the focus, the page
+     that you used last, the one that you pressed or pointed at last, a page with a comment or a text that is not
+     saved, and a page that a follow needs
+  2. the pages that you used, and those that you pointed at. The one that nobody used goes first, and then the one
+     that you used longest ago
   3. the pages in view, when the zoom makes them clearly larger than their pictures. A picture has one pixel for
      each pixel of the page
 - Three pages load at the same time, from the middle of the canvas outwards, and one more when a person waits for it.
@@ -238,15 +240,19 @@ itself, and the picture takes its place on the card.
   the next ones wait until those gave their pictures.
 - A page goes only while no other page loads or draws. The service worker of a new page can ask another page for its
   mocked answers, and a page that is gone never answers.
-- A page that nobody can draw right stays live, such as one with a video. The
-  [bridge](../../packages/bridge#the-channel) says which. The board then holds ten pages at most, and a line on
-  the canvas says how many pages in view are empty.
+- A page that nobody can draw right stays live, such as one with a video, or a story whose mocked answer never comes. The
+  [bridge](../../packages/bridge#the-channel) says which. The board asks each page two times at most. The board
+  then holds ten pages at most, and a line on the canvas says how many pages in view are empty.
 - A picture is right for one version, size, language and theme, and for the new texts of the team. When a text
   changes, only the pages with that text load again.
 - After a new build, all pages load again. An app puts its shared code in files that most stories load, so a change
   of one component gives nearly every page new files. Each card keeps its old picture until its new page rests, and
   turns a small wheel beside its name.
-- A page that lost its place stands at its first state when it loads again. The presses of a person in it are gone.
+- A picture also holds where the elements of the comments are in it, so each pin stands at its element without the
+  page. At the full height, it holds the height of the page.
+- A page that you pressed, typed or scrolled in counts as used, also with an open dialog. It goes only when another page
+  needs its place, and the one that you used longest ago goes first. It then stands at its first state when it loads
+  again, and what you did in it is gone. The card does not say so.
 - Behind other windows and in a tab in the background, no page starts to load, because the browser slows the stories
   there. The pictures show there too. After a minute, only the pages that a person changed or uses stay. A page that
   gave no picture yet goes too, and loads again when the board shows.
@@ -259,7 +265,8 @@ version takes the place of the old one. Above the limit, the oldest picture goes
 
 A picture shows a page of your product, so it is private to one person. Each person has a cache of their own. A
 sign-in of another person deletes the one before, and **Sign out** deletes all of them. A session that only runs out
-deletes nothing. The files of the pages are in the browser's own HTTP cache as before, and a sign-out leaves them
+deletes nothing. The projects of a server share the 200 MB of a person, and no project shows a picture of another one.
+When somebody removes a board, its pictures stay until the limit or the sign-out. The files of the pages are in the browser's own HTTP cache as before, and a sign-out leaves them
 there.
 
 A board without a server keeps the pictures in the window alone, because its pages change with each build.
@@ -272,11 +279,13 @@ all processes of the window together.
 | Case | Memory |
 | --- | --- |
 | Ten live pages, before the board had pictures | 2.6 to 4.1 GB, with a peak of 3.6 to 4.7 GB |
-| The first visit, while the pages load and draw | a peak of 3.5 to 4.2 GB, for 15 to 18 seconds |
-| Pictures only, right after the first visit | 0.5 to 1.7 GB |
+| The first visit, while the pages load and draw | a peak of 3.5 to 5.7 GB, for 15 to 18 seconds |
+| Pictures only, right after the first visit | 0.5 to 2.0 GB |
+| Nine pictures and one story that loads without an end, right after the first visit | 1.5 to 3.3 GB |
 | A new build, while the pages load again | a peak of 3.5 GB |
 | The first visit to 39 cards, all in view | a peak of 6 GB, for about one minute |
 | Pictures only, in the next visit | 0.4 GB |
+| Nine pictures and one story that loads without an end, in the next visit | 1.0 GB |
 | One live page, two, and three | 0.9 to 1.1 GB, 1.4 GB, and 1.6 GB |
 
 At the first visit the first pages of ten show after 2 seconds, and the last one after 7 to 10, as before the board had

@@ -327,18 +327,16 @@ describe('The open project', () => {
 
     history.replaceState(null, '', `/?board=${encodeURIComponent(PRESS_BOARD)}`);
     await openPage([PRESS, SHOP], boards);
-    await user.click(await screen.findByRole('combobox', { name: 'Board' }));
+    await user.click(await screen.findByRole('button', { name: 'Branch: main' }));
 
-    const list = await screen.findByRole('listbox');
+    const menu = await screen.findByRole('dialog', { name: 'Branches' });
 
     await waitFor(() => {
-      expect(readOptions(list)).toStrictEqual([
+      expect(readOptions(menu)).toStrictEqual([
         expect.stringMatching(/^main/u),
         expect.stringMatching(/^feat\/logo/u),
       ]);
     });
-
-    expect(screen.getByText('Boards of')).toBeTruthy();
   });
 
   it('keeps the language of its pages apart from the other projects', async () => {

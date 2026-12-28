@@ -13,6 +13,8 @@ import {
 import { Sidebar, SidebarHeader, SidebarInset } from '@soba/ui/components/ui/sidebar';
 import { useRef } from 'react';
 
+import type { PublishedBoard } from '#server/published-board.ts';
+
 import { BoardLayout } from './board-layout.tsx';
 import { BoardProvider } from './board-provider.tsx';
 import { EmptyProjectFoot } from './empty-project-foot.tsx';
@@ -27,6 +29,8 @@ import { SettingsDialog } from './settings-dialog.tsx';
 import { SidebarToggle } from './sidebar-toggle.tsx';
 import { SignOutDialog } from './sign-out-dialog.tsx';
 import { useView } from './use-view.ts';
+
+const NO_BOARDS: readonly PublishedBoard[] = [];
 
 interface EmptyProjectProps {
   readonly endedAt: string;
@@ -47,6 +51,7 @@ export function EmptyProject({ endedAt }: EmptyProjectProps): JSX.Element | null
 
   return (
     <BoardProvider
+      boards={NO_BOARDS}
       changes={null}
       haveChangesFailed={false}
       openBoard={openProject.firstBoard}

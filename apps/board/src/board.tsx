@@ -60,6 +60,7 @@ export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Elem
 
   return (
     <BoardProvider
+      boards={boards}
       changes={changes}
       changeView={changeView}
       haveChangesFailed={haveChangesFailed}
@@ -83,7 +84,6 @@ export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Elem
         <SidebarInset className="min-w-0 overflow-clip bg-panel md:rounded-panel! md:shadow-panel!">
           <div className="@container/header shrink-0">
             <BoardHeader
-              boards={boards}
               sideBySide={canvas.sideBySide}
               path={canvas.addressFlow === null ? screen.path : [FLOWS_TITLE, canvas.addressFlow]}
               state={pickedState}

@@ -8,12 +8,12 @@ import type { Baseline } from '#server/baseline.ts';
 import type { AppEnv } from '#server/middleware.ts';
 
 import packageJson from '#package.json' with { type: 'json' };
-import { listBoards } from '#server/board-list.ts';
+import { boardListApi } from '#server/board-list-api.ts';
 import { canDelete, canPublish } from '#server/board-permissions.ts';
 import { clientApp } from '#server/client-app.ts';
 import { findServerName, readConfig } from '#server/deployed-config.ts';
-import { isLiveBoard } from '#server/live-board.ts';
 import { authenticate, selectBoard } from '#server/middleware.ts';
+import { saveNewStates } from '#server/new-states.ts';
 import { PROJECT_ERROR_STATUSES, projectApi } from '#server/project-api.ts';
 import { ProjectStore } from '#server/project-store.ts';
 import { PROJECT_CLAIM } from '#server/project.ts';
@@ -103,21 +103,7 @@ boardApp.get('/api/server', async (context) => {
   });
 });
 
-boardApp.get('/api/boards', async (context) => {
-  const { BOARDS, STORIES } = context.env;
-  const boards = await listBoards(STORIES);
-
-  // An entry without a version is of the time before a live board kept its last use. Nobody publishes
-  // to such a board again, so each list wakes it until it goes.
-  const formerBoards = boards.filter(({ name, version }) => isLiveBoard(name) && version === null);
-
-  context.executionCtx.waitUntil(
-    Promise.all(formerBoards.map(async ({ name }) => BOARDS.getByName(name).startRetention())),
-  );
-
-  return context.json({ boards });
-});
-
+boardApp.route('/api/boards', boardListApi);
 boardApp.route('/api/projects', projectApi);
 
 boardApp.use('/api/boards/:board/*', selectBoard);
@@ -279,10 +265,8 @@ boardApp.post('/api/boards/:board/versions/:version/publish', async (context) =>
     return context.json({ error: refusal }, PROJECT_ERROR_STATUSES[refusal]);
   }
 
-  const outcome = await board.publishVersion(context.req.param('version'), identity, {
-    commit,
-    title,
-  });
+  const version = context.req.param('version');
+  const outcome = await board.publishVersion(version, identity, { commit, title });
 
   if (outcome === 'unknown-version') {
     return context.json({ error: 'UNKNOWN_VERSION' }, NOT_FOUND);
@@ -294,6 +278,8 @@ boardApp.post('/api/boards/:board/versions/:version/publish', async (context) =>
 
   // Somebody can remove the project before the board stands in the list. This then makes it anew.
   await projects.claim(boardName, claim);
+  // Nobody waits for the count, and a failure of it leaves the publish as it is.
+  context.executionCtx.waitUntil(saveNewStates(context.env, { board: boardName, version }));
 
   return context.body(null, NO_CONTENT);
 });

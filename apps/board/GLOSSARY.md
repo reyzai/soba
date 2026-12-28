@@ -58,6 +58,12 @@ of a person and only a hash of the branch. Only that person publishes to it. CI 
 the branches. It goes 30 days after its last use.
 _Avoid_: personal board, draft
 
+**Branches**:
+The boards of a project without the one of the default branch: the live boards, and the boards that CI publishes for
+a branch. The section of this name in the sidebar shows the ones that somebody published last, and the switch in the
+header lists every board.
+_Avoid_: drafts, previews, other boards
+
 **In use**:
 Said of a board that somebody has open now. The board marks it with an empty object in R2, at most a
 minute late, so the list of boards wakes no board to ask.
@@ -73,7 +79,7 @@ _Avoid_: board name, which is the name in the address
 
 **Version**:
 One upload of the built stories: a fixed list of files, with one or more Storybooks, each under its
-own path prefix. The server does not know the prefixes. The ID of a version is the hash of its
+own path prefix. The server reads the prefixes only to count the new states. The ID of a version is the hash of its
 manifest, so the same files give the same version. Its address never changes, so a browser keeps
 its files. The current version of a board stays. An old one goes 30 days after the next one took its
 place.
@@ -100,7 +106,8 @@ files of its branch. It is no participant.
 _Avoid_: watcher, agent
 
 **New state**:
-A state that the baseline does not have, by the ID of its story. The board marks it as New.
+A state that the baseline does not have, by the ID of its story. The board marks it as New. The server saves the IDs
+at each publish of a branch, and a publish of the default branch drops the ones that it has now.
 _Avoid_: added, changed
 
 **Removed state**:

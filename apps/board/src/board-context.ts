@@ -1,6 +1,7 @@
 import { createContext, use } from 'react';
 
 import type { BoardChanges } from './state-changes.ts';
+import type { ProjectBoards } from './use-project-boards.ts';
 import type { View } from './view.ts';
 
 // The person whose live board it is.
@@ -20,6 +21,10 @@ interface BoardContextValue {
   readonly name: string | undefined;
   // Nobody owns the board of a branch.
   readonly owner: BoardOwner | null;
+  // The boards that this browser opened before this visit.
+  readonly openedBoards: ReadonlySet<string>;
+  // The branches of the open project. Empty with no server.
+  readonly projectBoards: ProjectBoards;
   // Forgets what the person chose, and shows the view of a first visit.
   readonly resetView: () => void;
   readonly view: View;

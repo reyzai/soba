@@ -406,6 +406,9 @@ first publish that names a project fixes it, as `default-project` in R2.
 The first publish of an ID binds the project to its repository. A publish of another repository is refused, because it would
 replace the pages of the first one.
 
+This check prevents mistakes, and is no border between teams. Everybody who can sign in to the server, and each of its service
+tokens, can reach all its projects. Teams that do not trust each other need two servers.
+
 - The address of a repository is the host and the path of its Git remote, `origin` first. HTTPS and SSH give the same one.
 - The user, the password, the port and `.git` do not count, and neither do capital letters. So a self-hosted Git server with
   a port gives the same address over HTTPS and SSH. Two repositories that differ only in the port or in a capital letter are taken for one.
@@ -477,7 +480,7 @@ them, so nothing changes there.
   than the board leaves its box empty.
 - The icons of the pages stand in `pageIcons` in `soba.config.json`, as the title of a page and the name of
   any SF Symbol. The board asks the app for them when it starts, so the app needs no change. A page without
-  a name, or with one that macOS does not have, shows a window.
+  a name, or with one that macOS does not have or that Apple restricts to one product, shows a window.
 - The text of the board is in SF Pro and SF Mono, from `@soba/theme`. A page on the canvas has its
   own document, so it keeps the font of the product.
 - An element of the board itself takes the classes of the `desktop-app:` variant.
@@ -541,7 +544,8 @@ A Storybook has these fields. Every path starts at `app`:
 
 - `build` can be a script of your package manager or a task runner. It runs in `app`, and finds the programs in the
   `node_modules/.bin` there and above. Soba sets `SBCONFIG_OUTPUT_DIR` to the folder for the result.
-  Storybook reads this variable itself, so your command needs no change. A build that writes nothing there fails. A task
+  Storybook reads this variable itself, so your command needs no change. Soba also turns off the telemetry of Storybook in
+  these builds, unless you set `STORYBOOK_DISABLE_TELEMETRY` yourself. A build that writes nothing there fails. A task
   runner can hide the variable from its tasks. In Turborepo, add it to `env` of the task, and not to `passThroughEnv`:
   a task from the cache writes nothing.
 - Soba builds a Storybook only when its sources have another content. In a repository with several apps,

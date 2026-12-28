@@ -7,6 +7,7 @@ import { user } from '#test/render/commands.ts';
 async function renderCardMenu(): Promise<void> {
   Object.assign(globalThis, {
     sobaConfig: {
+      name: 'Shop',
       storybooks: [{ prefix: 'web' }],
       viewports: [{ height: 844, label: 'Phone', value: 'phone', width: 390 }],
     },

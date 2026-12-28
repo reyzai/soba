@@ -13,6 +13,7 @@ const THIRD = 3;
 
 const WELCOME: ServerMessage = {
   id: 'me',
+  isShareRunning: false,
   participants: [],
   textEdits: [],
   textLocks: [],

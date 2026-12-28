@@ -52,9 +52,9 @@ const LOWEST_APP_VERSION = '0.1.0';
 export const boardApp = new Hono<AppEnv>();
 
 boardApp.use(
-  // The answer of the socket comes from the board as it is, and nobody can add a header to it.
+  // The answer of a socket comes from the board as it is, and nobody can add a header to it.
   except(
-    '/api/boards/:board/socket',
+    ['/api/boards/:board/socket', '/api/boards/:board/text-edits/socket'],
     secureHeaders({
       contentSecurityPolicy: { frameAncestors: ["'none'"] },
       strictTransportSecurity: 'max-age=31536000; includeSubDomains',
@@ -88,7 +88,7 @@ boardApp.get('/api/account', (context) => {
 
 // The Mac app asks it after the sign-in, and takes a server without this answer for another website. So
 // each server keeps the name. A command asks it for the default project, whose boards have no ID in their
-// names. A server from before the projects has no such field.
+// names. A server from before the projects has no such field. `soba share` asks whether it can hear of the new texts.
 boardApp.get('/api/server', async (context) => {
   const [config, defaultProject] = await Promise.all([
     readConfig(context.env),
@@ -97,6 +97,7 @@ boardApp.get('/api/server', async (context) => {
 
   return context.json({
     defaultProject,
+    hasTextSocket: true,
     lowestAppVersion: LOWEST_APP_VERSION,
     name: findServerName(config, context.env),
     version: packageJson.version,

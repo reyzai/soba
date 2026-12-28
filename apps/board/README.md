@@ -368,9 +368,24 @@ A person can change a text of a page on the board, with no repo.
 2. Press the text. The editor shows it in each language, and each form of it, such as the plural.
 3. Write the new text. Enter saves it, and Shift+Enter starts a line. Everybody on the board sees each
    saved text at once, on every page that uses the message.
-4. On the main board, press Publish. A saved text is for the board only until then.
-5. Somebody with the repo runs `bun run texts`. It opens a pull request with the published texts.
-   [`share/README.md`](share/README.md#take-the-published-texts-into-the-code) holds its rules.
+
+From there, a text goes into the code on one of two ways:
+
+- **On the main board**, press Publish. A saved text is for the board only until then. Somebody with the repo runs
+  `bun run texts`, which opens a pull request with the published texts.
+  [`share/README.md`](share/README.md#take-the-published-texts-into-the-code) holds its rules.
+- **On the live board of a person**, a saved text goes into the message file on the computer of that person by itself, while
+  they share the board. Nobody presses Publish.
+  [`share/README.md`](share/README.md#the-saved-texts-of-your-board) holds its rules.
+
+The bar of a live board says where the texts are:
+
+| The bar says | What it means |
+| --- | --- |
+| Saved | The share of the board runs, and takes the text now |
+| In the code | The message file has the text. It goes off the list with the next version of the pages |
+| Waits for Alice Adams | Alice does not share now. The text goes into the code when she shares the board again |
+| 1 not in the code | The list says why, such as another text in the file |
 
 It has these rules:
 
@@ -382,12 +397,13 @@ It has these rules:
 - Your own unsaved text stays, also after a lost lock or in a closed editor. The bar counts these texts. When
   a teammate saved a newer text, the editor shows it beside yours before you save.
 - **Drop** takes a new text away, also a published one. Once a pull request holds the text, **Remove** only
-  takes it off the list.
+  takes it off the list. On a live board, **Drop** also puts the old text back into the message file.
 - A text goes off the list by itself when a new version of the pages has it.
 - When the code got another text in the meantime, the list says so. Write the text again, or drop it.
-- The list names who changed and who published a text. It also says why the command left a text out of the pull
-  request.
-- The board of a branch has no Publish, because the pull request takes its texts from the main board.
+- The list names who changed and who published a text. It also says why a command left a text out of the
+  code. To try it again on a live board, save the text again.
+- The board that CI publishes for a branch has no Publish, because the pull request takes its texts from the main board. No
+  person shares it, so its texts stay on the board.
 - With the keyboard, move the mark with the arrow keys, or faster with Shift, and press Enter.
 - A text that a page draws into a picture, or that no message holds, such as the name of a person, does not
   change here. There is no Text mode in the full view.

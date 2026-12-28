@@ -32,6 +32,35 @@ branch, and does so again after each change. `--server <address>` takes the plac
 It takes one hash of the sources of each Storybook, from the hashes that Git keeps of its files. So a commit, or a
 change outside of the sources, starts no build. It needs `cloudflared` and `git` on the path, and the program in `build`.
 
+### The saved texts of your board
+
+While `bun run share` runs, each text that somebody saves on your board goes into the message file of your checkout. The
+changed file then starts the next build, as each change of yours does. It needs `texts` in `soba.config.json`.
+
+- The command prints each text with its author. It commits nothing, so you see the texts in `git diff` too.
+- It hears of a text over a socket, so a wait takes no processor time. After a start it takes the texts that people saved
+  in the meantime.
+- `--no-texts` leaves your files as they are. The board then says that the texts wait for you.
+
+Nobody reviews a text before your app shows it. So the command trusts neither the board nor the server:
+
+- Only you, with your sign-in, can open that socket for your board.
+- It writes only into the message folders of the settings, it follows no link out of them, and it changes only a text that a
+  Storybook of your own build has.
+- It replaces a text only where the file still has the text that the person saw, and only with the same variables.
+- It refuses a text with markup when the old one has none. Another text can still mean something to your app, such as the
+  address of a link.
+- It writes only while the branch of the board is checked out. In the middle of a rebase it writes nothing.
+
+The command prints each text that it left out, and the board shows the same reason. A new version of the board gives such a
+text another try.
+
+An author can change a text again, or drop it. The command then replaces its own text, or puts the original one back. When
+you change or undo a text in the file yourself, yours stays.
+
+An older server sends no texts. The command says so once, and publishes all the same. An older command takes no texts, and
+the board says that they wait for you.
+
 ## Take the published texts into the code
 
 `bun run texts`, at the root of the repo, runs `publish-texts.ts`. It opens a pull request with

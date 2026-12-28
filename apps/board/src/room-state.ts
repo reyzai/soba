@@ -26,6 +26,8 @@ export interface RoomState {
   readonly followerIds: readonly string[];
   // The participant who asks the others to follow.
   readonly inviterId: string | null;
+  // The person of this live board shares it now, so each saved text goes into their code.
+  readonly isShareRunning: boolean;
   // The pages that the followed person did something in, by their keys.
   readonly mirroredPages: ReadonlySet<string>;
   readonly myId: string | null;
@@ -43,6 +45,7 @@ export const NOBODY = {
   followedId: null,
   followerIds: [],
   inviterId: null,
+  isShareRunning: false,
   mirroredPages: new Set(),
   myId: null,
   participants: [],
@@ -192,7 +195,7 @@ export function applyServerMessage(state: RoomState, message: ServerMessage): Ro
     }
 
     case 'text-edits': {
-      return { ...state, textEdits: message.edits };
+      return { ...state, isShareRunning: message.isShareRunning, textEdits: message.edits };
     }
 
     case 'text-locks': {
@@ -204,11 +207,12 @@ export function applyServerMessage(state: RoomState, message: ServerMessage): Ro
     }
 
     case 'welcome': {
-      const { id, participants, textEdits, textLocks, version } = message;
+      const { id, isShareRunning, participants, textEdits, textLocks, version } = message;
 
       return {
         ...NOBODY,
         connection: 'open',
+        isShareRunning,
         myId: id,
         participants: participants.map((person) => toParticipant(person)),
         textEdits,

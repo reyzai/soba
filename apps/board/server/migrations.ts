@@ -110,6 +110,10 @@ const TEXT_REFUSALS = `
   ALTER TABLE text_edits ADD COLUMN refusal TEXT;
 `;
 
+const TEXTS_IN_CODE = `
+  ALTER TABLE text_edits ADD COLUMN code_text TEXT;
+`;
+
 const MENTIONS = `
   -- A comment from before has none.
   ALTER TABLE comments ADD COLUMN mentions TEXT;
@@ -135,6 +139,7 @@ const MIGRATIONS = [
   TEXT_EDITS,
   TEXT_PULL_REQUESTS,
   TEXT_REFUSALS,
+  TEXTS_IN_CODE,
   MENTIONS,
 ];
 

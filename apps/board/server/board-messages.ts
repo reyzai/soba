@@ -57,6 +57,10 @@ const THREAD_IDS = z.array(z.number());
 const TEXT_EDITS = z.array(TEXT_EDIT);
 const TEXT_LOCKS = z.array(TEXT_LOCK);
 
+// Whether the owner of the live board shares now, so each saved text goes into their code by itself. A server
+// from before tells nothing about it.
+const IS_SHARE_RUNNING = z.boolean().default(false);
+
 /*
  * A binary frame is no message: it holds mirror events. The board relays it as it is to the
  * followers of its sender. A follower gets frames of the person in its last `following` message.
@@ -72,7 +76,11 @@ export const SERVER_MESSAGE = z.discriminatedUnion('type', [
   z.object({ id: z.string(), type: z.literal('left') }),
   z.object({ id: z.string(), place: z.string().nullable(), type: z.literal('looked') }),
   // All edits and all locks, after each change of one.
-  z.object({ edits: TEXT_EDITS, type: z.literal('text-edits') }),
+  z.object({
+    edits: TEXT_EDITS,
+    isShareRunning: IS_SHARE_RUNNING,
+    type: z.literal('text-edits'),
+  }),
   z.object({ locks: TEXT_LOCKS, type: z.literal('text-locks') }),
   // A thread is new or changed. It takes the place of the one with the same ID.
   z.object({
@@ -90,6 +98,7 @@ export const SERVER_MESSAGE = z.discriminatedUnion('type', [
   z.object({ id: z.string(), type: z.literal('version') }),
   z.object({
     id: z.string(),
+    isShareRunning: IS_SHARE_RUNNING,
     participants: z.array(PARTICIPANT),
     textEdits: TEXT_EDITS,
     textLocks: TEXT_LOCKS,

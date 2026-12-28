@@ -54,6 +54,7 @@ const STORYBOOK = [
   'if grep -q moving page.js; then printf "web, moved" > page.js; fi',
   String.raw`echo "{\"entries\":{}}" > "$SBCONFIG_OUTPUT_DIR/index.json"`,
   '[ ! -f index.json ] || cp index.json "$SBCONFIG_OUTPUT_DIR/"',
+  '[ ! -f read-messages.ts ] || node read-messages.ts > "$SBCONFIG_OUTPUT_DIR/texts.json"',
   'echo "<html></html>" > "$SBCONFIG_OUTPUT_DIR/iframe.html"',
 ].join('\n');
 
@@ -327,6 +328,19 @@ export class Workspace {
     await this.#writeConfig(apps, sources);
 
     return this.#watchLines([SHARE_COMMAND, address]);
+  }
+
+  // Shares the app `web`, whose messages the team may change on the board.
+  public async startSharingMessages(
+    address: string,
+    options: readonly string[] = [],
+  ): Promise<WatchingCommand> {
+    const storybooks = [{ app: 'apps/web', prefix: 'web' }];
+    const texts = { messageFolders: ['apps/web/messages'] };
+
+    await this.writeFiles({ 'soba.config.json': JSON.stringify({ storybooks, texts }) });
+
+    return this.#watchLines([SHARE_COMMAND, address, ...options]);
   }
 
   // The board of this computer.

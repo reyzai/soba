@@ -7,9 +7,11 @@ import { Spinner } from '@soba/ui/components/ui/spinner';
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
 
 import type { MessageRow } from './message-rows.ts';
+import type { TextChange } from './page-edits.ts';
 
 import { useBoard } from './board-context.ts';
 import { capsuleVariants } from './capsule-variants.ts';
+import { findCodeStatus } from './code-status.ts';
 import { formatList } from './format-list.ts';
 import { findTextProblem, toLocaleName, toMessageRows } from './message-rows.ts';
 import {
@@ -38,6 +40,12 @@ function describeUses(places: number): string | null {
   }
 
   return others === 1 ? 'Also used in 1 other place' : `Also used in ${others} other places`;
+}
+
+function listLeftOutTexts(rows: readonly MessageRow[]): readonly TextChange[] {
+  return rows.flatMap(({ edit, place }) =>
+    edit !== undefined && findCodeStatus(edit) === 'left-out' ? [{ ...place, to: edit.to }] : [],
+  );
 }
 
 // The texts of one message in each language. The message belongs to this person while the form is open, so two
@@ -87,7 +95,9 @@ export function TextForm({ catalog, found }: TextFormProps): JSX.Element {
   }
 
   function save(): void {
-    const changes = changedRows.flatMap(({ name }) => drafts.get(name) ?? []);
+    const newTexts = changedRows.flatMap(({ name }) => drafts.get(name) ?? []);
+    // A Save without a change tries the texts again that the code did not take.
+    const changes = newTexts.length > 0 ? newTexts : listLeftOutTexts(rows);
 
     if (isPending) {
       return;

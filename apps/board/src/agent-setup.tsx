@@ -16,7 +16,10 @@ interface AgentSetupProps {
 export function AgentSetup({ isCopied, prompt }: AgentSetupProps): JSX.Element {
   return (
     <ol className="flex flex-col gap-4">
-      <SetupStep number={1} title="Open Claude Code or Codex in the folder of your product." />
+      <SetupStep
+        number={1}
+        title="Open Udon, Claude Code or Codex in the folder of your product."
+      />
 
       <SetupStep
         number={2}

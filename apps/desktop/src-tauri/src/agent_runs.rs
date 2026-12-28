@@ -858,6 +858,19 @@ mod tests {
             .await
         }
 
+        /// Mentions agents that do all of their work.
+        async fn finish(&self, agents: &[Agent]) {
+            self.mention(agents).await;
+            self.wait_for(&[]).await;
+        }
+
+        /// Mentions an agent that works until the file `go` is there.
+        async fn start_work(&self) {
+            write_slow_agent(&self.home, "claude", CLAUDE_LINES);
+            self.mention(&[Agent::ClaudeCode]).await;
+            self.wait_for(&[RunStatus::Working]).await;
+        }
+
         fn sheets(&self) -> Vec<String> {
             self.app.state::<SheetAnswers>().titles()
         }
@@ -927,8 +940,7 @@ mod tests {
     async fn puts_the_answer_of_the_agent_in_the_thread() {
         let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
 
-        desk.mention(&[Agent::ClaudeCode]).await;
-        desk.wait_for(&[]).await;
+        desk.finish(&[Agent::ClaudeCode]).await;
 
         let requests = desk.stand_in.requests();
         let comments = desk.comments();
@@ -946,8 +958,7 @@ mod tests {
     async fn gives_the_agent_the_words_of_the_press_and_the_words_of_others_in_a_file() {
         let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
 
-        desk.mention(&[Agent::ClaudeCode]).await;
-        desk.wait_for(&[]).await;
+        desk.finish(&[Agent::ClaudeCode]).await;
 
         let input = desk.read("input");
 
@@ -994,10 +1005,8 @@ mod tests {
     async fn asks_once_for_the_folder_of_a_project() {
         let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
 
-        desk.mention(&[Agent::ClaudeCode, Agent::Codex]).await;
-        desk.wait_for(&[]).await;
-        desk.mention(&[Agent::Codex]).await;
-        desk.wait_for(&[]).await;
+        desk.finish(&[Agent::ClaudeCode, Agent::Codex]).await;
+        desk.finish(&[Agent::Codex]).await;
 
         assert_eq!(desk.sheets(), ["Where is the code of Shop on this Mac?"]);
         assert_eq!(desk.comments().len(), 3);
@@ -1094,16 +1103,14 @@ mod tests {
             );
 
         fs::write(program, idle).expect("writes the program");
-        desk.mention(&[Agent::ClaudeCode]).await;
-        desk.wait_for(&[]).await;
+        desk.finish(&[Agent::ClaudeCode]).await;
 
         assert!(
             desk.read("arguments")
                 .contains("--resume\nopen\n--fork-session")
         );
 
-        desk.mention(&[Agent::ClaudeCode]).await;
-        desk.wait_for(&[]).await;
+        desk.finish(&[Agent::ClaudeCode]).await;
 
         let arguments = desk.read("arguments");
 
@@ -1115,9 +1122,7 @@ mod tests {
     async fn stops_without_a_press_and_goes_on_with_the_same_conversation() {
         let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
 
-        write_slow_agent(&desk.home, "claude", CLAUDE_LINES);
-        desk.mention(&[Agent::ClaudeCode]).await;
-        desk.wait_for(&[RunStatus::Working]).await;
+        desk.start_work().await;
 
         end_soon(async {
             let runs = desk.app.state::<AgentRuns>();
@@ -1165,9 +1170,7 @@ mod tests {
     async fn tells_the_person_that_a_branch_moved_during_the_work() {
         let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
 
-        write_slow_agent(&desk.home, "claude", CLAUDE_LINES);
-        desk.mention(&[Agent::ClaudeCode]).await;
-        desk.wait_for(&[RunStatus::Working]).await;
+        desk.start_work().await;
 
         end_soon(async {
             while !desk.checkout().join("input").exists() {
@@ -1208,9 +1211,7 @@ mod tests {
     async fn shows_a_run_as_interrupted_after_the_app_closed() {
         let (app, desk) = open_desk(&[Answer::Confirmed]).await;
 
-        write_slow_agent(&desk.home, "claude", CLAUDE_LINES);
-        desk.mention(&[Agent::ClaudeCode]).await;
-        desk.wait_for(&[RunStatus::Working]).await;
+        desk.start_work().await;
         stop_all(&desk.app).await;
 
         let app = app.restart();
@@ -1225,9 +1226,7 @@ mod tests {
         let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
         let project = write_thread(BOARD).project;
 
-        write_slow_agent(&desk.home, "claude", CLAUDE_LINES);
-        desk.mention(&[Agent::ClaudeCode]).await;
-        desk.wait_for(&[RunStatus::Working]).await;
+        desk.start_work().await;
         forget(&desk.app, desk.server.id);
 
         assert_eq!(desk.list(), []);
@@ -1241,8 +1240,7 @@ mod tests {
     async fn gives_the_board_each_change_of_its_runs() {
         let (app, desk) = open_desk(&[Answer::Confirmed]).await;
 
-        desk.mention(&[Agent::ClaudeCode]).await;
-        desk.wait_for(&[]).await;
+        desk.finish(&[Agent::ClaudeCode]).await;
 
         let lists: Vec<_> = app
             .read_board_scripts()

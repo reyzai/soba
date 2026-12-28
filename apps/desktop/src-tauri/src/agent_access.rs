@@ -205,11 +205,13 @@ fn write<R: Runtime>(
 mod tests {
     use std::path::PathBuf;
 
-    use tauri::Manager;
+    use tauri::test::MockRuntime;
+    use tauri::{Manager, WebviewWindow};
 
     use super::{Access, INTERNET, MCP_SERVERS, ProjectKey, allow, ask, read};
     use crate::access_token::tests::protect;
     use crate::agent_runs::RunProject;
+    use crate::server::Server;
     use crate::sheet::Answer;
     use crate::test_app::{SheetAnswers, TestApp};
     use crate::window;
@@ -226,28 +228,36 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn gives_the_agents_of_one_project_what_the_person_turned_on() {
+    /// A board, and a person who turns the switches on in the next sheet.
+    fn open_board(
+        answer: Answer,
+        turned_on: &'static [&'static str],
+    ) -> (TestApp, Server, WebviewWindow<MockRuntime>) {
         let server = protect("https://design.example.com");
         let app = TestApp::start(&[&server]);
         let board = window::open_board(app.handle(), &server).expect("opens the board");
-        let sheets = SheetAnswers::new(&[Answer::Confirmed]);
-        let shop = name_project("shop");
+        let sheets = SheetAnswers::new(&[answer]);
 
-        sheets.turn_on(&[INTERNET]);
+        sheets.turn_on(turned_on);
         app.handle().manage(sheets);
 
-        assert_eq!(
-            read(app.handle(), &ProjectKey::new(&server, &shop)),
-            NOTHING
-        );
+        (app, server, board)
+    }
+
+    #[tokio::test]
+    async fn gives_the_agents_of_one_project_what_the_person_turned_on() {
+        let (app, server, board) = open_board(Answer::Confirmed, &[INTERNET]);
+        let shop = name_project("shop");
+        let key = ProjectKey::new(&server, &shop);
+
+        assert_eq!(read(app.handle(), &key), NOTHING);
 
         ask(&board, &server, &shop).await;
 
         let app = app.restart();
 
         assert_eq!(
-            read(app.handle(), &ProjectKey::new(&server, &shop)),
+            read(app.handle(), &key),
             Access {
                 internet: true,
                 mcp_servers: false,
@@ -264,14 +274,9 @@ mod tests {
 
     #[tokio::test]
     async fn changes_nothing_when_the_person_cancels() {
-        let server = protect("https://design.example.com");
-        let app = TestApp::start(&[&server]);
-        let board = window::open_board(app.handle(), &server).expect("opens the board");
-        let sheets = SheetAnswers::new(&[Answer::Cancelled]);
+        let (app, server, board) = open_board(Answer::Cancelled, &[INTERNET, MCP_SERVERS]);
         let shop = name_project("shop");
 
-        sheets.turn_on(&[INTERNET, MCP_SERVERS]);
-        app.handle().manage(sheets);
         ask(&board, &server, &shop).await;
 
         assert_eq!(
@@ -282,34 +287,22 @@ mod tests {
 
     #[tokio::test]
     async fn turns_everything_off_for_another_folder() {
-        let server = protect("https://design.example.com");
-        let app = TestApp::start(&[&server]);
-        let board = window::open_board(app.handle(), &server).expect("opens the board");
-        let sheets = SheetAnswers::new(&[Answer::Confirmed]);
+        let (app, server, board) = open_board(Answer::Confirmed, &[INTERNET, MCP_SERVERS]);
         let shop = name_project("shop");
+        let key = ProjectKey::new(&server, &shop);
 
         let allow = |folder| {
-            allow(
-                app.handle(),
-                ProjectKey::new(&server, &shop),
-                PathBuf::from(folder),
-            )
-            .expect("saves the folder");
+            allow(app.handle(), key.clone(), PathBuf::from(folder)).expect("saves the folder");
         };
 
-        sheets.turn_on(&[INTERNET, MCP_SERVERS]);
-        app.handle().manage(sheets);
         allow("/code/shop");
         ask(&board, &server, &shop).await;
         allow("/code/shop");
 
-        assert!(read(app.handle(), &ProjectKey::new(&server, &shop)).internet);
+        assert!(read(app.handle(), &key).internet);
 
         allow("/code/other");
 
-        assert_eq!(
-            read(app.handle(), &ProjectKey::new(&server, &shop)),
-            NOTHING
-        );
+        assert_eq!(read(app.handle(), &key), NOTHING);
     }
 }

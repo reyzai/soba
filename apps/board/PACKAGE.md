@@ -85,6 +85,9 @@ You can comment on that board too, without a server. Such a comment stays on you
 sees yet, or for a project without a server. With a server, the board of the team is the place for feedback. The agent takes
 the comments on your computer first, when one of them is open. Its answer names the board, and you can ask for the other one.
 
+In the Mac app, you can also mention `@udon`, `@claude` or `@codex` in a comment. Your agent then works in your checkout and
+answers in the thread. [The page of Soba](https://github.com/reyzai/soba#mention-an-agent-in-a-comment) says what it may do.
+
 A picture needs an installed Google Chrome. The package downloads no browser. A comment is a text of somebody else, and
 the skill tells the agent to ask you before it acts on one that is not yours. No tool can enforce that.
 

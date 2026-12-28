@@ -2,11 +2,12 @@ import type { FoundText } from '@soba/bridge';
 import type { Catalogs } from '@soba/bridge/message-texts';
 import type { JSX, RefObject } from 'react';
 
-import { Popover, PopoverContent } from '@soba/ui/components/ui/popover';
+import { Popover } from '@soba/ui/components/ui/popover';
 import { useRef } from 'react';
 
 import { isOverPopovers } from './layers.ts';
 import { closeText } from './open-text.ts';
+import { PagePopover } from './page-popover.tsx';
 import { TextForm } from './text-form.tsx';
 
 interface TextEditorProps {
@@ -47,10 +48,9 @@ export function TextEditor({
         }
       }}
     >
-      <PopoverContent
-        align="start"
+      <PagePopover
         anchor={anchor}
-        aria-label="Change the text"
+        label="Change the text"
         className="w-96 gap-0 bg-panel p-0"
         finalFocus={cover}
         initialFocus={() => {
@@ -62,11 +62,12 @@ export function TextEditor({
 
           return field ?? true;
         }}
+        isFullView={false}
         ref={popup}
         sideOffset={10}
       >
         <TextForm catalog={catalog} found={found} />
-      </PopoverContent>
+      </PagePopover>
     </Popover>
   );
 }

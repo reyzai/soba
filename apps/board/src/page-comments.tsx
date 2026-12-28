@@ -102,12 +102,14 @@ export function PageComments(props: PageCommentsProps): JSX.Element {
         // A dialog or the end of a scrolled list hides an element, and its pin with it.
         return (
           (at?.isSeen !== false || name === openPinName) && (
-            <ThreadPin at={at} cover={cover} key={name} thread={thread} />
+            <ThreadPin at={at} cover={cover} isFullView={isFullView} key={name} thread={thread} />
           )
         );
       })}
 
-      {shownNewPin && <NewPin at={points.get(NEW_PIN)} cover={cover} pin={shownNewPin} />}
+      {shownNewPin && (
+        <NewPin at={points.get(NEW_PIN)} cover={cover} isFullView={isFullView} pin={shownNewPin} />
+      )}
     </>
   );
 }

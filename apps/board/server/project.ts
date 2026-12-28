@@ -115,7 +115,7 @@ export type ListedProject = z.infer<typeof LISTED_PROJECT>;
 
 export const PROJECT_LIST = z.object({
   projects: z.array(LISTED_PROJECT),
-  // The name that the team gave its server.
+  // The name that the team gave its server, or its host. The name of the settings can be the one of a project.
   serverName: z.string(),
 });
 

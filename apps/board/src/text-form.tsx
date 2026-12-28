@@ -119,7 +119,7 @@ export function TextForm({ catalog, found }: TextFormProps): JSX.Element {
 
   return (
     <form
-      className="flex flex-col outline-none"
+      className="flex min-h-0 flex-col outline-none"
       ref={form}
       tabIndex={-1}
       onSubmit={(event) => {
@@ -127,7 +127,7 @@ export function TextForm({ catalog, found }: TextFormProps): JSX.Element {
         save();
       }}
     >
-      <div className="flex max-h-96 flex-col gap-3 overflow-y-auto p-3">
+      <div className="flex max-h-96 min-h-0 flex-col gap-3 overflow-y-auto p-3 *:shrink-0">
         {holder !== undefined && (
           <TextHolderNote
             hasDraft={changedRows.length > 0}

@@ -6,7 +6,6 @@ import { useRef } from 'react';
 import {
   clampSidebarWidth,
   DEFAULT_SIDEBAR_WIDTH_PX,
-  MAX_SIDEBAR_WIDTH_PX,
   MIN_SIDEBAR_WIDTH_PX,
 } from './sidebar-width.ts';
 
@@ -19,6 +18,7 @@ interface Drag {
 }
 
 interface SidebarResizerProps {
+  readonly maxWidth: number;
   // Each width on the way of a drag. The sidebar takes the last one when the drag ends.
   readonly onDrag: (width: number) => void;
   readonly onDragEnd: () => void;
@@ -28,8 +28,12 @@ interface SidebarResizerProps {
 
 // The edge between the sidebar and the panel. It lies over both.
 export function SidebarResizer(props: SidebarResizerProps): JSX.Element {
-  const { onDrag, onDragEnd, onResize, width } = props;
+  const { maxWidth, onDrag, onDragEnd, onResize, width } = props;
   const drag = useRef<Drag>(null);
+
+  function toAllowedWidth(wantedWidth: number): number {
+    return Math.min(maxWidth, clampSidebarWidth(wantedWidth));
+  }
 
   function startDrag({ button, clientX, currentTarget, pointerId }: PointerEvent): void {
     if (button !== 0 || drag.current !== null) {
@@ -43,7 +47,7 @@ export function SidebarResizer(props: SidebarResizerProps): JSX.Element {
 
   function moveEdge({ clientX, pointerId }: PointerEvent): void {
     if (drag.current?.pointerId === pointerId) {
-      onDrag(clampSidebarWidth(clientX + drag.current.pointerOffset));
+      onDrag(toAllowedWidth(clientX + drag.current.pointerOffset));
     }
   }
 
@@ -58,7 +62,7 @@ export function SidebarResizer(props: SidebarResizerProps): JSX.Element {
     const widths = new Map([
       ['ArrowLeft', width - KEY_STEP_PX],
       ['ArrowRight', width + KEY_STEP_PX],
-      ['End', MAX_SIDEBAR_WIDTH_PX],
+      ['End', maxWidth],
       ['Home', MIN_SIDEBAR_WIDTH_PX],
     ]);
 
@@ -68,14 +72,14 @@ export function SidebarResizer(props: SidebarResizerProps): JSX.Element {
 
     if (nextWidth !== undefined && !hasModifier) {
       event.preventDefault();
-      onResize(clampSidebarWidth(nextWidth));
+      onResize(toAllowedWidth(nextWidth));
     }
   }
 
   return (
     <Separator
       aria-label="Width of the sidebar"
-      aria-valuemax={MAX_SIDEBAR_WIDTH_PX}
+      aria-valuemax={maxWidth}
       aria-valuemin={MIN_SIDEBAR_WIDTH_PX}
       aria-valuenow={width}
       className="fixed inset-y-0 left-0 z-sidebar-edge -ml-1 hidden translate-x-(--sidebar-width) cursor-col-resize touch-none bg-transparent bg-clip-content px-0.75 py-4 focus-visible:bg-ring focus-visible:outline-hidden md:block data-vertical:w-2"

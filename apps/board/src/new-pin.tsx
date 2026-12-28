@@ -2,7 +2,7 @@ import type { AnchorPoint } from '@soba/bridge';
 import type { JSX, RefObject } from 'react';
 
 import { BoardIcon } from '@soba/ui/components/ui/board-icon';
-import { Popover, PopoverContent } from '@soba/ui/components/ui/popover';
+import { Popover } from '@soba/ui/components/ui/popover';
 import { useRef } from 'react';
 
 import type { PinDraft } from './open-comment.ts';
@@ -15,6 +15,7 @@ import {
   NEW_PIN,
   useOpenComment,
 } from './open-comment.ts';
+import { PagePopover } from './page-popover.tsx';
 import { PinPlace } from './pin-place.tsx';
 import { PinTrigger } from './pin-trigger.tsx';
 import { useThreadActions } from './use-thread-actions.ts';
@@ -23,10 +24,11 @@ interface NewPinProps {
   readonly at: AnchorPoint['at'] | undefined;
   // Takes the focus when the form ends without a comment.
   readonly cover: RefObject<HTMLElement | null>;
+  readonly isFullView: boolean;
   readonly pin: PinDraft;
 }
 
-export function NewPin({ at, cover, pin }: NewPinProps): JSX.Element {
+export function NewPin({ at, cover, isFullView, pin }: NewPinProps): JSX.Element {
   const { createThread } = useThreadActions();
   const field = useRef<HTMLTextAreaElement>(null);
   const isOpen = useOpenComment(({ openPinName }) => openPinName === NEW_PIN);
@@ -45,12 +47,12 @@ export function NewPin({ at, cover, pin }: NewPinProps): JSX.Element {
           </span>
         </PinTrigger>
 
-        <PopoverContent
-          align="start"
-          aria-label="New comment"
+        <PagePopover
+          label="New comment"
           className="w-80 p-2"
           finalFocus={cover}
           initialFocus={field}
+          isFullView={isFullView}
           side="right"
         >
           <CommentForm
@@ -70,7 +72,7 @@ export function NewPin({ at, cover, pin }: NewPinProps): JSX.Element {
               return answer;
             }}
           />
-        </PopoverContent>
+        </PagePopover>
       </Popover>
     </PinPlace>
   );

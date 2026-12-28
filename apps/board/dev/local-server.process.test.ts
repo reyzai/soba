@@ -1,5 +1,6 @@
+import { CONFIG_FILE, parseConfig } from '@soba/config';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -39,6 +40,24 @@ async function findFreePort(): Promise<number> {
   return freePort;
 }
 
+// The client of the tests, with settings that give the server no name.
+async function makeClient(): Promise<string> {
+  const folder = await mkdtemp(path.join(tmpdir(), 'soba-client-'));
+  const settingsFile = path.join(folder, CONFIG_FILE);
+
+  await cp('./test/client', folder, { recursive: true });
+
+  const { server, ...settings } = parseConfig(await readFile(settingsFile, 'utf-8'));
+
+  await writeFile(
+    settingsFile,
+    JSON.stringify({ ...settings, server: { address: server?.address } }),
+  );
+
+  return folder;
+}
+
+let client: string;
 let localServer: LocalServer;
 let port: number;
 let store: string;
@@ -46,12 +65,13 @@ let store: string;
 beforeAll(async () => {
   port = await findFreePort();
   store = await mkdtemp(path.join(tmpdir(), 'soba-'));
-  localServer = await startLocalServer({ client: './test/client', port, store });
+  client = await makeClient();
+  localServer = await startLocalServer({ client, port, store });
 }, START_TIMEOUT_MS);
 
 afterAll(async () => {
   await localServer.close();
-  await rm(store, { recursive: true });
+  await Promise.all([client, store].map(async (folder) => rm(folder, { recursive: true })));
 });
 
 function openBoard(hostname: string): WebSocket {
@@ -130,4 +150,12 @@ test('refuses a request that a page of a story sends to the board', async () => 
   });
 
   expect(response.status).toBe(FORBIDDEN);
+});
+
+test('names the server by its host when the team gave it no name', async () => {
+  const response = await fetch(`http://alice.localhost:${port}/api/projects`, {
+    dispatcher: loopback,
+  });
+
+  expect(await response.json()).toMatchObject({ serverName: `localhost:${port}` });
 });

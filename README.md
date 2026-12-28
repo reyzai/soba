@@ -130,8 +130,15 @@ The switches for the theme and the language set the globals `theme` and `locale`
 
 <img src="docs/screenshots/projects.png" alt="The menu with the two projects of one server" width="100%">
 
-The server is one Cloudflare Worker, behind the sign-in of Cloudflare Access. [The guide](apps/board/PACKAGE.md#a-server-for-a-team)
-has each step.
+The server is one Cloudflare Worker in your own account, behind the sign-in of Cloudflare Access. One person makes it, with one
+command in your product. It shows a plan, and changes nothing before you agree:
+
+```bash
+npx soba setup --server https://design.example.com --allow example.com
+```
+
+`--allow` names the email domain of the people who may sign in. `soba deploy` brings a new version of Soba and new settings to
+the server. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) says what you do by hand first, and how to remove the server.
 
 - `soba share` publishes your git branch, and again after each change. Your team opens it without the repo.
 - The board marks each state that is new against `main`, and shows a page before and after your change side by side.
@@ -168,12 +175,10 @@ claude plugin install soba@soba
 | | You need | It costs |
 | --- | --- | --- |
 | On your computer | A Mac with macOS 14 or later, Node 26, Git and a Storybook 10 | Nothing. Soba is free, with the MIT license |
-| For a team | A Cloudflare account and two hostnames | What Cloudflare charges you |
+| For a team | A Cloudflare account with a payment method, and a domain in it | Nothing within the free amounts of Cloudflare |
 
-A server uses [Workers](https://developers.cloudflare.com/workers/platform/pricing/),
-[Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/),
-[R2](https://developers.cloudflare.com/r2/pricing/) and
-[Access](https://www.cloudflare.com/plans/zero-trust-services/). Look at their prices before you start.
+A server uses Workers, Durable Objects, R2 and Zero Trust of Cloudflare. Above a free amount, the server stops until the next day
+or you pay Cloudflare. [The guide](apps/board/PACKAGE.md#what-it-costs) has each amount and price.
 
 Each page on the board is a whole app, and ten large pages take about 4 GB of memory. So the board holds
 [at most ten live pages](apps/board#memory).

@@ -54,10 +54,24 @@ Then tell the person what the board does not have yet: missing states ([states.m
 ## A server for a team
 
 Comments, live boards and published texts need one. It is a Worker in the Cloudflare account of the team, with
-Cloudflare Access in front of it. It costs a decision and an account, so the person sets it up.
-The section "A server for a team" in the `README.md` of `@reyzai/soba` holds the steps, and `apps/board/PACKAGE.md` in
-the clone is the same file.
+Cloudflare Access in front of it. `soba setup` makes it.
 
-One server holds several projects. When the team has a server already, a new repository needs two fields in its
-`soba.config.json`: `server`, with the address, and `project`, a new short ID. Ask the person for the ID, because it never
-changes. "Several projects on one server" in the same `README.md` holds the rules, and the order of the steps for a server that has boards already.
+It costs a decision and an account, so the person runs it. Do not run `soba setup` or `soba deploy` yourself, and never ask
+for the API token in the chat. Do this:
+
+1. Ask for the hostname, such as `design.example.com`, and for the email domain of the team.
+2. Say what the person does by hand first: a Cloudflare account with a payment method, the domain as an active zone in it,
+   a Zero Trust organization, R2 turned on, and "Workers & Pages" opened once. Only a Super Administrator of the account, or a
+   member with the role API Token Provisioning, can make the API token.
+3. Give the command, in the form that works in this project:
+   `soba setup --server https://<host> --allow <email domain>`. It shows its plan and asks before it changes anything.
+4. When the person says that it is ready, check that `soba.config.json` has `server`, and say to commit it.
+5. Offer the step for CI from the guide.
+
+The section "A server for a team" in the `README.md` of `@reyzai/soba` holds the costs, CI and how to remove a server.
+`apps/board/PACKAGE.md` in the clone is the same file.
+
+One server holds several projects. When the team has a server already, a new repository needs no `soba setup`. It needs two
+fields in its `soba.config.json`: `server`, with the address, and `project`, a new short ID. Ask the person for the ID,
+because it never changes. "Several projects on one server" in the same `README.md` holds the rules, and the order of the
+steps for a server that has boards already.

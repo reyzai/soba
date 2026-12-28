@@ -45,10 +45,11 @@ pub async fn install<R: Runtime>(board: &WebviewWindow<R>, server: &Server, agen
     }
 
     let agents = app.state::<Agents>();
+    let version = &app.package_info().version;
 
     let sheet = match agents.read().await.find(agent) {
-        AgentState::NotInstalled => agent_sheets::describe_install(agent),
-        AgentState::Outdated => agent_sheets::describe_update(agent),
+        AgentState::NotInstalled => agent_sheets::describe_install(agent, version),
+        AgentState::Outdated => agent_sheets::describe_update(agent, version),
         _ => return true,
     };
 

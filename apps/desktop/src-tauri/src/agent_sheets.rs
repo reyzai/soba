@@ -1,38 +1,43 @@
 //! What the app asks before it changes an agent, or shows a board what the agents have.
 
-use crate::agent_plugin::SERVER_COMMAND;
+use semver::Version;
+
+use crate::agent_plugin;
 use crate::agents::Agent;
 use crate::sheet::Sheet;
 
 /// What the plugin puts into an agent. The command has a line of its own, so the person can read it as a whole.
-fn list_parts() -> String {
+fn list_parts(version: &Version) -> String {
     format!(
         "• A skill that explains the board\n\
         • An MCP server that runs\n{}\n\n\
         The plugin is in the folder ~/.soba.",
-        SERVER_COMMAND.join(" ")
+        agent_plugin::format_server_command(version)
     )
 }
 
-pub fn describe_install(agent: Agent) -> Sheet {
+pub fn describe_install(agent: Agent, version: &Version) -> Sheet {
     let name = agent.name();
 
     Sheet {
         title: format!("Install Soba in {name}?"),
-        text: format!("This adds the plugin “soba” to {name}:\n\n{}", list_parts()),
+        text: format!(
+            "This adds the plugin “soba” to {name}:\n\n{}",
+            list_parts(version)
+        ),
         confirm: "Install",
         cancel: Some("Cancel"),
     }
 }
 
-pub fn describe_update(agent: Agent) -> Sheet {
+pub fn describe_update(agent: Agent, version: &Version) -> Sheet {
     let name = agent.name();
 
     Sheet {
         title: format!("Update Soba in {name}?"),
         text: format!(
             "This updates the plugin “soba” in {name}:\n\n{}",
-            list_parts()
+            list_parts(version)
         ),
         confirm: "Update",
         cancel: Some("Cancel"),
@@ -59,5 +64,24 @@ pub fn describe_view(host: &str) -> Sheet {
         ),
         confirm: "Show",
         cancel: Some("Cancel"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use semver::Version;
+
+    use super::{describe_install, describe_update};
+    use crate::agents::Agent;
+
+    #[test]
+    fn show_the_whole_command_that_the_agent_runs() {
+        let version = Version::new(1, 2, 3);
+
+        for describe in [describe_install, describe_update] {
+            let text = describe(Agent::Codex, &version).text;
+
+            assert!(text.contains("\nnpx -y @reyzai/soba@1.2.3 mcp\n"), "{text}");
+        }
     }
 }

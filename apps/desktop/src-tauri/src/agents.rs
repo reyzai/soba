@@ -258,16 +258,12 @@ impl Agents {
     }
 
     fn write_plugin(&self) -> io::Result<()> {
-        agent_plugin::write(&self.plugin, &self.version.to_string())
+        agent_plugin::write(&self.plugin, &self.version)
     }
 
     /// Whether `npx` can start the MCP server.
     async fn has_node(&self) -> bool {
-        if self
-            .programs
-            .find(agent_plugin::SERVER_COMMAND[0])
-            .is_none()
-        {
+        if self.programs.find(agent_plugin::SERVER_PROGRAM).is_none() {
             return false;
         }
 
@@ -549,6 +545,11 @@ pub mod tests {
         Some(serde_json::from_slice(&text).expect("parses the plugin"))
     }
 
+    /// The package that the agent starts, with its version.
+    fn read_package(home: &TempDir) -> Value {
+        read_plugin(home).expect("has a plugin")["mcpServers"]["soba"]["args"][1].clone()
+    }
+
     #[tokio::test]
     async fn finds_no_agent_and_no_node() {
         let home = TempDir::new().expect("makes a home");
@@ -605,7 +606,7 @@ pub mod tests {
         assert_eq!(plugin["version"], "1.0.0");
         assert_eq!(
             plugin["mcpServers"]["soba"],
-            json!({ "command": "npx", "args": ["-y", "@reyzai/soba", "mcp"] })
+            json!({ "command": "npx", "args": ["-y", "@reyzai/soba@1.0.0", "mcp"] })
         );
         assert_eq!(
             fs::read(home.path().join(".soba/plugin/skills/soba/SKILL.md")).expect("has a skill"),
@@ -638,10 +639,12 @@ pub mod tests {
                 .expect("installs");
 
             assert_eq!(read_state(&home, agent).await, AgentState::Outdated);
+            assert_eq!(read_package(&home), "@reyzai/soba@0.9.0");
 
             start(&home, "1.0.0").install(agent).await.expect("updates");
 
             assert_eq!(read_state(&home, agent).await, AgentState::Installed);
+            assert_eq!(read_package(&home), "@reyzai/soba@1.0.0");
         }
     }
 

@@ -20,7 +20,7 @@ interface AppAnswer<Answer> {
   readonly onFail: () => void;
 }
 
-export const SERVER_COMMAND = 'npx -y @reyzai/soba mcp';
+export const SERVER_COMMAND = 'npx -y @reyzai/soba@0.1.0 mcp';
 
 let agents: AgentStates | null = null;
 let calls: AppCall[] = [];

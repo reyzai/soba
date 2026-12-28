@@ -1,4 +1,5 @@
 use objc2_web_kit::WKWebView;
+use semver::Version;
 use serde_json::Value;
 use tauri::ipc::CapabilityBuilder;
 use tauri::plugin::TauriPlugin;
@@ -399,10 +400,7 @@ fn build<R: Runtime>(
     // web view alone, and the lights then jump back with each new title.
     WebviewWindowBuilder::from_config(app, config)?
         .title(title)
-        .initialization_script(write_page_script(
-            server,
-            &app.package_info().version.to_string(),
-        ))
+        .initialization_script(write_page_script(server, &app.package_info().version))
         .initialization_script_for_all_frames(write_call(
             include_str!("../scripts/apply-frame-rules.js"),
             "",
@@ -454,7 +452,7 @@ fn require_press_for_new_windows(webview: &Webview) -> tauri::Result<()> {
 }
 
 /// Writes the script that the start page and the boards run before their own code.
-fn write_page_script(server: Option<&Server>, version: &str) -> String {
+fn write_page_script(server: Option<&Server>, version: &Version) -> String {
     let pages = server
         .and_then(Server::pages_address)
         .map(|pages| pages.origin().ascii_serialization());
@@ -468,7 +466,7 @@ fn write_page_script(server: Option<&Server>, version: &str) -> String {
             (agent, onAnswer, onFail) => __TAURI_INTERNALS__.invoke('remove_plugin', { agent }).then(onAnswer, onFail)",
         );
 
-        let command = Value::from(agent_plugin::SERVER_COMMAND.join(" "));
+        let command = Value::from(agent_plugin::format_server_command(version));
 
         format!("{script} document.documentElement.dataset.agentServerCommand = {command};")
     });
@@ -494,7 +492,7 @@ fn write_page_script(server: Option<&Server>, version: &str) -> String {
             ),
         ),
         agents,
-        Value::from(version),
+        Value::from(version.to_string()),
     )
 }
 
@@ -595,6 +593,8 @@ mod tests {
     use tauri::utils::config::WindowConfig;
     use uuid::Uuid;
 
+    use semver::Version;
+
     use super::{BOARD_PERMISSIONS, write_board_config, write_page_script};
     use crate::access_token::tests::protect;
 
@@ -612,9 +612,17 @@ mod tests {
     }
 
     #[test]
+    fn gives_a_board_the_server_command_of_its_own_version() {
+        let server = protect("https://design.example.com");
+        let script = write_page_script(Some(&server), &Version::new(1, 2, 3));
+
+        assert!(script.contains(r#"agentServerCommand = "npx -y @reyzai/soba@1.2.3 mcp";"#));
+    }
+
+    #[test]
     fn calls_only_the_commands_that_a_board_may_call() {
         let server = protect("https://design.example.com");
-        let script = write_page_script(Some(&server), "1.0.0");
+        let script = write_page_script(Some(&server), &Version::new(1, 0, 0));
 
         let mut calls: Vec<String> = script
             .split("invoke('")

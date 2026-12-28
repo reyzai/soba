@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use include_dir::{Dir, include_dir};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
-use semver::VersionReq;
+use semver::{Version, VersionReq};
 use serde_json::{Value, json};
 
 use crate::folder;
@@ -23,8 +23,8 @@ pub const PLUGIN_ID: &str = "soba@soba-app";
 /// The name of the plugin and of its server, also when it comes from somebody else.
 pub const PLUGIN: &str = "soba";
 
-/// The command that starts the MCP server. Node brings `npx`, and a Storybook needs Node too.
-pub const SERVER_COMMAND: [&str; 4] = ["npx", "-y", "@reyzai/soba", "mcp"];
+/// The program that starts the MCP server. Node brings it, and a Storybook needs Node too.
+pub const SERVER_PROGRAM: &str = "npx";
 
 /// The versions of Node that run the package.
 const PACKAGE_MANIFEST: &str = include_str!("../../../../package.json");
@@ -40,19 +40,27 @@ pub fn find_folder(home: &Path) -> PathBuf {
     home.join(".soba/plugin")
 }
 
+/// The command that starts the MCP server. The app and the package have one version, so an old app never starts a newer
+/// package.
+pub fn format_server_command(version: &Version) -> String {
+    format!("{SERVER_PROGRAM} -y @reyzai/soba@{version} mcp")
+}
+
 /// Writes the plugin of this version of the app as a whole, in the place of an older one. An agent can read the folder
 /// at any time, so the new one takes its place in one step.
-pub fn write(folder: &Path, version: &str) -> io::Result<()> {
+pub fn write(folder: &Path, version: &Version) -> io::Result<()> {
     let next = folder.with_extension("next");
     let manifests = next.join(".claude-plugin");
     let skill = next.join("skills/soba");
 
     let mut plugin: Value = serde_json::from_str(PLUGIN_MANIFEST)?;
     let mut marketplace: Value = serde_json::from_str(MARKETPLACE_MANIFEST)?;
-    let [command, arguments @ ..] = SERVER_COMMAND;
 
-    plugin["version"] = version.into();
-    plugin["mcpServers"] = json!({ PLUGIN: { "command": command, "args": arguments } });
+    let command = format_server_command(version);
+    let arguments: Vec<&str> = command.split(' ').skip(1).collect();
+
+    plugin["version"] = version.to_string().into();
+    plugin["mcpServers"] = json!({ PLUGIN: { "command": SERVER_PROGRAM, "args": arguments } });
     marketplace["name"] = MARKETPLACE.into();
 
     folder::delete(&next)?;
@@ -97,6 +105,7 @@ pub fn read_node_versions() -> serde_json::Result<VersionReq> {
 mod tests {
     use std::thread;
 
+    use semver::Version;
     use tempfile::TempDir;
 
     use super::{find_folder, write};
@@ -107,11 +116,11 @@ mod tests {
         let folder = find_folder(home.path());
         let skill = folder.join("skills/soba/SKILL.md");
 
-        write(&folder, "1.0.0").expect("writes the plugin");
+        write(&folder, &Version::new(1, 0, 0)).expect("writes the plugin");
 
         let updates = thread::spawn(move || {
             for _ in 0..100 {
-                write(&folder, "1.0.1").expect("writes the plugin again");
+                write(&folder, &Version::new(1, 0, 1)).expect("writes the plugin again");
             }
         });
 

@@ -236,8 +236,14 @@ server `soba` with `codex mcp get`.
 
 The plugin is in `~/.soba/plugin`, with a marketplace `soba-app` of its own, because both agents take a plugin only from
 one. Codex gives no list at all while the folder of a marketplace is gone, so the app writes this folder again when the
-settings of an agent name it. The folder goes away with the last agent that uses it. It holds `skills/soba` and starts the MCP server with `npx`, from the npm package. A plugin, a marketplace or an
-MCP server of somebody else stays as it is.
+settings of an agent name it. The folder goes away with the last agent that uses it. It holds
+`skills/soba` and starts the MCP server with `npx`, from the npm package. A plugin, a marketplace or an MCP server of
+somebody else stays as it is.
+
+The command names the version of the app, such as `npx -y @reyzai/soba@0.1.0 mcp`, because a release has one version for
+both. So an older app starts no newer package. After an update of the app, the pane offers the update of the plugin, and
+the agent keeps the older package until then. The app gives the command to the board in `data-agent-server-command` on
+`<html>`, so "Another agent" shows the same one.
 
 ### The menu bar
 

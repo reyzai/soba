@@ -1,5 +1,8 @@
 import { rename, rm } from 'node:fs/promises';
+import { expect, vi } from 'vitest';
 import { z } from 'zod';
+
+import type { Mention } from '#server/mention.ts';
 
 import { toLiveBoard } from '#server/live-board.ts';
 import { toProjectBoard } from '#server/project-board.ts';
@@ -71,6 +74,7 @@ const CREATED_THREAD = z.object({ thread: THREAD });
 
 interface NewThread {
   readonly board?: string;
+  readonly mentions?: readonly Mention[];
   readonly place?: Readonly<Record<'screen' | 'state', string>>;
   readonly text?: string;
   readonly token?: string;
@@ -217,6 +221,7 @@ export class ShopProject {
   // Opens a thread as a person does on the page of a board, and answers its ID.
   public async openThread({
     board = LIVE_BOARD,
+    mentions,
     place = CART_PLACE,
     text = 'Too low',
     token = this.edge.personToken,
@@ -226,6 +231,7 @@ export class ShopProject {
       {
         body: {
           anchor: JSON.stringify(CART_ANCHOR),
+          mentions,
           place: JSON.stringify(place),
           point: { x: 1, y: 1 },
           text,
@@ -238,6 +244,25 @@ export class ShopProject {
     const { thread } = CREATED_THREAD.parse(await response.json());
 
     return thread.id;
+  }
+
+  // The person visits a board, so the others can mention them.
+  public async visitBoard(board: string): Promise<void> {
+    const path = `/api/boards/${encodeURIComponent(board)}`;
+
+    const { webSocket } = await this.edge.sendFromPage(`${path}/socket`, {
+      headers: { upgrade: 'websocket' },
+    });
+
+    webSocket?.accept();
+
+    await vi.waitFor(async () => {
+      const response = await this.edge.sendFromPage(`${path}/people`);
+
+      expect(await response.json()).toMatchObject({ people: [{ id: PERSON_ID }] });
+    });
+
+    webSocket?.close();
   }
 
   public async close(): Promise<void> {

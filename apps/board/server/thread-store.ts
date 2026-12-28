@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
+import { z } from 'zod';
 
+import type { Mention } from '#server/mention.ts';
 import type { Sql, SqlValue } from '#server/sql.ts';
 import type {
   Author,
   Comment,
+  CommentDraft,
   ReplyDraft,
   Thread,
   ThreadDraft,
@@ -12,11 +15,14 @@ import type {
   ThreadStatus,
 } from '#server/thread.ts';
 
+import { findPersonMentions, MENTION } from '#server/mention.ts';
 import { readFirstRow } from '#server/sql.ts';
 import { AUTHOR, THREAD_STATUS } from '#server/thread.ts';
 
 const MAX_THREADS = 1000;
 const MAX_COMMENTS = 100;
+
+const MENTIONS = z.array(MENTION);
 
 // A page of threads ends at the first of these two bounds. One thread more can lie over the second.
 const MAX_PAGE_THREADS = 100;
@@ -35,6 +41,7 @@ export type ThreadError =
   | 'THREAD_FULL'
   | 'UNKNOWN_BOARD'
   | 'UNKNOWN_COMMENT'
+  | 'UNKNOWN_PERSON'
   | 'UNKNOWN_THREAD';
 
 export interface ThreadFailure {
@@ -58,6 +65,11 @@ interface CommentRequest {
   readonly threadId?: number;
 }
 
+interface MentionChange {
+  readonly after: readonly Mention[] | undefined;
+  readonly before: readonly Mention[];
+}
+
 interface ThreadRow extends Record<string, SqlValue> {
   readonly anchor: string | null;
   readonly id: number;
@@ -72,6 +84,7 @@ interface CommentRow extends Record<string, SqlValue> {
   readonly created_at: string;
   readonly edited_at: string | null;
   readonly id: number;
+  readonly mentions: string | null;
   readonly text: string;
 }
 
@@ -132,7 +145,7 @@ export class ThreadStore {
 
   public addReply(threadId: number, draft: ReplyDraft, author: Author): ThreadOutcome {
     return this.#runOnce({ author, draft, threadId }, () =>
-      this.#addReply(threadId, draft.text, author),
+      this.#addReply(threadId, draft, author),
     );
   }
 
@@ -142,19 +155,28 @@ export class ThreadStore {
     return this.#readChange(threadId);
   }
 
-  public editComment(address: CommentAddress, text: string, personId: string): ThreadOutcome {
+  public editComment(
+    address: CommentAddress,
+    draft: CommentDraft,
+    personId: string,
+  ): ThreadOutcome {
     const refusal = this.#refuseChange(address, personId);
 
     if (refusal !== undefined) {
       return refusal;
     }
 
+    const before = this.listMentions(address);
+
     this.#sql.exec(
-      'UPDATE comments SET text = ?, edited_at = ? WHERE id = ?',
-      text,
+      'UPDATE comments SET text = ?, mentions = ?, edited_at = ? WHERE id = ?',
+      draft.text,
+      this.#toMentionsJson(draft),
       new Date().toISOString(),
       address.commentId,
     );
+
+    this.#updateUnreadMentions(address.commentId, { after: draft.mentions, before }, personId);
 
     return this.#readChange(address.threadId);
   }
@@ -178,6 +200,50 @@ export class ThreadStore {
     this.#sql.exec('DELETE FROM comments WHERE id = ?', commentId);
 
     return this.#readChange(threadId);
+  }
+
+  // The mentions that the comment has now.
+  public listMentions({ commentId, threadId }: CommentAddress): readonly Mention[] {
+    return this.#findComment({ commentId, threadId })?.mentions ?? [];
+  }
+
+  // The threads where a comment calls for the person, and which they did not look at since.
+  public listUnreadThreadIds(personId: string): readonly number[] {
+    const rows = this.#sql.exec<{ id: number }>(
+      `SELECT DISTINCT thread_id AS id FROM unread_mentions
+       JOIN comments ON comments.id = comment_id WHERE person_id = ?`,
+      personId,
+    );
+
+    return [...rows].map(({ id }) => id);
+  }
+
+  public isUnread(threadId: number, personId: string): boolean {
+    return this.listUnreadThreadIds(personId).includes(threadId);
+  }
+
+  // By the ID of the person. Nobody is in it without an unread thread.
+  public countUnreadThreads(): Readonly<Record<string, number>> {
+    const rows = this.#sql.exec<{ count: number; person_id: string }>(
+      `SELECT person_id, count(DISTINCT thread_id) AS count FROM unread_mentions
+       JOIN comments ON comments.id = comment_id GROUP BY person_id`,
+    );
+
+    return Object.fromEntries([...rows].map(({ count, person_id: id }) => [id, count]));
+  }
+
+  // Answers the thread when it was unread.
+  public markRead(threadId: number, personId: string): Thread | undefined {
+    const wasUnread = this.isUnread(threadId, personId);
+
+    this.#sql.exec(
+      `DELETE FROM unread_mentions
+       WHERE person_id = ? AND comment_id IN (SELECT id FROM comments WHERE thread_id = ?)`,
+      personId,
+      threadId,
+    );
+
+    return wasUnread ? this.#findThread(threadId) : undefined;
   }
 
   public deleteThreads(): void {
@@ -246,7 +312,7 @@ export class ThreadStore {
     return outcome;
   }
 
-  #createThread({ anchor, place, point, text }: ThreadDraft, author: Author): ThreadOutcome {
+  #createThread(draft: ThreadDraft, author: Author): ThreadOutcome {
     const { count } = readFirstRow(
       this.#sql.exec<{ count: number }>('SELECT count(*) AS count FROM threads'),
     );
@@ -258,19 +324,19 @@ export class ThreadStore {
     const { id } = readFirstRow(
       this.#sql.exec<{ id: number }>(
         'INSERT INTO threads (place, x, y, anchor) VALUES (?, ?, ?, ?) RETURNING id',
-        place,
-        point.x,
-        point.y,
-        anchor,
+        draft.place,
+        draft.point.x,
+        draft.point.y,
+        draft.anchor,
       ),
     );
 
-    this.#insertComment(id, text, author);
+    this.#insertComment(id, draft, author);
 
     return this.#readChange(id);
   }
 
-  #addReply(threadId: number, text: string, author: Author): ThreadOutcome {
+  #addReply(threadId: number, draft: ReplyDraft, author: Author): ThreadOutcome {
     const thread = this.#findThread(threadId);
 
     if (thread === undefined) {
@@ -281,16 +347,14 @@ export class ThreadStore {
       return { error: 'THREAD_FULL' };
     }
 
-    this.#insertComment(threadId, text, author);
+    this.#insertComment(threadId, draft, author);
 
     return this.#readChange(threadId);
   }
 
   // Answers nothing when the person wrote the comment.
   #refuseChange(address: CommentAddress, personId: string): ThreadFailure | undefined {
-    const comment = this.#findThread(address.threadId)?.comments.find(
-      ({ id }) => id === address.commentId,
-    );
+    const comment = this.#findComment(address);
 
     if (comment === undefined) {
       return { error: 'UNKNOWN_COMMENT' };
@@ -301,13 +365,64 @@ export class ThreadStore {
     return isOwn ? undefined : { error: 'FORBIDDEN' };
   }
 
-  #insertComment(threadId: number, text: string, author: Author): void {
+  #insertComment(threadId: number, draft: CommentDraft, author: Author): void {
+    const { id } = readFirstRow(
+      this.#sql.exec<{ id: number }>(
+        `INSERT INTO comments (thread_id, author, text, mentions, created_at)
+         VALUES (?, ?, ?, ?, ?) RETURNING id`,
+        threadId,
+        JSON.stringify(author),
+        draft.text,
+        this.#toMentionsJson(draft),
+        new Date().toISOString(),
+      ),
+    );
+
+    if (author.kind === 'ci') {
+      return;
+    }
+
+    this.#updateUnreadMentions(id, { after: draft.mentions, before: [] }, author.id);
+
+    // The answer of an agent calls for its person.
+    if (author.agentName !== undefined) {
+      this.#insertUnreadMention(author.id, id);
+    }
+  }
+
+  #toMentionsJson({ mentions = [] }: CommentDraft): string | null {
+    return mentions.length === 0 ? null : JSON.stringify(mentions);
+  }
+
+  // A person whom the comment mentioned before gets no second mark, and nobody gets one from themselves.
+  #updateUnreadMentions(
+    commentId: number,
+    { after, before }: MentionChange,
+    authorId: string,
+  ): void {
+    const oldIds = new Set(findPersonMentions(before).map(({ id }) => id));
+    const newIds = new Set(findPersonMentions(after).map(({ id }) => id));
+
+    for (const id of oldIds.difference(newIds)) {
+      this.#sql.exec(
+        'DELETE FROM unread_mentions WHERE person_id = ? AND comment_id = ?',
+        id,
+        commentId,
+      );
+    }
+
+    for (const id of newIds.difference(oldIds)) {
+      if (id !== authorId) {
+        this.#insertUnreadMention(id, commentId);
+      }
+    }
+  }
+
+  #insertUnreadMention(personId: string, commentId: number): void {
     this.#sql.exec(
-      'INSERT INTO comments (thread_id, author, text, created_at) VALUES (?, ?, ?, ?)',
-      threadId,
-      JSON.stringify(author),
-      text,
-      new Date().toISOString(),
+      'INSERT INTO unread_mentions (person_id, comment_id) VALUES (?, ?)',
+      personId,
+      commentId,
     );
   }
 
@@ -315,6 +430,10 @@ export class ThreadStore {
     const thread = this.#findThread(threadId);
 
     return thread === undefined ? { error: 'UNKNOWN_THREAD' } : { thread };
+  }
+
+  #findComment({ commentId, threadId }: CommentAddress): Comment | undefined {
+    return this.#findThread(threadId)?.comments.find(({ id }) => id === commentId);
   }
 
   #findThread(id: number): Thread | undefined {
@@ -340,6 +459,7 @@ export class ThreadStore {
       createdAt: row.created_at,
       editedAt: row.edited_at,
       id: row.id,
+      ...(row.mentions !== null && { mentions: MENTIONS.parse(JSON.parse(row.mentions)) }),
       text: row.text,
     };
   }

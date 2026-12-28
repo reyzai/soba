@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
+import { AGENT_NAME, MENTION } from '#server/mention.ts';
 import { PLACE } from '#server/place.ts';
+import { toShownText } from '#server/shown-text.ts';
 
 export const MAX_TEXT_LENGTH = 4000;
 export const MAX_ANCHOR_LENGTH = 1024;
@@ -15,24 +17,23 @@ export const THREAD_STATUS = z.enum(['open', 'resolved']);
 
 export type ThreadStatus = z.infer<typeof THREAD_STATUS>;
 
-// Where the text names somebody. The text itself holds "@" and the name, so an older app and an agent read it too.
-export const MENTION = z.discriminatedUnion('kind', [
-  // An agent of the author. Nobody can mention the agent of another person.
-  z.object({ kind: z.literal('agent'), name: z.string(), start: z.number() }),
-  z.object({ id: z.string(), kind: z.literal('person'), name: z.string(), start: z.number() }),
-]);
-
-export type Mention = z.infer<typeof MENTION>;
+const MAX_MENTIONS = 20;
 
 export const COMMENT_DRAFT = z.object({
-  mentions: z.array(MENTION).readonly().optional(),
+  mentions: z.array(MENTION).max(MAX_MENTIONS).readonly().optional(),
   text: TEXT,
 });
+
+export type CommentDraft = z.infer<typeof COMMENT_DRAFT>;
 
 // The client makes a new one for each comment, and sends the same one when it tries again.
 const REQUEST_ID = z.uuid().optional();
 
-export const REPLY_DRAFT = COMMENT_DRAFT.extend({ requestId: REQUEST_ID });
+export const REPLY_DRAFT = COMMENT_DRAFT.extend({
+  // A tool says which agent it is. The page has none.
+  agentName: AGENT_NAME.transform(toShownText).pipe(AGENT_NAME).optional(),
+  requestId: REQUEST_ID,
+});
 
 export type ReplyDraft = z.infer<typeof REPLY_DRAFT>;
 
@@ -70,6 +71,7 @@ const COMMENT = z.object({
   createdAt: z.iso.datetime(),
   editedAt: z.iso.datetime().nullable(),
   id: z.number(),
+  // A comment without one has no such field, as each comment from before the mentions.
   mentions: z.array(MENTION).readonly().optional(),
   text: z.string(),
 });

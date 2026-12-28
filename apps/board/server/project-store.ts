@@ -20,21 +20,20 @@ import { listObjects } from '#server/list-objects.ts';
 import { LIVE_PREFIX } from '#server/live-board.ts';
 import { readOpenThreadCounts } from '#server/open-thread-count.ts';
 import { findProjectId, toProjectBoard } from '#server/project-board.ts';
+import { deleteProjectPeople } from '#server/project-people.ts';
 import {
   MAX_REPOSITORIES,
   PROJECT_RECORD,
   toProjectName,
   toProjectSettings,
 } from '#server/project.ts';
+import { putSharedObject } from '#server/put-shared-object.ts';
+import { readUnreadMentionCounts } from '#server/unread-mention-counts.ts';
 
 const PREFIX = 'projects/';
 const BOARD_PREFIX = 'boards/';
 const END_PREFIX = 'ended-boards/';
 const DEFAULT_PROJECT = 'default-project';
-
-// R2 takes one write of a key in a second. It ends the message of an error with its code, and this one is
-// TooManyRequests.
-const TOO_MANY_REQUESTS = '(10058)';
 
 // Two publishes at the same time read one record. The second one reads it again.
 const MAX_TRIES = 5;
@@ -107,14 +106,7 @@ function toEndKey(boardProjectId: string | null): string {
 
 // An empty R2 object per project. Its upload time is the end of the last board that ended.
 export async function saveBoardEnd(stories: R2Bucket, boardName: string): Promise<void> {
-  try {
-    await stories.put(toEndKey(findProjectId(boardName)), null);
-  } catch (error) {
-    // Another board of the project ended in the same second, and wrote the same.
-    if (!(error instanceof Error && error.message.endsWith(TOO_MANY_REQUESTS))) {
-      throw error;
-    }
-  }
+  await putSharedObject(stories, toEndKey(findProjectId(boardName)));
 }
 
 /*
@@ -177,15 +169,18 @@ export class ProjectStore {
     };
   }
 
-  public async list(): Promise<CountedProjects> {
-    const [defaultId, config, records, boards, openThreadCounts, ends] = await Promise.all([
-      this.readDefaultId(),
-      readConfig(this.#env),
-      this.#listRecords(),
-      listBoards(this.#stories),
-      readOpenThreadCounts(this.#stories),
-      this.#listEnds(),
-    ]);
+  // The unread mentions are the ones of the person who asks.
+  public async list(personId: string | null): Promise<CountedProjects> {
+    const [defaultId, config, records, boards, openThreadCounts, mentionCounts, ends] =
+      await Promise.all([
+        this.readDefaultId(),
+        readConfig(this.#env),
+        this.#listRecords(),
+        listBoards(this.#stories),
+        readOpenThreadCounts(this.#stories),
+        personId === null ? new Map() : readUnreadMentionCounts(this.#stories, personId),
+        this.#listEnds(),
+      ]);
 
     const boardsOfProjects = Map.groupBy(boards, ({ name }) => findProjectId(name));
 
@@ -220,6 +215,7 @@ export class ProjectStore {
       };
 
       const { defaultBranch, name, publishCommand, symbol } = record;
+      const mentionCount = this.#addCounts(ownBoards, mentionCounts);
 
       return [
         {
@@ -227,11 +223,9 @@ export class ProjectStore {
           firstBoard: this.#toFirstBoard(boardProjectId, defaultBranch ?? config.defaultBranch),
           id,
           isDefault,
+          ...(mentionCount > 0 && { mentionCount }),
           name,
-          openCommentCount: ownBoards.reduce(
-            (sum, board) => sum + (openThreadCounts.get(board.name) ?? 0),
-            0,
-          ),
+          openCommentCount: this.#addCounts(ownBoards, openThreadCounts),
           publishCommand: publishCommand || config.commands.publish,
           publishedAt:
             ownBoards
@@ -395,9 +389,16 @@ export class ProjectStore {
       return 'PROJECT_HAS_BOARDS';
     }
 
-    await this.#stories.delete(toEndKey(boardProjectId));
+    await Promise.all([
+      this.#stories.delete(toEndKey(boardProjectId)),
+      deleteProjectPeople(this.#stories, boardProjectId),
+    ]);
 
     return null;
+  }
+
+  #addCounts(boards: readonly PublishedBoard[], counts: ReadonlyMap<string, number>): number {
+    return boards.reduce((sum, { name }) => sum + (counts.get(name) ?? 0), 0);
   }
 
   // The board of the default branch, which alone changes the project. The server itself names the one of its

@@ -1,0 +1,42 @@
+import { z } from 'zod';
+
+const MAX_AGENT_NAME_LENGTH = 40;
+const MAX_PERSON_NAME_LENGTH = 200;
+const MAX_ID_LENGTH = 64;
+
+const START = z.int().nonnegative();
+
+export const AGENT_NAME = z.string().min(1).max(MAX_AGENT_NAME_LENGTH);
+
+// Where the text names somebody. The text itself holds "@" and the name, so an older app and an agent read it too.
+export const MENTION = z.discriminatedUnion('kind', [
+  // An agent of the author. Nobody can mention the agent of another person.
+  z.object({ kind: z.literal('agent'), name: AGENT_NAME, start: START }),
+  z.object({
+    id: z.string().max(MAX_ID_LENGTH),
+    kind: z.literal('person'),
+    name: z.string().min(1).max(MAX_PERSON_NAME_LENGTH),
+    start: START,
+  }),
+]);
+
+export type Mention = z.infer<typeof MENTION>;
+
+export type PersonMention = Extract<Mention, { kind: 'person' }>;
+
+export function findPersonMentions(mentions: readonly Mention[] = []): readonly PersonMention[] {
+  return mentions.filter((mention) => mention.kind === 'person');
+}
+
+// Whether each one stands in the text, after the end of the one before.
+export function hasMentionsInText(text: string, mentions: readonly Mention[] = []): boolean {
+  let end = 0;
+
+  return mentions.every(({ name, start }) => {
+    const isInText = start >= end && text.startsWith(`@${name}`, start);
+
+    end = start + name.length + 1;
+
+    return isInText;
+  });
+}

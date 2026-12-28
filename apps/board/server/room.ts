@@ -8,6 +8,7 @@ import type { ClientMessage, ServerMessage } from '#server/board-messages.ts';
 import type { PersonIdentity } from '#server/identity.ts';
 import type { TextDraft, TextEdit, TextLock } from '#server/text-edit.ts';
 import type { ThreadStore } from '#server/thread-store.ts';
+import type { Thread } from '#server/thread.ts';
 
 import { CLIENT_MESSAGE, PARTICIPANT } from '#server/board-messages.ts';
 
@@ -158,6 +159,23 @@ export class Room {
     }
   }
 
+  // Each person learns by it whether the thread waits for them.
+  public announceThread(thread: Thread): void {
+    this.dropExpiredMembers();
+    this.#sendThread(thread, this.#listMembers());
+  }
+
+  // To every page of the person.
+  public sendThread(thread: Thread, personId: string): void {
+    this.dropExpiredMembers();
+
+    const pages = this.#listMembers().filter(
+      ({ participant }) => participant.personId === personId,
+    );
+
+    this.#sendThread(thread, pages);
+  }
+
   public close(): void {
     for (const member of this.#listMembers()) {
       this.#disconnect(member, GONE, 'BOARD_DELETED');
@@ -251,6 +269,17 @@ export class Room {
     const { id } = sender.participant;
 
     switch (message.type) {
+      case 'agent-runs': {
+        this.#saveMember({
+          ...sender,
+          participant: { ...sender.participant, agentRuns: message.runs },
+        });
+
+        this.#notifyOthers(id, { id, runs: message.runs, type: 'agent-runs' });
+
+        break;
+      }
+
       case 'cursor': {
         this.#notifyOthers(id, { cursor: message.cursor, id, type: 'cursor' });
 
@@ -281,14 +310,32 @@ export class Room {
       }
 
       case 'read-threads': {
-        const page = this.#threads.listThreads({ after: message.after ?? 0 });
-
-        this.#sendMessage(sender.socket, { ...page, type: 'threads' });
+        this.#sendThreads(sender, message.after ?? 0);
 
         break;
       }
 
       // No default
+    }
+  }
+
+  #sendThreads({ participant, socket }: Member, after: number): void {
+    const page = this.#threads.listThreads({ after });
+    const unreadIds = new Set(this.#threads.listUnreadThreadIds(participant.personId));
+    const unreadThreadIds = page.threads.flatMap(({ id }) => (unreadIds.has(id) ? [id] : []));
+
+    this.#sendMessage(socket, {
+      ...page,
+      type: 'threads',
+      ...(unreadThreadIds.length > 0 && { unreadThreadIds }),
+    });
+  }
+
+  #sendThread(thread: Thread, members: readonly Member[]): void {
+    for (const { participant, socket } of members) {
+      const isUnread = this.#threads.isUnread(thread.id, participant.personId);
+
+      this.#sendMessage(socket, { ...(isUnread && { isUnread }), thread, type: 'thread' });
     }
   }
 

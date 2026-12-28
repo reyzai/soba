@@ -1,6 +1,7 @@
 import { MESSAGE_ADDRESS } from '@soba/bridge/message-texts';
 import { z } from 'zod';
 
+import { AGENT_RUNS } from '#server/agent-run.ts';
 import { PLACE } from '#server/place.ts';
 import { TEXT_EDIT, TEXT_LOCK } from '#server/text-edit.ts';
 import { THREAD, THREAD_PAGE } from '#server/thread.ts';
@@ -15,6 +16,8 @@ const CURSOR = z.object({
 });
 
 export const CLIENT_MESSAGE = z.discriminatedUnion('type', [
+  // All runs of the agents of this person, after each change of one.
+  z.object({ runs: AGENT_RUNS, type: z.literal('agent-runs') }),
   z.object({ cursor: CURSOR.nullable(), type: z.literal('cursor') }),
   z.object({ id: z.string().max(MAX_ID_LENGTH).nullable(), type: z.literal('follow') }),
   z.object({ type: z.literal('invite') }),
@@ -36,6 +39,8 @@ export type ClientMessage = z.infer<typeof CLIENT_MESSAGE>;
 
 // One open page of a board. A person with two pages is two participants.
 export const PARTICIPANT = z.object({
+  // None is no field, as on a server from before the runs.
+  agentRuns: AGENT_RUNS.optional(),
   color: z.string(),
   id: z.string(),
   name: z.string(),
@@ -48,6 +53,7 @@ export const PARTICIPANT = z.object({
 export type ServerParticipant = z.infer<typeof PARTICIPANT>;
 
 const IDS = z.array(z.string());
+const THREAD_IDS = z.array(z.number());
 const TEXT_EDITS = z.array(TEXT_EDIT);
 const TEXT_LOCKS = z.array(TEXT_LOCK);
 
@@ -56,6 +62,7 @@ const TEXT_LOCKS = z.array(TEXT_LOCK);
  * followers of its sender. A follower gets frames of the person in its last `following` message.
  */
 export const SERVER_MESSAGE = z.discriminatedUnion('type', [
+  z.object({ id: z.string(), runs: AGENT_RUNS, type: z.literal('agent-runs') }),
   z.object({ cursor: CURSOR.nullable(), id: z.string(), type: z.literal('cursor') }),
   z.object({ followerIds: IDS, type: z.literal('followed') }),
   z.object({ id: z.string().nullable(), type: z.literal('following') }),
@@ -68,9 +75,18 @@ export const SERVER_MESSAGE = z.discriminatedUnion('type', [
   z.object({ edits: TEXT_EDITS, type: z.literal('text-edits') }),
   z.object({ locks: TEXT_LOCKS, type: z.literal('text-locks') }),
   // A thread is new or changed. It takes the place of the one with the same ID.
-  z.object({ thread: THREAD, type: z.literal('thread') }),
+  z.object({
+    // Whether a comment in it calls for this person, who did not look at it since.
+    isUnread: z.boolean().optional(),
+    thread: THREAD,
+    type: z.literal('thread'),
+  }),
   z.object({ id: z.number(), type: z.literal('thread-deleted') }),
-  THREAD_PAGE.extend({ type: z.literal('threads') }),
+  THREAD_PAGE.extend({
+    type: z.literal('threads'),
+    // The ones of this page.
+    unreadThreadIds: THREAD_IDS.optional(),
+  }),
   z.object({ id: z.string(), type: z.literal('version') }),
   z.object({
     id: z.string(),

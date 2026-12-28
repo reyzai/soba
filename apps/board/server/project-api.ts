@@ -51,13 +51,15 @@ function answerChange(context: Context<AppEnv>, error: ProjectError | null): Res
 
 projectApi.get('/', async (context) => {
   const { BOARDS } = context.env;
-  const { uncountedBoards, ...list } = await new ProjectStore(context.env).list();
+  const { identity } = context.var;
+  const personId = identity.kind === 'person' ? identity.person.id : null;
+  const { uncountedBoards, ...list } = await new ProjectStore(context.env).list(personId);
 
   context.executionCtx.waitUntil(
     Promise.all(
       uncountedBoards
         .slice(0, MAX_WOKEN_BOARDS)
-        .map(async ({ name }) => BOARDS.getByName(name).saveOpenThreadCount()),
+        .map(async ({ name }) => BOARDS.getByName(name).saveCounts()),
     ),
   );
 

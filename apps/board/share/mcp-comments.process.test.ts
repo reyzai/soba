@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { toProjectBoard } from '#server/project-board.ts';
+import { PERSON_ID } from '#test/share/access-edge.fixture.ts';
 import { deleteLocalThreads, openLocalThread } from '#test/share/local-thread.fixture.ts';
 import {
   CART_PLACE,
@@ -166,6 +167,35 @@ describe('A list of comments', () => {
       });
     });
   });
+});
+
+it('says whom a comment mentions', async () => {
+  await project.visitBoard(LIVE_BOARD);
+
+  const threadId = await project.openThread({
+    mentions: [
+      { id: PERSON_ID, kind: 'person', name: 'alice', start: 0 },
+      { kind: 'agent', name: 'Codex', start: 11 },
+    ],
+    text: '@alice and @Codex',
+    token: project.edge.teammateToken,
+  });
+
+  const { threads } = await listComments({ threadId });
+
+  expect(threads).toMatchObject([
+    {
+      comments: [
+        {
+          agentName: null,
+          mentions: [
+            { isYou: true, kind: 'person', name: 'alice' },
+            { isYou: false, kind: 'agent', name: 'Codex' },
+          ],
+        },
+      ],
+    },
+  ]);
 });
 
 describe('A thread that is too long for one answer', () => {

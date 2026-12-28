@@ -120,8 +120,10 @@ Name the Storybook in `soba.config.json`, in the root of your repository. `app` 
 **3. Start the board.** It builds your Storybook, prints its address, and builds again after a change:
 
 ```bash
-npx soba start
+npx @reyzai/soba start
 ```
+
+Keep `@reyzai/` in each command. The npm package `soba` belongs to somebody else.
 
 The switches for the theme and the language set the globals `theme` and `locale` of your Storybook.
 [The configuration](apps/board#configuration) has every other setting, such as sizes, languages and icons.
@@ -134,13 +136,15 @@ The server is one Cloudflare Worker in your own account, behind the sign-in of C
 command in your product. It shows a plan, and changes nothing before you agree:
 
 ```bash
-npx soba setup --server https://design.example.com --allow example.com
+npx @reyzai/soba setup --server https://design.example.com --allow example.com
 ```
 
-`--allow` names the email domain of the people who may sign in. `soba deploy` brings a new version of Soba and new settings to
-the server. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) says what you do by hand first, and how to remove the server.
+`--allow` names the email domain of the people who may sign in. `npx @reyzai/soba deploy` brings a new version of Soba and new
+settings to the server. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) says what you do by hand first, and how to remove the server.
 
-- `soba share` publishes your git branch, and again after each change. Your team opens it without the repo.
+- `npx @reyzai/soba share` publishes your git branch, and again after each change. Your team opens it without the repo.
+- `share` and the comments of an agent sign you in with `cloudflared` 2026.8.0 or later. Install it with
+  `brew install cloudflared`.
 - The board marks each state that is new against `main`, and shows a page before and after your change side by side.
 - One server holds [several projects](apps/board/PACKAGE.md#several-projects-on-one-server), each with its own boards, languages
   and sizes.
@@ -163,7 +167,7 @@ claude plugin install soba@soba
 ```
 
 - Start the agent in the folder of your product, and leave `soba start` open. The tools read the states from that board.
-- A reply of the agent has your name and the mark **Agent**. Comments need the server and your sign-in.
+- A reply of the agent has your name and the mark **Agent**. Comments need the server, `cloudflared` and your sign-in.
 - The skill tells the agent to ask you before it acts on a comment of somebody else. No tool can enforce that.
 - A picture needs Google Chrome.
 

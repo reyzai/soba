@@ -1,5 +1,6 @@
 //! The agents on this Mac, and the plugin of Soba in each of them. The app saves nothing about it: the agents know.
 
+use std::cmp::Ordering;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -11,7 +12,7 @@ use tokio::sync::Mutex;
 use tokio::time::timeout;
 
 use crate::agent_lists::{self, ListedPlugin, Marketplace};
-use crate::agent_plugin::{self, MARKETPLACE, PLUGIN, PLUGIN_ID};
+use crate::agent_plugin::{self, MARKETPLACE, PLUGIN, PLUGIN_ID, ServerCommand};
 use crate::agent_program::{self, Programs};
 
 /// An agent answers in about half a second. One that hangs must not hold the settings.
@@ -42,7 +43,7 @@ pub enum AgentState {
     InstalledByOther,
     NotFound,
     NotInstalled,
-    /// The plugin is older than the app.
+    /// The plugin is older than the app, or starts the server in another way.
     Outdated,
     /// The agent still has the marketplace of this app, and no plugin from it.
     PartlyRemoved,
@@ -293,19 +294,12 @@ impl Agents {
         let plugins = self.list_plugins(agent).await?;
 
         if let Some(own) = self.find_plugin(&plugins) {
-            let is_older = own
-                .version
-                .as_deref()
-                .and_then(|version| Version::parse(version).ok())
-                .is_some_and(|version| version < self.version);
-
-            return Ok(match own {
-                ListedPlugin { is_on: false, .. } => AgentState::Disabled,
-                ListedPlugin {
-                    is_broken: true, ..
-                } => AgentState::Outdated,
-                _ if is_older => AgentState::Outdated,
-                _ => AgentState::Installed,
+            return Ok(if !own.is_on {
+                AgentState::Disabled
+            } else if self.is_outdated(agent, own).await {
+                AgentState::Outdated
+            } else {
+                AgentState::Installed
             });
         }
 
@@ -325,6 +319,34 @@ impl Agents {
         }
 
         Ok(AgentState::NotInstalled)
+    }
+
+    async fn is_outdated(&self, agent: Agent, own: &ListedPlugin) -> bool {
+        let version = own
+            .version
+            .as_deref()
+            .and_then(|version| Version::parse(version).ok());
+
+        match version.map(|version| version.cmp(&self.version)) {
+            _ if own.is_broken => true,
+            Some(Ordering::Less) => true,
+            Some(Ordering::Equal) => self.has_other_command(agent, own).await,
+            Some(Ordering::Greater) | None => false,
+        }
+    }
+
+    /// Whether a plugin of this version starts the server with another command than this app.
+    async fn has_other_command(&self, agent: Agent, own: &ListedPlugin) -> bool {
+        let command = ServerCommand::new(&self.version);
+
+        match agent {
+            Agent::ClaudeCode => own.server.as_ref().is_some_and(|server| *server != command),
+            Agent::Codex => self
+                .ask(agent, &["mcp", "get", PLUGIN, "--json"])
+                .await
+                .and_then(|server| Ok(agent_lists::read_codex_server(&server)?))
+                .is_ok_and(|server| server != command),
+        }
     }
 
     /// The plugin of this app in the list of an agent. An older agent names no folder.
@@ -442,6 +464,7 @@ pub mod tests {
         esac
 
         folder() { cat marketplace 2>/dev/null; }
+        read_server() { sed 's/.*"mcpServers":{"soba":\({[^}]*}\)}.*/\1/' "$(folder)/.claude-plugin/plugin.json"; }
         read_version() { sed 's/.*"version":"\([^"]*\)".*/\1/' "$(folder)/.claude-plugin/plugin.json"; }
 
         case "$(basename "$0") $*" in
@@ -455,7 +478,8 @@ pub mod tests {
         case "$(basename "$0") $*" in
             "claude plugin list --json")
                 [ -f plugin ] || { cat others 2>/dev/null || echo "[]"; exit; }
-                echo "[{\"id\":\"soba@soba-app\",\"scope\":\"user\",\"enabled\":$(cat plugin),\"version\":\"0.0.1\",\"folderVersion\":\"$(read_version)\",\"readFromFolder\":\"$(folder)\"}]" ;;
+                printf '[{"id":"soba@soba-app","scope":"user","enabled":%s,"version":"0.0.1","folderVersion":"%s","readFromFolder":"%s","mcpServers":{"soba":%s}}]' \
+                    "$(cat plugin)" "$(read_version)" "$(folder)" "$(read_server)" ;;
             "codex plugin list --json")
                 [ -f plugin ] || { cat others 2>/dev/null || echo '{"installed":[]}'; exit; }
                 echo "{\"installed\":[{\"pluginId\":\"soba@soba-app\",\"enabled\":$(cat plugin),\"version\":\"$(cat version)\",\"source\":{\"path\":\"$(folder)\"}}]}" ;;
@@ -465,7 +489,9 @@ pub mod tests {
             "codex plugin marketplace list --json")
                 [ -f marketplace ] || { echo '{"marketplaces":[]}'; exit; }
                 echo "{\"marketplaces\":[{\"name\":\"soba-app\",\"root\":\"$(folder)\"}]}" ;;
-            "codex mcp get soba --json") [ -f server ] || { echo "Error: No MCP server named 'soba' found." >&2; exit 1; } ;;
+            "codex mcp get soba --json")
+                [ ! -f plugin ] || { printf '{"name":"soba","transport":%s}' "$(cat transport)"; exit; }
+                [ -f server ] || { echo "Error: No MCP server named 'soba' found." >&2; exit 1; } ;;
             *" plugin marketplace add "*)
                 printf %s "$4" > marketplace
                 echo "$4" > "$settings" ;;
@@ -476,6 +502,7 @@ pub mod tests {
                 [ ! -f refuses ] || { echo "no room" >&2; exit 1; }
                 [ -f marketplace ] || exit 1
                 read_version > version
+                read_server > transport
                 printf true > plugin ;;
             "claude plugin update soba@soba-app") [ -f plugin ] ;;
             "claude plugin uninstall soba@soba-app --scope user" | "codex plugin remove soba@soba-app") rm plugin ;;
@@ -545,11 +572,6 @@ pub mod tests {
         Some(serde_json::from_slice(&text).expect("parses the plugin"))
     }
 
-    /// The package that the agent starts, with its version.
-    fn read_package(home: &TempDir) -> Value {
-        read_plugin(home).expect("has a plugin")["mcpServers"]["soba"]["args"][1].clone()
-    }
-
     #[tokio::test]
     async fn finds_no_agent_and_no_node() {
         let home = TempDir::new().expect("makes a home");
@@ -606,7 +628,10 @@ pub mod tests {
         assert_eq!(plugin["version"], "1.0.0");
         assert_eq!(
             plugin["mcpServers"]["soba"],
-            json!({ "command": "npx", "args": ["-y", "@reyzai/soba@1.0.0", "mcp"] })
+            json!({
+                "command": "/bin/sh",
+                "args": ["-c", r#"cd / && exec npx -y @reyzai/soba@1.0.0 mcp --cwd "$OLDPWD""#],
+            })
         );
         assert_eq!(
             fs::read(home.path().join(".soba/plugin/skills/soba/SKILL.md")).expect("has a skill"),
@@ -628,6 +653,15 @@ pub mod tests {
         assert_eq!(read_state(&home, Agent::Codex).await, AgentState::Installed);
     }
 
+    /// Expects an outdated plugin, and updates it.
+    async fn expect_update(home: &TempDir, agent: Agent) {
+        assert_eq!(read_state(home, agent).await, AgentState::Outdated);
+
+        start(home, "1.0.0").install(agent).await.expect("updates");
+
+        assert_eq!(read_state(home, agent).await, AgentState::Installed);
+    }
+
     #[tokio::test]
     async fn updates_the_plugin_of_an_older_app() {
         for agent in BOTH {
@@ -638,13 +672,29 @@ pub mod tests {
                 .await
                 .expect("installs");
 
-            assert_eq!(read_state(&home, agent).await, AgentState::Outdated);
-            assert_eq!(read_package(&home), "@reyzai/soba@0.9.0");
+            expect_update(&home, agent).await;
+        }
+    }
 
-            start(&home, "1.0.0").install(agent).await.expect("updates");
+    #[tokio::test]
+    async fn updates_a_plugin_that_starts_the_server_in_another_way() {
+        for agent in BOTH {
+            let (home, agents) = start_with_programs();
 
-            assert_eq!(read_state(&home, agent).await, AgentState::Installed);
-            assert_eq!(read_package(&home), "@reyzai/soba@1.0.0");
+            agents.install(agent).await.expect("installs");
+
+            let mut plugin = read_plugin(&home).expect("has a plugin");
+            let server = json!({ "command": "npx", "args": ["-y", "@reyzai/soba@1.0.0", "mcp"] });
+
+            write_file(&home, "codex/transport", &server.to_string());
+            plugin["mcpServers"]["soba"] = server;
+            write_file(
+                &home,
+                ".soba/plugin/.claude-plugin/plugin.json",
+                &plugin.to_string(),
+            );
+
+            expect_update(&home, agent).await;
         }
     }
 

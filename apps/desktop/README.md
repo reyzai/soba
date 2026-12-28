@@ -240,10 +240,22 @@ settings of an agent name it. The folder goes away with the last agent that uses
 `skills/soba` and starts the MCP server with `npx`, from the npm package. A plugin, a marketplace or an MCP server of
 somebody else stays as it is.
 
-The command names the version of the app, such as `npx -y @reyzai/soba@0.1.0 mcp`, because a release has one version for
-both. So an older app starts no newer package. After an update of the app, the pane offers the update of the plugin, and
-the agent keeps the older package until then. The app gives the command to the board in `data-agent-server-command` on
-`<html>`, so "Another agent" shows the same one.
+An agent starts the server in the folder of the open project, and that project can come from somebody else. There `npx`
+obeys the project: its `.npmrc` names the registry and options for Node, and a program in `node_modules/.bin` runs in
+place of the package, of `node` or of `sh`. The option `--prefix` of `npx` does not close the last two. So the command
+goes to `/` first, where only an administrator can put a file, and hands the project over as an argument:
+
+```sh
+/bin/sh -c 'cd / && exec npx -y @reyzai/soba@0.1.0 mcp --cwd "$OLDPWD"'
+```
+
+A test in `agent_plugin.rs` runs it with the real `npx` in such projects. The plugin of the repo starts `node` in the
+same way.
+
+The command names the version of the app, because a release has one version for both. So an older app starts no newer
+package. After an update of the app, the pane offers the update of the plugin, and the agent keeps the older package
+until then. It offers the update also for a plugin that starts the server with another command. The app gives the
+command to the board in `data-agent-server-command` on `<html>`, so "Another agent" shows the same one.
 
 ### The menu bar
 

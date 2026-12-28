@@ -42,9 +42,9 @@ export function AgentsPane(): JSX.Element {
 
       <SettingGroup title="Another agent">
         <Field className="has-[>[data-slot=field-content]]:items-center" orientation="horizontal">
-          <FieldContent>
-            <FieldTitle>
-              <code className="font-mono select-text">{serverCommand}</code>
+          <FieldContent className="min-w-0">
+            <FieldTitle className="max-w-full">
+              <code className="truncate font-mono select-text">{serverCommand}</code>
             </FieldTitle>
 
             <FieldDescription>Add this command as an MCP server.</FieldDescription>

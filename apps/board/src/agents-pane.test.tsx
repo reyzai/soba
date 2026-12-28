@@ -186,5 +186,8 @@ it('gives the command for another agent', async () => {
   const pane = await openAgents();
 
   expect(within(pane).getByText(SERVER_COMMAND)).toBeTruthy();
-  expect(within(pane).getByRole('button', { name: 'Copy the command' })).toBeTruthy();
+
+  await user.click(within(pane).getByRole('button', { name: 'Copy the command' }));
+
+  await expect(navigator.clipboard.readText()).resolves.toBe(SERVER_COMMAND);
 });

@@ -616,7 +616,7 @@ mod tests {
         let server = protect("https://design.example.com");
         let script = write_page_script(Some(&server), &Version::new(1, 2, 3));
 
-        assert!(script.contains(r#"agentServerCommand = "npx -y @reyzai/soba@1.2.3 mcp";"#));
+        assert!(script.contains("exec npx -y @reyzai/soba@1.2.3 mcp"));
     }
 
     #[test]

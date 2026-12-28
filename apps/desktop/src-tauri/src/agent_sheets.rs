@@ -77,11 +77,12 @@ mod tests {
     #[test]
     fn show_the_whole_command_that_the_agent_runs() {
         let version = Version::new(1, 2, 3);
+        let line = "\n/bin/sh -c 'cd / && exec npx -y @reyzai/soba@1.2.3 mcp --cwd \"$OLDPWD\"'\n";
 
         for describe in [describe_install, describe_update] {
             let text = describe(Agent::Codex, &version).text;
 
-            assert!(text.contains("\nnpx -y @reyzai/soba@1.2.3 mcp\n"), "{text}");
+            assert!(text.contains(line), "{text}");
         }
     }
 }

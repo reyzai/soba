@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::{Map, Result, Value};
 
-use crate::agent_plugin::PLUGIN;
+use crate::agent_plugin::{PLUGIN, ServerCommand};
 use crate::agents::Agent;
 
 /// A plugin in the list of an agent.
@@ -15,6 +15,8 @@ pub struct ListedPlugin {
     pub folder: Option<PathBuf>,
     pub is_broken: bool,
     pub is_on: bool,
+    /// Codex tells it only when it is asked for the server.
+    pub server: Option<ServerCommand>,
     pub version: Option<String>,
 }
 
@@ -28,6 +30,8 @@ struct ClaudePlugin {
     /// Claude Code reads a plugin of this Mac from its own folder, which can hold another version than the list.
     folder_version: Option<String>,
     read_from_folder: Option<PathBuf>,
+    #[serde(default)]
+    mcp_servers: Map<String, Value>,
     #[serde(default)]
     errors: Vec<IgnoredAny>,
 }
@@ -44,6 +48,12 @@ struct CodexPlugin {
     enabled: bool,
     version: Option<String>,
     source: CodexSource,
+}
+
+/// An MCP server of Codex, from a plugin or from the person.
+#[derive(Deserialize)]
+struct CodexServer {
+    transport: ServerCommand,
 }
 
 #[derive(Deserialize)]
@@ -73,12 +83,16 @@ pub struct Marketplace {
 }
 
 impl From<ClaudePlugin> for ListedPlugin {
-    fn from(plugin: ClaudePlugin) -> Self {
+    fn from(mut plugin: ClaudePlugin) -> Self {
         Self {
             id: plugin.id,
             folder: plugin.read_from_folder,
             is_broken: !plugin.errors.is_empty(),
             is_on: plugin.enabled,
+            server: plugin
+                .mcp_servers
+                .remove(PLUGIN)
+                .and_then(|server| serde_json::from_value(server).ok()),
             version: plugin.folder_version.or(plugin.version),
         }
     }
@@ -91,6 +105,7 @@ impl From<CodexPlugin> for ListedPlugin {
             folder: plugin.source.path,
             is_broken: false,
             is_on: plugin.enabled,
+            server: None,
             version: plugin.version,
         }
     }
@@ -119,6 +134,10 @@ pub fn read_marketplaces(agent: Agent, list: &[u8]) -> Result<Vec<Marketplace>> 
             serde_json::from_slice::<CodexMarketplaces>(list).map(|list| list.marketplaces)
         }
     }
+}
+
+pub fn read_codex_server(server: &[u8]) -> Result<ServerCommand> {
+    serde_json::from_slice::<CodexServer>(server).map(|server| server.transport)
 }
 
 /// Whether the settings of Claude Code hold a server with the name of the plugin.

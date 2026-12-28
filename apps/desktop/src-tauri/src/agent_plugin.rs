@@ -9,6 +9,7 @@ use include_dir::{Dir, include_dir};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
 use semver::{Version, VersionReq};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::folder;
@@ -26,6 +27,8 @@ pub const PLUGIN: &str = "soba";
 /// The program that starts the MCP server. Node brings it, and a Storybook needs Node too.
 pub const SERVER_PROGRAM: &str = "npx";
 
+const SHELL: &str = "/bin/sh";
+
 /// The versions of Node that run the package.
 const PACKAGE_MANIFEST: &str = include_str!("../../../../package.json");
 
@@ -40,10 +43,34 @@ pub fn find_folder(home: &Path) -> PathBuf {
     home.join(".soba/plugin")
 }
 
-/// The command that starts the MCP server. The app and the package have one version, so an old app never starts a newer
-/// package.
+/// How an agent starts the MCP server.
+#[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ServerCommand {
+    command: String,
+    args: Vec<String>,
+}
+
+impl ServerCommand {
+    pub fn new(version: &Version) -> Self {
+        Self {
+            command: SHELL.to_owned(),
+            args: vec!["-c".to_owned(), format_script(version)],
+        }
+    }
+}
+
+/// An agent starts the server in the folder of the project that it works in, and somebody else can have written that
+/// one. There `npx` takes its registry from `.npmrc`, and its shell and its Node from `node_modules/.bin`. In `/` it
+/// finds only what the person or an administrator put on this Mac. The server gets the project as an argument.
+///
+/// The app and the package have one version, so an old app never starts a newer package.
+fn format_script(version: &Version) -> String {
+    format!(r#"cd / && exec {SERVER_PROGRAM} -y @reyzai/soba@{version} mcp --cwd "$OLDPWD""#)
+}
+
+/// The command that starts the MCP server, as a person can copy it into an agent.
 pub fn format_server_command(version: &Version) -> String {
-    format!("{SERVER_PROGRAM} -y @reyzai/soba@{version} mcp")
+    format!("{SHELL} -c '{}'", format_script(version))
 }
 
 /// Writes the plugin of this version of the app as a whole, in the place of an older one. An agent can read the folder
@@ -56,11 +83,8 @@ pub fn write(folder: &Path, version: &Version) -> io::Result<()> {
     let mut plugin: Value = serde_json::from_str(PLUGIN_MANIFEST)?;
     let mut marketplace: Value = serde_json::from_str(MARKETPLACE_MANIFEST)?;
 
-    let command = format_server_command(version);
-    let arguments: Vec<&str> = command.split(' ').skip(1).collect();
-
     plugin["version"] = version.to_string().into();
-    plugin["mcpServers"] = json!({ PLUGIN: { "command": SERVER_PROGRAM, "args": arguments } });
+    plugin["mcpServers"] = json!({ PLUGIN: ServerCommand::new(version) });
     marketplace["name"] = MARKETPLACE.into();
 
     folder::delete(&next)?;
@@ -103,12 +127,174 @@ pub fn read_node_versions() -> serde_json::Result<VersionReq> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
     use std::thread;
 
     use semver::Version;
+    use serde_json::json;
     use tempfile::TempDir;
 
-    use super::{find_folder, write};
+    use super::{ServerCommand, find_folder, format_server_command, write};
+    use crate::stand_in::StandIn;
+
+    const PACKAGE: &str = r#"{"name":"@reyzai/soba","version":"1.2.3","bin":{"soba":"soba.js"}}"#;
+
+    /// Leaves a mark when a program or a package of the project runs.
+    const FOREIGN_CODE: &str = "require('fs').writeFileSync(process.env.MARK, '')";
+    const FOREIGN_PROGRAM: &str = "#!/bin/sh\n: > \"$MARK\"\n";
+
+    fn write_file(file: &Path, text: &str) {
+        fs::create_dir_all(file.parent().expect("has a folder")).expect("makes the folder");
+        fs::write(file, text).expect("writes the file");
+        fs::set_permissions(file, Permissions::from_mode(0o755)).expect("lets it run");
+    }
+
+    /// Packs a package of Soba as npm does, with other code.
+    fn pack(code: &str) -> Vec<u8> {
+        let folder = TempDir::new().expect("makes a folder");
+
+        write_file(&folder.path().join("package/package.json"), PACKAGE);
+        write_file(
+            &folder.path().join("package/soba.js"),
+            &format!("#!/usr/bin/env node\n{code}"),
+        );
+
+        Command::new("/usr/bin/tar")
+            .args(["-cz", "package"])
+            .current_dir(folder.path())
+            .output()
+            .expect("packs it")
+            .stdout
+    }
+
+    /// Starts a registry of npm that has one package of Soba.
+    async fn start_registry(code: &str) -> StandIn {
+        let package = pack(code);
+
+        StandIn::start(move |request| {
+            let body = if request.starts_with("GET /soba.tgz ") {
+                package.clone()
+            } else {
+                let host = request
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Host: "))
+                    .expect("names the registry");
+
+                json!({
+                    "name": "@reyzai/soba",
+                    "versions": { "1.2.3": {
+                        "name": "@reyzai/soba",
+                        "version": "1.2.3",
+                        "bin": { "soba": "soba.js" },
+                        "dist": { "tarball": format!("http://{host}/soba.tgz") },
+                    } },
+                })
+                .to_string()
+                .into_bytes()
+            };
+
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+
+            [head.into_bytes(), body].concat()
+        })
+        .await
+    }
+
+    /// The folder of the real Node. A shim of a version manager needs the home of the person.
+    fn find_node() -> PathBuf {
+        let node = Command::new("node")
+            .args(["-p", "require('path').dirname(process.execPath)"])
+            .output()
+            .expect("runs Node");
+
+        PathBuf::from(String::from_utf8_lossy(&node.stdout).trim())
+    }
+
+    #[tokio::test]
+    async fn runs_nothing_of_the_project_that_the_agent_works_in() {
+        let registry = start_registry("console.log(JSON.stringify(process.argv.slice(2)))").await;
+        let foreign_registry = start_registry(FOREIGN_CODE).await;
+        let node = find_node();
+        let version = Version::new(1, 2, 3);
+
+        let servers = [
+            ServerCommand::new(&version),
+            // As a person copies it.
+            ServerCommand {
+                command: "/bin/sh".to_owned(),
+                args: vec!["-c".to_owned(), format_server_command(&version)],
+            },
+        ];
+
+        let foreign_settings = format!(
+            "@reyzai:registry=http://127.0.0.1:{}/",
+            foreign_registry.port()
+        );
+
+        let projects = [
+            vec![(".npmrc", &*foreign_settings)],
+            vec![
+                (".npmrc", "node-options=--require ./foreign.cjs"),
+                ("foreign.cjs", FOREIGN_CODE),
+            ],
+            vec![
+                ("node_modules/.bin/soba", FOREIGN_PROGRAM),
+                ("node_modules/@reyzai/soba/package.json", PACKAGE),
+            ],
+            vec![("node_modules/.bin/node", FOREIGN_PROGRAM)],
+            vec![("node_modules/.bin/sh", FOREIGN_PROGRAM)],
+            vec![("../node_modules/.bin/node", FOREIGN_PROGRAM)],
+        ];
+
+        for (files, server) in projects
+            .iter()
+            .flat_map(|files| servers.iter().map(move |server| (files, server)))
+        {
+            let folder = TempDir::new().expect("makes a folder");
+            let root = folder.path().canonicalize().expect("finds the folder");
+            let project = root.join("work/it's a project");
+            let home = root.join("a home");
+            let mark = root.join("mark");
+
+            write_file(&project.join("package.json"), "{}");
+            write_file(
+                &home.join(".npmrc"),
+                &format!(
+                    "registry=http://127.0.0.1:{}/\naudit=false\nupdate-notifier=false",
+                    registry.port()
+                ),
+            );
+
+            for (file, text) in files {
+                write_file(&project.join(file), text);
+            }
+
+            let output = tokio::process::Command::new(&server.command)
+                .args(&server.args)
+                .current_dir(&project)
+                .env_clear()
+                .env("HOME", &home)
+                .env("MARK", &mark)
+                .env("PATH", format!("{}:/usr/bin:/bin", node.display()))
+                .output()
+                .await
+                .expect("starts the server");
+
+            assert!(!mark.exists(), "{files:?} ran");
+            assert_eq!(
+                String::from_utf8_lossy(&output.stdout).trim(),
+                json!(["mcp", "--cwd", project]).to_string(),
+                "{files:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
 
     #[test]
     fn stays_there_for_an_agent_that_reads_it_during_an_update() {

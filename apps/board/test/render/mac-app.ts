@@ -20,7 +20,7 @@ interface AppAnswer<Answer> {
   readonly onFail: () => void;
 }
 
-export const SERVER_COMMAND = 'npx -y @reyzai/soba@0.1.0 mcp';
+export const SERVER_COMMAND = `/bin/sh -c 'cd / && exec npx -y @reyzai/soba@0.1.0 mcp --cwd "$OLDPWD"'`;
 
 let agents: AgentStates | null = null;
 let calls: AppCall[] = [];

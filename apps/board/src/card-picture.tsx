@@ -38,12 +38,10 @@ export function CardPicture(props: CardPictureProps): JSX.Element {
     // A drag and a scroll on the picture are for the page, so they do not move the canvas.
     <button
       aria-label={`Use ${name}`}
-      className={cn(
-        'nopan nowheel absolute inset-0 cursor-default transition-visibility duration-200',
-        {
-          'pointer-events-none invisible': isLive,
-        },
-      )}
+      className={cn('nopan nowheel absolute inset-0 cursor-default', {
+        // Only on the way out. On the way in, a transition would leave the card empty for its first frame.
+        'pointer-events-none invisible transition-visibility duration-200': isLive,
+      })}
       onClick={(event) => {
         onPress(event.detail === 0 ? null : toPagePoint(event));
       }}

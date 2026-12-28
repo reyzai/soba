@@ -229,6 +229,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::remove_server,
             commands::rename_server,
             commands::renew_session,
+            commands::restart_to_update,
             commands::set_appearance,
             commands::sign_in,
             commands::sign_out,
@@ -239,8 +240,8 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .manage(SignOuts::default())
         .manage(BoardPages::default())
         .manage(OngoingNavigation::default())
-        .manage(PageZoom::default())
         .manage(PageQuestions::default())
+        .manage(PageZoom::default())
         .manage(RunningSignIn::default())
         .manage(SavedLink::default())
         .manage(SignInChecks::default())
@@ -328,6 +329,11 @@ fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
     window::update_title_bar_area(&board);
     window::update_appearance(&board, appearance::read(app));
 
+    // A new page holds no version yet.
+    if let Some(version) = app.state::<Updates>().ready_version() {
+        window::update_ready_version(&board, Some(&version));
+    }
+
     if let Err(error) = window::show_loaded_board(&board) {
         log::error!("The board did not show: {error}");
     }
@@ -373,12 +379,13 @@ mod tests {
         "sign_in",
     ];
 
-    const BOARD_COMMANDS: [&str; 9] = [
+    const BOARD_COMMANDS: [&str; 10] = [
         "plugin:window|start_dragging",
         "plugin:window|internal_toggle_maximize",
         "draw_symbol",
         "set_appearance",
         "renew_session",
+        "restart_to_update",
         "sign_out",
         "get_agents",
         "install_plugin",

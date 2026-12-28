@@ -52,12 +52,38 @@ impl BoardScripts {
     }
 }
 
-fn build(context: Context<MockRuntime>) -> App<MockRuntime> {
-    add_commands(mock_builder())
+/// The board with a comment that the person did not send. The windows of the tests hold no page.
+pub struct UnsentText(String);
+
+impl UnsentText {
+    pub fn is_in(&self, label: &str) -> bool {
+        label == self.0
+    }
+}
+
+fn build(context: Context<MockRuntime>, folder: &Path) -> App<MockRuntime> {
+    let app = add_commands(mock_builder())
         .manage(BoardScripts::default())
         .plugin(tauri_plugin_store::Builder::new().build())
         .build(context)
-        .expect("builds the app")
+        .expect("builds the app");
+
+    // The agents of the person stay out of the tests.
+    app.manage(Agents::new(
+        folder,
+        Programs::new(vec![folder.join("bin")]),
+        app.package_info().version.clone(),
+    ));
+
+    app
+}
+
+fn save_servers(app: &App<MockRuntime>, servers: &Value) {
+    let folder = app.path().app_data_dir().expect("finds the folder");
+    let text = json!({ "servers": servers }).to_string();
+
+    fs::create_dir_all(&folder).expect("makes the folder");
+    fs::write(folder.join("servers.json"), text).expect("saves the servers");
 }
 
 /// Builds the app with the section `plugins.boards`, and with the servers that an earlier start saved. Without
@@ -71,21 +97,10 @@ pub fn build_app(folder: &Path, saved: Option<&Value>, section: &Value) -> App<M
         .0
         .insert("boards".to_owned(), section.clone());
 
-    let app = build(context);
-
-    // The agents of the person stay out of the tests.
-    app.manage(Agents::new(
-        folder,
-        Programs::new(vec![folder.join("bin")]),
-        app.package_info().version.clone(),
-    ));
+    let app = build(context, folder);
 
     if let Some(saved) = saved {
-        let folder = app.path().app_data_dir().expect("finds the folder");
-        let text = json!({ "servers": saved }).to_string();
-
-        fs::create_dir_all(&folder).expect("makes the folder");
-        fs::write(folder.join("servers.json"), text).expect("saves the servers");
+        save_servers(&app, saved);
     }
 
     prepare(app.handle()).expect("starts the app");
@@ -93,10 +108,8 @@ pub fn build_app(folder: &Path, saved: Option<&Value>, section: &Value) -> App<M
     app
 }
 
-/// Builds the app with the config of a release, but it asks a port of this Mac for its updates.
-pub fn build_app_with_updates(folder: &Path, port: u16, key: &str) -> App<MockRuntime> {
-    let mut context = read_test_context(folder);
-
+/// Reads the config of a release for its updates, but it asks a port of this Mac.
+fn read_updater_section(port: u16, key: &str) -> Value {
     let release: Value = serde_json::from_str(include_str!("../tauri.release.conf.json"))
         .expect("parses the config of a release");
 
@@ -106,18 +119,7 @@ pub fn build_app_with_updates(folder: &Path, port: u16, key: &str) -> App<MockRu
     updater["endpoints"] = json!([format!("http://127.0.0.1:{port}/latest.json")]);
     updater["pubkey"] = json!(key);
 
-    context
-        .config_mut()
-        .plugins
-        .0
-        .insert("updater".to_owned(), updater);
-
-    let app = build(context);
-
-    prepare(app.handle()).expect("starts the app");
-    updates::start(app.handle()).expect("starts the updates");
-
-    app
+    updater
 }
 
 /// Reads the section `plugins.boards` that `write:config` writes for a team. The test of that script checks
@@ -183,6 +185,26 @@ impl TestApp {
         Self { app, folder }
     }
 
+    /// Starts an app that takes its updates from a port of this Mac.
+    pub fn start_with_updates(servers: &[&Server], port: u16, key: &str) -> Self {
+        let folder = TempDir::new().expect("makes a folder");
+        let mut context = read_test_context(folder.path());
+
+        context
+            .config_mut()
+            .plugins
+            .0
+            .insert("updater".to_owned(), read_updater_section(port, key));
+
+        let app = build(context, folder.path());
+
+        save_servers(&app, &json!(servers));
+        prepare(app.handle()).expect("starts the app");
+        updates::start(app.handle()).expect("starts the updates");
+
+        Self { app, folder }
+    }
+
     /// Ends the app and starts it again with the same data folder.
     pub fn restart(self) -> Self {
         let folder = self.folder;
@@ -193,7 +215,7 @@ impl TestApp {
 
     /// Starts a second copy of the app, which is not set up yet.
     pub fn start_second_copy(&self) -> App<MockRuntime> {
-        build(read_test_context(self.folder.path()))
+        build(read_test_context(self.folder.path()), self.folder.path())
     }
 
     /// Runs an action while the app can save no file.
@@ -242,6 +264,13 @@ impl TestApp {
         let url = board.url().expect("reads the URL");
 
         finish_load(board.as_ref(), &url);
+    }
+
+    /// The person starts a comment on the board of a server.
+    pub fn write_comment(&self, server: &Server) {
+        let board = window::find_board(self.handle(), server).expect("finds the board");
+
+        self.handle().manage(UnsentText(board.label().to_owned()));
     }
 
     /// The view of the server's board, when one is open or loads.

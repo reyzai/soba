@@ -111,21 +111,27 @@ holds it, on top of `tauri-plugin-updater`, and `update_schedule.rs` the times. 
 section `plugins.updater` of the config, and only a release has it. Every other build has no menu item for it and sends
 no request.
 
-- The app loads the new version by itself and checks its signature. Then it asks once: "Restart Now" or "Later". It asks
-  when the person comes back to a window of the app, so the sheet takes no key of a text that they write. After "Later",
-  it asks again at the next start. When the window closes with the question, it asks again in another window.
-- After "Restart Now", the app reads the manifest once more. It drops the file when the release does not offer it any
-  more, and installs nothing without a network.
-- "Check for Updates…" in the app menu does the same at once, and it answers each time.
-- The restart opens the board that the person used last, at its last view and in its last place. A comment that nobody sent is lost,
-  and the question says so.
+- The app loads the new version by itself and checks its signature. It shows no sheet then. Each open board shows a card
+  over the foot of its sidebar: "Soba 0.2.0 is ready", with "What’s New" and "Restart". The card stays until the restart.
+  While the sidebar is closed, the button that opens it has a blue dot.
+- The item in the app menu reads "Restart to Update…" meanwhile. So the person also finds the update on the start page, and
+  on the board of an older server, which does not know the card.
+- After a press on "Restart", the app asks each open board whether it holds a text that nobody sent. When one does, a
+  sheet warns first. A board that gives no answer in a second counts as one that does.
+- The app then reads the manifest once more. It drops the file when the release does not offer it any more, and
+  installs nothing without a network. A newer release takes the place of the one that waits.
+- "Check for Updates…" in the app menu checks at once, and answers each time with a sheet: "Restart Now" or "Later" for
+  a new version. It ends a check that the app runs by itself. The sheet asks the person to send each comment first.
+- The restart opens the board that the person used last, at its last view and in its last place.
+- When an update does not install, a sheet tells why. The card then takes another press.
 - The app updates itself only in `/Applications`. macOS runs an app from a disk image or from Downloads in a folder that
   nobody can change. The check then sends no request, and the app says what to do.
-- By itself, the app tells of two faults only: it is not in `/Applications`, or the signature is wrong. It tells of each
+- By itself, the app shows a sheet for two faults only: it is not in `/Applications`, or the signature is wrong. It tells of each
   once in each of its versions, and `updates.json` in the data folder keeps that. The log has every other fault.
 - macOS asks for the password of an admin when the person may not change `/Applications`.
-- The app holds the file of the update in memory until the answer. It is about as large as the download of the app. A
-  download stops at 200 MB or after 30 minutes.
+- An update can wait for days, so its file does not stay in memory. It lies on the disk without a name, so nothing is
+  left of it when the app ends. The updater plugin checks its signature again at the install. A download stops at 200 MB
+  or after 30 minutes.
 
 `GET /api/server` names the `lowestAppVersion` that a server needs. An older app opens no board of it, and asks the
 person to update. So a server can drop an old route once `LOWEST_APP_VERSION` in `apps/board/server/board-app.ts` is
@@ -178,10 +184,11 @@ The app adds these to `<html>` before the page's own code runs. A browser has no
 | `data-page-zoom`                       | The zoom of the page. Both sizes already follow it.           |
 | `data-tauri-drag-region="deep"` (page) | The page sets it on each area that moves the window.          |
 | `data-app-appearance`                  | The look that the person chose: `system`, `light` or `dark`.  |
+| `data-ready-version`                   | The version that a restart installs, while an update waits.   |
 | `--symbol-chevron-right` and others    | An SF Symbol.                                                 |
 | `data-agent-server-command`            | The command that starts the MCP server. Only a board gets it, and then shows the agents in its settings. |
 
-The start page and the boards get them. A product page gets no symbol and no size, in a frame or alone in
+The start page and the boards get them, but `data-ready-version` goes to the boards alone, after each load. A product page gets no symbol and no size, in a frame or alone in
 the window.
 
 The person sets System, Light or Dark in View > Appearance, or in the settings of the board. A board asks for
@@ -206,6 +213,19 @@ A board asks for another sign-in with the event `renew-session` on `window`, and
 - The app sends `session-end` on `window` when a page of the open board met the sign-in page of Access, and the
   server then refused the token. The board stays, so it keeps a comment that nobody sent. The app asks the server
   once in 10 seconds at most, because a page can navigate without end.
+
+### The update
+
+A board asks for the restart into the update that waits with the event `restart-to-update` on `window`. The event names
+no version, no address and no file. Its `detail` is a function that takes `false` when the app goes on: no update waits,
+the person pressed "Cancel", or the update did not install. The app also answers `false` while a question of this board
+is open. The whole restart counts as one question of the page, also with the sheet that tells why an update did not
+install. So the pause of "The questions of the app" follows it.
+
+A page can send the event with no press of the person. The worst that follows is a restart into an update that the app
+checked itself, and a text that nobody sent still brings the warning.
+
+"What’s New" is a link of the board to the release on GitHub, so it needs no right.
 
 ### The questions of the app
 
@@ -292,10 +312,10 @@ stays sharp at each zoom of the page:
 
 ## What a page may do
 
-`src-tauri/src/window.rs` gives each server nine rights, at its exact origin and in its own window: move the window,
-zoom it, change the look of the app to one of three, get the picture of a symbol, renew the session, sign out, read the state
-of the agents, and install or remove the plugin in one of them. The session is the one of that board alone, and no
-answer holds a token. A page in a frame has no right.
+`src-tauri/src/window.rs` gives each server ten rights, at its exact origin and in its own window: move the window,
+zoom it, change the look of the app to one of three, get the picture of a symbol, restart the app into the update that
+the app checked, renew the session, sign out, read the state of the agents, and install or remove the plugin in one of
+them. The session is the one of that board alone, and no answer holds a token. A page in a frame has no right.
 No page can start a download, use the camera, or leave the two origins of its server. A pressed link to another
 site opens in the default browser.
 

@@ -21,6 +21,21 @@ pub fn describe_ready(version: &str, own: &PackageInfo) -> Sheet {
     }
 }
 
+/// The warning before a restart that takes a text of the person along.
+pub fn describe_unsent(server: &str, own: &PackageInfo) -> Sheet {
+    let name = &own.name;
+
+    Sheet {
+        title: "Restart without sending your text?".to_owned(),
+        text: format!(
+            "You started a comment or another text on the board of {server}, and did not send it. It goes away when \
+            {name} restarts."
+        ),
+        confirm: "Restart Now",
+        cancel: Some("Cancel"),
+    }
+}
+
 pub fn describe_newest(own: &PackageInfo) -> Sheet {
     let PackageInfo { name, version, .. } = own;
 

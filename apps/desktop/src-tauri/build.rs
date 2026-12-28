@@ -16,6 +16,7 @@ const COMMANDS: &[&str] = &[
     "remove_server",
     "rename_server",
     "renew_session",
+    "restart_to_update",
     "set_appearance",
     "sign_in",
     "sign_out",

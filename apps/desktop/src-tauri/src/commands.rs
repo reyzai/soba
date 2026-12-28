@@ -16,7 +16,7 @@ use crate::sign_in::{self, RunningSignIn};
 use crate::start_page::{CurrentStart, ROW_HEIGHT, Start};
 use crate::{
     access_metadata, agent_settings, app_menu, clipboard, last_view, removal, renewal_question,
-    session, symbols, window,
+    session, symbols, updates, window,
 };
 
 /// A server in the list of the start page.
@@ -262,6 +262,12 @@ pub async fn renew_session<R: Runtime>(window: WebviewWindow<R>) -> Option<OpenE
     let question = renewal_question::ask(&window, &server);
 
     session::renew(&window, &server, question).await.err()
+}
+
+/// Restarts the app into the update that it checked itself, or answers with `false` when the app goes on.
+#[tauri::command]
+pub async fn restart_to_update<R: Runtime>(window: WebviewWindow<R>) -> bool {
+    updates::restart(&window).await
 }
 
 /// Ends the session on the server of this board, or answers with `false` when it goes on.

@@ -12,6 +12,7 @@ declare global {
     'install-plugin': CustomEvent<AgentRequest>;
     'remove-plugin': CustomEvent<AgentRequest>;
     'renew-session': CustomEvent<(answer: OpenError | null) => void>;
+    'restart-to-update': CustomEvent<(isRestarting: boolean) => void>;
     'sign-out': CustomEvent<(hasEnded: boolean) => void>;
   }
 }

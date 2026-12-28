@@ -63,22 +63,25 @@ impl<'board, R: Runtime> PageQuestion<'board, R> {
         }
     }
 
-    /// Asks after the pause of the last question, and answers whether the person said yes. Nobody can say yes while
-    /// another question has the window, and after the window closed.
+    /// Asks after the pause of the last question, and answers whether the person said yes.
     pub async fn ask(&self, sheet: Sheet) -> bool {
-        let Some(pause) = self.start() else {
-            return false;
-        };
+        self.hold(sheet::show(self.board, sheet)).await == Some(Answer::Confirmed)
+    }
+
+    /// Runs a task that shows sheets, after the pause of the last question. The task is one question, with each of
+    /// its sheets. It has no answer while another question has the window, and after the window closed.
+    pub async fn hold<Output>(&self, task: impl Future<Output = Output>) -> Option<Output> {
+        let pause = self.start()?;
 
         tokio::time::sleep(pause).await;
 
         if *lock(&self.turn) == Turn::Closed {
-            return false;
+            return None;
         }
 
-        let answer = sheet::show(self.board, sheet).await;
+        let answer = task.await;
 
-        self.end() && answer == Answer::Confirmed
+        self.end().then_some(answer)
     }
 
     /// Takes the window, and answers how long the pause after the last question still is.

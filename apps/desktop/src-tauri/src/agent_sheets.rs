@@ -8,7 +8,7 @@ use crate::sheet::Sheet;
 fn list_parts() -> String {
     format!(
         "• A skill that explains the board\n\
-        • An MCP server that runs\n   {}\n\n\
+        • An MCP server that runs\n{}\n\n\
         The plugin is in the folder ~/.soba.",
         SERVER_COMMAND.join(" ")
     )

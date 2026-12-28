@@ -25,7 +25,8 @@ interface ThreadActions {
   readonly createThread: (pin: PinDraft, comment: ReplyDraft) => Promise<ThreadAnswer>;
   readonly deleteComment: (address: CommentAddress) => Promise<ThreadAnswer>;
   readonly editComment: (address: CommentAddress, comment: CommentText) => Promise<ThreadAnswer>;
-  // Tells the server that the person looked at the thread. A failure leaves the mark, and the next look tries again.
+  // Tells the server that the person looked at the thread. A failure leaves the mark, and the next look or
+  // connection tries again.
   readonly markRead: (threadId: number) => Promise<ThreadAnswer>;
   readonly setStatus: (threadId: number, status: ThreadStatus) => Promise<ThreadAnswer>;
 }

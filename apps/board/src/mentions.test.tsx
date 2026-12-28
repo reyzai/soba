@@ -7,7 +7,15 @@ import type { ProjectPerson } from '#server/people-list.ts';
 import type { ReplyDraft, Thread } from '#server/thread.ts';
 
 import { MAX_TEXT_LENGTH, REPLY_DRAFT } from '#server/thread.ts';
-import { ALICE, sendToBoard, server, setPeople, THREADS_PATH } from '#test/render/board-server.ts';
+import {
+  ALICE,
+  closeRoom,
+  openRoom,
+  sendToBoard,
+  server,
+  setPeople,
+  THREADS_PATH,
+} from '#test/render/board-server.ts';
 import {
   findNewCommentField,
   openCommentList,
@@ -22,6 +30,7 @@ const PEOPLE_PATH = '/api/boards/:board/people';
 const REPLIES_PATH = `${THREADS_PATH}/:id/comments`;
 
 const MENTION_ID = 55;
+const FIRST_PIN_ID = 60;
 
 const GOKCE: ProjectPerson = { id: 'person-gokce', name: 'Gökçe Yıldız' };
 const MIRA: ProjectPerson = { id: 'person-mira', name: 'Mira Lind' };
@@ -136,6 +145,66 @@ describe('The list after an "@"', () => {
     expect(replies[0]).toMatchObject({ mentions: [], text: 'Thanks @jonas' });
   });
 
+  it('stays closed after an Escape until the next "@"', async () => {
+    const field = await openPeopleList();
+
+    await user.type(field, 'Look @mir');
+    await screen.findByRole('option', { name: /Mira Lind/u });
+    await user.keyboard('{Escape}a li');
+
+    expect(field.textContent).toBe('Look @mira li');
+    expect(screen.queryByRole('option')).toBeNull();
+
+    await user.keyboard('nd @gok');
+
+    expect(await screen.findByRole('option', { name: /Gökçe Yıldız/u })).toBeTruthy();
+  });
+
+  it('opens again at the same place once the "@" was gone', async () => {
+    const field = await openPeopleList();
+
+    await user.type(field, '@');
+    await screen.findByRole('option', { name: /Mira Lind/u });
+    await user.keyboard('{Escape}{Control>}a{/Control}{Backspace}@');
+
+    expect(await screen.findByRole('option', { name: /Mira Lind/u })).toBeTruthy();
+  });
+
+  it('keeps no other button waiting while its people load', async () => {
+    const people = Promise.withResolvers<Response>();
+    const thread = toThread({ id: 58 });
+    const requests: string[] = [];
+
+    server.use(
+      http.get(PEOPLE_PATH, async () => {
+        requests.push('people');
+
+        return people.promise;
+      }),
+      http.patch(`${THREADS_PATH}/:id`, () => {
+        requests.push('status');
+
+        return HttpResponse.json({ thread: { ...thread, status: 'resolved' } });
+      }),
+    );
+
+    await openBoard([thread]);
+    await openThread('Wrong colour');
+    await user.click(screen.getByRole('button', { name: 'Resolve' }));
+
+    await waitFor(() => {
+      expect(requests).toStrictEqual(['people', 'status']);
+    });
+
+    await waitFor(() => {
+      const button = screen.getByRole('button', { name: 'Resolve' });
+
+      expect(button.getAttribute('aria-disabled')).not.toBe('true');
+    });
+
+    people.resolve(HttpResponse.json({ people: [MIRA] }));
+  });
+
   it('keeps the last list of the people when a new one does not come', async () => {
     const field = await openPeopleList();
 
@@ -228,6 +297,76 @@ describe('A thread that mentions the person', () => {
     expect(
       await screen.findByRole('button', { hidden: true, name: 'Comments, 1 open' }),
     ).toBeTruthy();
+  });
+
+  it('tells the server again after a lost connection when the first message did not arrive', async () => {
+    const thread = toMentionOfAlice(MENTION_ID);
+    let readCount = 0;
+
+    const refuseRead = http.post(`${THREADS_PATH}/:id/read`, () => {
+      readCount += 1;
+
+      return HttpResponse.error();
+    });
+
+    server.use(refuseRead);
+
+    await openBoard([thread]);
+    await sendToBoard({ isUnread: true, thread, type: 'thread' });
+    await openThread('you wrote this one');
+
+    await waitFor(() => {
+      expect(readCount).toBe(1);
+    });
+
+    await closeRoom();
+
+    expect(readCount).toBe(1);
+
+    server.resetHandlers();
+    server.use(refuseRead);
+    await openRoom([thread]);
+
+    await waitFor(() => {
+      expect(readCount).toBe(2);
+    });
+  });
+
+  it('has one mark at the end of its text in the name of its pin', async () => {
+    const threads = [
+      'Too low',
+      'Only that text.',
+      'Is it final?',
+      'Not yet…',
+      'He said “stop!”',
+      'これは低いです。',
+      'هل هذا نهائي؟',
+    ].map((text, index) => {
+      const id = FIRST_PIN_ID + index;
+
+      return toThread({ comments: [toComment({ id, text })], id });
+    });
+
+    await openBoard(threads);
+
+    await sendToBoard({
+      next: null,
+      threads,
+      type: 'threads',
+      unreadThreadIds: threads.map(({ id }) => id),
+    });
+
+    const pins = await screen.findAllByRole('button', { name: /^Comment by.*Mentions you$/u });
+
+    expect(pins.map((pin) => pin.getAttribute('aria-label'))).toStrictEqual([
+      'Comment by Bob Brown: Too low. Mentions you',
+      'Comment by Bob Brown: Only that text. Mentions you',
+      'Comment by Bob Brown: Is it final? Mentions you',
+      'Comment by Bob Brown: Not yet… Mentions you',
+      'Comment by Bob Brown: He said “stop!” Mentions you',
+      'Comment by Bob Brown: これは低いです。 Mentions you',
+      'Comment by Bob Brown: هل هذا نهائي؟ Mentions you',
+    ]);
   });
 
   it('stands in the list of the mentions, and the others do not', async () => {

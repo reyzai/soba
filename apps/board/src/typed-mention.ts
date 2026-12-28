@@ -16,6 +16,13 @@ interface TypedMention {
   readonly written: string;
 }
 
+export interface MentionStart {
+  // Tells its "@" from each other one in the field.
+  readonly id: string;
+  // From the "@" to the caret.
+  readonly written: string;
+}
+
 function findTypedMention(): TypedMention | null {
   const selection = $getSelection();
 
@@ -36,9 +43,17 @@ function findTypedMention(): TypedMention | null {
   return written === undefined ? null : { selection, text, written };
 }
 
-// The start of a mention before the caret, with its "@". Null for other words.
-export function readTypedMention(): string | null {
-  return findTypedMention()?.written ?? null;
+// The start of a mention before the caret. Null for other words.
+export function readTypedMention(): MentionStart | null {
+  const typed = findTypedMention();
+
+  if (typed === null) {
+    return null;
+  }
+
+  const { selection, text, written } = typed;
+
+  return { id: `${text.getKey()}:${selection.anchor.offset - written.length}`, written };
 }
 
 // Puts the mention in the place of the typed name. Null only takes the name away.

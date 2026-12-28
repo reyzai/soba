@@ -27,6 +27,13 @@ function describeThread({ comments: [first, ...replies] }: BoardThread): string 
   return `Comment by ${name}${count}: ${first?.text ?? ''}`;
 }
 
+// The marks at the end of a sentence in every script, also before an end quote or bracket.
+const SENTENCE_END = /[\p{Sentence_Terminal}…][\p{Pe}\p{Pf}"']*$/u;
+
+function addSentence(text: string, next: string): string {
+  return `${text}${SENTENCE_END.test(text) ? '' : '.'} ${next}`;
+}
+
 interface ThreadPinProps {
   // Undefined until the page tells it.
   readonly at: AnchorPoint['at'] | undefined;
@@ -48,7 +55,7 @@ export function ThreadPin({ at, cover, isFullView, thread }: ThreadPinProps): JS
     describeThread(thread),
     ...(run === undefined ? [] : [run.title]),
     ...(isUnread ? [describeUnread(thread, myId)] : []),
-  ].join('. ');
+  ].reduce((text, next) => addSentence(text, next));
 
   const isGone = at === null && anchor?.element !== null;
 

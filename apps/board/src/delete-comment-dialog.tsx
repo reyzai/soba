@@ -7,11 +7,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@soba/ui/components/ui/alert-dialog';
-import { useRef, useState, useTransition } from 'react';
+import { useRef, useState } from 'react';
 
 import type { CommentAddress } from './use-thread-actions.ts';
 
 import { DestructiveFooter } from './destructive-footer.tsx';
+import { usePendingAction } from './use-pending-action.ts';
 import { useThreadActions } from './use-thread-actions.ts';
 
 interface DeleteCommentDialogProps {
@@ -30,7 +31,7 @@ export function DeleteCommentDialog(props: DeleteCommentDialogProps): JSX.Elemen
   const hasDeleted = useRef(false);
   const popup = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startDeletion] = useTransition();
+  const [isPending, startDeletion] = usePendingAction();
 
   function confirmDeletion(): void {
     startDeletion(async () => {

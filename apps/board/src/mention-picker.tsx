@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import type { Mention } from '#server/mention.ts';
 
 import type { MentionOption } from './mention-options.ts';
+import type { MentionStart } from './typed-mention.ts';
 
 import { useBoard } from './board-context.ts';
 import { MentionList } from './mention-list.tsx';
@@ -45,10 +46,12 @@ export function MentionPicker(props: MentionPickerProps): JSX.Element | null {
   const agents = useRunAgents();
   const { people } = useProjectPeople();
   const myId = useMyPersonId();
-  // From the "@" to the caret. Null while the caret is after other words, and after the list closed.
-  const [typed, setTyped] = useState<string | null>(null);
+  // Null while the caret is after other words, and after a choice.
+  const [typed, setTyped] = useState<MentionStart | null>(null);
+  // The "@" whose list the person closed. It stays closed until the caret leaves its words.
+  const [closedId, setClosedId] = useState<string | null>(null);
   const [pickedKey, setPickedKey] = useState<string | null>(null);
-  const query = typed?.slice(1) ?? '';
+  const query = typed?.written.slice(1) ?? '';
 
   const { hiddenPeopleCount, options } = findMentionOptions(
     {
@@ -62,6 +65,7 @@ export function MentionPicker(props: MentionPickerProps): JSX.Element | null {
   // else is there, so only the name of an agent opens the list.
   const isOpen =
     typed !== null &&
+    typed.id !== closedId &&
     (options.length > 0 || (!/\s/u.test(query) && (board !== undefined || isAgentName(query))));
 
   const selectedIndex = Math.max(
@@ -69,10 +73,10 @@ export function MentionPicker(props: MentionPickerProps): JSX.Element | null {
     options.findIndex(({ key }) => key === pickedKey),
   );
 
-  function changeTyped(written: string | null): void {
-    setTyped(written);
+  function changeTyped(start: MentionStart | null): void {
+    setTyped(start);
 
-    if (written === null) {
+    if (start === null) {
       setPickedKey(null);
     }
   }
@@ -95,8 +99,12 @@ export function MentionPicker(props: MentionPickerProps): JSX.Element | null {
 
   useListKeys({
     isOpen,
-    onClose: () => {
+    onBlur: () => {
       changeTyped(null);
+    },
+    onClose: () => {
+      setClosedId(typed?.id ?? null);
+      setPickedKey(null);
     },
     onMove: (step) => {
       setPickedKey(options.at((selectedIndex + step) % options.length)?.key ?? null);
@@ -113,7 +121,13 @@ export function MentionPicker(props: MentionPickerProps): JSX.Element | null {
   });
 
   const readChange = useEffectEvent(() => {
-    changeTyped(editor.isEditable() ? editor.read(readTypedMention) : null);
+    const start = editor.isEditable() ? editor.read(readTypedMention) : null;
+
+    changeTyped(start);
+
+    if (start?.id !== closedId) {
+      setClosedId(null);
+    }
   });
 
   useEffect(() => editor.registerUpdateListener(readChange), [editor]);

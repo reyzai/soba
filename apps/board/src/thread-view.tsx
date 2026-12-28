@@ -3,7 +3,7 @@ import type { JSX, ReactNode, RefObject } from 'react';
 import { BoardIcon } from '@soba/ui/components/ui/board-icon';
 import { Button } from '@soba/ui/components/ui/button';
 import { Spinner } from '@soba/ui/components/ui/spinner';
-import { startTransition, useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
+import { startTransition, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import type { BoardThread } from './board-thread.ts';
 
@@ -14,8 +14,10 @@ import { CommentForm } from './comment-form.tsx';
 import { CommentItem } from './comment-item.tsx';
 import { toReplyDraftName } from './drafts.ts';
 import { findReplyStart } from './reply-start.ts';
+import { useRoom } from './room.ts';
 import { useUnreadThreadIds } from './threads.ts';
 import { useMyPersonId } from './use-my-person-id.ts';
+import { usePendingAction } from './use-pending-action.ts';
 import { useThreadActions } from './use-thread-actions.ts';
 
 interface ThreadViewProps {
@@ -35,7 +37,8 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
   const isUnread = useUnreadThreadIds().has(id);
   const list = useRef<HTMLOListElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startChange] = useTransition();
+  const isReconnecting = useRoom(({ connection }) => connection === 'reconnecting');
+  const [isPending, startChange] = usePendingAction();
   const runs = useThreadRuns(thread);
   const start = findReplyStart(thread, hasQuestion(runs), useMyPersonId());
   const isResolved = status === 'resolved';
@@ -44,7 +47,8 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
     author.kind === 'person' ? [author.id] : [],
   );
 
-  // A look at the thread is enough. It takes the mark away.
+  // A look at the thread is enough. It takes the mark away. A message that did not arrive goes again with the next
+  // connection.
   const readMentions = useEffectEvent(() => {
     startTransition(async () => {
       await markRead(id);
@@ -52,10 +56,10 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
   });
 
   useEffect(() => {
-    if (isUnread) {
+    if (isUnread && !isReconnecting) {
       readMentions();
     }
-  }, [isUnread]);
+  }, [isReconnecting, isUnread]);
 
   // The newest reply stands at the end.
   useEffect(() => {

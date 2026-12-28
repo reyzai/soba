@@ -234,3 +234,27 @@ it('opens the thread of a new comment once the server has it', async () => {
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Reply' }));
   });
 });
+
+it('gives the button back after its own answer, also when a flight of the canvas never ends', async () => {
+  const thread = toThread({ id: 71 });
+
+  server.use(
+    http.patch(`${THREADS_PATH}/:id`, () =>
+      HttpResponse.json({ thread: { ...thread, status: 'resolved' } }),
+    ),
+  );
+
+  await openBoard([thread]);
+  // The second flight stops the first one, which then tells no end.
+  await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+  await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+  await openThread('Wrong colour');
+  await user.click(screen.getByRole('button', { name: 'Resolve' }));
+  await sendToBoard({ thread: { ...thread, status: 'resolved' }, type: 'thread' });
+
+  const button = await screen.findByRole('button', { name: 'Reopen' });
+
+  await waitFor(() => {
+    expect(button.getAttribute('aria-disabled')).not.toBe('true');
+  });
+});

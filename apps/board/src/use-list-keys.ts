@@ -16,6 +16,8 @@ import { useEffect, useEffectEvent } from 'react';
 
 interface ListKeys {
   readonly isOpen: boolean;
+  // The focus leaves the field.
+  readonly onBlur: () => void;
   readonly onClose: () => void;
   // Goes this many rows down.
   readonly onMove: (step: number) => void;
@@ -25,7 +27,7 @@ interface ListKeys {
 
 // The keys of a list under the field, which keeps the focus. The list takes them before the field and the popover of
 // the comment do.
-export function useListKeys({ isOpen, onClose, onMove, onPick }: ListKeys): void {
+export function useListKeys({ isOpen, onBlur, onClose, onMove, onPick }: ListKeys): void {
   const [editor] = useLexicalComposerContext();
 
   // Whether the list takes the key.
@@ -45,6 +47,8 @@ export function useListKeys({ isOpen, onClose, onMove, onPick }: ListKeys): void
     // With no row, a Tab goes on to the next field.
     return key !== 'tab';
   });
+
+  const leave = useEffectEvent(onBlur);
 
   useEffect(() => {
     if (!isOpen) {
@@ -81,7 +85,7 @@ export function useListKeys({ isOpen, onClose, onMove, onPick }: ListKeys): void
       editor.registerCommand(
         BLUR_COMMAND,
         () => {
-          press('close');
+          leave();
 
           return false;
         },

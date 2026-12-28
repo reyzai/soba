@@ -9,7 +9,7 @@ import {
   AlertDialogTrigger,
 } from '@soba/ui/components/ui/alert-dialog';
 import { Button } from '@soba/ui/components/ui/button';
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 
 import type { Project } from './projects-context.ts';
 
@@ -17,6 +17,7 @@ import { capsuleVariants } from './capsule-variants.ts';
 import { DestructiveFooter } from './destructive-footer.tsx';
 import { ProjectName } from './project-name.tsx';
 import { removeProject } from './projects.ts';
+import { usePendingAction } from './use-pending-action.ts';
 
 const TRIGGER = <Button className={capsuleVariants()} size="sm" variant="outline" />;
 
@@ -28,7 +29,7 @@ interface RemoveProjectDialogProps {
 export function RemoveProjectDialog(props: RemoveProjectDialogProps): JSX.Element {
   const { project, serverName } = props;
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startRemoval] = useTransition();
+  const [isPending, startRemoval] = usePendingAction();
 
   function confirmRemoval(): void {
     startRemoval(async () => {

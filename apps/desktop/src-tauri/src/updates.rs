@@ -790,7 +790,7 @@ mod tests {
         let installed = InstalledApp::with_servers(&[&server, &later], stand_in.port(), &[]);
 
         installed.0.show_board(&server, server.address.clone());
-        assert_eq!(installed.read_offer().as_deref(), Some("null);"));
+        assert_eq!(installed.read_offer(), None);
 
         for _ in 0..2 {
             assert_eq!(installed.check(Check::Automatic).await, Ok(CheckEnd::Ready));

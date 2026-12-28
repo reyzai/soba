@@ -308,7 +308,11 @@ fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
 
     window::update_title_bar_area(&board);
     window::update_appearance(&board, appearance::read(app));
-    window::update_ready_version(&board, app.state::<Updates>().ready_version().as_deref());
+
+    // A new page holds no version yet.
+    if let Some(version) = app.state::<Updates>().ready_version() {
+        window::update_ready_version(&board, Some(&version));
+    }
 
     if let Err(error) = window::show_loaded_board(&board) {
         log::error!("The board did not show: {error}");

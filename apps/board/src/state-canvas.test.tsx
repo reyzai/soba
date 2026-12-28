@@ -195,10 +195,10 @@ it('keeps the full screen and the Comment mode when a person switches to the vie
   await openFullView();
   await user.keyboard('c');
   await openThread('Wrong colour');
-  await user.click(screen.getByRole('button', { name: 'Switch view' }));
+  await user.click(screen.getByRole('button', { name: 'See as written' }));
 
   await waitFor(() => {
-    expect(screen.queryByRole('button', { name: 'Switch view' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'See as written' })).toBeNull();
   });
 
   expect(readMode()).toBe('comment');

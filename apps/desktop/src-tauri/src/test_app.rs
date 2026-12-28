@@ -195,6 +195,15 @@ impl SheetAnswers {
             .unwrap_or(Answer::Closed)
     }
 
+    pub fn texts(&self) -> Vec<String> {
+        self.shown
+            .lock()
+            .expect("reads the sheets")
+            .iter()
+            .map(|sheet| sheet.text.clone())
+            .collect()
+    }
+
     pub fn titles(&self) -> Vec<String> {
         self.shown
             .lock()

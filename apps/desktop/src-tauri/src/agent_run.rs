@@ -414,7 +414,9 @@ pub mod tests {
         let body = format!(
             r#"case "$*" in
 "help run" | "--help" | "features list") echo '{GUARD_WORDS}'; exit ;;
-"mcp list --json") echo '[{{"name":"linear"}},{{"name":"code_host"}}]'; exit ;;
+"mcp list --json --disable plugins --disable apps")
+    echo '[{{"name":"linear"}},{{"name":"code_host"}}]'; exit ;;
+"mcp list --json"*) echo '[{{"name":"linear"}},{{"name":"code_host"}},{{"name":"of_a_plugin"}}]'; exit ;;
 "agents --json"*) echo '[]'; exit ;;
 "auth status" | "login status") [ ! -f signed-out ]; exit ;;
 esac
@@ -592,18 +594,89 @@ END"#
                     "strictAllowlist": !access.internet,
                 })
             );
-            // The file tools run outside of the sandbox.
             assert_eq!(
-                settings["permissions"],
-                json!({
-                    "blockWritesOutsideWorkingDirectories": true,
-                    "deny": ["Edit(//shop/.git/**)"],
-                })
+                settings["permissions"]["blockWritesOutsideWorkingDirectories"],
+                true
             );
             assert_eq!(
                 arguments.iter().any(|word| word == "--strict-mcp-config"),
                 !access.mcp_servers
             );
+        }
+    }
+
+    /// The browser of the person is signed in at the host of the repository.
+    #[tokio::test]
+    async fn never_gives_an_agent_the_browser_of_the_person() {
+        for access in [Access::default(), ALL] {
+            assert!(has_words(
+                &read_arguments(Agent::ClaudeCode, &Session::New, access).await,
+                &["--no-chrome"]
+            ));
+
+            let arguments = read_arguments(Agent::Codex, &Session::New, access).await;
+
+            for feature in [
+                "browser_use",
+                "browser_use_external",
+                "computer_use",
+                "in_app_browser",
+            ] {
+                assert!(has_words(&arguments, &["--disable", feature]), "{feature}");
+            }
+        }
+    }
+
+    /// The rules for the tools of Claude Code, which run outside of the sandbox.
+    async fn read_denied_tools(access: Access) -> (PathBuf, Vec<String>) {
+        let call = Call::new(Agent::ClaudeCode, CLAUDE_LINES);
+
+        call.run(&Session::New, access)
+            .await
+            .0
+            .expect("ends with an answer");
+
+        let arguments = call.arguments();
+        let place = arguments.iter().position(|word| word == "--settings");
+        let settings: Value =
+            serde_json::from_str(&arguments[place.expect("has settings") + 1]).expect("is JSON");
+
+        let denied = serde_json::from_value(settings["permissions"]["deny"].clone())
+            .expect("is a list of rules");
+
+        (call.home.path().to_owned(), denied)
+    }
+
+    #[tokio::test]
+    async fn keeps_the_web_tools_of_claude_code_from_a_closed_internet_and_from_the_repository() {
+        let (_, closed) = read_denied_tools(Access::default()).await;
+        let (_, open) = read_denied_tools(ALL).await;
+        let has = |rules: &[String], rule: &str| rules.iter().any(|found| found == rule);
+
+        for tool in ["WebFetch", "WebSearch"] {
+            assert!(has(&closed, tool), "{tool}");
+            assert!(!has(&open, tool), "{tool}");
+        }
+
+        for host in ["code.example.com", "*.code.example.com"] {
+            assert!(has(&open, &format!("WebFetch(domain:{host})")), "{host}");
+        }
+    }
+
+    #[tokio::test]
+    async fn keeps_the_link_of_a_worktree_to_its_repository_from_the_file_tools() {
+        for access in [Access::default(), ALL] {
+            let (folder, denied) = read_denied_tools(access).await;
+            let folder = folder.display();
+
+            for rule in [
+                "Edit(//shop/.git)".to_owned(),
+                "Edit(//shop/.git/**)".to_owned(),
+                format!("Edit(/{folder}/.git)"),
+                format!("Edit(/{folder}/.git/**)"),
+            ] {
+                assert!(denied.contains(&rule), "{rule}");
+            }
         }
     }
 
@@ -623,6 +696,14 @@ END"#
             ] {
                 assert!(has_words(&arguments, &["-c", &setting]), "{setting}");
             }
+
+            // Codex refuses a setting for a server that is not in its settings.
+            assert!(!arguments.concat().contains("of_a_plugin"));
+
+            assert_eq!(
+                has_words(&arguments, &["-c", r#"web_search="disabled""#]),
+                !internet
+            );
 
             for words in [
                 &["-c", "mcp_servers.linear.enabled=false"],

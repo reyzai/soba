@@ -1066,7 +1066,7 @@ mod tests {
             .expect("reads the program")
             .replace(
                 "echo '[]'",
-                r#"echo '[{"sessionId":"open","status":"busy","startedAt":1}]'"#,
+                r#"printf '[{"sessionId":"open","status":"busy","startedAt":1,"cwd":"%s"}]' "$4""#,
             );
 
         fs::write(program, busy).expect("writes the program");
@@ -1090,7 +1090,7 @@ mod tests {
             .expect("reads the program")
             .replace(
                 "echo '[]'",
-                r#"echo '[{"sessionId":"old","startedAt":1},{"sessionId":"open","startedAt":2}]'"#,
+                r#"printf '[{"sessionId":"old","startedAt":1,"cwd":"%s"},{"sessionId":"open","startedAt":2,"cwd":"%s"},{"sessionId":"inside","startedAt":3,"cwd":"%s/apps"}]' "$4" "$4" "$4""#,
             );
 
         fs::write(program, idle).expect("writes the program");

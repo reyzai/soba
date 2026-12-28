@@ -86,6 +86,7 @@ pub async fn find<R: Runtime>(
     // Another project can run at the same port later, and the person allowed only the first one.
     let offered = if server.is_this_mac() {
         let folder = read_served_folder(server).await.ok_or(RunFault::Error)?;
+        let folder = find_top(&folder).await.ok_or(RunFault::Error)?;
 
         if allowed.as_ref() == Some(&folder) {
             return Ok(folder);
@@ -138,9 +139,16 @@ async fn find_running_project<R: Runtime>(
         .into_iter()
         .find(Server::is_this_mac)?;
 
-    read_served_folder(&this_mac)
+    let folder = read_served_folder(&this_mac)
         .await
-        .filter(|folder| Settings::read(folder).is_for(server, project))
+        .filter(|folder| Settings::read(folder).is_for(server, project))?;
+
+    find_top(&folder).await
+}
+
+/// The folder that the agents get: the whole checkout around a folder of the project.
+async fn find_top(folder: &Path) -> Option<PathBuf> {
+    Some(Checkout::open(folder).await.ok()?.folder)
 }
 
 async fn read_served_folder(this_mac: &Server) -> Option<PathBuf> {
@@ -215,8 +223,14 @@ impl<R: Runtime> FolderQuestion<'_, R> {
         .await
         .ok_or(RunFault::NoFolder)?;
 
-        let Some(problem) = self.find_problem(&folder).await else {
-            return Ok(folder);
+        let problem = match find_top(&folder).await {
+            None => "It is in no Git repository. Choose the folder of a repository.",
+            Some(_) if Settings::read(&folder).is_for_another(self.server, self.project) => {
+                "Its soba.config.json names another project or another server."
+            }
+            Some(top) if folder.canonicalize().is_ok_and(|folder| folder == top) => return Ok(top),
+            // The person chose a part of the checkout, and the agents get all of it.
+            Some(top) => return self.offer(top).await,
         };
 
         let message = Sheet {
@@ -232,17 +246,6 @@ impl<R: Runtime> FolderQuestion<'_, R> {
         sheet::show(self.board, message).await;
 
         Err(RunFault::NoFolder)
-    }
-
-    /// Why a folder is not the one of the project.
-    async fn find_problem(&self, folder: &Path) -> Option<&'static str> {
-        if Checkout::open(folder).await.is_err() {
-            return Some("It is in no Git repository. Choose the folder of a repository.");
-        }
-
-        Settings::read(folder)
-            .is_for_another(self.server, self.project)
-            .then_some("Its soba.config.json names another project or another server.")
     }
 
     /// What the person allows, in the words of each sheet that asks for it.
@@ -266,6 +269,8 @@ impl<R: Runtime> FolderQuestion<'_, R> {
         format!(
             "An agent starts when you mention it in a comment. It can read and change the files of this project, and \
             run its commands. Its commands cannot commit or push.\n\n\
+            It can also read your other files on this Mac, your open conversation with it in this folder, and its \
+            memory of this project. Its answer goes to everybody on the board.\n\n\
             {extras} You can change that in Settings > Agents.\n\n\
             {place}"
         )
@@ -353,7 +358,11 @@ mod tests {
 
     impl Desk {
         fn folder(&self) -> PathBuf {
-            self.root.path().join("project")
+            self.root
+                .path()
+                .canonicalize()
+                .expect("finds the folder")
+                .join("project")
         }
 
         fn write_settings(&self, settings: &Value) {
@@ -401,6 +410,50 @@ mod tests {
         assert_eq!(desk.find(&this_mac).await, Ok(desk.folder()));
         assert_eq!(desk.find(&this_mac).await, Ok(desk.folder()));
         assert_eq!(desk.sheets(), [name(Path::new("project"))]);
+    }
+
+    /// The files of the project stand in a folder of the repository, and the agents get all of it.
+    #[tokio::test]
+    async fn lets_the_person_allow_the_whole_repository_that_the_agents_get() {
+        let (_app, desk) = open_desk(&[Answer::Confirmed, Answer::Confirmed]).await;
+        let inside = desk.folder().join("apps/shop");
+
+        fs::create_dir_all(&inside).expect("makes a folder");
+        desk.app.state::<SheetAnswers>().answer_folder(&inside);
+
+        assert_eq!(desk.find_for_team().await, Ok(desk.folder()));
+        assert_eq!(
+            desk.sheets(),
+            [
+                "Where is the code of Shop on this Mac?".to_owned(),
+                name(Path::new("project")),
+            ]
+        );
+        assert!(
+            desk.app
+                .state::<SheetAnswers>()
+                .texts()
+                .iter()
+                .any(|text| text.starts_with(&desk.folder().display().to_string()))
+        );
+    }
+
+    #[tokio::test]
+    async fn says_what_the_agent_can_read_and_who_gets_its_answer() {
+        let (_app, desk) = open_desk(&[Answer::Cancelled]).await;
+
+        assert_eq!(desk.find_for_team().await, Err(RunFault::NoFolder));
+
+        let texts = desk.app.state::<SheetAnswers>().texts();
+
+        for words in [
+            "your other files on this Mac",
+            "your open conversation",
+            "memory of this project",
+            "goes to everybody on the board",
+        ] {
+            assert!(texts[0].contains(words), "{words}");
+        }
     }
 
     #[tokio::test]

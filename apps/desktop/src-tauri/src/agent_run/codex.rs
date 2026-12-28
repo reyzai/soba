@@ -67,7 +67,23 @@ struct Server {
     name: String,
 }
 
-/// The MCP servers of the settings, also of those in the project. No single option turns them off.
+/// A plugin and an app of `ChatGPT` bring servers of their own.
+const NO_PLUGINS: [&str; 4] = ["--disable", "plugins", "--disable", "apps"];
+
+/// The person is signed in there, so an agent could push without a command.
+const NO_BROWSER: [&str; 8] = [
+    "--disable",
+    "browser_use",
+    "--disable",
+    "browser_use_external",
+    "--disable",
+    "computer_use",
+    "--disable",
+    "in_app_browser",
+];
+
+/// The MCP servers of the settings, also of those in the project. No single option turns them off, and Codex refuses a
+/// setting for a server of a plugin.
 ///
 /// # Errors
 ///
@@ -75,7 +91,7 @@ struct Server {
 pub async fn list_servers(task: &Task<'_>) -> io::Result<Vec<String>> {
     // Codex reads the settings of the project in its folder too.
     let mut command = task.programs.prepare(&task.checkout.folder, PROGRAM)?;
-    let list = agent_program::ask(command.args(["mcp", "list", "--json"])).await?;
+    let list = agent_program::ask(command.args(["mcp", "list", "--json"]).args(NO_PLUGINS)).await?;
 
     let servers: Vec<Server> = serde_json::from_slice(&list)?;
 
@@ -100,6 +116,11 @@ pub fn write_arguments(task: &Task<'_>, servers: &[String]) -> Vec<String> {
         write_proxy(task),
     ];
 
+    // This tool of Codex runs outside of the sandbox.
+    if !task.access.internet {
+        options.push(r#"web_search="disabled""#.to_owned());
+    }
+
     // The settings take a name with no quotes. One that needs them stops Codex before it starts.
     options.extend(
         servers
@@ -107,11 +128,10 @@ pub fn write_arguments(task: &Task<'_>, servers: &[String]) -> Vec<String> {
             .map(|name| format!("mcp_servers.{name}.enabled=false")),
     );
 
-    // A plugin and an app of ChatGPT bring servers of their own.
-    let features: &[&str] = if task.access.mcp_servers {
+    let plugins: &[&str] = if task.access.mcp_servers {
         &[]
     } else {
-        &["--disable", "plugins", "--disable", "apps"]
+        &NO_PLUGINS
     };
 
     command
@@ -124,8 +144,9 @@ pub fn write_arguments(task: &Task<'_>, servers: &[String]) -> Vec<String> {
                 .flat_map(|option| ["-c".to_owned(), option]),
         )
         .chain(
-            features
+            NO_BROWSER
                 .iter()
+                .chain(plugins)
                 .chain(session)
                 .chain(&["-"])
                 .map(|&argument| argument.to_owned()),

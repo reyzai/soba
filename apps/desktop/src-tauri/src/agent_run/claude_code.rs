@@ -1,6 +1,7 @@
 //! Claude Code as a program: what it gets for a run, and what its lines say.
 
 use std::io;
+use std::path::PathBuf;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -20,8 +21,9 @@ pub const GUARD: Guard = Guard {
     words: &["--permission-prompts"],
 };
 
-/// The rules, the memory and the hooks of the person stay on. Nobody is there to answer, so a question gets a no.
-const ARGUMENTS: [&str; 12] = [
+/// The rules, the memory and the hooks of the person stay on. Nobody is there to answer, so a question gets a no. The
+/// browser stays off, because the person is signed in there.
+const ARGUMENTS: [&str; 13] = [
     "-p",
     "--permission-mode",
     "auto",
@@ -29,6 +31,7 @@ const ARGUMENTS: [&str; 12] = [
     "none",
     "--disallowedTools",
     "Bash(git commit *),Bash(git push *),Bash(gh pr *)",
+    "--no-chrome",
     "--max-turns",
     "60",
     "--output-format",
@@ -87,6 +90,7 @@ struct Limit {
 #[serde(rename_all = "camelCase")]
 pub struct OpenSession {
     pub session_id: String,
+    cwd: PathBuf,
     status: Option<String>,
     /// In milliseconds since 1970.
     #[serde(default)]
@@ -99,7 +103,7 @@ impl OpenSession {
     }
 }
 
-/// The sessions that are open in a checkout now.
+/// The sessions that are open in a checkout now, and not in a folder inside of it. Such a folder can be another project.
 ///
 /// # Errors
 ///
@@ -114,7 +118,16 @@ pub async fn list_sessions(
         .ask(PROGRAM, &["agents", "--json", "--cwd", &folder])
         .await?;
 
-    Ok(serde_json::from_slice(&list)?)
+    let mut sessions: Vec<OpenSession> = serde_json::from_slice(&list)?;
+
+    sessions.retain(|session| {
+        session
+            .cwd
+            .canonicalize()
+            .is_ok_and(|open| open == checkout.folder)
+    });
+
+    Ok(sessions)
 }
 
 pub fn write_arguments(task: &Task<'_>) -> Vec<String> {
@@ -143,9 +156,11 @@ pub fn write_arguments(task: &Task<'_>) -> Vec<String> {
 }
 
 /// The commands of the agent can only read the repository, and reach no host of its remotes. So a commit and a push fail
-/// in each form. The file tools of Claude Code run outside of the sandbox, and the rules hold them.
+/// in each form. The tools of Claude Code run outside of the sandbox, and the rules hold them.
 fn write_settings(task: &Task<'_>) -> String {
     let Checkout { folder, git } = task.checkout;
+    // In a worktree, it is a file that leads to the repository.
+    let link = folder.join(".git");
 
     let hosts: Vec<_> = task
         .hosts
@@ -153,16 +168,30 @@ fn write_settings(task: &Task<'_>) -> String {
         .flat_map(|host| [host.clone(), format!("*.{host}")])
         .collect();
 
+    // A rule for `Edit` holds each tool that writes a file.
+    let files = [git, &link]
+        .into_iter()
+        .flat_map(|path| ["", "/**"].map(|rest| format!("Edit(/{}{rest})", path.display())));
+
+    let web: Vec<_> = if task.access.internet {
+        hosts
+            .iter()
+            .map(|host| format!("WebFetch(domain:{host})"))
+            .collect()
+    } else {
+        ["WebFetch", "WebSearch"].map(str::to_owned).to_vec()
+    };
+
     json!({
         "permissions": {
             "blockWritesOutsideWorkingDirectories": true,
-            "deny": [format!("Edit(/{}/**)", git.display())],
+            "deny": files.chain(web).collect::<Vec<_>>(),
         },
         "sandbox": {
             "allowUnsandboxedCommands": false,
             "enabled": true,
             "failIfUnavailable": true,
-            "filesystem": { "denyWrite": [git, folder.join(".git")] },
+            "filesystem": { "denyWrite": [git, &link] },
             // Without the strict list, the auto mode judges each host that a command names.
             "network": { "deniedDomains": hosts, "strictAllowlist": !task.access.internet },
         },

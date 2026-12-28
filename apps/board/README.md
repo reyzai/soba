@@ -549,8 +549,9 @@ them, so nothing changes there.
 - The app gives each SF Symbol as a mask in `--symbol-<name>` on `<html>`, with a dash for each dot.
   `BoardIcon` shows it. The symbols never enter this repo, because their licence allows them only on the
   systems of Apple.
-- `src/browser-icons.css` sets the same variables to icons of [Lucide](https://lucide.dev), for a browser. The
-  symbols of the app win over them.
+- `src/browser-icons.css` sets the same variables to the icons of `src/icons`, for a browser. They are
+  copies from [Lucide](https://lucide.dev) 1.96.0. The symbols of the app win
+  over them.
 - A new symbol of the board itself also goes into the list of the app, in `symbols.rs`, and its Lucide icon into
   `browser-icons.css`. An app that is older than the board shows the Lucide icon.
 - The icons of the pages stand in `pageIcons` in `soba.config.json`, as the title of a page and the name of

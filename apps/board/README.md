@@ -575,6 +575,9 @@ them, so nothing changes there.
 - `src/browser-icons.css` sets the same variables to the icons of `src/icons`, for a browser. They are
   copies from [Lucide](https://lucide.dev) 1.96.0. The symbols of the app win
   over them.
+- Each icon of `src/icons` has the view box `-3 -3 30 30` in place of `0 0 24 24`. So it takes the same part of its
+  box as a symbol of the app, and one size of `BoardIcon` fits both. Beside text of 12 px, `size-3.5` is about as
+  high as the capitals. In a round button of 28 px, the default size leaves air on each side.
 - A new symbol of the board itself also goes into the list of the app, in `symbols.rs`, and its Lucide icon into
   `browser-icons.css`. An app that is older than the board shows the Lucide icon.
 - The icons of the pages stand in `pageIcons` in `soba.config.json`, as the title of a page and the name of

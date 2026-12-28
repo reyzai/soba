@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/reyzai/soba/compare/v0.1.0...v0.1.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **bridge:** give a page without a background the one of a browser ([#38](https://github.com/reyzai/soba/issues/38)) ([056b6d0](https://github.com/reyzai/soba/commit/056b6d0180da0798d8df99e7f0acb64e9b2b2ef8))
+
 ## 0.1.0 (2026-12-28)
 
 

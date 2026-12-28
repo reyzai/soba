@@ -213,7 +213,7 @@ On the Free plan of Workers, the server stops at the limit of a day, and answers
 
 This deletes every board and comment. Keep the order, so no part ever stands open:
 
-1. **Hostnames.** In "Workers & Pages", open the Worker, then "Settings", then "Domains & Routes". Remove both hostnames.
+1. **Hostnames.** In "Workers & Pages", open the Worker, then "Domains". Remove both hostnames.
 2. **Worker.** Delete it at the foot of the same page. The boards and the comments go with it.
 3. **Bucket.** [Empty the bucket and delete it](https://developers.cloudflare.com/r2/buckets/delete-buckets/).
 4. **Access.** In the Zero Trust dashboard, delete the application, then its two policies, then its service token.

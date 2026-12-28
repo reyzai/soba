@@ -1,42 +1,51 @@
+import type { Agent } from '@soba/desktop/shell';
 import type { JSX } from 'react';
 
 import { CopyButton } from '@soba/ui/components/ui/copy-button';
 import { Field, FieldContent, FieldDescription, FieldTitle } from '@soba/ui/components/ui/field';
 
 import { AgentRow } from './agent-row.tsx';
-import { readServerCommand } from './agents.ts';
+import { readAgentNames, readServerCommand } from './agents.ts';
 import { SettingGroup } from './setting-group.tsx';
 import { useAgents } from './use-agents.ts';
 
+interface Row {
+  readonly agent: Agent;
+  readonly name: string;
+}
+
+const ROWS: readonly Row[] = [
+  { agent: 'udon', name: 'Udon' },
+  { agent: 'claudeCode', name: 'Claude Code' },
+  { agent: 'codex', name: 'Codex' },
+];
+
 export function AgentsPane(): JSX.Element {
   const { refresh, states } = useAgents();
+  const known = readAgentNames();
   const serverCommand = readServerCommand() ?? '';
 
   return (
     <>
       <p className="px-3 text-sm text-muted-foreground">
-        An agent with Soba can read your boards, take pictures of a page and answer comments.
+        Let your agent read your boards and answer comments.
       </p>
 
       <SettingGroup title="MCP server and skill">
-        <AgentRow
-          agent="claudeCode"
-          name="Claude Code"
-          state={states === null ? 'hidden' : states?.claudeCode}
-          onChange={refresh}
-        />
-
-        <AgentRow
-          agent="codex"
-          name="Codex"
-          state={states === null ? 'hidden' : states?.codex}
-          onChange={refresh}
-        />
+        {ROWS.filter(({ agent }) => known.has(agent)).map(({ agent, name }) => (
+          <AgentRow
+            agent={agent}
+            key={agent}
+            name={name}
+            state={states && states[agent]}
+            onChange={refresh}
+          />
+        ))}
       </SettingGroup>
 
       {states?.hasNode === false && (
         <p className="px-3 text-sm text-muted-foreground">
-          Soba did not find Node.js 26 or newer. The MCP server needs it.
+          Soba needs Node.js 26 or newer, and did not find it.
         </p>
       )}
 

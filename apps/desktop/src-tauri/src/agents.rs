@@ -9,15 +9,11 @@ use std::time::{Duration, Instant};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
-use tokio::time::timeout;
 
 use crate::agent_lists::{self, ListedPlugin, Marketplace};
 use crate::agent_plugin::{self, MARKETPLACE, PLUGIN, PLUGIN_ID, ServerCommand};
 use crate::agent_program::{self, Programs};
-
-/// An agent answers in about half a second. One that hangs must not hold the settings.
-const READ_LIMIT: Duration = Duration::from_secs(10);
-const CHANGE_LIMIT: Duration = Duration::from_secs(60);
+use crate::udon;
 
 /// A page can ask without end, and each answer starts programs.
 const READ_PAUSE: Duration = Duration::from_secs(1);
@@ -26,6 +22,14 @@ const READ_PAUSE: Duration = Duration::from_secs(1);
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum Agent {
+    Udon,
+    ClaudeCode,
+    Codex,
+}
+
+/// An agent that takes Soba as a plugin from a marketplace.
+#[derive(Clone, Copy, Debug)]
+pub enum PluginAgent {
     ClaudeCode,
     Codex,
 }
@@ -45,14 +49,17 @@ pub enum AgentState {
     NotInstalled,
     /// The plugin is older than the app, or starts the server in another way.
     Outdated,
-    /// The agent still has the marketplace of this app, and no plugin from it.
+    /// The agent still has a part of what this app installed.
     PartlyRemoved,
+    /// The agent has no commands yet that install Soba.
+    TooOld,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct AgentStates {
+    udon: AgentState,
     claude_code: AgentState,
     codex: AgentState,
     /// Whether this Mac has a Node that the MCP server runs on.
@@ -61,6 +68,16 @@ pub struct AgentStates {
 
 impl Agent {
     pub const fn name(self) -> &'static str {
+        match self {
+            Self::Udon => "Udon",
+            Self::ClaudeCode => PluginAgent::ClaudeCode.name(),
+            Self::Codex => PluginAgent::Codex.name(),
+        }
+    }
+}
+
+impl PluginAgent {
+    const fn name(self) -> &'static str {
         match self {
             Self::ClaudeCode => "Claude Code",
             Self::Codex => "Codex",
@@ -93,6 +110,7 @@ impl Agent {
 impl AgentStates {
     pub const fn find(self, agent: Agent) -> AgentState {
         match agent {
+            Agent::Udon => self.udon,
             Agent::ClaudeCode => self.claude_code,
             Agent::Codex => self.codex,
         }
@@ -128,12 +146,14 @@ impl Agents {
             return states;
         }
 
-        let (claude_code, codex) = tokio::join!(
-            self.read_state(Agent::ClaudeCode),
-            self.read_state(Agent::Codex)
+        let (udon, claude_code, codex) = tokio::join!(
+            udon::read_state(&self.programs, &self.version),
+            self.read_state(PluginAgent::ClaudeCode),
+            self.read_state(PluginAgent::Codex)
         );
 
         let states = AgentStates {
+            udon,
             claude_code,
             codex,
             has_node: self.has_node().await,
@@ -145,16 +165,28 @@ impl Agents {
         states
     }
 
-    /// Installs the plugin of this app in an agent, or updates it.
+    /// Installs Soba in an agent, or updates it.
     ///
     /// # Errors
     ///
-    /// Fails when the agent refuses it, and when it knows another marketplace of the same name.
+    /// Fails when the agent refuses it, and when it has something else of the same name.
     pub async fn install(&self, agent: Agent) -> io::Result<()> {
         let mut last = self.last.lock().await;
 
         *last = None;
 
+        let installed = match agent {
+            Agent::Udon => udon::install(&self.programs, &self.version).await,
+            Agent::ClaudeCode => self.install_plugin(PluginAgent::ClaudeCode).await,
+            Agent::Codex => self.install_plugin(PluginAgent::Codex).await,
+        };
+
+        drop(last);
+
+        installed
+    }
+
+    async fn install_plugin(&self, agent: PluginAgent) -> io::Result<()> {
         let marketplace = self.find_marketplace(agent).await?;
         let is_new = marketplace.is_none();
 
@@ -175,12 +207,10 @@ impl Agents {
             log::warn!("{} kept a part of Soba: {error}", agent.name());
         }
 
-        drop(last);
-
         added
     }
 
-    async fn add_plugin(&self, agent: Agent) -> io::Result<()> {
+    async fn add_plugin(&self, agent: PluginAgent) -> io::Result<()> {
         let folder = self.plugin.to_str().ok_or(io::ErrorKind::InvalidFilename)?;
 
         self.write_plugin()?;
@@ -188,19 +218,18 @@ impl Agents {
             .await?;
 
         match agent {
-            Agent::ClaudeCode => {
+            PluginAgent::ClaudeCode => {
                 self.change(agent, &["plugin", "install", PLUGIN_ID, "--scope", "user"])
                     .await?;
 
                 // `install` leaves a plugin that is there at its version.
                 self.change(agent, &["plugin", "update", PLUGIN_ID]).await
             }
-            Agent::Codex => self.change(agent, &["plugin", "add", PLUGIN_ID]).await,
+            PluginAgent::Codex => self.change(agent, &["plugin", "add", PLUGIN_ID]).await,
         }
     }
 
-    /// Removes the plugin of this app from an agent, and its folder with the last one. It also ends a removal that
-    /// stopped half way.
+    /// Removes what this app installed in an agent. It also ends a removal that stopped half way.
     ///
     /// # Errors
     ///
@@ -210,23 +239,33 @@ impl Agents {
 
         *last = None;
 
+        let removed = match agent {
+            Agent::Udon => udon::remove(&self.programs).await,
+            Agent::ClaudeCode => self.remove_plugin(PluginAgent::ClaudeCode).await,
+            Agent::Codex => self.remove_plugin(PluginAgent::Codex).await,
+        };
+
+        drop(last);
+
+        removed
+    }
+
+    /// Removes the plugin of this app from an agent, and its folder with the last one.
+    async fn remove_plugin(&self, agent: PluginAgent) -> io::Result<()> {
         if self.find_plugin(&self.list_plugins(agent).await?).is_some() {
             let arguments: &[&str] = match agent {
-                Agent::ClaudeCode => &["plugin", "uninstall", PLUGIN_ID, "--scope", "user"],
-                Agent::Codex => &["plugin", "remove", PLUGIN_ID],
+                PluginAgent::ClaudeCode => &["plugin", "uninstall", PLUGIN_ID, "--scope", "user"],
+                PluginAgent::Codex => &["plugin", "remove", PLUGIN_ID],
             };
 
             self.change(agent, arguments).await?;
         }
 
-        self.remove_marketplace(agent).await?;
-        drop(last);
-
-        Ok(())
+        self.remove_marketplace(agent).await
     }
 
     /// Removes the marketplace of this app from an agent, and its folder when the other agent does not need it.
-    async fn remove_marketplace(&self, agent: Agent) -> io::Result<()> {
+    async fn remove_marketplace(&self, agent: PluginAgent) -> io::Result<()> {
         if self.has_own_marketplace(agent).await? {
             self.change(agent, &["plugin", "marketplace", "remove", MARKETPLACE])
                 .await?;
@@ -241,7 +280,7 @@ impl Agents {
 
     /// Whether an agent can still read the folder of the plugin. Its program can be in a folder that this app does
     /// not know, and then its settings tell.
-    async fn may_need_folder(&self, agent: Agent) -> bool {
+    async fn may_need_folder(&self, agent: PluginAgent) -> bool {
         if self.programs.find(agent.program()).is_none() {
             return self.is_in_settings(agent).unwrap_or(true);
         }
@@ -250,7 +289,7 @@ impl Agents {
     }
 
     /// Whether the settings of an agent name the folder of the plugin.
-    fn is_in_settings(&self, agent: Agent) -> io::Result<bool> {
+    fn is_in_settings(&self, agent: PluginAgent) -> io::Result<bool> {
         match fs::read_to_string(self.home.join(agent.settings())) {
             Ok(settings) => Ok(settings.contains(&*self.plugin.to_string_lossy())),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
@@ -268,8 +307,7 @@ impl Agents {
             return false;
         }
 
-        let Ok(Ok(version)) = timeout(READ_LIMIT, self.programs.run("node", &["--version"])).await
-        else {
+        let Ok(version) = self.programs.ask("node", &["--version"]).await else {
             return false;
         };
 
@@ -278,7 +316,7 @@ impl Agents {
             .is_some_and(|(version, needed)| needed.matches(&version))
     }
 
-    async fn read_state(&self, agent: Agent) -> AgentState {
+    async fn read_state(&self, agent: PluginAgent) -> AgentState {
         if self.programs.find(agent.program()).is_none() {
             return AgentState::NotFound;
         }
@@ -290,7 +328,7 @@ impl Agents {
         })
     }
 
-    async fn find_state(&self, agent: Agent) -> io::Result<AgentState> {
+    async fn find_state(&self, agent: PluginAgent) -> io::Result<AgentState> {
         let plugins = self.list_plugins(agent).await?;
 
         if let Some(own) = self.find_plugin(&plugins) {
@@ -321,7 +359,7 @@ impl Agents {
         Ok(AgentState::NotInstalled)
     }
 
-    async fn is_outdated(&self, agent: Agent, own: &ListedPlugin) -> bool {
+    async fn is_outdated(&self, agent: PluginAgent, own: &ListedPlugin) -> bool {
         let version = own
             .version
             .as_deref()
@@ -336,12 +374,12 @@ impl Agents {
     }
 
     /// Whether a plugin of this version starts the server with another command than this app.
-    async fn has_other_command(&self, agent: Agent, own: &ListedPlugin) -> bool {
+    async fn has_other_command(&self, agent: PluginAgent, own: &ListedPlugin) -> bool {
         let command = ServerCommand::new(&self.version);
 
         match agent {
-            Agent::ClaudeCode => own.server.as_ref().is_some_and(|server| *server != command),
-            Agent::Codex => self
+            PluginAgent::ClaudeCode => own.server.as_ref().is_some_and(|server| *server != command),
+            PluginAgent::Codex => self
                 .ask(agent, &["mcp", "get", PLUGIN, "--json"])
                 .await
                 .and_then(|server| Ok(agent_lists::read_codex_server(&server)?))
@@ -360,7 +398,7 @@ impl Agents {
         })
     }
 
-    async fn list_plugins(&self, agent: Agent) -> io::Result<Vec<ListedPlugin>> {
+    async fn list_plugins(&self, agent: PluginAgent) -> io::Result<Vec<ListedPlugin>> {
         let list = self.list(agent, &["plugin", "list", "--json"]).await?;
 
         Ok(agent_lists::read_plugins(agent, &list)?)
@@ -368,16 +406,16 @@ impl Agents {
 
     /// Whether the person added an MCP server of the same name by hand. The lists of both programs would contact each
     /// server of the person.
-    async fn has_server(&self, agent: Agent) -> io::Result<bool> {
+    async fn has_server(&self, agent: PluginAgent) -> io::Result<bool> {
         match agent {
-            Agent::ClaudeCode => match fs::read(self.home.join(".claude.json")) {
+            PluginAgent::ClaudeCode => match fs::read(self.home.join(".claude.json")) {
                 Ok(settings) => Ok(agent_lists::has_claude_server(&settings)?),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
                 Err(error) => Err(error),
             },
             // Codex has the same error for a server that it does not know as for each other fault. It gave its other
             // lists a moment before, so it works.
-            Agent::Codex => match self.ask(agent, &["mcp", "get", PLUGIN, "--json"]).await {
+            PluginAgent::Codex => match self.ask(agent, &["mcp", "get", PLUGIN, "--json"]).await {
                 Ok(_) => Ok(true),
                 Err(error) if error.kind() == io::ErrorKind::Other => Ok(false),
                 Err(error) => Err(error),
@@ -386,7 +424,7 @@ impl Agents {
     }
 
     /// The marketplace of the name of this app, from whomever it is.
-    async fn find_marketplace(&self, agent: Agent) -> io::Result<Option<Marketplace>> {
+    async fn find_marketplace(&self, agent: PluginAgent) -> io::Result<Option<Marketplace>> {
         let list = self
             .list(agent, &["plugin", "marketplace", "list", "--json"])
             .await?;
@@ -396,7 +434,7 @@ impl Agents {
             .find(|marketplace| marketplace.name == MARKETPLACE))
     }
 
-    async fn has_own_marketplace(&self, agent: Agent) -> io::Result<bool> {
+    async fn has_own_marketplace(&self, agent: PluginAgent) -> io::Result<bool> {
         let marketplace = self.find_marketplace(agent).await?;
 
         Ok(marketplace.is_some_and(|marketplace| self.is_own(&marketplace)))
@@ -411,7 +449,7 @@ impl Agents {
 
     /// Asks an agent for one of its lists. Codex gives none at all, also of the plugins of others, while the folder of
     /// one marketplace is gone. So the app first writes the folder again that the settings of the agent name.
-    async fn list(&self, agent: Agent, arguments: &[&str]) -> io::Result<Vec<u8>> {
+    async fn list(&self, agent: PluginAgent, arguments: &[&str]) -> io::Result<Vec<u8>> {
         if !self.plugin.exists() && self.is_in_settings(agent)? {
             self.write_plugin()?;
         }
@@ -426,14 +464,12 @@ impl Agents {
                 .is_ok_and(|folder| self.plugin.canonicalize().is_ok_and(|own| own == folder))
     }
 
-    async fn ask(&self, agent: Agent, arguments: &[&str]) -> io::Result<Vec<u8>> {
-        timeout(READ_LIMIT, self.programs.run(agent.program(), arguments)).await?
+    async fn ask(&self, agent: PluginAgent, arguments: &[&str]) -> io::Result<Vec<u8>> {
+        self.programs.ask(agent.program(), arguments).await
     }
 
-    async fn change(&self, agent: Agent, arguments: &[&str]) -> io::Result<()> {
-        timeout(CHANGE_LIMIT, self.programs.run(agent.program(), arguments))
-            .await?
-            .map(drop)
+    async fn change(&self, agent: PluginAgent, arguments: &[&str]) -> io::Result<()> {
+        self.programs.change(agent.program(), arguments).await
     }
 }
 
@@ -447,10 +483,19 @@ pub mod tests {
     use serde_json::{Value, json};
     use tempfile::TempDir;
 
-    use super::{Agent, AgentState, Agents};
+    use super::{Agent, AgentState, Agents, PluginAgent};
     use crate::agent_program::Programs;
 
-    const BOTH: [Agent; 2] = [Agent::ClaudeCode, Agent::Codex];
+    const BOTH: [PluginAgent; 2] = [PluginAgent::ClaudeCode, PluginAgent::Codex];
+
+    impl From<PluginAgent> for Agent {
+        fn from(agent: PluginAgent) -> Self {
+            match agent {
+                PluginAgent::ClaudeCode => Self::ClaudeCode,
+                PluginAgent::Codex => Self::Codex,
+            }
+        }
+    }
 
     /// A stand-in for the program of an agent, with the answers and the errors of the real one. It writes each call
     /// to `calls`, and keeps the marketplace and the plugin as files beside itself.
@@ -509,7 +554,7 @@ pub mod tests {
             *) exit 2 ;;
         esac"#;
 
-    fn write_program(home: &Path, name: &str, body: &str) {
+    pub fn write_program(home: &Path, name: &str, body: &str) {
         let program = home.join("bin").join(name);
 
         fs::create_dir_all(home.join("bin")).expect("makes the folder of the programs");
@@ -529,7 +574,7 @@ pub mod tests {
     }
 
     /// The calls that change an agent.
-    pub fn read_changes(home: &Path, agent: Agent) -> Vec<String> {
+    pub fn read_changes(home: &Path, agent: PluginAgent) -> Vec<String> {
         fs::read_to_string(home.join(agent.program()).join("calls"))
             .unwrap_or_default()
             .lines()
@@ -538,7 +583,7 @@ pub mod tests {
             .collect()
     }
 
-    fn start(home: &TempDir, version: &str) -> Agents {
+    pub fn start(home: &TempDir, version: &str) -> Agents {
         Agents::new(
             home.path(),
             Programs::new(vec![home.path().join("bin")]),
@@ -557,12 +602,12 @@ pub mod tests {
     }
 
     /// Asks the agents as a new app does, without the last answer.
-    async fn read_state(home: &TempDir, agent: Agent) -> AgentState {
-        start(home, "1.0.0").read().await.find(agent)
+    pub async fn read_state(home: &TempDir, agent: impl Into<Agent>) -> AgentState {
+        start(home, "1.0.0").read().await.find(agent.into())
     }
 
     /// Writes a file of an agent, such as `codex/servers`.
-    fn write_file(home: &TempDir, name: &str, text: &str) {
+    pub fn write_file(home: &TempDir, name: &str, text: &str) {
         fs::write(home.path().join(name), text).expect("writes the file");
     }
 
@@ -600,18 +645,24 @@ pub mod tests {
         for agent in BOTH {
             let (home, agents) = start_with_programs();
 
-            assert_eq!(agents.read().await.find(agent), AgentState::NotInstalled);
+            assert_eq!(
+                agents.read().await.find(agent.into()),
+                AgentState::NotInstalled
+            );
 
-            agents.install(agent).await.expect("installs");
+            agents.install(agent.into()).await.expect("installs");
 
             let states = agents.read().await;
 
-            assert_eq!(states.find(agent), AgentState::Installed);
-            assert_eq!(states.find(agent.other()), AgentState::NotInstalled);
+            assert_eq!(states.find(agent.into()), AgentState::Installed);
+            assert_eq!(states.find(agent.other().into()), AgentState::NotInstalled);
 
-            agents.remove(agent).await.expect("removes");
+            agents.remove(agent.into()).await.expect("removes");
 
-            assert_eq!(agents.read().await.find(agent), AgentState::NotInstalled);
+            assert_eq!(
+                agents.read().await.find(agent.into()),
+                AgentState::NotInstalled
+            );
             assert!(!home.path().join(".soba").exists());
         }
     }
@@ -644,7 +695,7 @@ pub mod tests {
         let (home, agents) = start_with_programs();
 
         for agent in BOTH {
-            agents.install(agent).await.expect("installs");
+            agents.install(agent.into()).await.expect("installs");
         }
 
         agents.remove(Agent::ClaudeCode).await.expect("removes");
@@ -654,10 +705,13 @@ pub mod tests {
     }
 
     /// Expects an outdated plugin, and updates it.
-    async fn expect_update(home: &TempDir, agent: Agent) {
+    async fn expect_update(home: &TempDir, agent: PluginAgent) {
         assert_eq!(read_state(home, agent).await, AgentState::Outdated);
 
-        start(home, "1.0.0").install(agent).await.expect("updates");
+        start(home, "1.0.0")
+            .install(agent.into())
+            .await
+            .expect("updates");
 
         assert_eq!(read_state(home, agent).await, AgentState::Installed);
     }
@@ -668,7 +722,7 @@ pub mod tests {
             let (home, _agents) = start_with_programs();
 
             start(&home, "0.9.0")
-                .install(agent)
+                .install(agent.into())
                 .await
                 .expect("installs");
 
@@ -681,7 +735,7 @@ pub mod tests {
         for agent in BOTH {
             let (home, agents) = start_with_programs();
 
-            agents.install(agent).await.expect("installs");
+            agents.install(agent.into()).await.expect("installs");
 
             let mut plugin = read_plugin(&home).expect("has a plugin");
             let server = json!({ "command": "npx", "args": ["-y", "@reyzai/soba@1.0.0", "mcp"] });
@@ -703,12 +757,12 @@ pub mod tests {
         for agent in BOTH {
             let (home, agents) = start_with_programs();
 
-            agents.install(agent).await.expect("installs");
+            agents.install(agent.into()).await.expect("installs");
             write_file(&home, &format!("{}/plugin", agent.program()), "false");
 
             assert_eq!(read_state(&home, agent).await, AgentState::Disabled);
 
-            agents.remove(agent).await.expect("removes");
+            agents.remove(agent.into()).await.expect("removes");
 
             assert_eq!(read_state(&home, agent).await, AgentState::NotInstalled);
         }
@@ -788,7 +842,10 @@ pub mod tests {
                 &format!("{}/marketplace", agent.program()),
                 &another.display().to_string(),
             );
-            agents.install(agent).await.expect_err("installs nothing");
+            agents
+                .install(agent.into())
+                .await
+                .expect_err("installs nothing");
 
             assert_eq!(read_changes(home.path(), agent), Vec::<String>::new());
         }
@@ -800,7 +857,10 @@ pub mod tests {
             let (home, agents) = start_with_programs();
 
             write_file(&home, &format!("{}/refuses", agent.program()), "");
-            agents.install(agent).await.expect_err("installs nothing");
+            agents
+                .install(agent.into())
+                .await
+                .expect_err("installs nothing");
 
             assert!(!home.path().join(".soba").exists());
             assert_eq!(read_state(&home, agent).await, AgentState::NotInstalled);
@@ -813,14 +873,14 @@ pub mod tests {
             let (home, agents) = start_with_programs();
             let keeps = format!("{}/keeps", agent.program());
 
-            agents.install(agent).await.expect("installs");
+            agents.install(agent.into()).await.expect("installs");
             write_file(&home, &keeps, "");
-            agents.remove(agent).await.expect_err("keeps a part");
+            agents.remove(agent.into()).await.expect_err("keeps a part");
 
             assert_eq!(read_state(&home, agent).await, AgentState::PartlyRemoved);
 
             fs::remove_file(home.path().join(&keeps)).expect("lets it go");
-            agents.remove(agent).await.expect("removes the rest");
+            agents.remove(agent.into()).await.expect("removes the rest");
 
             assert_eq!(read_state(&home, agent).await, AgentState::NotInstalled);
             assert!(!home.path().join(".soba").exists());
@@ -832,7 +892,7 @@ pub mod tests {
         for agent in BOTH {
             let (home, agents) = start_with_programs();
 
-            agents.install(agent).await.expect("installs");
+            agents.install(agent.into()).await.expect("installs");
             fs::remove_dir_all(home.path().join(".soba")).expect("deletes the folder");
 
             assert_eq!(read_state(&home, agent).await, AgentState::Installed);
@@ -856,11 +916,11 @@ pub mod tests {
             let (home, agents) = start_with_programs();
 
             for agent in BOTH {
-                agents.install(agent).await.expect("installs");
+                agents.install(agent.into()).await.expect("installs");
             }
 
             fs::remove_file(home.path().join("bin").join(agent.program())).expect("hides it");
-            agents.remove(agent.other()).await.expect("removes");
+            agents.remove(agent.other().into()).await.expect("removes");
 
             assert!(read_plugin(&home).is_some());
         }

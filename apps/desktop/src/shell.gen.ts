@@ -12,11 +12,11 @@ startCommand: string | null, };
 
 export type OpenError = { "kind": "appTooOld", version: string, } | { "kind": "accountRefused" } | { "kind": "boardDeleted", board: string, } | { "kind": "failing", status: number, } | { "kind": "notProtected" } | { "kind": "notSoba" } | { "kind": "signInFailed" } | { "kind": "signedOut" } | { "kind": "teamChanged", teamHost: string, } | { "kind": "unreachable" };
 
-export type Agent = "claudeCode" | "codex";
+export type Agent = "udon" | "claudeCode" | "codex";
 
-export type AgentState = "disabled" | "failing" | "installed" | "installedByOther" | "notFound" | "notInstalled" | "outdated" | "partlyRemoved";
+export type AgentState = "disabled" | "failing" | "installed" | "installedByOther" | "notFound" | "notInstalled" | "outdated" | "partlyRemoved" | "tooOld";
 
-export type AgentStates = { claudeCode: AgentState, codex: AgentState, 
+export type AgentStates = { udon: AgentState, claudeCode: AgentState, codex: AgentState, 
 /**
  * Whether this Mac has a Node that the MCP server runs on.
  */

@@ -18,11 +18,13 @@ objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
   "std",
   "block2",
+  "NSAccessibility",
   "NSAlert",
   "NSApplication",
   "NSBitmapImageRep",
   "NSButton",
   "NSControl",
+  "NSEvent",
   "NSFontDescriptor",
   "NSImage",
   "NSImageRep",
@@ -30,6 +32,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
   "NSRunningApplication",
   "NSView",
   "NSWindow",
+  "NSWorkspace",
   "objc2-core-foundation",
   "objc2-core-graphics",
 ] }
@@ -44,6 +47,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
   "NSBundle",
   "NSData",
   "NSGeometry",
+  "NSProcessInfo",
   "NSString",
 ] }
 objc2-web-kit = { version = "0.3.2", default-features = false, features = [
@@ -71,6 +75,8 @@ tauri-plugin-store = "2.5.1"
 # native-tls trusts the certificates of the macOS keychain, as the rest of the app does.
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls"] }
 tauri-plugin-window-state = "2.5.0"
+# The version that `tauri` takes itself.
+tauri-runtime-wry = { version = "2.12.5", default-features = false }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["io-util", "macros", "process", "sync", "time"] }
 uuid = { version = "1.29.3", features = ["serde", "v4"] }

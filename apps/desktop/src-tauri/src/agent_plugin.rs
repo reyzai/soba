@@ -1,8 +1,10 @@
 //! The plugin that the app gives to the agents: the skill, and the entry that starts the MCP server. It lies in a
-//! folder with its own marketplace, because both agents take a plugin only from one.
+//! folder with its own marketplace, because Claude
+//! Code and Codex take a plugin only from one. Udon gets the skill and the entry alone.
 
 use std::fs;
 use std::io;
+use std::iter;
 use std::path::{Path, PathBuf};
 
 use include_dir::{Dir, include_dir};
@@ -29,6 +31,9 @@ pub const SERVER_PROGRAM: &str = "npx";
 
 const SHELL: &str = "/bin/sh";
 
+/// The folder where the agent started the server.
+const PROJECT: &str = "$OLDPWD";
+
 /// The versions of Node that run the package.
 const PACKAGE_MANIFEST: &str = include_str!("../../../../package.json");
 
@@ -52,25 +57,56 @@ pub struct ServerCommand {
 
 impl ServerCommand {
     pub fn new(version: &Version) -> Self {
+        Self::in_project(version, PROJECT)
+    }
+
+    /// Udon starts a server outside of the project, and names the project in a variable.
+    pub fn for_udon(version: &Version) -> Self {
+        Self::in_project(version, "$UDON_PROJECT_DIR")
+    }
+
+    fn in_project(version: &Version, project: &str) -> Self {
         Self {
             command: SHELL.to_owned(),
-            args: vec!["-c".to_owned(), format_script(version)],
+            args: vec!["-c".to_owned(), format_script(version, project)],
         }
+    }
+
+    pub fn words(&self) -> impl Iterator<Item = &str> {
+        iter::once(&self.command)
+            .chain(&self.args)
+            .map(String::as_str)
+    }
+
+    /// The version of the package, when an app of Soba wrote the command.
+    pub fn package_version(&self) -> Option<Version> {
+        let [_, script] = self.args.as_slice() else {
+            return None;
+        };
+
+        let (version, _) = script.strip_prefix(&start_script())?.split_once(' ')?;
+
+        Version::parse(version).ok()
     }
 }
 
-/// An agent starts the server in the folder of the project that it works in, and somebody else can have written that
-/// one. There `npx` takes its registry from `.npmrc`, and its shell and its Node from `node_modules/.bin`. In `/` it
+/// Claude Code and Codex start the server in the folder of the project that they work in, and somebody else can have
+/// written that one. There `npx` takes its registry from `.npmrc`, and its shell and its Node from `node_modules/.bin`. In `/` it
 /// finds only what the person or an administrator put on this Mac. The server gets the project as an argument.
 ///
 /// The app and the package have one version, so an old app never starts a newer package.
-fn format_script(version: &Version) -> String {
-    format!(r#"cd / && exec {SERVER_PROGRAM} -y @reyzai/soba@{version} mcp --cwd "$OLDPWD""#)
+fn format_script(version: &Version, project: &str) -> String {
+    format!(r#"{}{version} mcp --cwd "{project}""#, start_script())
+}
+
+/// The script up to the version of the package.
+fn start_script() -> String {
+    format!("cd / && exec {SERVER_PROGRAM} -y @reyzai/soba@")
 }
 
 /// The command that starts the MCP server, as a person can copy it into an agent.
 pub fn format_server_command(version: &Version) -> String {
-    format!("{SHELL} -c '{}'", format_script(version))
+    format!("{SHELL} -c '{}'", format_script(version, PROJECT))
 }
 
 /// Writes the plugin of this version of the app as a whole, in the place of an older one. An agent can read the folder
@@ -78,7 +114,6 @@ pub fn format_server_command(version: &Version) -> String {
 pub fn write(folder: &Path, version: &Version) -> io::Result<()> {
     let next = folder.with_extension("next");
     let manifests = next.join(".claude-plugin");
-    let skill = next.join("skills/soba");
 
     let mut plugin: Value = serde_json::from_str(PLUGIN_MANIFEST)?;
     let mut marketplace: Value = serde_json::from_str(MARKETPLACE_MANIFEST)?;
@@ -89,10 +124,9 @@ pub fn write(folder: &Path, version: &Version) -> io::Result<()> {
 
     folder::delete(&next)?;
     fs::create_dir_all(&manifests)?;
-    fs::create_dir_all(&skill)?;
     fs::write(manifests.join("plugin.json"), plugin.to_string())?;
     fs::write(manifests.join("marketplace.json"), marketplace.to_string())?;
-    SKILL.extract(&skill)?;
+    write_skill(&next.join("skills/soba"))?;
 
     match renameat_with(CWD, &next, CWD, folder, RenameFlags::EXCHANGE) {
         Ok(()) => folder::delete(&next),
@@ -104,6 +138,12 @@ pub fn write(folder: &Path, version: &Version) -> io::Result<()> {
         }
         Err(error) => Err(error.into()),
     }
+}
+
+pub fn write_skill(folder: &Path) -> io::Result<()> {
+    fs::create_dir_all(folder)?;
+
+    SKILL.extract(folder)
 }
 
 /// Deletes the plugin, and the folder around it when that one is empty then.
@@ -225,6 +265,7 @@ mod tests {
 
         let servers = [
             ServerCommand::new(&version),
+            ServerCommand::for_udon(&version),
             // As a person copies it.
             ServerCommand {
                 command: "/bin/sh".to_owned(),
@@ -281,6 +322,7 @@ mod tests {
                 .env_clear()
                 .env("HOME", &home)
                 .env("MARK", &mark)
+                .env("UDON_PROJECT_DIR", &project)
                 .env("PATH", format!("{}:/usr/bin:/bin", node.display()))
                 .output()
                 .await

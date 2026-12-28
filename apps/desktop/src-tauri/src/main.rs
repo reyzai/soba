@@ -5,7 +5,6 @@ mod agent_lists;
 mod agent_plugin;
 mod agent_program;
 mod agent_settings;
-mod agent_sheets;
 mod agents;
 mod app_menu;
 mod appearance;
@@ -27,6 +26,7 @@ mod open_error;
 mod opening;
 mod page_question;
 mod page_zoom;
+mod press;
 mod removal;
 mod renewal_question;
 mod second_copy;
@@ -45,6 +45,7 @@ mod start_page;
 mod symbols;
 #[cfg(test)]
 mod test_app;
+mod udon;
 mod update_schedule;
 mod update_sheets;
 mod updates;
@@ -66,6 +67,7 @@ use crate::new_server::{CheckedServer, NewServer};
 use crate::opening::{BoardReturns, SignInChecks};
 use crate::page_question::PageQuestions;
 use crate::page_zoom::PageZoom;
+use crate::press::{ButtonWatch, LastPress};
 use crate::second_copy::SavedLink;
 use crate::server_list::Servers;
 use crate::server_menu::OpenServerMenu;
@@ -74,7 +76,7 @@ use crate::start_page::CurrentStart;
 use crate::updates::Updates;
 
 fn main() -> tauri::Result<()> {
-    let app = add_commands(tauri::Builder::default())
+    let mut app = add_commands(tauri::Builder::default())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(LevelFilter::Info)
@@ -90,7 +92,10 @@ fn main() -> tauri::Result<()> {
         )
         .plugin(window::set_up_new_windows())
         .menu(app_menu::build)
-        .on_menu_event(|app, event| app_menu::run_item(app, &event))
+        .on_menu_event(|app, event| {
+            press::use_up(app);
+            app_menu::run_item(app, &event);
+        })
         .on_window_event(follow_window)
         .on_page_load(|webview, load| match load.event() {
             PageLoadEvent::Started => commit_load(webview, load.url()),
@@ -119,7 +124,10 @@ fn main() -> tauri::Result<()> {
         })
         .build(read_context())?;
 
+    app.wry_plugin(ButtonWatch(app.handle().clone()));
+
     app.run(|app, event| match event {
+        RunEvent::MainEventsCleared => press::watch(app),
         RunEvent::Opened { urls } => {
             if let Some(link) = urls.into_iter().next() {
                 follow_link(app, link);
@@ -247,6 +255,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         ])
         .manage(CheckedServer::default())
         .manage(CurrentStart::default())
+        .manage(LastPress::default())
         .manage(NewServer::default())
         .manage(SignOuts::default())
         .manage(BoardPages::default())

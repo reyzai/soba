@@ -5,10 +5,16 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::Duration;
 
 use rustix::process::{Pid, Signal, kill_process_group};
 use semver::Version;
 use tokio::process::Command;
+use tokio::time::timeout;
+
+/// An agent answers in about half a second. One that hangs must not hold the settings.
+const READ_LIMIT: Duration = Duration::from_secs(10);
+const CHANGE_LIMIT: Duration = Duration::from_secs(60);
 
 /// An app starts with a short `PATH`, so these are the folders where the installers and the version managers put
 /// a program for each person.
@@ -93,13 +99,25 @@ impl Programs {
             })
     }
 
+    /// Runs a program that only answers.
+    pub async fn ask(&self, name: &str, arguments: &[&str]) -> io::Result<Vec<u8>> {
+        timeout(READ_LIMIT, self.run(name, arguments)).await?
+    }
+
+    /// Runs a program that changes something, and has more time for it.
+    pub async fn change(&self, name: &str, arguments: &[&str]) -> io::Result<()> {
+        timeout(CHANGE_LIMIT, self.run(name, arguments))
+            .await?
+            .map(drop)
+    }
+
     /// Runs a program, and answers with its standard output. It stops with the future, and with it all
     /// that it started.
     ///
     /// # Errors
     ///
     /// Fails when the program is not on this Mac, does not start or ends with an error.
-    pub async fn run(&self, name: &str, arguments: &[&str]) -> io::Result<Vec<u8>> {
+    async fn run(&self, name: &str, arguments: &[&str]) -> io::Result<Vec<u8>> {
         let program = self.find(name).ok_or(io::ErrorKind::NotFound)?;
 
         let child = Command::new(program)

@@ -216,7 +216,9 @@ const {
   locales,
   name,
   pageIcons,
+  project,
   properNames,
+  symbol,
   viewports,
 } = CONFIG.shape;
 
@@ -229,8 +231,11 @@ export const CLIENT_CONFIG = z.object({
   locales,
   name,
   pageIcons,
+  // A server lists its projects itself. The board of a computer has this one alone.
+  project,
   properNames,
   storybooks: z.array(STORYBOOK.pick({ prefix: true }).strip()),
+  symbol,
   // Empty, and only there when people may change the texts.
   texts: z.object({}).optional(),
   viewports,

@@ -36,4 +36,8 @@ address: string | null, error: OpenError | null,
 /**
  * The address of a new server, from a link. The page asks it only after a press.
  */
-invitation: string | null, };
+invitation: string | null, 
+/**
+ * Whether the page starts with the empty form of a new server.
+ */
+isAdding: boolean, };

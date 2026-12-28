@@ -71,6 +71,12 @@ it('takes only the address of one host for a server', () => {
   ).toStrictEqual(allowed);
 });
 
+it('gives the client what names the project of a board with no server', () => {
+  const settings = parse({ project: 'shop', symbol: 'cart' });
+
+  expect(CLIENT_CONFIG.parse(settings)).toMatchObject({ project: 'shop', symbol: 'cart' });
+});
+
 it('gives the client no server, no folder and no command of the build', () => {
   const settings = parse({
     flows: '../shop/flows.json',

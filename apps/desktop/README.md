@@ -31,7 +31,8 @@ The start page has a small window of its own, as the welcome window of Xcode has
 window behind it. When it loaded, the two windows change places, so no empty page shows between them.
 
 Each server has one window. File > Show All Servers opens the start page again, and the open boards stay. So a
-person can use two teams side by side. A server that is open already comes to the front as it is.
+person can use two teams side by side. A server that is open already comes to the front as it is. File > Add Server… opens
+the start page with an empty form.
 
 - `src-tauri/tauri.conf.json` describes both. `start` has a fixed width, and its height follows the number of
   servers, up to the height of the display. Then the list scrolls. `board` is the template of each board window,
@@ -190,6 +191,7 @@ The app adds these to `<html>` before the page's own code runs. A browser has no
 | `data-app-appearance`                  | The look that the person chose: `system`, `light` or `dark`.  |
 | `data-ready-version`                   | The version that a restart installs, while an update waits.   |
 | `--symbol-chevron-right` and others    | An SF Symbol.                                                 |
+| `data-server-menu`                     | The app shows the menu of the servers. Only a board gets it, and then has the buttons for it. |
 | `data-agent-server-command`            | The command that starts the MCP server. Only a board gets it, and then shows the agents in its settings. |
 
 The start page and the boards get them, but `data-ready-version` goes to the boards alone, after each load. A product page gets no symbol and no size, in a frame or alone in
@@ -202,6 +204,22 @@ frame can call it.
 
 The window, its material and the menus follow the choice, and a page reads it with `prefers-color-scheme`. A frame has the `color-scheme` of its own
 `<iframe>` element, so the theme of a story and the look of the app do not touch each other.
+
+### The menu of the servers
+
+A board asks for the menu with the event `show-server-menu` on `window`, and the place in its `detail`: `x` and `y` in CSS
+pixels. `src-tauri/src/server_menu.rs` shows a native menu there, with the servers in the order of File > Open Server, a
+check mark at the server of the window, "Add Server…" and "Show All Servers".
+
+- The page gets no answer. So it learns no name and no address of another server, no name that the person gave, and not
+  what the person chose.
+- The menu opens only after a press of the person. `forward-server-menu.js` opens a window with an address of the app, and
+  `WebKit` lets a page open a window only then. The app reads the place from the address and opens no window. The same rule
+  guards each link, so no flag of the page counts.
+- The address holds a key that is new for each window of a board. A page in a frame gets no key, so it cannot ask for the
+  menu.
+- One menu is open at a time. The app keeps its place inside the window, whatever the page names.
+- An older app sets no `data-server-menu`, and the board then shows no button for the menu. An older board never asks.
 
 ### The session
 
@@ -322,6 +340,9 @@ the app checked, renew the session, sign out, read the state of the agents, and 
 them. The session is the one of that board alone, and no answer holds a token. A page in a frame has no right.
 No page can start a download, use the camera, or leave the two origins of its server. A pressed link to another
 site opens in the default browser.
+
+A board can also ask for the menu of the servers, after a press of the person. It is no right of Tauri, because Tauri
+does not know about the press. "The menu of the servers" describes it.
 
 Two servers share nothing. Each window has a data store of its own, so the cookies, the storage and the service
 workers of one server never reach the other.

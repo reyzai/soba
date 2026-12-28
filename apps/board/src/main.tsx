@@ -3,10 +3,11 @@ import type { JSX } from 'react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { Board } from './board.tsx';
 import { findOpenBoard, readBoards } from './boards.ts';
 import { requestIcons } from './find-page-icon.ts';
 import { watchFolders } from './folder-stories.ts';
+import { LocalPage } from './local-page.tsx';
+import { LOCAL_PROJECT } from './local-project.ts';
 import { connectPages } from './page-messages.ts';
 import { findBoardAddress, findOpenProject, isEmptyProject, readProjects } from './projects.ts';
 import { room } from './room.ts';
@@ -20,9 +21,9 @@ const [boards, list] = await Promise.all([readBoards(), readProjects()]);
 
 function openPage(): JSX.Element | null {
   if (boards === null) {
-    requestIcons([]);
+    requestIcons([LOCAL_PROJECT]);
 
-    return <Board boards={[]} openBoard={undefined} watchStories={watchFolders} />;
+    return <LocalPage watchStories={watchFolders} />;
   }
 
   const { projects, serverName } = list ?? { projects: [], serverName: '' };

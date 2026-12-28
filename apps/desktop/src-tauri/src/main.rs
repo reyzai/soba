@@ -32,6 +32,7 @@ mod server;
 mod server_check;
 mod server_file;
 mod server_list;
+mod server_menu;
 mod session;
 mod sheet;
 mod sign_in;
@@ -64,6 +65,7 @@ use crate::page_question::PageQuestions;
 use crate::page_zoom::PageZoom;
 use crate::second_copy::SavedLink;
 use crate::server_list::Servers;
+use crate::server_menu::OpenServerMenu;
 use crate::sign_in::RunningSignIn;
 use crate::start_page::CurrentStart;
 use crate::updates::Updates;
@@ -241,6 +243,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .manage(BoardPages::default())
         .manage(BoardReturns::default())
         .manage(OngoingNavigation::default())
+        .manage(OpenServerMenu::default())
         .manage(PageQuestions::default())
         .manage(PageZoom::default())
         .manage(RunningSignIn::default())

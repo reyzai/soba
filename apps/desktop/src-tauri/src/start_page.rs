@@ -28,6 +28,8 @@ pub enum Start {
     /// It opens the board of this server at once.
     Server(Url),
     Error(Url, OpenError),
+    /// The empty form of a new server.
+    NewServer,
     /// The form of a new server, for the view that a link names.
     Invitation(Url),
 }

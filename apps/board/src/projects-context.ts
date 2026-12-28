@@ -21,7 +21,7 @@ export interface ProjectsContextValue {
 
 export const ProjectsContext = createContext<ProjectsContextValue | null>(null);
 
-// Null on a server with one project. Nothing on the board then says that there are projects.
+// Null on a server with one project, which has no other one to open.
 export function useProjects(): ProjectsContextValue | null {
   return use(ProjectsContext);
 }

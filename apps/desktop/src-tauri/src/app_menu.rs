@@ -11,11 +11,13 @@ use tauri_plugin_opener::open_path;
 use crate::appearance::{self, Appearance};
 use crate::page_zoom::{ZoomStep, zoom};
 use crate::server::Server;
+use crate::server_list::Servers;
 use crate::start_page::{self, Start};
 use crate::updates::{self, Check};
 use crate::{board_menu, clipboard, default_browser, opening, window};
 
 const SHOW_SERVERS: &str = "show-servers";
+const ADD_SERVER: &str = "add-server";
 const CHECK_FOR_UPDATES: &str = "check-for-updates";
 const SHOW_ACKNOWLEDGEMENTS: &str = "show-acknowledgements";
 
@@ -80,12 +82,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     app.manage(ServerMenu(servers.clone()));
 
     let file = SubmenuBuilder::new(app, "File")
-        .item(
-            &MenuItemBuilder::with_id(SHOW_SERVERS, "Show All Servers")
-                .accelerator("CmdOrCtrl+O")
-                .build(app)?,
-        )
+        .item(&build_show_servers(app)?)
         .item(&servers)
+        .item(&build_add_server(app)?)
         .item(&open_in_browser)
         .separator()
         .item(&copy_invitation_link)
@@ -286,18 +285,65 @@ fn write_server_items<R: Runtime>(
 ) -> tauri::Result<()> {
     while menu.remove_at(0)?.is_some() {}
 
-    for (server, number) in servers.iter().zip(1..) {
-        let id = format!("{OPEN_SERVER_PREFIX}{}", server.address);
-        let mut item = MenuItemBuilder::with_id(id, write_item_text(&server.name()));
+    for (place, server) in servers.iter().enumerate() {
+        let mut item =
+            MenuItemBuilder::with_id(write_server_id(server), write_item_text(&server.name()));
 
-        if number <= 9 {
-            item = item.accelerator(format!("CmdOrCtrl+{number}"));
+        if let Some(shortcut) = write_server_shortcut(place) {
+            item = item.accelerator(shortcut);
         }
 
         menu.append(&item.build(app)?)?;
     }
 
     Ok(())
+}
+
+fn write_server_id(server: &Server) -> String {
+    format!("{OPEN_SERVER_PREFIX}{}", server.address)
+}
+
+/// Command-1 to Command-9, by the place of the server in the list.
+fn write_server_shortcut(place: usize) -> Option<String> {
+    let number = place + 1;
+
+    (number <= 9).then(|| format!("CmdOrCtrl+{number}"))
+}
+
+fn build_show_servers<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MenuItem<R>> {
+    MenuItemBuilder::with_id(SHOW_SERVERS, "Show All Servers")
+        .accelerator("CmdOrCtrl+O")
+        .build(app)
+}
+
+fn build_add_server<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MenuItem<R>> {
+    MenuItemBuilder::with_id(ADD_SERVER, "Add Server…").build(app)
+}
+
+/// The menu of the servers over a board. Each item does the same as the one in the File menu. The server of the board
+/// has the check mark.
+pub fn build_server_menu<R: Runtime>(
+    app: &AppHandle<R>,
+    current: &Server,
+) -> tauri::Result<Menu<R>> {
+    let mut menu = MenuBuilder::new(app);
+
+    for (place, server) in app.state::<Servers>().list().iter().enumerate() {
+        let mut item =
+            CheckMenuItemBuilder::with_id(write_server_id(server), write_item_text(&server.name()))
+                .checked(server.id == current.id);
+
+        if let Some(shortcut) = write_server_shortcut(place) {
+            item = item.accelerator(shortcut);
+        }
+
+        menu = menu.item(&item.build(app)?);
+    }
+
+    menu.separator()
+        .item(&build_add_server(app)?)
+        .item(&build_show_servers(app)?)
+        .build()
 }
 
 /// The text of an item reads one `&` as the mark of a key, and drops it.
@@ -364,11 +410,12 @@ pub fn run_item(app: &AppHandle<Wry>, event: &MenuEvent) {
 
     let ran = match event.id().as_ref() {
         SHOW_SERVERS => {
-            tauri::async_runtime::spawn(async move {
-                if let Err(error) = start_page::show(&app, Start::Servers).await {
-                    log::error!("The start page did not open: {error}");
-                }
-            });
+            show_start(app, Start::Servers);
+
+            Ok(())
+        }
+        ADD_SERVER => {
+            show_start(app, Start::NewServer);
 
             Ok(())
         }
@@ -403,6 +450,14 @@ pub fn run_item(app: &AppHandle<Wry>, event: &MenuEvent) {
     if let Err(error) = ran {
         log::error!("The menu item {} failed: {error}", event.id().as_ref());
     }
+}
+
+fn show_start(app: AppHandle<Wry>, start: Start) {
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = start_page::show(&app, start).await {
+            log::error!("The start page did not open: {error}");
+        }
+    });
 }
 
 fn open_server(app: AppHandle<Wry>, id: &str) {
@@ -464,10 +519,24 @@ pub fn change_appearance<R: Runtime>(
 
 #[cfg(test)]
 mod tests {
-    use super::write_item_text;
+    use super::{write_item_text, write_server_shortcut};
 
     #[test]
     fn keeps_each_sign_of_a_name() {
         assert_eq!(write_item_text("Design & Build"), "Design && Build");
+    }
+
+    #[test]
+    fn has_a_shortcut_for_the_first_nine_servers() {
+        let shortcuts = [0, 8, 9].map(write_server_shortcut);
+
+        assert_eq!(
+            shortcuts,
+            [
+                Some("CmdOrCtrl+1".to_owned()),
+                Some("CmdOrCtrl+9".to_owned()),
+                None
+            ]
+        );
     }
 }

@@ -452,9 +452,16 @@ One server holds the boards of many projects. Each repository names its project 
 | `name` | The name that people see. It can change |
 | `symbol` | The SF Symbol of the project. Without it, or in a browser, the first letter of the name |
 
-The name of the project stands at the top of the sidebar, and its menu opens the others. The title of the menu has the
-`name` of the `server`, or its host. A server with one project shows nothing of this. ⌘K searches the open project, and
-finds the other projects by name. The browser keeps the size, the language, the theme and the last place for each project
+The open project and its server stand at the top of the sidebar, and in the header path while the sidebar is hidden. The
+server has the `name` of the `server` setting, or its host. The board of a computer says "This Mac" and "No sign-in" there.
+
+- With several projects, a press opens the menu of the projects. In the Mac app its last row, "Servers", opens the menu
+  of the servers.
+- With one project, a press opens the menu of the servers at once. In a browser and in an older app the row is no button.
+- The app draws the menu of the servers. The board only asks for it, and learns nothing about the other servers.
+  `apps/desktop/README.md` describes how.
+
+⌘K searches the open project, and finds the other projects by name. The browser keeps the size, the language, the theme and the last place for each project
 apart. Every person of the server sees all its projects.
 
 ### What a project owns

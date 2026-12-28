@@ -13,7 +13,7 @@ use objc2_foundation::{NSBundle, NSData, NSSize, NSString};
 
 /// The symbols of the board itself and of the start page. A page gets them before its first picture.
 /// macOS 14 has each one, and Apple restricts none of them to one product, as it does with `iphone`.
-const NAMES: [&str; 39] = [
+const NAMES: [&str; 42] = [
     "arrow.counterclockwise",
     "arrow.down.right.and.arrow.up.left",
     "arrow.triangle.branch",
@@ -30,6 +30,7 @@ const NAMES: [&str; 39] = [
     "chevron.left",
     "chevron.right",
     "chevron.up",
+    "chevron.up.chevron.down",
     "circle.lefthalf.filled",
     "cursorarrow",
     "doc.on.doc",
@@ -39,6 +40,7 @@ const NAMES: [&str; 39] = [
     "gearshape",
     "hand.raised",
     "keyboard.fill",
+    "laptopcomputer",
     "line.3.horizontal.decrease",
     "macwindow",
     "magnifyingglass",
@@ -49,6 +51,7 @@ const NAMES: [&str; 39] = [
     "play",
     "plus",
     "rectangle.3.group.fill",
+    "server.rack",
     "sidebar.left",
     "sun.max",
     "terminal.fill",

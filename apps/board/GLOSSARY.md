@@ -38,6 +38,11 @@ its person added. Its name is the `server.name` of `soba.config.json`, or else i
 `GET /api/server`.
 _Avoid_: team, which is the people; project, of which a server has many; workspace
 
+**Server menu**:
+The native menu of the Mac app over a board, with the servers of the person, "Add Server…" and "Show All Servers". The
+board asks for it, and the app draws it.
+_Avoid_: server switcher, server list, which is the start page
+
 **Live board**:
 The board of one person's work on one git branch. The ID in its name is the `sub` claim of the
 person's Access token. The name stands in addresses, and logs keep those. So it holds no email, no name

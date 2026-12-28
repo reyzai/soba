@@ -13,7 +13,7 @@ import { RemoveServer } from './remove-server.tsx';
 import { RenameServer } from './rename-server.tsx';
 import { ServerList } from './server-list.tsx';
 import { useServers } from './use-servers.ts';
-import { useStartView } from './use-start-view.ts';
+import { EMPTY_FORM, useStartView } from './use-start-view.ts';
 
 interface StartPageProps {
   readonly start: StartState;
@@ -53,7 +53,7 @@ export function StartPage({ start }: StartPageProps): JSX.Element {
               rowHeight={start.rowHeight}
               servers={servers}
               onAdd={() => {
-                show({ host: '', kind: 'adding', source: 'person' });
+                show(EMPTY_FORM);
               }}
               onMove={move}
               onOpen={open}

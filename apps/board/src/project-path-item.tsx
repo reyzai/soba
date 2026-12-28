@@ -3,16 +3,16 @@ import type { JSX } from 'react';
 import { BreadcrumbItem, BreadcrumbSeparator } from '@soba/ui/components/ui/breadcrumb';
 import { useSidebar } from '@soba/ui/components/ui/sidebar';
 
+import { useOpenProject } from './open-project.ts';
 import { ProjectSwitch } from './project-switch.tsx';
-import { useProjects } from './projects-context.ts';
 
-// The project in front of the board, while the sidebar with its menu is away.
+// The project and its server in front of the board, while the sidebar with them is away.
 export function ProjectPathItem(): JSX.Element | null {
-  const hasProjects = useProjects() !== null;
+  const hasProject = useOpenProject() !== null;
   const { isMobile, state } = useSidebar();
   const isSidebarAway = isMobile || state === 'collapsed';
 
-  if (!hasProjects || !isSidebarAway) {
+  if (!hasProject || !isSidebarAway) {
     return null;
   }
 

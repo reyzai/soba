@@ -48,6 +48,8 @@ pub struct StartState {
     /// The address of a new server, from a link. The page asks it only after a press.
     #[cfg_attr(test, ts(type = "string | null"))]
     invitation: Option<Url>,
+    /// Whether the page starts with the empty form of a new server.
+    is_adding: bool,
 }
 
 #[derive(Serialize)]
@@ -92,8 +94,11 @@ impl From<Server> for ListedServer {
 
 #[tauri::command]
 pub async fn get_start<R: Runtime>(app: AppHandle<R>) -> StartState {
-    let (address, error, invitation) = match app.state::<CurrentStart>().read().await {
-        Start::Servers => (None, None, None),
+    let start = app.state::<CurrentStart>().read().await;
+    let is_adding = start == Start::NewServer;
+
+    let (address, error, invitation) = match start {
+        Start::Servers | Start::NewServer => (None, None, None),
         Start::Server(address) => (Some(address), None, None),
         Start::Error(address, error) => (Some(address), Some(error), None),
         Start::Invitation(view) => (None, None, Some(view)),
@@ -111,6 +116,7 @@ pub async fn get_start<R: Runtime>(app: AppHandle<R>) -> StartState {
         address,
         error,
         invitation,
+        is_adding,
     }
 }
 
@@ -343,7 +349,9 @@ mod tests {
     use tauri::{Manager, Url};
     use ts_rs::TS;
 
-    use super::{ListedServer, ServerStatus, StartState, add_server, remove_server, rename_server};
+    use super::{
+        ListedServer, ServerStatus, StartState, add_server, get_start, remove_server, rename_server,
+    };
     use crate::access_token::tests::protect;
     use crate::agents::{Agent, AgentState, AgentStates};
     use crate::last_view;
@@ -417,6 +425,19 @@ mod tests {
 
         assert!(rename());
         assert!(remove());
+    }
+
+    #[tokio::test]
+    async fn starts_with_the_empty_form_only_for_a_new_server() {
+        let app = TestApp::start(&[]);
+
+        for (start, is_adding) in [(Start::NewServer, true), (Start::Servers, false)] {
+            start_page::show(app.handle(), start)
+                .await
+                .expect("shows the start page");
+
+            assert_eq!(get_start(app.handle().clone()).await.is_adding, is_adding);
+        }
     }
 
     #[tokio::test]

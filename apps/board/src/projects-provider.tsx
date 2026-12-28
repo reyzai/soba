@@ -8,6 +8,7 @@ import type { PublishedBoard } from '#server/published-board.ts';
 import type { Project } from './projects-context.ts';
 
 import { readBoards } from './boards.ts';
+import { OpenProjectContext } from './open-project.ts';
 import { readProjectVisits, saveProjectVisit } from './project-visits.ts';
 import { ProjectsContext } from './projects-context.ts';
 import { isEmptyProject, readProjects, toProjectAddress } from './projects.ts';
@@ -97,25 +98,27 @@ export function ProjectsProvider(props: ProjectsProviderProps): JSX.Element {
     });
   }
 
-  return (
-    <ProjectsContext
-      value={
-        shownProject === undefined || projects.length === 1
-          ? null
-          : {
-              onOpen: (project) => {
-                if (project.id !== openId) {
-                  location.assign(toProjectAddress(project, boards));
-                }
-              },
-              openProject: shownProject,
-              projects,
-              refresh,
-              serverName: list.serverName,
+  const open =
+    shownProject === undefined ? null : { project: shownProject, serverName: list.serverName };
+
+  const context =
+    shownProject === undefined || projects.length === 1
+      ? null
+      : {
+          onOpen: (project: Project): void => {
+            if (project.id !== openId) {
+              location.assign(toProjectAddress(project, boards));
             }
-      }
-    >
-      {children}
-    </ProjectsContext>
+          },
+          openProject: shownProject,
+          projects,
+          refresh,
+          serverName: list.serverName,
+        };
+
+  return (
+    <OpenProjectContext value={open}>
+      <ProjectsContext value={context}>{children}</ProjectsContext>
+    </OpenProjectContext>
   );
 }

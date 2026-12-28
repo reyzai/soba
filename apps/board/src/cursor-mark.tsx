@@ -15,7 +15,7 @@ export function CursorMark({ color, name, point }: CursorMarkProps): JSX.Element
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute top-0 left-0 ease-linear motion-safe:transition-transform motion-safe:duration-100"
+      className="pointer-events-none absolute top-0 left-0 ease-linear motion-safe:transition-transform motion-safe:duration-75"
       style={{ ...toPersonStyle(color), transform: `translate(${point.x}px, ${point.y}px)` }}
     >
       <div className="origin-top-left" style={{ transform: 'scale(calc(1 / var(--zoom)))' }}>

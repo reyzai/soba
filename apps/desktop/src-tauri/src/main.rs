@@ -16,6 +16,7 @@ mod navigation;
 mod new_server;
 mod open_error;
 mod opening;
+mod page_questions;
 mod page_zoom;
 mod removal;
 mod renewal_question;
@@ -50,8 +51,8 @@ use crate::credentials::SignOuts;
 use crate::navigation::{BoardPages, OngoingNavigation};
 use crate::new_server::{CheckedServer, NewServer};
 use crate::opening::SignInChecks;
+use crate::page_questions::PageQuestions;
 use crate::page_zoom::PageZoom;
-use crate::renewal_question::RenewalQuestions;
 use crate::second_copy::SavedLink;
 use crate::server_list::Servers;
 use crate::sign_in::RunningSignIn;
@@ -208,6 +209,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::remove_server,
             commands::rename_server,
             commands::renew_session,
+            commands::restart_to_update,
             commands::set_appearance,
             commands::sign_in,
             commands::sign_out,
@@ -218,8 +220,8 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .manage(SignOuts::default())
         .manage(BoardPages::default())
         .manage(OngoingNavigation::default())
+        .manage(PageQuestions::default())
         .manage(PageZoom::default())
-        .manage(RenewalQuestions::default())
         .manage(RunningSignIn::default())
         .manage(SavedLink::default())
         .manage(SignInChecks::default())
@@ -256,7 +258,7 @@ fn follow_window<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             let window = window.clone();
 
             app.state::<BoardPages>().close(window.label());
-            app.state::<RenewalQuestions>().forget(window.label());
+            app.state::<PageQuestions>().forget(window.label());
 
             // A sign-in that goes on would save a token for a person who no longer waits for it.
             tauri::async_runtime::spawn(async move {
@@ -306,6 +308,7 @@ fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
 
     window::update_title_bar_area(&board);
     window::update_appearance(&board, appearance::read(app));
+    window::update_ready_version(&board, app.state::<Updates>().ready_version().as_deref());
 
     if let Err(error) = window::show_loaded_board(&board) {
         log::error!("The board did not show: {error}");
@@ -352,12 +355,13 @@ mod tests {
         "sign_in",
     ];
 
-    const BOARD_COMMANDS: [&str; 6] = [
+    const BOARD_COMMANDS: [&str; 7] = [
         "plugin:window|start_dragging",
         "plugin:window|internal_toggle_maximize",
         "draw_symbol",
         "set_appearance",
         "renew_session",
+        "restart_to_update",
         "sign_out",
     ];
 

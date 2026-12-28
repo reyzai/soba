@@ -3,24 +3,27 @@
 
 use std::env;
 use std::error::Error as _;
+use std::fs::File;
 use std::future::poll_fn;
+use std::io::{self, Read, Seek, Write};
 use std::path::PathBuf;
 use std::pin::pin;
-use std::sync::PoisonError;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, PoisonError};
 use std::task::Poll;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 use tauri_plugin_store::StoreExt;
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 use tokio::sync::{Mutex, Notify};
 use tokio::time::sleep;
 
 use crate::app_menu::UpdateStep;
+use crate::page_questions::PageQuestions;
 use crate::sheet::{self, Answer, Sheet};
 use crate::update_schedule::{TICK, UpdateSchedule};
-use crate::update_sheets::{describe_error, describe_newest, describe_ready};
+use crate::update_sheets::{describe_error, describe_newest, describe_ready, describe_unsent};
 use crate::{app_menu, window};
 
 /// The first check waits until a board had the time to open.
@@ -32,7 +35,8 @@ const ANSWER_TIME: Duration = Duration::from_secs(15);
 /// The manifest is one small file.
 const MANIFEST_TIME: Duration = Duration::from_secs(30);
 
-/// The app holds the file in memory. A release is about 35 MB, and 100 MB in half an hour is a very slow network.
+/// The app holds the file in memory while it loads. A release is about 35 MB, and 100 MB in half an hour is a very
+/// slow network.
 const DOWNLOAD_LIMITS: DownloadLimits = DownloadLimits {
     bytes: 200 * 1024 * 1024,
     time: Duration::from_mins(30),
@@ -46,20 +50,39 @@ struct DownloadLimits {
     time: Duration,
 }
 
-#[derive(Default)]
-struct PutOffVersion(std::sync::Mutex<Option<String>>);
+/// An update whose file this app loaded and checked. It waits until the person restarts the app.
+struct ReadyUpdate {
+    version: String,
+    signature: String,
+    /// It can wait for days, so it lies on the disk. It has no name there, so macOS deletes it when the app ends.
+    file: File,
+}
 
-impl PutOffVersion {
-    fn save(&self, version: String) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(version);
+impl ReadyUpdate {
+    fn save(update: &Update, bytes: &[u8]) -> io::Result<Self> {
+        let mut file = tempfile::tempfile()?;
+
+        file.write_all(bytes)?;
+
+        Ok(Self {
+            version: update.version.clone(),
+            signature: update.signature.clone(),
+            file,
+        })
     }
 
-    fn is(&self, version: &str) -> bool {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_deref()
-            == Some(version)
+    fn is_offered_by(&self, update: &Update) -> bool {
+        self.version == update.version && self.signature == update.signature
+    }
+
+    fn read(&self) -> io::Result<Vec<u8>> {
+        let mut file = &self.file;
+        let mut bytes = Vec::new();
+
+        file.rewind()?;
+        file.read_to_end(&mut bytes)?;
+
+        Ok(bytes)
     }
 }
 
@@ -67,10 +90,11 @@ impl PutOffVersion {
 pub struct Updates {
     /// A check holds it, so one runs at a time.
     running: Mutex<()>,
-    /// The version that the person put off, until the app starts again.
-    put_off: PutOffVersion,
+    ready: std::sync::Mutex<Option<Arc<ReadyUpdate>>>,
     /// Tells a sheet that waits that the person has the time for it.
     returned: Notify,
+    /// Ends a check of the app itself, because the person asks for one.
+    asked: Notify,
 }
 
 impl Updates {
@@ -79,22 +103,39 @@ impl Updates {
     pub fn note_return(&self) {
         self.returned.notify_waiters();
     }
+
+    /// The version that a restart installs.
+    pub fn ready_version(&self) -> Option<String> {
+        self.ready().map(|ready| ready.version.clone())
+    }
+
+    fn ready(&self) -> Option<Arc<ReadyUpdate>> {
+        self.ready
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Check {
-    /// The app checks by itself, and shows a sheet only when the person comes back to a window.
+    /// The app checks by itself. It tells only of a fault that lasts, when the person comes back to a window.
     Automatic,
-    /// The person pressed the menu item or "Restart Now", and gets an answer each time.
+    /// The person pressed the menu item, and gets an answer each time.
     Asked,
+    /// The person wants the update that is ready, and gets an answer when it does not install.
+    Restart,
 }
 
 /// How a check ends without a fault.
 #[derive(Debug, PartialEq, Eq)]
-enum CheckEnd {
+pub enum CheckEnd {
     Installed,
     Newest,
-    PutOff,
+    /// An update waits for a restart.
+    Ready,
+    /// The person asked for a check, and that one took its place.
+    Replaced,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -195,7 +236,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
         loop {
             if schedule.is_due(SystemTime::now()) {
-                let error = check(&app, Check::Automatic).await;
+                let error = check(&app, Check::Automatic).await.err();
 
                 schedule.note_check(SystemTime::now(), error.as_ref());
             }
@@ -207,38 +248,99 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Looks for a newer version, and installs it when the person says yes. It answers with the fault that stopped it.
-pub async fn check<R: Runtime>(app: &AppHandle<R>, check: Check) -> Option<UpdateError> {
+/// Restarts into the update that is ready, after a press in a board. It answers with `false` when the app goes on.
+///
+/// A page can call it with no press of the person, so it gets one sheet at a time.
+pub async fn restart<R: Runtime>(board: &WebviewWindow<R>) -> bool {
+    let questions = board.state::<PageQuestions>();
+
+    if !questions.open(board.label(), Instant::now()) {
+        return false;
+    }
+
+    let is_restarting = may_restart(board).await
+        && check(board.app_handle(), Check::Restart).await == Ok(CheckEnd::Installed);
+
+    questions.close(board.label(), Instant::now());
+
+    is_restarting
+}
+
+/// Whether an update is ready, and the person knows of each text that a restart takes.
+async fn may_restart<R: Runtime>(board: &WebviewWindow<R>) -> bool {
+    let app = board.app_handle();
+
+    if app.state::<Updates>().ready().is_none() {
+        return false;
+    }
+
+    let Some(server) = window::find_unsent_text(app).await else {
+        return true;
+    };
+
+    let warning = describe_unsent(&server.name(), app.package_info());
+
+    sheet::show(board, warning).await == Answer::Confirmed
+}
+
+/// Looks for a newer version, and installs it when the person says yes.
+pub async fn check<R: Runtime>(app: &AppHandle<R>, check: Check) -> Result<CheckEnd, UpdateError> {
     let end = check_installation(app, &Installation::find(), check).await;
 
     if end == Ok(CheckEnd::Installed) {
         app.request_restart();
     }
 
-    end.err()
+    end
 }
 
-/// Checks one installation, and tells the person how it ended. While another check runs, it only shows the sheet of
-/// that one.
+/// Checks one installation, and tells the person how it ended. A person who asks does not wait for a check of the
+/// app itself.
 async fn check_installation<R: Runtime>(
+    app: &AppHandle<R>,
+    installation: &Installation,
+    check: Check,
+) -> Result<CheckEnd, UpdateError> {
+    let updates = app.state::<Updates>();
+
+    if check != Check::Automatic {
+        updates.asked.notify_waiters();
+
+        let _running = updates.running.lock().await;
+
+        return update_and_tell(app, installation, check).await;
+    }
+
+    // From here on it hears of a person who asks.
+    let asked = updates.asked.notified();
+
+    let Ok(_running) = updates.running.try_lock() else {
+        return Ok(CheckEnd::Replaced);
+    };
+
+    tokio::select! {
+        end = update_and_tell(app, installation, check) => end,
+        () = asked => Ok(CheckEnd::Replaced),
+    }
+}
+
+async fn update_and_tell<R: Runtime>(
     app: &AppHandle<R>,
     installation: &Installation,
     mut check: Check,
 ) -> Result<CheckEnd, UpdateError> {
-    let updates = app.state::<Updates>();
-
-    let Ok(_running) = updates.running.try_lock() else {
-        updates.note_return();
-
-        return Ok(CheckEnd::PutOff);
-    };
-
     let end = update(app, installation, &mut check).await;
 
-    app_menu::show_update_step(app, UpdateStep::Idle);
+    let step = if app.state::<Updates>().ready().is_some() {
+        UpdateStep::Ready
+    } else {
+        UpdateStep::Idle
+    };
+
+    app_menu::show_update_step(app, step);
 
     match &end {
-        Ok(CheckEnd::Newest) if check == Check::Asked => {
+        Ok(CheckEnd::Newest) if check != Check::Automatic => {
             show(app, check, describe_newest(app.package_info())).await;
         }
         Ok(_) => {}
@@ -248,7 +350,7 @@ async fn check_installation<R: Runtime>(
     end
 }
 
-/// The person who presses "Restart Now" takes part in the check from then on.
+/// The person who presses "Restart Now" wants the restart from then on.
 async fn update<R: Runtime>(
     app: &AppHandle<R>,
     installation: &Installation,
@@ -258,47 +360,67 @@ async fn update<R: Runtime>(
         return Err(UpdateError::NotInApplications);
     }
 
-    let put_off = &app.state::<Updates>().inner().put_off;
-
     loop {
         app_menu::show_update_step(app, UpdateStep::Checking);
 
-        let Some(mut update) = find(app, installation).await? else {
+        // An update can wait for days, and a person can withdraw the release meanwhile.
+        let Some(mut offered) = find(app, installation).await? else {
+            keep_ready(app, None);
+
             return Ok(CheckEnd::Newest);
         };
 
-        if *check == Check::Automatic && put_off.is(&update.version) {
-            return Ok(CheckEnd::PutOff);
-        }
+        let ready = app
+            .state::<Updates>()
+            .ready()
+            .filter(|ready| ready.is_offered_by(&offered));
 
-        app_menu::show_update_step(app, UpdateStep::Downloading);
+        if let Some(ready) = &ready
+            && *check == Check::Restart
+        {
+            install(offered, Arc::clone(ready)).await?;
 
-        let file = download(&mut update, &DOWNLOAD_LIMITS).await?;
-
-        app_menu::show_update_step(app, UpdateStep::Idle);
-
-        if !ask(app, *check, &update.version).await {
-            put_off.save(update.version);
-
-            return Ok(CheckEnd::PutOff);
-        }
-
-        *check = Check::Asked;
-        app_menu::show_update_step(app, UpdateStep::Checking);
-
-        // The question can wait for days, and a person can withdraw the release meanwhile.
-        let Some(offered) = find(app, installation).await? else {
-            return Ok(CheckEnd::Newest);
-        };
-
-        let is_same_file =
-            offered.version == update.version && offered.signature == update.signature;
-
-        if is_same_file {
-            install(offered, file).await?;
+            // Another board can ask for the restart too, and a second installation could meet the end of the app.
+            keep_ready(app, None);
 
             return Ok(CheckEnd::Installed);
         }
+
+        if ready.is_none() {
+            app_menu::show_update_step(app, UpdateStep::Downloading);
+
+            let bytes = download(&mut offered, &DOWNLOAD_LIMITS).await?;
+
+            let saved = ReadyUpdate::save(&offered, &bytes)
+                .map_err(|error| UpdateError::from_install(error.into()))?;
+
+            keep_ready(app, Some(saved));
+        }
+
+        if *check == Check::Automatic {
+            return Ok(CheckEnd::Ready);
+        }
+
+        app_menu::show_update_step(app, UpdateStep::Asking);
+
+        let question = describe_ready(&offered.version, app.package_info());
+
+        if show(app, *check, question).await != Answer::Confirmed {
+            return Ok(CheckEnd::Ready);
+        }
+
+        *check = Check::Restart;
+    }
+}
+
+/// Keeps the update for the next restart in place of an earlier one, and tells each board.
+fn keep_ready<R: Runtime>(app: &AppHandle<R>, update: Option<ReadyUpdate>) {
+    let updates = app.state::<Updates>();
+
+    *updates.ready.lock().unwrap_or_else(PoisonError::into_inner) = update.map(Arc::new);
+
+    for (_, board) in window::find_boards(app) {
+        window::update_ready_version(&board, updates.ready_version().as_deref());
     }
 }
 
@@ -357,22 +479,11 @@ async fn download(update: &mut Update, limits: &DownloadLimits) -> Result<Vec<u8
     Ok(file?)
 }
 
-/// Asks whether the app may install the version and start again. A window that closes takes the question along, so
-/// it shows once more when the person comes back to another one.
-async fn ask<R: Runtime>(app: &AppHandle<R>, check: Check, version: &str) -> bool {
-    let own = app.package_info();
-    let mut answer = show(app, check, describe_ready(version, own)).await;
-
-    while answer == Answer::Closed {
-        answer = show(app, Check::Automatic, describe_ready(version, own)).await;
-    }
-
-    answer == Answer::Confirmed
-}
-
-/// Puts the new app in the place of this one. It runs after a restart.
-async fn install(update: Update, file: Vec<u8>) -> Result<(), UpdateError> {
-    let installed = tauri::async_runtime::spawn_blocking(move || update.install(file)).await;
+/// Puts the new app in the place of this one. It runs after a restart. The plugin checks the signature once more,
+/// so nobody can change the file while it waits.
+async fn install(update: Update, ready: Arc<ReadyUpdate>) -> Result<(), UpdateError> {
+    let installed =
+        tauri::async_runtime::spawn_blocking(move || update.install(ready.read()?)).await;
 
     match installed {
         Ok(installed) => installed.map_err(UpdateError::from_install),
@@ -443,26 +554,28 @@ mod tests {
     use base64::engine::general_purpose::STANDARD;
     use serde::Deserialize;
     use serde_json::json;
-    use tauri::test::MockRuntime;
-    use tauri::{App, Manager};
+    use tauri::Manager;
     use tauri_plugin_store::StoreExt;
     use tauri_plugin_updater::Error;
-    use tempfile::TempDir;
     use tokio::net::TcpListener;
-    use tokio::time::{sleep, timeout};
+    use tokio::time::sleep;
 
     use super::{
         Check, CheckEnd, DownloadLimits, Installation, TOLD_FILE, UpdateError, Updates,
-        check_installation, download, find, has_address,
+        check_installation, download, find, has_address, may_restart,
     };
+    use crate::server::Server;
     use crate::sheet::Answer;
     use crate::stand_in::{StandIn, break_off, write_answer};
-    use crate::test_app::{SheetAnswers, TestApp, build_app_with_updates, end_soon};
+    use crate::test_app::{SheetAnswers, TestApp, end_soon};
     use crate::update_sheets::describe_error;
     use crate::window;
 
     const READY: &str = "Soba 99.0.0 is ready";
     const UP_TO_DATE: &str = "Soba is up to date";
+    const NOT_INSTALLED: &str = "Soba did not install the update";
+    const NOT_SAFE: &str = "The update is not safe to install";
+    const NOT_SENT: &str = "Restart without sending your text?";
 
     /// An app that a key signed for the version 99.0.0. Nobody has that key any more.
     #[derive(Deserialize)]
@@ -558,20 +671,20 @@ mod tests {
     }
 
     /// An app of a release that lies in the folder of the applications, with a person who answers its sheets.
-    struct InstalledApp {
-        app: App<MockRuntime>,
-        folder: TempDir,
-    }
+    struct InstalledApp(TestApp);
 
     impl InstalledApp {
         fn new(port: u16, answers: &[Answer]) -> Self {
-            let folder = TempDir::new().expect("makes a folder");
-            let app = build_app_with_updates(folder.path(), port, &SignedApp::read().pubkey);
+            Self::with_servers(&[], port, answers)
+        }
 
-            app.manage(SheetAnswers::new(answers));
+        fn with_servers(servers: &[&Server], port: u16, answers: &[Answer]) -> Self {
+            let app = TestApp::start_with_updates(servers, port, &SignedApp::read().pubkey);
+
+            app.handle().manage(SheetAnswers::new(answers));
             window::open_start(app.handle()).expect("opens a window");
 
-            let installed = Self { app, folder };
+            let installed = Self(app);
             let Installation { executable, .. } = installed.installation();
 
             fs::create_dir_all(executable.parent().expect("has a folder")).expect("makes the app");
@@ -582,11 +695,8 @@ mod tests {
 
         fn installation(&self) -> Installation {
             Installation {
-                executable: self
-                    .folder
-                    .path()
-                    .join("Soba.app/Contents/MacOS/soba-desktop"),
-                applications: self.folder.path().to_owned(),
+                executable: self.0.folder().join("Soba.app/Contents/MacOS/soba-desktop"),
+                applications: self.0.folder().to_owned(),
             }
         }
 
@@ -603,7 +713,7 @@ mod tests {
             installation: Installation,
             check: Check,
         ) -> impl Future<Output = Result<CheckEnd, UpdateError>> + use<> {
-            let app = self.app.handle().clone();
+            let app = self.0.handle().clone();
 
             end_soon(async move {
                 let come_back = async {
@@ -624,7 +734,7 @@ mod tests {
             &self,
             limits: DownloadLimits,
         ) -> impl Future<Output = Result<Vec<u8>, UpdateError>> + use<> {
-            let app = self.app.handle().clone();
+            let app = self.0.handle().clone();
             let installation = self.installation();
 
             async move {
@@ -639,7 +749,22 @@ mod tests {
         }
 
         fn titles(&self) -> Vec<String> {
-            self.app.state::<SheetAnswers>().titles()
+            self.0.handle().state::<SheetAnswers>().titles()
+        }
+
+        /// The version that the app offers for a restart.
+        fn ready_version(&self) -> Option<String> {
+            self.0.handle().state::<Updates>().ready_version()
+        }
+
+        /// What the board of the server heard last about a restart.
+        fn read_offer(&self) -> Option<String> {
+            self.0
+                .read_board_scripts()
+                .iter()
+                .rev()
+                .find(|script| script.contains("function writeReadyVersion"))
+                .and_then(|script| Some(script.rsplit_once(")(")?.1.to_owned()))
         }
     }
 
@@ -648,19 +773,9 @@ mod tests {
         let stand_in = serve_update("99.0.0", SignedApp::read().archive()).await;
         let installed = InstalledApp::new(stand_in.port(), &[Answer::Cancelled, Answer::Confirmed]);
 
-        assert_eq!(
-            installed.check(Check::Automatic).await,
-            Ok(CheckEnd::PutOff)
-        );
+        assert_eq!(installed.check(Check::Asked).await, Ok(CheckEnd::Ready));
         assert_eq!(installed.titles(), [READY]);
         assert_eq!(installed.read(), "old\n");
-
-        // "Later" holds for each check of the app itself, but not for one that the person asks for.
-        assert_eq!(
-            installed.check(Check::Automatic).await,
-            Ok(CheckEnd::PutOff)
-        );
-        assert_eq!(installed.titles(), [READY]);
 
         assert_eq!(installed.check(Check::Asked).await, Ok(CheckEnd::Installed));
         assert_eq!(installed.titles(), [READY; 2]);
@@ -668,56 +783,155 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn asks_by_itself_only_when_the_person_comes_back() {
+    async fn offers_the_version_of_a_quiet_check_in_each_board() {
         let stand_in = serve_update("99.0.0", SignedApp::read().archive()).await;
-        let installed = InstalledApp::new(stand_in.port(), &[Answer::Confirmed]);
-        let installation = installed.installation();
-        let check = check_installation(installed.app.handle(), &installation, Check::Automatic);
+        let server = StandIn::name_server(1);
+        let later = StandIn::name_server(2);
+        let installed = InstalledApp::with_servers(&[&server, &later], stand_in.port(), &[]);
 
-        timeout(Duration::from_millis(500), check)
-            .await
-            .expect_err("waits for the person");
+        installed.0.show_board(&server, server.address.clone());
+        assert_eq!(installed.read_offer().as_deref(), Some("null);"));
 
-        assert_eq!(stand_in.requests().len(), 2);
-        assert_eq!(installed.titles(), Vec::<String>::new());
-    }
-
-    #[tokio::test]
-    async fn asks_again_after_a_window_closed_with_the_question() {
-        for check in [Check::Automatic, Check::Asked] {
-            let stand_in = serve_update("99.0.0", SignedApp::read().archive()).await;
-            let installed =
-                InstalledApp::new(stand_in.port(), &[Answer::Closed, Answer::Confirmed]);
-
-            assert_eq!(installed.check(check).await, Ok(CheckEnd::Installed));
-            assert_eq!(installed.titles(), [READY; 2]);
+        for _ in 0..2 {
+            assert_eq!(installed.check(Check::Automatic).await, Ok(CheckEnd::Ready));
         }
+
+        assert_eq!(installed.read_offer().as_deref(), Some("\"99.0.0\");"));
+        assert_eq!(installed.titles(), Vec::<String>::new());
+        assert_eq!(installed.read(), "old\n");
+        // Two manifests and one file.
+        assert_eq!(stand_in.requests().len(), 3);
+
+        let heard = installed.0.read_board_scripts().len();
+
+        installed.0.show_board(&later, later.address.clone());
+
+        assert!(installed.0.read_board_scripts().len() > heard);
+        assert_eq!(installed.read_offer().as_deref(), Some("\"99.0.0\");"));
     }
 
     #[tokio::test]
-    async fn keeps_the_app_when_the_release_is_gone_at_the_answer() {
-        let stand_in = serve_update_once("0.0.1", SignedApp::read().signature).await;
-        let installed = InstalledApp::new(stand_in.port(), &[Answer::Confirmed, Answer::Confirmed]);
+    async fn installs_the_offered_version_at_a_restart_without_another_download() {
+        let stand_in = serve_update("99.0.0", SignedApp::read().archive()).await;
+        let installed = InstalledApp::new(stand_in.port(), &[]);
 
+        assert_eq!(installed.check(Check::Automatic).await, Ok(CheckEnd::Ready));
         assert_eq!(
-            installed.check(Check::Automatic).await,
-            Ok(CheckEnd::Newest)
+            installed.check(Check::Restart).await,
+            Ok(CheckEnd::Installed)
         );
-        assert_eq!(installed.titles(), [READY, UP_TO_DATE]);
+        assert_eq!(installed.read(), "new\n");
+        assert_eq!(installed.titles(), Vec::<String>::new());
+        assert_eq!(stand_in.requests().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn warns_before_a_restart_that_takes_a_text_of_any_board() {
+        let stand_in = serve_update("99.0.0", SignedApp::read().archive()).await;
+        let pressed = StandIn::name_server(1);
+        let other = StandIn::name_server(2);
+
+        let installed = InstalledApp::with_servers(
+            &[&pressed, &other],
+            stand_in.port(),
+            &[Answer::Cancelled, Answer::Confirmed],
+        );
+
+        for server in [&pressed, &other] {
+            installed.0.show_board(server, server.address.clone());
+        }
+
+        let board = window::find_board(installed.0.handle(), &pressed).expect("finds the board");
+
+        installed.0.write_comment(&other);
+
+        // A page can ask while no update is ready.
+        assert!(!may_restart(&board).await);
+        assert_eq!(installed.titles(), Vec::<String>::new());
+
+        assert_eq!(installed.check(Check::Automatic).await, Ok(CheckEnd::Ready));
+
+        assert!(!may_restart(&board).await);
+        assert!(may_restart(&board).await);
+        assert_eq!(installed.titles(), [NOT_SENT; 2]);
+    }
+
+    #[tokio::test]
+    async fn takes_the_offer_back_when_the_release_is_gone() {
+        let stand_in = serve_update_once("0.0.1", SignedApp::read().signature).await;
+        let installed = InstalledApp::new(stand_in.port(), &[Answer::Confirmed]);
+
+        assert_eq!(installed.check(Check::Automatic).await, Ok(CheckEnd::Ready));
+        assert_eq!(installed.check(Check::Restart).await, Ok(CheckEnd::Newest));
+        assert_eq!(installed.titles(), [UP_TO_DATE]);
+        assert_eq!(installed.ready_version(), None);
         assert_eq!(installed.read(), "old\n");
     }
 
     #[tokio::test]
-    async fn loads_the_file_again_when_the_release_has_another_one_at_the_answer() {
+    async fn loads_the_file_again_when_the_release_has_another_one_at_the_restart() {
         let stand_in = serve_update_once("99.1.0", SignedApp::read().signature).await;
-        let installed = InstalledApp::new(stand_in.port(), &[Answer::Confirmed, Answer::Confirmed]);
+        let installed = InstalledApp::new(stand_in.port(), &[Answer::Confirmed]);
+
+        assert_eq!(installed.check(Check::Automatic).await, Ok(CheckEnd::Ready));
 
         // The stand-in has one signed file, and it is not the one of 99.1.0.
         assert_eq!(
-            installed.check(Check::Automatic).await,
+            installed.check(Check::Restart).await,
             Err(UpdateError::BadSignature)
         );
+        assert_eq!(installed.titles(), [NOT_SAFE]);
         assert_eq!(installed.read(), "old\n");
+    }
+
+    #[tokio::test]
+    async fn keeps_the_offer_when_the_update_did_not_install() {
+        let stand_in = serve_update("99.0.0", SignedApp::read().archive()).await;
+        let installed = InstalledApp::new(stand_in.port(), &[Answer::Confirmed]);
+        let contents = installed.0.folder().join("Soba.app");
+        let moved = installed.0.folder().join("Moved.app");
+
+        assert_eq!(installed.check(Check::Automatic).await, Ok(CheckEnd::Ready));
+
+        fs::rename(&contents, &moved).expect("moves the app");
+
+        assert_eq!(
+            installed.check(Check::Restart).await,
+            Err(UpdateError::InstallFailed)
+        );
+        assert_eq!(installed.titles(), [NOT_INSTALLED]);
+        assert_eq!(installed.ready_version().as_deref(), Some("99.0.0"));
+
+        fs::rename(&moved, &contents).expect("moves the app back");
+
+        assert_eq!(
+            installed.check(Check::Restart).await,
+            Ok(CheckEnd::Installed)
+        );
+        assert_eq!(installed.read(), "new\n");
+    }
+
+    #[tokio::test]
+    async fn lets_the_person_go_before_a_check_of_the_app_itself() {
+        let stand_in = serve_update("99.0.0", SignedApp::read().changed_archive()).await;
+        let installed = InstalledApp::new(stand_in.port(), &[Answer::Confirmed]);
+        let installation = installed.installation();
+
+        // It waits with its sheet until the person comes back, and here nobody does.
+        let quiet = check_installation(installed.0.handle(), &installation, Check::Automatic);
+
+        let ask = async {
+            sleep(Duration::from_millis(500)).await;
+            assert_eq!(installed.titles(), Vec::<String>::new());
+
+            check_installation(installed.0.handle(), &installation, Check::Asked).await
+        };
+
+        let (quiet, asked) = Box::pin(end_soon(async { tokio::join!(quiet, ask) })).await;
+
+        assert_eq!(quiet, Ok(CheckEnd::Replaced));
+        assert_eq!(asked, Err(UpdateError::BadSignature));
+        assert_eq!(installed.titles(), [NOT_SAFE]);
     }
 
     #[tokio::test]
@@ -773,12 +987,7 @@ mod tests {
         let stand_in = serve_update("99.0.0", SignedApp::read().changed_archive()).await;
 
         for (applications, error, name, title) in [
-            (
-                "/",
-                UpdateError::BadSignature,
-                "badSignature",
-                "The update is not safe to install",
-            ),
+            ("/", UpdateError::BadSignature, "badSignature", NOT_SAFE),
             (
                 "/Applications",
                 UpdateError::NotInApplications,
@@ -809,7 +1018,8 @@ mod tests {
             }
 
             installed
-                .app
+                .0
+                .handle()
                 .store(TOLD_FILE)
                 .expect("opens the file")
                 .set(name, "0.0.1");
@@ -963,6 +1173,6 @@ mod tests {
     #[test]
     fn has_no_updates_without_their_address() {
         assert!(!has_address(TestApp::start(&[]).handle()));
-        assert!(has_address(InstalledApp::new(1, &[]).app.handle()));
+        assert!(has_address(InstalledApp::new(1, &[]).0.handle()));
     }
 }

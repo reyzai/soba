@@ -230,12 +230,16 @@ fn show_acknowledgements<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     open_path(find_notices(app)?, None::<&str>).map_err(|error| tauri::Error::Anyhow(error.into()))
 }
 
-/// What a check for updates does. The item tells it, and is off meanwhile.
+/// What the app does about its updates. The item tells it, and is off while a check runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum UpdateStep {
     Idle,
     Checking,
     Downloading,
+    /// An update waits for a restart.
+    Ready,
+    /// The question about that restart is open.
+    Asking,
 }
 
 impl UpdateStep {
@@ -244,6 +248,7 @@ impl UpdateStep {
             Self::Idle => "Check for Updates…",
             Self::Checking => "Checking for Updates…",
             Self::Downloading => "Downloading Update…",
+            Self::Ready | Self::Asking => "Restart to Update…",
         }
     }
 }
@@ -253,10 +258,10 @@ pub fn show_update_step<R: Runtime>(app: &AppHandle<R>, step: UpdateStep) {
         return;
     };
 
-    let shown = item
-        .0
-        .set_text(step.label())
-        .and_then(|()| item.0.set_enabled(step == UpdateStep::Idle));
+    let shown = item.0.set_text(step.label()).and_then(|()| {
+        item.0
+            .set_enabled(matches!(step, UpdateStep::Idle | UpdateStep::Ready))
+    });
 
     if let Err(error) = shown {
         log::warn!("A menu item did not change: {error}");

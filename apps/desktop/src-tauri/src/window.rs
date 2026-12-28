@@ -1,3 +1,6 @@
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
 use objc2_web_kit::WKWebView;
 use serde_json::Value;
 use tauri::ipc::CapabilityBuilder;
@@ -9,6 +12,8 @@ use tauri::{
     AppHandle, LogicalPosition, Manager, Runtime, Url, Webview, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, Window, Wry,
 };
+use tokio::sync::oneshot;
+use tokio::time::timeout;
 use uuid::Uuid;
 
 use crate::appearance::Appearance;
@@ -17,7 +22,7 @@ use crate::page_zoom::PageZoom;
 use crate::server::Server;
 use crate::server_list::Servers;
 #[cfg(test)]
-use crate::test_app::BoardScripts;
+use crate::test_app::{BoardScripts, UnsentText};
 use crate::window_frame::{Frame, center, find_free_place, fit};
 use crate::{default_browser, last_view, opening, start_page, symbols};
 
@@ -30,16 +35,20 @@ const BOARD_TEMPLATE: &str = "board";
 /// The step of a new window that would lie exactly on another one, in logical pixels.
 const CASCADE_STEP: f64 = 28.0;
 
+/// A page answers at once, unless its code hangs.
+const PAGE_ANSWER_TIME: Duration = Duration::from_secs(1);
+
 /// The rights of a board page, and only at the exact origin of its own server. The page's title
 /// bar can move the window, and zoom it on a double click. `WebKit` has no other way to do these from a
-/// web page. It can also change the look of the app, to one of three, get the picture of a symbol, and
-/// end or renew the session on its own server. No call names a server or gives a token to the page.
-/// The pages in the frames get no right.
-const BOARD_PERMISSIONS: [&str; 6] = [
+/// web page. It can also change the look of the app, to one of three, get the picture of a symbol, end or
+/// renew the session on its own server, and restart the app into the update that the app checked. No call
+/// names a server or an update, or gives a token to the page. The pages in the frames get no right.
+const BOARD_PERMISSIONS: [&str; 7] = [
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
     "allow-draw-symbol",
     "allow-renew-session",
+    "allow-restart-to-update",
     "allow-set-appearance",
     "allow-sign-out",
 ];
@@ -268,12 +277,16 @@ pub fn open_view<R: Runtime>(app: &AppHandle<R>, server: &Server, view: &Url) ->
             &Value::from(view.as_str()).to_string(),
         );
 
-        // The web views of the tests run no script.
-        #[cfg(test)]
-        app.state::<BoardScripts>().keep(&script);
-
-        board.eval(script)
+        run_script(&board, script)
     })
+}
+
+fn run_script<R: Runtime>(board: &WebviewWindow<R>, script: String) -> tauri::Result<()> {
+    // The web views of the tests run no script.
+    #[cfg(test)]
+    board.state::<BoardScripts>().keep(&script);
+
+    board.eval(script)
 }
 
 /// Closes the boards that still load. Without the start page, they would keep the app open and hidden.
@@ -457,7 +470,7 @@ fn write_page_script(server: Option<&Server>, version: &str) -> String {
         .map(|pages| pages.origin().ascii_serialization());
 
     format!(
-        "if (location.origin !== {}) {{ {} {} {} {} document.documentElement.dataset.appVersion = {}; }}",
+        "if (location.origin !== {}) {{ {} {} {} {} {} document.documentElement.dataset.appVersion = {}; }}",
         Value::from(pages),
         write_call(include_str!("../scripts/describe-title-bar.js"), ""),
         write_call(
@@ -468,6 +481,10 @@ fn write_page_script(server: Option<&Server>, version: &str) -> String {
             include_str!("../scripts/forward-session.js"),
             "(onAnswer, onFail) => __TAURI_INTERNALS__.invoke('renew_session').then(onAnswer, onFail), \
             (onAnswer, onFail) => __TAURI_INTERNALS__.invoke('sign_out').then(onAnswer, onFail)",
+        ),
+        write_call(
+            include_str!("../scripts/forward-restart.js"),
+            "(onAnswer, onFail) => __TAURI_INTERNALS__.invoke('restart_to_update').then(onAnswer, onFail)",
         ),
         write_call(
             include_str!("../scripts/add-symbols.js"),
@@ -530,6 +547,61 @@ pub fn update_appearance<R: Runtime>(window: &WebviewWindow<R>, appearance: Appe
     if let Err(error) = updated {
         log::warn!("The board did not take the appearance: {error}");
     }
+}
+
+/// Tells the board which version a restart installs, or that there is none.
+pub fn update_ready_version<R: Runtime>(board: &WebviewWindow<R>, version: Option<&str>) {
+    let script = write_call(
+        include_str!("../scripts/write-ready-version.js"),
+        &Value::from(version).to_string(),
+    );
+
+    if let Err(error) = run_script(board, script) {
+        log::warn!("The board did not take the version of the update: {error}");
+    }
+}
+
+/// The server of a board that holds a comment or another text that the person did not send.
+pub async fn find_unsent_text<R: Runtime>(app: &AppHandle<R>) -> Option<Server> {
+    for (server, board) in find_boards(app) {
+        let is_shown = app.state::<BoardPages>().is_shown(board.label());
+
+        if is_shown && has_unsent_text(&board).await {
+            return Some(server);
+        }
+    }
+
+    None
+}
+
+/// A page that gives no answer in time could hold a text too.
+async fn has_unsent_text<R: Runtime>(board: &WebviewWindow<R>) -> bool {
+    // The web views of the tests give no answer.
+    #[cfg(test)]
+    if let Some(unsent) = board.try_state::<UnsentText>() {
+        return unsent.is_in(board.label());
+    }
+
+    let (answer, answered) = oneshot::channel();
+    let answer = Mutex::new(Some(answer));
+
+    let asked = board.eval_with_callback(
+        write_call(include_str!("../scripts/ask-to-leave.js"), ""),
+        move |may_leave| {
+            let answer = answer.lock().unwrap_or_else(PoisonError::into_inner).take();
+
+            if let Some(answer) = answer {
+                let _ = answer.send(may_leave);
+            }
+        },
+    );
+
+    if let Err(error) = asked {
+        log::warn!("The board did not say whether it holds a text: {error}");
+    }
+
+    // The answer is the JSON of a boolean.
+    !matches!(timeout(PAGE_ANSWER_TIME, answered).await, Ok(Ok(may_leave)) if may_leave == "true")
 }
 
 /// Tells the open board of a server that the server no longer knows the person.

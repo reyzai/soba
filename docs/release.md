@@ -45,8 +45,8 @@ release runs `release-build` as a dry run. It builds the same files with an ad h
 signature. It cannot check the Developer ID, the notarization, the update key and the two publishing jobs.
 
 The app asks `releases/latest/download/latest.json` for an update. `apps/desktop/src-tauri/tauri.release.conf.json` holds
-that address and the public key of the updates. A fork changes both there, and the names of the packages in
-`scripts/pack.ts`.
+that address and the public key of the updates. A fork changes both there, the names of the packages in
+`scripts/pack.ts`, and the address of the releases in `apps/board/src/update-card.tsx`.
 
 ## Prepare the first release
 

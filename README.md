@@ -15,7 +15,7 @@ and puts each story on one board, where your team can press, comment and present
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/board-dark.png">
-  <img src="docs/screenshots/board-light.png" alt="The board with three states of the products page of a shop, the cursors of two people, and an open comment" width="100%">
+  <img src="docs/screenshots/board-light.png" alt="The board with the five states of the search page of Dormer, a booking app for night trains, the cursors of two people, and an open comment" width="100%">
 </picture>
 
 </div>
@@ -48,7 +48,7 @@ window, the menus and the icons. [Its guide](apps/desktop#run-it) says how to bu
 
 ### Each page in each size
 
-<img src="docs/screenshots/sizes.png" alt="One state of a page on a desktop, a tablet and a phone, side by side" width="100%">
+<img src="docs/screenshots/sizes.png" alt="The ticket of a train that is boarding, on a desktop, a tablet and a phone, side by side" width="100%">
 
 - Switch all pages between Desktop, Tablet and Phone, or name sizes of your own.
 - Drag the edge of a page for any size between. **Full height** shows a long page to its end.
@@ -56,7 +56,7 @@ window, the menus and the icons. [Its guide](apps/desktop#run-it) says how to bu
 
 ### Flows between the pages
 
-<img src="docs/screenshots/flows.png" alt="A flow on a phone, from the products over one product to the cart, with the action on each arrow" width="100%">
+<img src="docs/screenshots/flows.png" alt="The flow of a late train on a phone, from the ticket over the delay to the night on board, with the action on each arrow" width="100%">
 
 - Show how a person gets from one page to the next, with the errors on the way. You write a flow in
   [one JSON file](apps/board#flows).
@@ -64,7 +64,7 @@ window, the menus and the icons. [Its guide](apps/desktop#run-it) says how to bu
 
 ### Comments on the page
 
-<img src="docs/screenshots/comments.png" alt="The list of the comments beside the checkout page, with the cursor of a teammate" width="100%">
+<img src="docs/screenshots/comments.png" alt="The list of the comments beside the page with the night trains, with a comment on a window and the cursor of a teammate" width="100%">
 
 - Press <kbd>C</kbd> and then a place on a page. The pin stays at its element in each size, theme and language.
 - See the cursor of each person. Press a face to follow that person, or ask the others to follow you.
@@ -72,7 +72,7 @@ window, the menus and the icons. [Its guide](apps/desktop#run-it) says how to bu
 
 ### New texts without the code
 
-<img src="docs/screenshots/texts.png" alt="The editor of a text with a field for English and one for German" width="100%">
+<img src="docs/screenshots/texts.png" alt="The editor of a text on the German ticket, with a field for English, one for German and one for Japanese" width="100%">
 
 - Press <kbd>T</kbd> and then a text. Write it in each language, and see it on the page at once.
 - Publish the new texts. A developer runs one command, which opens a pull request with them.
@@ -157,7 +157,7 @@ settings to the server. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) s
 
 ## For agents
 
-<img src="docs/screenshots/agents.png" alt="A comment with an answer that carries the mark Agent" width="100%">
+<img src="docs/screenshots/agents.png" alt="A comment on the page of a refused card, with an answer that carries the mark Agent" width="100%">
 
 An agent can find a state, take a picture of it, and read, answer and resolve the comments of your team. It gets six tools
 from an [MCP](https://modelcontextprotocol.io) server, and [a skill](skills/soba/SKILL.md) that says how to use them. In

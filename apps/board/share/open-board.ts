@@ -29,7 +29,9 @@ export async function openLiveBoard(
   const { headers, personId } = await openAccessSession(address);
 
   if (personId === undefined) {
-    throw new Error('Give the board of the branch: --board branch:<git branch>');
+    throw new Error(
+      'This command runs as CI, because the shell has a service token of Cloudflare Access. CI has no live board, so give it the board of a branch: --board branch:<git branch>. A person runs this first: unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET',
+    );
   }
 
   const project = await findBoardProject({ address, headers }, config?.project);

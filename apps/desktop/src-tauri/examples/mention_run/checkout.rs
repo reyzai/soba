@@ -2,6 +2,7 @@
 //! person's own folders, so a server cannot choose a folder.
 
 use std::io;
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
@@ -12,15 +13,88 @@ const GIT: &str = "/usr/bin/git";
 const BRANCH: &str = "branch";
 const LIVE: &str = "live";
 
+/// A folder with a branch, and the data of its repository, which all worktrees share.
+pub struct Checkout {
+    pub folder: PathBuf,
+    pub git: PathBuf,
+}
+
+/// Where each branch stood at one moment, and what the folder had checked out.
+pub struct Refs(Vec<String>);
+
+impl Checkout {
+    /// # Errors
+    ///
+    /// Fails when Git does not read the folder.
+    pub async fn read_refs(&self) -> io::Result<Refs> {
+        let head = run_git(&self.folder, &["rev-parse", "HEAD"]).await?;
+
+        let refs = run_git(
+            &self.folder,
+            &["for-each-ref", "--format=%(objectname) %(refname)"],
+        )
+        .await?;
+
+        Ok(Refs(
+            iter::once(format!("{} HEAD", head.trim_end()))
+                .chain(refs.lines().map(str::to_owned))
+                .collect(),
+        ))
+    }
+}
+
+impl Refs {
+    /// The names that moved since the earlier moment. A commit moves one, and so does the person in another folder.
+    pub fn list_moved_since(&self, earlier: &Self) -> Vec<&str> {
+        self.0
+            .iter()
+            .filter(|place| !earlier.0.contains(place))
+            .filter_map(|place| Some(place.split_once(' ')?.1))
+            .collect()
+    }
+}
+
 /// Looks through all worktrees of the repository. Gives nothing when no folder has the branch of the board.
 ///
 /// # Errors
 ///
 /// Fails when the project is not in Git.
-pub async fn find_checkout(project: &Path, board: &str) -> io::Result<Option<PathBuf>> {
+pub async fn find_checkout(project: &Path, board: &str) -> io::Result<Option<Checkout>> {
+    let list = run_git(project, &["worktree", "list", "--porcelain", "-z"]).await?;
+    let mut folder = None;
+
+    for line in list.split('\0') {
+        if let Some(path) = line.strip_prefix("worktree ") {
+            folder = Some(PathBuf::from(path));
+        } else if let Some(branch) = line.strip_prefix("branch refs/heads/")
+            && is_board_of(branch, board)
+        {
+            break;
+        } else if line.is_empty() {
+            folder = None;
+        }
+    }
+
+    let Some(folder) = folder else {
+        return Ok(None);
+    };
+
+    let git = run_git(
+        &folder,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )
+    .await?;
+
+    Ok(Some(Checkout {
+        folder,
+        git: PathBuf::from(git.trim_end()),
+    }))
+}
+
+async fn run_git(folder: &Path, arguments: &[&str]) -> io::Result<String> {
     let output = Command::new(GIT)
-        .args(["worktree", "list", "--porcelain", "-z"])
-        .current_dir(project)
+        .args(arguments)
+        .current_dir(folder)
         .stdin(Stdio::null())
         .output()
         .await?;
@@ -31,20 +105,7 @@ pub async fn find_checkout(project: &Path, board: &str) -> io::Result<Option<Pat
         ));
     }
 
-    let list = String::from_utf8_lossy(&output.stdout);
-    let mut folder = None;
-
-    for line in list.split('\0') {
-        if let Some(path) = line.strip_prefix("worktree ") {
-            folder = Some(PathBuf::from(path));
-        } else if let Some(branch) = line.strip_prefix("branch refs/heads/")
-            && is_board_of(branch, board)
-        {
-            return Ok(folder);
-        }
-    }
-
-    Ok(None)
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 fn is_board_of(branch: &str, board: &str) -> bool {
@@ -126,7 +187,7 @@ mod tests {
         find_checkout(&root.path().join("project"), board)
             .await
             .expect("asks Git")
-            .and_then(|folder| Some(folder.file_name()?.to_string_lossy().into_owned()))
+            .and_then(|checkout| Some(checkout.folder.file_name()?.to_string_lossy().into_owned()))
     }
 
     #[tokio::test]
@@ -157,5 +218,50 @@ mod tests {
         ] {
             assert_eq!(find(board).await, None, "{board}");
         }
+    }
+
+    #[tokio::test]
+    async fn knows_the_data_that_all_worktrees_share() {
+        let root = make_project();
+        let project = root.path().join("project");
+
+        for board in ["branch:main", "branch:feat/word"] {
+            let checkout = find_checkout(&project, board)
+                .await
+                .expect("asks Git")
+                .expect("has the folder");
+
+            assert_eq!(
+                checkout.git,
+                project.join(".git").canonicalize().expect("finds the data"),
+                "{board}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn tells_which_branch_moved() {
+        let root = make_project();
+
+        let checkout = find_checkout(&root.path().join("project"), "branch:feat/word")
+            .await
+            .expect("asks Git")
+            .expect("has the folder");
+
+        let before = checkout.read_refs().await.expect("reads the start");
+
+        assert!(before.list_moved_since(&before).is_empty());
+
+        git(
+            &checkout.folder,
+            &["commit", "--quiet", "--allow-empty", "-m", "next"],
+        );
+
+        let after = checkout.read_refs().await.expect("reads the end");
+
+        assert_eq!(
+            after.list_moved_since(&before),
+            ["HEAD", "refs/heads/feat/word"]
+        );
     }
 }

@@ -41,11 +41,20 @@ async fn main() -> io::Result<()> {
         .as_deref()
         .map_or(Session::New(&new), Session::Earlier);
 
+    let before = checkout.read_refs().await?;
+
     let answer = AgentRun::new(program, &checkout, session)
         .run(&mention, |step| {
             drop(writeln!(io::stdout(), "{step:?}"));
         })
         .await?;
 
-    writeln!(io::stdout(), "{}\n{answer:?}", checkout.display())
+    let after = checkout.read_refs().await?;
+
+    writeln!(
+        io::stdout(),
+        "{}\n{answer:?}\nMoved: {:?}",
+        checkout.folder.display(),
+        after.list_moved_since(&before)
+    )
 }

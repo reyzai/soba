@@ -6,13 +6,17 @@ use std::process::Stdio;
 
 use rustix::process::{Pid, Signal, kill_process_group};
 use serde::Deserialize;
+use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 
-/// The rules, the memory and the tools of the person stay on. Claude Code itself checks each risky action, and an
-/// action that it does not allow gets a no, because nobody is there to answer.
-const ARGUMENTS: [&str; 12] = [
+use crate::checkout::Checkout;
+
+/// The rules, the memory and the hooks of the person stay on. Their MCP servers do not, because such a server works
+/// outside of the sandbox. Nobody is there to answer, so a question gets a no.
+const ARGUMENTS: [&str; 13] = [
     "-p",
+    "--strict-mcp-config",
     "--permission-mode",
     "auto",
     "--permission-prompts",
@@ -24,6 +28,24 @@ const ARGUMENTS: [&str; 12] = [
     "--output-format",
     "stream-json",
     "--verbose",
+];
+
+/// The ways to a push that do not stand in a file. The sandbox closes the network too, but hooks run outside of it.
+const SIGN_INS: [&str; 5] = [
+    "SSH_AUTH_SOCK",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+];
+
+/// Git asks nobody for a password, and `gh` finds no account.
+const NO_SIGN_IN: [(&str, &str); 5] = [
+    ("GH_CONFIG_DIR", "/var/empty"),
+    ("GIT_TERMINAL_PROMPT", "0"),
+    ("GIT_CONFIG_COUNT", "1"),
+    ("GIT_CONFIG_KEY_0", "credential.helper"),
+    ("GIT_CONFIG_VALUE_0", ""),
 ];
 
 /// What a run says while it works.
@@ -136,17 +158,38 @@ impl Drop for ProcessGroup {
 
 pub struct AgentRun<'run> {
     program: PathBuf,
-    checkout: &'run Path,
+    checkout: &'run Checkout,
     session: Session<'run>,
 }
 
 impl<'run> AgentRun<'run> {
-    pub const fn new(program: PathBuf, checkout: &'run Path, session: Session<'run>) -> Self {
+    pub const fn new(program: PathBuf, checkout: &'run Checkout, session: Session<'run>) -> Self {
         Self {
             program,
             checkout,
             session,
         }
+    }
+
+    /// The commands of the agent get no network, and can only read the repository. So a commit and a push fail in each
+    /// form. The file tools of Claude Code run outside of the sandbox, and the rules hold them.
+    fn write_settings(&self) -> String {
+        let Checkout { folder, git } = self.checkout;
+
+        json!({
+            "permissions": {
+                "blockWritesOutsideWorkingDirectories": true,
+                "deny": [format!("Edit(/{}/**)", git.display())],
+            },
+            "sandbox": {
+                "allowUnsandboxedCommands": false,
+                "enabled": true,
+                "failIfUnavailable": true,
+                "filesystem": { "denyWrite": [git, folder.join(".git")] },
+                "network": { "strictAllowlist": true },
+            },
+        })
+        .to_string()
     }
 
     /// Tells each step, and ends with the answer. The program and all that it started stop with the future.
@@ -155,10 +198,18 @@ impl<'run> AgentRun<'run> {
     ///
     /// Fails when the program does not start or ends with no answer.
     pub async fn run(&self, mention: &Mention<'_>, on_step: impl Fn(Step)) -> io::Result<Answer> {
-        let mut agent = Command::new(&self.program)
+        let mut command = Command::new(&self.program);
+
+        for name in SIGN_INS {
+            command.env_remove(name);
+        }
+
+        let mut agent = command
+            .envs(NO_SIGN_IN)
             .args(ARGUMENTS)
+            .args(["--settings", &self.write_settings()])
             .args(self.session.as_arguments())
-            .current_dir(self.checkout)
+            .current_dir(&self.checkout.folder)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -238,7 +289,10 @@ mod tests {
     use tokio::sync::oneshot;
     use tokio::time::timeout;
 
+    use serde_json::{Value, json};
+
     use super::{AgentRun, Answer, Mention, Session, Step};
+    use crate::checkout::Checkout;
 
     const COMMENT: &str = "@claude make the button larger; $(touch hacked)";
     const THREAD: &str = "/app/thread.json";
@@ -250,6 +304,13 @@ mod tests {
         Mention {
             comment: COMMENT,
             thread: Path::new(THREAD),
+        }
+    }
+
+    fn checkout_in(folder: &TempDir) -> Checkout {
+        Checkout {
+            folder: folder.path().to_owned(),
+            git: PathBuf::from("/shop/.git"),
         }
     }
 
@@ -270,7 +331,7 @@ mod tests {
     ) -> (io::Result<Answer>, Vec<Step>) {
         let steps = RefCell::new(Vec::new());
 
-        let end = AgentRun::new(install(folder, body), folder.path(), session)
+        let end = AgentRun::new(install(folder, body), &checkout_in(folder), session)
             .run(&mention(), |step| steps.borrow_mut().push(step))
             .await;
 
@@ -341,7 +402,7 @@ END"#
     }
 
     #[tokio::test]
-    async fn works_with_the_checks_of_claude_code_and_never_commits() {
+    async fn works_with_the_checks_of_claude_code_and_with_no_other_server() {
         let (arguments, _) = read_call(Session::New("one")).await;
 
         for pair in [
@@ -354,6 +415,59 @@ END"#
         ] {
             assert!(has_pair(&arguments, pair), "{pair:?}");
         }
+
+        assert!(arguments.iter().any(|word| word == "--strict-mcp-config"));
+    }
+
+    #[tokio::test]
+    async fn gives_each_command_a_repository_to_read_and_no_network() {
+        let (arguments, _) = read_call(Session::New("one")).await;
+        let place = arguments.iter().position(|word| word == "--settings");
+        let settings = &arguments[place.expect("has settings") + 1];
+        let settings: Value = serde_json::from_str(settings).expect("is JSON");
+        let sandbox = &settings["sandbox"];
+
+        assert_eq!(sandbox["enabled"], true);
+        assert_eq!(sandbox["failIfUnavailable"], true);
+        assert_eq!(sandbox["allowUnsandboxedCommands"], false);
+        assert_eq!(sandbox["network"]["strictAllowlist"], true);
+
+        let locked = sandbox["filesystem"]["denyWrite"]
+            .as_array()
+            .expect("is a list");
+
+        assert!(locked.contains(&json!("/shop/.git")));
+
+        // The file tools run outside of the sandbox.
+        assert_eq!(
+            settings["permissions"],
+            json!({
+                "blockWritesOutsideWorkingDirectories": true,
+                "deny": ["Edit(//shop/.git/**)"],
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn gives_the_program_no_sign_in_for_a_push() {
+        let folder = TempDir::new().expect("makes a folder");
+        let body = format!("/usr/bin/env > environment\necho '{ANSWER}'");
+
+        run(&folder, &body, Session::New("one"))
+            .await
+            .0
+            .expect("answers");
+
+        let environment =
+            fs::read_to_string(folder.path().join("environment")).expect("reads the environment");
+
+        for name in ["SSH_AUTH_SOCK", "GH_TOKEN", "GITHUB_TOKEN"] {
+            assert!(!environment.contains(&format!("{name}=")), "{name}");
+        }
+
+        assert!(environment.contains("GH_CONFIG_DIR=/var/empty\n"));
+        assert!(environment.contains("GIT_CONFIG_KEY_0=credential.helper\n"));
+        assert!(environment.contains("GIT_CONFIG_VALUE_0=\n"));
     }
 
     #[tokio::test]
@@ -392,7 +506,8 @@ END"#
 
         let (tell, told) = oneshot::channel();
         let tell = RefCell::new(Some(tell));
-        let agent = AgentRun::new(program, folder.path(), Session::New("one"));
+        let checkout = checkout_in(&folder);
+        let agent = AgentRun::new(program, &checkout, Session::New("one"));
         let mention = mention();
 
         let run = agent.run(&mention, |_| {

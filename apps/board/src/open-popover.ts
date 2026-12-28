@@ -7,6 +7,16 @@ export function hasOpenPopover(): boolean {
   return document.querySelector('[data-slot=popover-content][data-open]') !== null;
 }
 
+// Whether a menu, a list, a dialog or a popover is open, which Escape closes first.
+export function hasOpenPopup(): boolean {
+  return (
+    hasOpenPopover() ||
+    document.querySelector(
+      ':is([role=alertdialog], [role=dialog], [role=listbox], [role=menu])[data-open]',
+    ) !== null
+  );
+}
+
 function hasQuestion(): boolean {
   return document.querySelector('[data-slot=alert-dialog-content][data-open]') !== null;
 }

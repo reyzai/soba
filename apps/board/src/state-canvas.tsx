@@ -10,6 +10,7 @@ import { CanvasCursors } from './canvas-cursors.tsx';
 import { createCanvasEvents } from './canvas-events.ts';
 import { CanvasPanel } from './canvas-panel.tsx';
 import { EDGE_TYPES, NODE_TYPES } from './canvas-types.ts';
+import { toPlaceHref, visitPlace } from './place.ts';
 import { useCamera } from './use-camera.ts';
 import { useCanvasActions } from './use-canvas-actions.ts';
 import { useCanvasGraph } from './use-canvas-graph.ts';
@@ -71,6 +72,14 @@ export function StateCanvas(props: StateCanvasProps): JSX.Element {
 
   const events = createCanvasEvents({ mode, pointerRest, showState: camera.showState });
 
+  function leaveSideBySide(): void {
+    if (canvas.sideBySide !== null) {
+      const { addressFlow: flow, pickedState: state, screen } = canvas;
+
+      visitPlace(toPlaceHref({ flow, screen, sideBySide: null, state }));
+    }
+  }
+
   const runAction = useCanvasActions({
     changeMode,
     fullView,
@@ -80,6 +89,7 @@ export function StateCanvas(props: StateCanvasProps): JSX.Element {
     startComment,
     startText,
     fitAll: camera.fitAll,
+    onBack: leaveSideBySide,
   });
 
   useSharedCanvas({

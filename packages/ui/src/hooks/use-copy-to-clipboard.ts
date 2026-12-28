@@ -9,7 +9,7 @@ interface CopyToClipboard {
 export function useCopyToClipboard({
   timeout = 2000,
   onCopy,
-}: { onCopy?: () => void; timeout?: number } = {}): CopyToClipboard {
+}: { onCopy?: (() => void) | undefined; timeout?: number } = {}): CopyToClipboard {
   const [isCopied, setIsCopied] = useState(false);
 
   useEffect(() => {

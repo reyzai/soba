@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import type { AppEnv } from '#server/middleware.ts';
 import type { ProjectError } from '#server/project-store.ts';
-import type { ProjectList } from '#server/project.ts';
+import type { ProjectAvailability, ProjectList } from '#server/project.ts';
 
 import { ProjectStore } from '#server/project-store.ts';
 import { REPOSITORY } from '#server/project.ts';
@@ -62,6 +62,19 @@ projectApi.get('/', async (context) => {
   );
 
   return context.json(list satisfies ProjectList);
+});
+
+// The page asks it before a person sets up a new project.
+projectApi.get('/:project/availability', requirePersonInBrowser, async (context) => {
+  const id = readProjectId(context);
+
+  if (id === null) {
+    return context.json({ error: 'INVALID_INPUT' }, BAD_REQUEST);
+  }
+
+  const refusal = await new ProjectStore(context.env).findNewProjectRefusal(id);
+
+  return context.json({ refusal } satisfies ProjectAvailability);
 });
 
 projectApi.delete('/:project', requirePersonInBrowser, async (context) => {

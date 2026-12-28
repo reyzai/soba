@@ -4,28 +4,27 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ListedProject } from '#server/project.ts';
-import type { PublishedBoard } from '#server/published-board.ts';
-
-import { BOARD, openRoom, server } from '#test/render/board-server.ts';
+import { BOARD, server } from '#test/render/board-server.ts';
 import { user } from '#test/render/commands.ts';
 import { watchApp } from '#test/render/mac-app.ts';
-import { toBoard, toScreen } from '#test/render/render-board.tsx';
-
-import type { Stories } from './screens.ts';
-import type { WatchStories } from './use-stories.ts';
+import {
+  openMenu,
+  openPage,
+  serveProjects,
+  SHOP,
+  toProject,
+  watchStories,
+} from '#test/render/open-server-page.tsx';
+import { toBoard } from '#test/render/render-board.tsx';
 
 import { findOpenBoard } from './boards.ts';
 import { requestIcons } from './find-page-icon.ts';
 import { LocalPage } from './local-page.tsx';
 import { showDialog } from './open-dialog.ts';
 import { findBoardAddress, findOpenProject } from './projects.ts';
-import { ServerPage } from './server-page.tsx';
 
 const NOW = new Date('2026-12-28T12:00:00.000Z');
-const PUBLISHED_AT = '2026-12-28T11:55:00.000Z';
 const PRESS_BOARD = 'press-kit:branch:main';
-const MENU = 'Projects';
 
 // The app draws its menu clear of the button.
 const MENU_GAP_PX = 4;
@@ -38,22 +37,6 @@ const NO_CONTENT = 204;
 
 let openAddress: MockInstance<(address: string | URL) => void>;
 
-function toProject(id: string, project: Partial<ListedProject> = {}): ListedProject {
-  return {
-    endedAt: null,
-    firstBoard: `${id}:branch:main`,
-    id,
-    isDefault: false,
-    name: id,
-    openCommentCount: 0,
-    publishCommand: 'npx @reyzai/soba share',
-    publishedAt: PUBLISHED_AT,
-    symbol: null,
-    ...project,
-  };
-}
-
-const SHOP = toProject('shop', { firstBoard: BOARD, isDefault: true, name: 'Shop' });
 const PRESS = toProject('press-kit', { name: 'Press kit', openCommentCount: 2 });
 const ADMIN = toProject('admin', { name: 'Admin' });
 
@@ -64,55 +47,11 @@ const ENDED = toProject('press-kit', {
   publishedAt: null,
 });
 
-const STORIES: Stories = {
-  flows: [],
-  haveFlowsFailed: false,
-  problem: null,
-  screens: [toScreen(0)],
-  version: null,
-};
-
-function watchStories(onRead: Parameters<WatchStories>[0]): ReturnType<WatchStories> {
-  onRead(Promise.resolve(STORIES));
-
-  return () => undefined;
-}
-
-function serveProjects(
-  projects: readonly ListedProject[],
-  boards: readonly PublishedBoard[],
-  serverName = 'Acme',
-): void {
-  server.use(
-    http.get('/api/boards', () => HttpResponse.json({ boards })),
-    http.get('/api/projects', () => HttpResponse.json({ projects, serverName })),
-  );
-}
-
-// Opens the page of the address, as the entry point does.
-async function openPage(
-  projects: readonly ListedProject[],
-  boards = projects.flatMap(({ firstBoard, publishedAt }) =>
-    publishedAt === null ? [] : [toBoard(firstBoard)],
-  ),
-): Promise<void> {
-  serveProjects(projects, boards);
-  await openRoom();
-
-  render(
-    <ServerPage
-      boards={boards}
-      list={{ projects: [...projects], serverName: 'Acme' }}
-      openBoard={findOpenBoard(boards, findOpenProject(projects)?.firstBoard)}
-      watchStories={watchStories}
-    />,
-  );
-}
-
-async function openMenu(name: string): Promise<HTMLElement> {
-  await user.click(await screen.findByRole('button', { name }));
-
-  return screen.findByRole('dialog', { name: MENU });
+// It says that the board of this Mac has no server and no sign-in.
+async function findLocalSwitch(): Promise<HTMLElement> {
+  return screen.findByRole('button', {
+    name: /^Shop design, This (?:Mac|computer), No sign-in$/u,
+  });
 }
 
 function readOptions(menu: HTMLElement): readonly string[] {
@@ -205,7 +144,7 @@ describe('The menu of the projects', () => {
     trigger.focus();
     await user.keyboard('{Enter}');
 
-    const menu = await screen.findByRole('dialog', { name: MENU });
+    const menu = await screen.findByRole('dialog', { name: 'Projects' });
 
     // Past the open project and Admin.
     await waitFor(() => {
@@ -245,12 +184,12 @@ describe('The menu of the projects', () => {
 });
 
 describe('The switch of the servers', () => {
-  it('tells the project and its server above the search, and opens the menu of the app under it', async () => {
+  it('opens the menu of the app under the local board', async () => {
     const calls = watchApp();
 
-    await openPage([SHOP]);
+    render(<LocalPage watchStories={watchStories} />);
 
-    const button = await screen.findByRole('button', { name: 'Shop, Acme' });
+    const button = await findLocalSwitch();
 
     expect(button.getAttribute('aria-haspopup')).toBe('menu');
 
@@ -258,17 +197,18 @@ describe('The switch of the servers', () => {
 
     await user.click(button);
 
-    expect(calls).toStrictEqual([
-      { command: 'show_server_menu', place: { x: left, y: bottom + MENU_GAP_PX } },
-    ]);
+    expect(calls).toContainEqual({
+      command: 'show_server_menu',
+      place: { x: left, y: bottom + MENU_GAP_PX },
+    });
   });
 
   it.each(['{Enter}', ' '])('opens the menu with the key "%s"', async (key) => {
     const calls = watchApp();
 
-    await openPage([SHOP]);
+    render(<LocalPage watchStories={watchStories} />);
 
-    const button = await screen.findByRole('button', { name: 'Shop, Acme' });
+    const button = await findLocalSwitch();
 
     button.focus();
     await user.keyboard(key);
@@ -276,10 +216,10 @@ describe('The switch of the servers', () => {
     expect(calls).toContainEqual(expect.objectContaining({ command: 'show_server_menu' }));
   });
 
-  it('is the last row of the menu of several projects, and opens the menu of the app beside it', async () => {
+  it('is the last row of the menu of the projects, and opens the menu of the app beside it', async () => {
     const calls = watchApp();
 
-    await openPage([ADMIN, SHOP]);
+    await openPage([SHOP]);
 
     const menu = await openMenu('Shop, Acme');
 
@@ -307,39 +247,16 @@ describe('The switch of the servers', () => {
   it.each([
     { hasApp: false, title: 'a browser' },
     { hasApp: true, title: 'an app without the menu' },
-  ])('is no button in $title', async ({ hasApp }) => {
+  ])('is no row of the menu in $title', async ({ hasApp }) => {
     if (hasApp) {
       watchApp({ hasServerMenu: false });
     }
 
     await openPage([SHOP]);
 
-    const sidebar = within(await screen.findByRole('navigation', { name: 'Screens' }));
-
-    expect(sidebar.getByText('Shop')).toBeTruthy();
-    expect(sidebar.getByText('Acme')).toBeTruthy();
-    expect(sidebar.queryByRole('button', { name: /Acme/u })).toBeNull();
-
-    document.body.replaceChildren();
-    await openPage([ADMIN, SHOP]);
-
     const menu = await openMenu('Shop, Acme');
 
     expect(within(menu).queryByRole('button', { name: 'Servers' })).toBeNull();
-  });
-
-  it('says that the board of this Mac has no server and no sign-in', async () => {
-    const calls = watchApp();
-
-    render(<LocalPage watchStories={watchStories} />);
-
-    await user.click(
-      await screen.findByRole('button', {
-        name: /^Shop design, This (?:Mac|computer), No sign-in$/u,
-      }),
-    );
-
-    expect(calls).toContainEqual(expect.objectContaining({ command: 'show_server_menu' }));
   });
 });
 

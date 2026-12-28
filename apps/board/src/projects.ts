@@ -1,16 +1,18 @@
-import type { ListedProject, ProjectList } from '#server/project.ts';
+import type { ListedProject, ProjectAvailability, ProjectList } from '#server/project.ts';
 import type { PublishedBoard } from '#server/published-board.ts';
 
 import { toBranchBoard } from '#server/branch-board.ts';
 import { findProjectId } from '#server/project-board.ts';
-import { PROJECT_LIST } from '#server/project.ts';
+import { PROJECT_AVAILABILITY, PROJECT_LIST } from '#server/project.ts';
 
 import type { RequestFailure } from './board-requests.ts';
 
 import { NO_ANSWER, sendBoardRequest } from './board-requests.ts';
 import { findBoardToOpen, readBoardInAddress, toBoardSearch } from './boards.ts';
 import { config } from './config.ts';
+import { needsSignIn } from './needs-sign-in.ts';
 import { readProjectVisit } from './project-visits.ts';
+import { room } from './room.ts';
 
 const PROJECT_KEY = 'project';
 
@@ -19,23 +21,54 @@ const REMOVAL_ERRORS = new Map([
   ['PROJECT_HAS_BOARDS', 'Somebody published a board of it meanwhile. Load the page again.'],
 ]);
 
-// From A to Z. A server that fails gives no list, and the board then shows no projects.
-export async function readProjects(): Promise<ProjectList | null> {
+interface ProjectsAnswer {
+  // Whether the sign-in of the person ended.
+  readonly isSignedOut: boolean;
+  // From A to Z. Null for a server that fails, and the board then shows no projects.
+  readonly list: ProjectList | null;
+}
+
+export async function readProjects(): Promise<ProjectsAnswer> {
   try {
-    const response = await fetch('/api/projects');
+    const response = await fetch('/api/projects', { redirect: 'manual' });
 
     if (!response.ok) {
-      return null;
+      return { isSignedOut: needsSignIn(response), list: null };
     }
 
     const { projects, serverName } = PROJECT_LIST.parse(await response.json());
 
     return {
-      projects: projects.toSorted((one, other) => one.name.localeCompare(other.name)),
-      serverName,
+      isSignedOut: false,
+      list: {
+        projects: projects.toSorted((one, other) => one.name.localeCompare(other.name)),
+        serverName,
+      },
     };
   } catch {
-    return null;
+    return { isSignedOut: false, list: null };
+  }
+}
+
+// Why the server takes no new project with the ID, or null. Undefined without an answer, and the first publish
+// finds it out.
+export async function readNewProjectRefusal(
+  id: string,
+  signal: AbortSignal,
+): Promise<ProjectAvailability['refusal'] | undefined> {
+  try {
+    const response = await fetch(`/api/projects/${id}/availability`, {
+      redirect: 'manual',
+      signal,
+    });
+
+    if (needsSignIn(response)) {
+      room.endSession();
+    }
+
+    return response.ok ? PROJECT_AVAILABILITY.parse(await response.json()).refusal : undefined;
+  } catch {
+    return undefined;
   }
 }
 

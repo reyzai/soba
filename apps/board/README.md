@@ -455,14 +455,28 @@ One server holds the boards of many projects. Each repository names its project 
 The open project and its server stand at the top of the sidebar, and in the header path while the sidebar is hidden. The
 server has the `name` of the `server` setting, or its host. The board of a computer says "This Mac" and "No sign-in" there.
 
-- With several projects, a press opens the menu of the projects. In the Mac app its last row, "Servers", opens the menu
-  of the servers.
-- With one project, a press opens the menu of the servers at once. In a browser and in an older app the row is no button.
+- On a server, a press opens the menu of the projects, also while there is only one. Its row "Add Project…" opens the
+  steps for the next one. In the Mac app its last row, "Servers", opens the menu of the servers.
+- On the board of a computer, a press opens the menu of the servers at once. In a browser and in an older app the row is no
+  button.
 - The app draws the menu of the servers. The board only asks for it, and learns nothing about the other servers.
   `apps/desktop/README.md` describes how.
 
 ⌘K searches the open project, and finds the other projects by name. The browser keeps the size, the language, the theme and the last place for each project
 apart. Every person of the server sees all its projects.
+
+### Add a project
+
+"Add Project…" takes a name and an ID, and gives a prompt for an agent or the steps to do by hand. It runs no command and
+makes nothing on the server: the first publish makes the project. After a copy it asks for the list every 5 seconds, and
+whenever the window gets the focus, until the first board is there. It asks nothing while it is closed.
+
+`GET /api/projects/<ID>/availability` says before the publish whether that would work. Only a person on the page of the board
+may ask it. `refusal` is null, or one of these:
+
+- `PROJECT_EXISTS`: a project has the ID. That can be one that no menu shows, because its first publish failed. The answer says
+  no more about it. Its own repository can still publish to it.
+- `NO_DEFAULT_PROJECT`: the settings of the server name no project, so it takes no second one.
 
 ### What a project owns
 

@@ -75,7 +75,7 @@
 
 @theme inline {
   --font-sans: system-ui;
-  --font-mono: ui-monospace;
+  --font-mono: ui-monospace, Menlo, monospace;
 
   --color-hover: var(--surface-hover);
   --color-raised: var(--surface-raised);

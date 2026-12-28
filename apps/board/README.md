@@ -121,9 +121,22 @@ mix. The folder of `bun run share` is a temporary one, and goes with the command
 When the server gives no answer, the command tries again for about 2.5 minutes. After that, your next save
 tries again.
 
-The board switch stands in the header, before the name of the page. It lists the boards of the open project: `main` first, and then the live boards from new to old. Each one shows its person,
-its branch and the time of its last publish. **In use** marks a board that somebody has open, up to a minute
-late.
+The work of the others stands under **Branches** in the sidebar, over the pages. It shows the three branches that
+somebody published last, on a live board or through CI. A row has the face of the person, the branch, how many
+states are new, the time of the last publish and the number of open comments.
+
+- Press a row to open the same page on that branch. **Back to main** leads back.
+- Your first visit to a branch shows its new and removed states alone. **Show all** ends that.
+- A blue dot marks a branch that you did not open yet in this browser. Your own branches have none.
+- A branch leaves the section 14 days after its last publish, unless somebody has it open. **Show All** and the switch
+  in the header, before the name of the page, still list it. The switch is there while the sidebar is closed too.
+- **In use** in that list marks a board that somebody has open, up to a minute late.
+- The board reads the list again when you come back to its window.
+- A collapsed section stays collapsed in this browser.
+
+The server counts the new states at each publish of a branch, and keeps their IDs. A publish of `main` takes the
+states away that `main` has now. So a merged branch goes down to no new states, and nobody publishes it again. A
+branch that nobody published since the server counts has no number until its next publish.
 
 A state that `main` does not have carries the mark **New**. The board of `main` is compared with the version
 that it showed before.
@@ -141,7 +154,7 @@ that it showed before.
 
 1. Split the design by page, or by state of a page. Two people then edit no story file together.
 2. Each person works on a branch and a worktree of their own, and runs `bun run share` there.
-3. Each opens the board of the other in the board switch. Comments and follow work there.
+3. Each opens the branch of the other under **Branches** in the sidebar. Comments and follow work there.
 4. To build on the work of the other, merge their branch into yours with git. Your board then shows both.
 5. Each branch reaches `main` through its own pull request. CI then publishes the board of `main`.
 
@@ -583,6 +596,9 @@ them, so nothing changes there.
 - `src/browser-icons.css` sets the same variables to the icons of `src/icons`, for a browser. They are
   copies from [Lucide](https://lucide.dev) 1.96.0. The symbols of the app win
   over them.
+- Each icon of `src/icons` has the view box `-3 -3 30 30` in place of `0 0 24 24`. So it takes the same part of its
+  box as a symbol of the app, and one size of `BoardIcon` fits both. Beside text of 12 px, `size-3.5` is about as
+  high as the capitals. In a round button of 28 px, the default size leaves air on each side.
 - A new symbol of the board itself also goes into the list of the app, in `symbols.rs`, and its Lucide icon into
   `browser-icons.css`. An app that is older than the board shows the Lucide icon.
 - The icons of the pages stand in `pageIcons` in `soba.config.json`, as the title of a page and the name of

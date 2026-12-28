@@ -7,7 +7,9 @@ import type { OpenProject } from './open-project.ts';
 import type { SwitchPlace } from './project-switch-variants.ts';
 import type { ProjectsContextValue } from './projects-context.ts';
 
+import { AddProjectButton } from './add-project-button.tsx';
 import { toSwitchLabel, toSwitchTooltip } from './describe-open-project.ts';
+import { showDialog } from './open-dialog.ts';
 import { OpenProjectLabel } from './open-project-label.tsx';
 import { ProjectMenu } from './project-menu.tsx';
 import { projectSwitchVariants } from './project-switch-variants.ts';
@@ -20,7 +22,7 @@ interface ProjectMenuButtonProps {
   readonly place: SwitchPlace;
 }
 
-// The menu of the projects. Its last row leads to the servers.
+// The menu of the projects. Its last rows add a project, and lead to the servers.
 export function ProjectMenuButton({ context, open, place }: ProjectMenuButtonProps): JSX.Element {
   const { onOpen, openProject, projects, refresh, serverName } = context;
   const list = useRef<HTMLDivElement>(null);
@@ -62,11 +64,16 @@ export function ProjectMenuButton({ context, open, place }: ProjectMenuButtonPro
           }}
         />
 
-        {hasServerMenu() && (
-          <div className="border-t p-2">
-            <ServersButton />
-          </div>
-        )}
+        <div className="flex flex-col border-t p-2">
+          <AddProjectButton
+            onPress={() => {
+              setIsOpen(false);
+              showDialog('add-project');
+            }}
+          />
+
+          {hasServerMenu() && <ServersButton />}
+        </div>
       </PopoverContent>
     </Popover>
   );

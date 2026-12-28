@@ -92,6 +92,13 @@ export function toProjectSettings({
   };
 }
 
+// Why the server takes no new project with an ID, or null. It says no more about a project that has the ID.
+export const PROJECT_AVAILABILITY = z.object({
+  refusal: z.enum(['NO_DEFAULT_PROJECT', 'PROJECT_EXISTS']).nullable(),
+});
+
+export type ProjectAvailability = z.infer<typeof PROJECT_AVAILABILITY>;
+
 // A project as the menu shows it.
 export const LISTED_PROJECT = z.object({
   // When its last board ended.

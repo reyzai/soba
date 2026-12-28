@@ -7,11 +7,13 @@ import type { PublishedBoard } from '#server/published-board.ts';
 
 import type { Project } from './projects-context.ts';
 
+import { AddProjectDialog } from './add-project-dialog.tsx';
 import { readBoards } from './boards.ts';
 import { OpenProjectContext } from './open-project.ts';
 import { readProjectVisits, saveProjectVisit } from './project-visits.ts';
 import { ProjectsContext } from './projects-context.ts';
 import { isEmptyProject, readProjects, toProjectAddress } from './projects.ts';
+import { room } from './room.ts';
 
 interface ProjectsProviderProps {
   // The boards of all projects.
@@ -21,6 +23,8 @@ interface ProjectsProviderProps {
   // Undefined while the project has no board.
   readonly openBoard: string | undefined;
   readonly openProject: ListedProject;
+  // What the commands for a new project name.
+  readonly serverAddress?: string;
 }
 
 function toProjects(
@@ -39,9 +43,10 @@ function toProjects(
 
 // Tells the parts of the board which projects the server has, and keeps where the person was in each one.
 export function ProjectsProvider(props: ProjectsProviderProps): JSX.Element {
-  const { children, openBoard, openProject } = props;
+  const { children, openBoard, openProject, serverAddress = location.origin } = props;
   const [answer, setAnswer] = useState({ boards: props.boards, list: props.list });
   const { boards, list } = answer;
+  const [isReachable, setIsReachable] = useState(true);
 
   // The visit of now counts from the next one on.
   const visitedIds = useMemo(() => new Set(Object.keys(readProjectVisits())), []);
@@ -75,7 +80,16 @@ export function ProjectsProvider(props: ProjectsProviderProps): JSX.Element {
 
   function refresh(): void {
     startTransition(async () => {
-      const [newBoards, newList] = await Promise.all([readBoards(), readProjects()]);
+      const [newBoards, { isSignedOut, list: newList }] = await Promise.all([
+        readBoards(),
+        readProjects(),
+      ]);
+
+      setIsReachable(isSignedOut || newList !== null);
+
+      if (isSignedOut) {
+        room.endSession();
+      }
 
       // A server that fails gives no list, and the last one stays.
       if (newList === null) {
@@ -102,9 +116,10 @@ export function ProjectsProvider(props: ProjectsProviderProps): JSX.Element {
     shownProject === undefined ? null : { project: shownProject, serverName: list.serverName };
 
   const context =
-    shownProject === undefined || projects.length === 1
+    shownProject === undefined
       ? null
       : {
+          isReachable,
           onOpen: (project: Project): void => {
             if (project.id !== openId) {
               location.assign(toProjectAddress(project, boards));
@@ -113,12 +128,16 @@ export function ProjectsProvider(props: ProjectsProviderProps): JSX.Element {
           openProject: shownProject,
           projects,
           refresh,
+          serverAddress,
           serverName: list.serverName,
         };
 
   return (
     <OpenProjectContext value={open}>
-      <ProjectsContext value={context}>{children}</ProjectsContext>
+      <ProjectsContext value={context}>
+        {children}
+        {context !== null && <AddProjectDialog context={context} />}
+      </ProjectsContext>
     </OpenProjectContext>
   );
 }

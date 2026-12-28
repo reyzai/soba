@@ -1,6 +1,6 @@
 import { ExternalStore, useExternalStore } from './external-store.ts';
 
-type DialogName = 'search' | 'settings' | 'sign-out';
+type DialogName = 'add-project' | 'search' | 'settings' | 'sign-out';
 
 export type SettingsPane = 'account' | 'agents' | 'appearance' | 'board' | 'shortcuts';
 

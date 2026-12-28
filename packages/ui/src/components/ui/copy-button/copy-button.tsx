@@ -7,6 +7,8 @@ import { useCopyToClipboard } from '#hooks/use-copy-to-clipboard';
 interface CopyButtonProps {
   readonly copiedLabel: string;
   readonly label: string;
+  // The value reached the clipboard.
+  readonly onCopy?: (() => void) | undefined;
   readonly size?: ComponentProps<typeof Button>['size'];
   readonly value: string;
 }
@@ -14,10 +16,11 @@ interface CopyButtonProps {
 export function CopyButton({
   copiedLabel,
   label,
+  onCopy,
   size = 'icon-lg',
   value,
 }: CopyButtonProps): JSX.Element {
-  const { copyToClipboard, isCopied } = useCopyToClipboard();
+  const { copyToClipboard, isCopied } = useCopyToClipboard({ onCopy });
 
   async function copyValue(): Promise<void> {
     await copyToClipboard(value);

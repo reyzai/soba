@@ -11,9 +11,11 @@ import type { Account } from '#server/account.ts';
 import type { ServerMessage } from '#server/board-messages.ts';
 import type { TextLock } from '#server/text-edit.ts';
 import type { Author, Thread } from '#server/thread.ts';
+import type { MirrorFrame } from '#src/mirror-frame.ts';
 
 import { CLIENT_MESSAGE } from '#server/board-messages.ts';
 import { dropDraft, toEditDraftName, toReplyDraftName } from '#src/drafts.ts';
+import { writeMirrorFrame } from '#src/mirror-frame.ts';
 import { room } from '#src/room.ts';
 
 import { waitForNextTask } from './next-task.ts';
@@ -69,6 +71,7 @@ interface UnknownMessage {
   readonly type: 'from-a-newer-server';
 }
 
+let sendBytes: ((bytes: Uint8Array<ArrayBuffer>) => void) | null = null;
 let send: ((message: ServerMessage | UnknownMessage) => void) | null = null;
 let close: ((code?: number) => void) | null = null;
 let serverThreads: readonly Thread[] = [];
@@ -90,6 +93,10 @@ export const server = setupServer(
   boardSocket.addEventListener('connection', ({ client }) => {
     send = (message): void => {
       client.send(JSON.stringify(message));
+    };
+
+    sendBytes = (bytes): void => {
+      client.send(bytes.buffer);
     };
 
     close = (code): void => {
@@ -141,6 +148,19 @@ export function readSentPlace(): string | null {
 export async function sendToBoard(message: ServerMessage): Promise<void> {
   await act(async () => {
     send?.(message);
+    await waitForNextTask();
+  });
+}
+
+// What the person whom this board follows did in a page.
+export async function sendMirrorFrame(frame: MirrorFrame): Promise<void> {
+  const bytes = writeMirrorFrame(frame);
+
+  await act(async () => {
+    if (bytes !== undefined) {
+      sendBytes?.(bytes);
+    }
+
     await waitForNextTask();
   });
 }

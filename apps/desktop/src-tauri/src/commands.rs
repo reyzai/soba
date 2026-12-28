@@ -313,7 +313,7 @@ fn find_server<R: Runtime>(board: &WebviewWindow<R>) -> Option<Server> {
     window::find_labelled_board(board.app_handle(), board.label()).map(|(server, _)| server)
 }
 
-/// Answers with a CSS image, or with nothing when macOS has no such symbol.
+/// Answers with a CSS image, or with nothing when macOS has no such symbol or Apple restricts it.
 #[tauri::command]
 pub async fn draw_symbol(name: String) -> Option<String> {
     symbols::draw_named(&name)

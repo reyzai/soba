@@ -1,13 +1,11 @@
-import type { Rect } from '@xyflow/react';
-
 import { useCallback } from 'react';
 
 import type { Canvas, CanvasCard } from './canvas.ts';
 import type { StateFlowNode } from './state-node.tsx';
 import type { CanvasMode } from './use-canvas-mode.ts';
+import type { CanvasPages } from './use-canvas-pages.ts';
 import type { FullView } from './use-full-view.ts';
 import type { Slides } from './use-slides.ts';
-import type { ShownLoads } from './use-state-loads.ts';
 import type { SideBySide } from './view.ts';
 
 import { findPickedCard } from './canvas.ts';
@@ -17,19 +15,18 @@ export interface StateNodesOptions {
   readonly canvas: Canvas;
   readonly coverTarget: string | undefined;
   readonly fullView: Pick<FullView, 'enterFullView' | 'fullViewCard' | 'slideNote'>;
-  readonly loads: ShownLoads;
   readonly mode: CanvasMode;
-  // The place of each card, by its name.
-  readonly rects: ReadonlyMap<string, Rect>;
+  readonly pages: CanvasPages;
   readonly slides: Pick<Slides, 'isChosen' | 'setIsChosen'>;
 }
 
 // The cards as the nodes of React Flow. Most changes are about one card, so the data of the others keeps
 // each of its values, and they do not render again.
 export function useStateNodes(options: StateNodesOptions): StateFlowNode[] {
-  const { canvas, coverTarget, fullView, loads, mode, rects, slides } = options;
+  const { canvas, coverTarget, fullView, mode, pages, slides } = options;
+  const { loads, pictures, places } = pages;
   const { addressFlow: flow, cards, name: canvasName, steps } = canvas;
-  const { readFrameKey, results, setFrame, unloadedNames } = loads;
+  const { readFrameKey, results, setFrame, unloadedNames, wake } = loads;
   const { enterFullView, fullViewCard, slideNote } = fullView;
 
   const showSideBySide = useCallback(
@@ -49,7 +46,8 @@ export function useStateNodes(options: StateNodesOptions): StateFlowNode[] {
   return cards.map((card) => {
     const { name, screen, state, view } = card;
     const { fillsWindow, width: pageWidth } = view.viewport;
-    const { height = 0, width = 0, x = 0, y = 0 } = rects.get(name) ?? {};
+    const picture = pictures.get(name);
+    const { height = 0, width = 0, x = 0, y = 0 } = places.cards.get(name) ?? {};
 
     return {
       // A pin or a hint at the edge of a page stands over the next card.
@@ -73,6 +71,12 @@ export function useStateNodes(options: StateNodesOptions): StateFlowNode[] {
         onFullView: enterFullView,
         onPresentationChange: slides.setIsChosen,
         onSideBySide: showSideBySide,
+        onWake: wake,
+        pictureImage: picture?.image,
+        pictureKey: picture?.key ?? '',
+        picturePageId: picture?.pageId ?? '',
+        picturePoints: picture?.points,
+        pictureState: picture?.state ?? 'none',
         result: results.get(name),
         setFrame,
         sideBySide: canvas.sideBySide,

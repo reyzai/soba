@@ -51,9 +51,8 @@ Commit for a reader of the changelog. Do not edit `CHANGELOG.md` or a `version` 
 
 - A package never imports an app. The linter checks it.
 - A file that names a team, a host, a product or a Storybook is `soba.config.json`, a test or the example. The
-  exceptions name the maker of Soba, or where its releases are: `LICENSE`, `apps/desktop/src-tauri/Credits.html`,
-  `apps/desktop/src-tauri/tauri.release.conf.json`, `apps/desktop/src-tauri/src/agent_plugin.rs`, `scripts/pack.ts` and
-  `docs/release.md`.
+  exceptions are the names of Soba itself: its maker, its repository, its packages `@reyzai/*` and its app ID
+  `ai.reyz.soba`. `git grep -i reyz` finds each one.
 - Everything that somebody can choose goes into `soba.config.json`, with a default in `packages/config`.
 
 ## Use what exists

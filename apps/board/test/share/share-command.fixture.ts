@@ -41,6 +41,7 @@ const ANY_PORT = 0;
  * - `endless`: it ends only when somebody stops it, and another program than the first one runs then.
  * - `moving`: somebody saves the page in the middle.
  * - `slow`: it ends when the file `finish` is there.
+ * - `telemetry`: its page says what the build got as `STORYBOOK_DISABLE_TELEMETRY`.
  */
 const STORYBOOK = [
   '[ "$*" = "build" ] || exit 1',
@@ -48,6 +49,7 @@ const STORYBOOK = [
   "if grep -q endless page.js; then sh -c 'echo $$ > ../../build.pid; tail -f /dev/null'; fi",
   '! grep -q elsewhere page.js || exit 0',
   'cp page.js "$SBCONFIG_OUTPUT_DIR/"',
+  'if grep -q telemetry page.js; then printf "disabled: $STORYBOOK_DISABLE_TELEMETRY" > "$SBCONFIG_OUTPUT_DIR/page.js"; fi',
   'if grep -q slow page.js; then until [ -f ../../finish ]; do sleep 0.05; done; fi',
   'if grep -q moving page.js; then printf "web, moved" > page.js; fi',
   String.raw`echo "{\"entries\":{}}" > "$SBCONFIG_OUTPUT_DIR/index.json"`,
@@ -82,6 +84,19 @@ export interface WatchingCommand {
   readonly readLines: (words: string) => Promise<string>;
   // Sends the signal of `kill`, and waits for the end.
   readonly stop: () => Promise<void>;
+}
+
+// Waits for the end of a command.
+export async function readCommandResult(
+  child: ChildProcessByStdio<Writable | null, Readable, Readable>,
+): Promise<CommandResult> {
+  const [stdout, stderr] = await Promise.all([
+    text(child.stdout),
+    text(child.stderr),
+    once(child, 'close'),
+  ]);
+
+  return { code: child.exitCode, output: `${stdout}${stderr}` };
 }
 
 // A git repo with the builds of two Storybooks, and with a `cloudflared` of the person's computer.
@@ -261,15 +276,7 @@ export class Workspace {
     variables: Readonly<Record<string, string>> = {},
     input = '',
   ): Promise<CommandResult> {
-    const child = this.#spawn(args, variables, input);
-
-    const [stdout, stderr] = await Promise.all([
-      text(child.stdout),
-      text(child.stderr),
-      once(child, 'close'),
-    ]);
-
-    return { code: child.exitCode, output: `${stdout}${stderr}` };
+    return readCommandResult(this.#spawn(args, variables, input));
   }
 
   public watch(args: readonly string[]): WatchingCommand {
@@ -323,10 +330,13 @@ export class Workspace {
   }
 
   // The board of this computer.
-  public async startBoard(apps: readonly string[]): Promise<WatchingCommand> {
+  public async startBoard(
+    apps: readonly string[],
+    variables: Readonly<Record<string, string>> = {},
+  ): Promise<WatchingCommand> {
     await this.#writeConfig(apps);
 
-    return this.#watchLines([START_COMMAND]);
+    return this.#watchLines([START_COMMAND], variables);
   }
 
   async #writeConfig(apps: readonly string[], sources?: readonly string[]): Promise<void> {
@@ -341,8 +351,11 @@ export class Workspace {
     await this.runGit(...author, 'commit', '--no-gpg-sign', '--allow-empty', '--message', 'Start');
   }
 
-  #watchLines(args: readonly string[]): WatchingCommand {
-    const child = this.#spawn(args);
+  #watchLines(
+    args: readonly string[],
+    variables: Readonly<Record<string, string>> = {},
+  ): WatchingCommand {
+    const child = this.#spawn(args, variables);
     const lines = createInterface({ input: child.stderr });
     const iterator = lines[Symbol.asyncIterator]();
 

@@ -1,7 +1,6 @@
 import type { CanvasKeyOptions } from './canvas-action.ts';
 import type { PageMessage } from './messages.ts';
 
-import { allowFocus } from './allow-focus.ts';
 import { holdFocus } from './hold-focus.ts';
 import { MarkedTexts } from './marked-texts.ts';
 import { hasMarkedMessages } from './marks.ts';
@@ -16,6 +15,7 @@ import { runBoardMessage } from './run-board-message.ts';
 import { sendCanvasInput } from './send-canvas-input.ts';
 import { sendPersonInput } from './send-person-input.ts';
 import { setLoopsRunning } from './set-loops-running.ts';
+import { startPage } from './start-page.ts';
 import { startRecording } from './start-recording.ts';
 import { TaskQueue } from './task-queue.ts';
 import { watchLoops } from './watch-loops.ts';
@@ -23,6 +23,9 @@ import { watchLostWorker } from './watch-lost-worker.ts';
 import { watchStory } from './watch-story.ts';
 
 const markedTexts = new MarkedTexts();
+
+// A picture waits for the page to rest, and a press or a new text does not wait for that.
+const pictureTasks = new TaskQueue();
 
 function connectToBoard(boardOrigin: string): void {
   const { port1: port, port2: boardPort } = new MessageChannel();
@@ -99,8 +102,10 @@ function connectToBoard(boardOrigin: string): void {
         await runBoardMessage(message, {
           anchors,
           changeMode,
+          isUsed: () => untilUse.signal.aborted,
           markedTexts,
           mirror,
+          pictureTasks,
           recorder,
           sendMessage,
           texts,
@@ -113,7 +118,12 @@ function connectToBoard(boardOrigin: string): void {
     watchLoops(updateLoops);
     height.start();
 
-    sendMessage({ ...storyErrors, hasMarks: hasMarkedMessages(), type: 'load-end' });
+    sendMessage({
+      ...storyErrors,
+      canTakePicture: true,
+      hasMarks: hasMarkedMessages(),
+      type: 'load-end',
+    });
   });
 }
 
@@ -126,6 +136,6 @@ const boardOrigin = findBoardOrigin(location.origin);
 
 // A page in a tab of its own has no board.
 if (boardOrigin !== undefined && globalThis.parent !== globalThis.window) {
-  allowFocus();
+  startPage();
   connectToBoard(boardOrigin);
 }

@@ -1,28 +1,28 @@
+import type { AnchorPoint } from '@soba/bridge';
 import type { Node, NodeProps } from '@xyflow/react';
 import type { JSX } from 'react';
 
-import { Badge } from '@soba/ui/components/ui/badge';
 import { Frame, FramePanel } from '@soba/ui/components/ui/frame';
-import { Skeleton } from '@soba/ui/components/ui/skeleton';
+import { Spinner } from '@soba/ui/components/ui/spinner';
 import { cn } from '@soba/ui/lib/utils';
-import { memo, useEffect } from 'react';
+import { memo, useEffect, useState } from 'react';
 
 import type { CardHeaderProps } from './card-header.tsx';
-import type { LoadResult } from './load-states.ts';
+import type { LoadResult, PictureState, StateLoads } from './load-states.ts';
 import type { CanvasMode } from './use-canvas-mode.ts';
 import type { SideBySide } from './view.ts';
 
 import { useBoard } from './board-context.ts';
 import { CanvasNote } from './canvas-note.tsx';
+import { CardChangeBadge } from './card-change-badge.tsx';
 import { CardHeader } from './card-header.tsx';
 import { CardOverlays } from './card-overlays.tsx';
+import { MirrorBadge } from './mirror-badge.tsx';
 import { PageCursors } from './page-cursors.tsx';
 import { sendMode } from './page-messages.ts';
+import { PagePlaceholder } from './page-placeholder.tsx';
 import { PressErrorMark } from './press-error-mark.tsx';
-import { findLeader } from './room-state.ts';
-import { useRoom } from './room.ts';
 import { SizableCard } from './sizable-card.tsx';
-import { StateChangeBadge } from './state-change-badge.tsx';
 import { StepHandles } from './step-handles.tsx';
 import { StoryError } from './story-error.tsx';
 import { usePageMirror } from './use-page-mirror.ts';
@@ -45,7 +45,14 @@ interface StateNodeData extends Record<string, unknown>, Omit<CardHeaderProps, '
   readonly isResizable: boolean;
   // The board holds only so many pages, so this one waits for its turn.
   readonly isUnloaded: boolean;
-  // Undefined while the state loads.
+  readonly onWake: StateLoads['wake'];
+  // Undefined until the board has a picture of the page.
+  readonly pictureImage: Blob | undefined;
+  readonly pictureKey: string;
+  readonly picturePageId: string;
+  readonly picturePoints: readonly AnchorPoint[] | undefined;
+  readonly pictureState: PictureState;
+  // Undefined while the page is not here.
   readonly result: LoadResult | undefined;
   readonly setFrame: (frameKey: string, frame: HTMLIFrameElement | null) => void;
   // Says which page comes next in the full view, while it loads.
@@ -53,6 +60,10 @@ interface StateNodeData extends Record<string, unknown>, Omit<CardHeaderProps, '
 }
 
 export type StateFlowNode = Node<StateNodeData, 'state'>;
+
+function hasRightPicture({ pictureImage, pictureState }: StateNodeData): boolean {
+  return pictureImage !== undefined && pictureState !== 'old';
+}
 
 function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
   const {
@@ -71,21 +82,23 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
   } = data;
 
   const { isInPresentation, onSideBySide, onFullView, onPresentationChange, result } = data;
-  const { setFrame, slideNote } = data;
+
+  const { onWake, pictureImage, pictureKey, picturePageId, picturePoints } = data;
+  const { pictureState, setFrame, slideNote } = data;
 
   const board = useBoard();
   const { hasComments } = board;
-  const { id, name, screen, view } = card;
-  const change = board.changes?.states.get(id);
+  const { name, screen, view } = card;
   const page = { canvas: canvasName, card: name, viewport: board.view.viewport.name };
   const { error = null, pressError = null } = result ?? {};
   const isLive = result !== undefined;
+  const isOld = pictureState === 'old';
+  const isWaiting = !isLive && !isUnloaded;
+  // The frame whose page a press on the picture woke. The page has a new frame after each unload.
+  const [pressedFrameKey, setPressedFrameKey] = useState<string | null>(null);
+  const isPageNeeded = pressedFrameKey === frameKey || !hasRightPicture(data);
   const isMirror = usePageMirror(page, result?.frame);
-  const leaderName = useRoom((room) => findLeader(room)?.name);
-
-  const mirrorBadge = isMirror && leaderName !== undefined && (
-    <Badge variant="secondary">{`Mirror of ${leaderName}`}</Badge>
-  );
+  const mirrorBadge = isMirror && <MirrorBadge />;
 
   const overlays = (
     <CardOverlays
@@ -94,6 +107,7 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
       isCoverTarget={isCoverTarget}
       isFullView={isFullView}
       mode={mode}
+      picturePoints={picturePoints}
       sideBySide={sideBySide}
     />
   );
@@ -108,7 +122,7 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
     <SizableCard
       card={card}
       hasHandles={isResizable && !isFullView && !['comment', 'text'].includes(mode)}
-      isBusy={!isLive && !isUnloaded}
+      isBusy={isWaiting && isPageNeeded}
     >
       {isInFlow && <StepHandles card={name} />}
 
@@ -126,10 +140,9 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
           </span>
         )}
 
-        {change !== undefined && (!card.isBaseline || change === 'removed') && (
-          <StateChangeBadge change={change} />
-        )}
-
+        {/* The card still shows the page as it was before the last change. */}
+        {isWaiting && isOld && <Spinner className="size-3.5 shrink-0 text-muted-foreground" />}
+        <CardChangeBadge card={card} />
         {pressError !== null && <PressErrorMark error={pressError} />}
         {mirrorBadge}
       </CardHeader>
@@ -157,7 +170,9 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
                 setFrame(frameKey, frame);
               }}
               style={{ colorScheme: view.theme, maxWidth: isFullView ? maxPageWidth : undefined }}
-              tabIndex={mode === 'interact' ? undefined : -1}
+              tabIndex={
+                mode === 'interact' && (isLive || pictureImage === undefined) ? undefined : -1
+              }
               title={name}
             />
 
@@ -183,13 +198,24 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
             )}
           </div>
 
-          {!isLive && (
-            <div className="absolute inset-0 bg-card">
-              <Skeleton
-                className={cn('size-full rounded-none', { 'motion-safe:animate-none': isUnloaded })}
-              />
-            </div>
-          )}
+          <PagePlaceholder
+            card={card}
+            isFullView={isFullView}
+            isInteractive={mode === 'interact'}
+            isUnloaded={isUnloaded}
+            onPress={() => {
+              setPressedFrameKey(frameKey);
+              onWake(name, 'press');
+            }}
+            picture={{
+              image: pictureImage,
+              key: pictureKey,
+              pageId: picturePageId,
+              state: pictureState,
+            }}
+            result={result}
+            sideBySide={sideBySide}
+          />
 
           {error !== null && <StoryError error={error} />}
         </FramePanel>

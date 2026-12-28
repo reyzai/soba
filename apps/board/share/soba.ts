@@ -1,55 +1,74 @@
 #!/usr/bin/env node
 import { argv } from 'node:process';
+import { parseArgs } from 'node:util';
 
-// A command reads its own arguments, and only its own packages load.
-const [name = ''] = argv.splice(2, 1);
+import type { Command, CommandName } from './commands.ts';
 
-switch (name) {
-  case 'check-flows': {
-    await import('./check-flows.ts');
-    break;
-  }
+import { COMMANDS, isCommandName } from './commands.ts';
+import { formatCommandHelp, formatOverview } from './format-help.ts';
 
-  case 'delete': {
-    await import('./delete.ts');
-    break;
-  }
+// A command reads its own arguments, and only its own packages load. The build finds each file by its name here.
+const PROGRAMS = {
+  'check-flows': async (): Promise<object> => import('./check-flows.ts'),
+  delete: async (): Promise<object> => import('./delete.ts'),
+  deploy: async (): Promise<object> => import('./deploy.ts'),
+  link: async (): Promise<object> => import('./link.ts'),
+  mcp: async (): Promise<object> => import('./mcp.ts'),
+  publish: async (): Promise<object> => import('./publish.ts'),
+  setup: async (): Promise<object> => import('./setup.ts'),
+  share: async (): Promise<object> => import('./share.ts'),
+  start: async (): Promise<object> => import('./start.ts'),
+  texts: async (): Promise<object> => import('./publish-texts.ts'),
+} satisfies Readonly<Record<CommandName, () => Promise<object>>>;
 
-  case 'link': {
-    await import('./link.ts');
-    break;
-  }
+function refuse(problem: string, help: string): void {
+  process.stderr.write(`${problem}\nTo see the help, run: ${help}\n`);
+  process.exitCode = 1;
+}
 
-  case 'mcp': {
-    await import('./mcp.ts');
-    break;
-  }
+// Says what is wrong with the arguments, before the command does anything.
+function findProblem(name: CommandName, args: readonly string[]): string | undefined {
+  const { options, positionals }: Command = COMMANDS[name];
 
-  case 'publish': {
-    await import('./publish.ts');
-    break;
-  }
+  try {
+    parseArgs({ allowPositionals: positionals !== undefined, args: [...args], options });
 
-  case 'share': {
-    await import('./share.ts');
-    break;
-  }
-
-  case 'start': {
-    await import('./start.ts');
-    break;
-  }
-
-  case 'texts': {
-    await import('./publish-texts.ts');
-    break;
-  }
-
-  default: {
-    process.stderr.write(
-      'Give a command: soba start | share | publish | delete | link | texts | check-flows | mcp\n',
-    );
-
-    process.exitCode = 1;
+    return undefined;
+  } catch (error) {
+    // The second sentence of Node explains a rare case, and hides the first one.
+    return error instanceof Error ? error.message.split('. ', 1).join('') : String(error);
   }
 }
+
+async function runArguments([name = '', ...args]: readonly string[]): Promise<void> {
+  if (name === '' || name === '--help' || name === '-h') {
+    process.stdout.write(`${formatOverview()}\n`);
+
+    return;
+  }
+
+  if (!isCommandName(name)) {
+    refuse(`Soba has no command "${name}".`, 'soba --help');
+
+    return;
+  }
+
+  if (args.includes('--help') || args.includes('-h')) {
+    process.stdout.write(`${formatCommandHelp(name)}\n`);
+
+    return;
+  }
+
+  const problem = findProblem(name, args);
+
+  if (problem !== undefined) {
+    refuse(problem, `soba ${name} --help`);
+
+    return;
+  }
+
+  argv.splice(2, 1);
+  await PROGRAMS[name]();
+}
+
+await runArguments(argv.slice(2));

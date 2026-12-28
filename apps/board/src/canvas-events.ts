@@ -5,6 +5,7 @@ import type { StateFlowNode } from './state-node.tsx';
 import type { StepFlowEdge } from './step-edge.tsx';
 import type { Camera } from './use-camera.ts';
 import type { CanvasMode } from './use-canvas-mode.ts';
+import type { PointerRest } from './use-pointer-rest.ts';
 
 import { clearHover, setFocusedCard, setHoveredCard, setHoveredStep } from './highlight.ts';
 import { visitPlace } from './place.ts';
@@ -23,10 +24,13 @@ interface CanvasEvents {
 
 interface CanvasEventsOptions extends Pick<Camera, 'showState'> {
   readonly mode: CanvasMode;
+  readonly pointerRest: PointerRest;
 }
 
 // What the pointer and the focus do to the cards and to the steps between them.
-export function createCanvasEvents({ mode, showState }: CanvasEventsOptions): CanvasEvents {
+export function createCanvasEvents(options: CanvasEventsOptions): CanvasEvents {
+  const { mode, pointerRest, showState } = options;
+
   return {
     handleBlur(): void {
       setFocusedCard(null);
@@ -56,9 +60,17 @@ export function createCanvasEvents({ mode, showState }: CanvasEventsOptions): Ca
         }
       }
     },
-    handleNodeMouseEnter(_event, { id }): void {
+    handleNodeMouseEnter(_event, { id, type }): void {
       setHoveredCard(id);
+
+      // In the Hand mode, no press reaches a page.
+      if (type === 'state' && mode !== 'hand') {
+        pointerRest.enter(id);
+      }
     },
-    handleNodeMouseLeave: clearHover,
+    handleNodeMouseLeave(): void {
+      clearHover();
+      pointerRest.leave();
+    },
   };
 }

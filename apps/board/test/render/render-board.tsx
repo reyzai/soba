@@ -84,7 +84,13 @@ async function endLoad(state: string, error: string | null): Promise<StoryPage> 
 
   const page = openStoryPage(findFrame(state));
 
-  await page.send({ error, hasMarks: true, pressError: null, type: 'load-end' });
+  await page.send({
+    canTakePicture: false,
+    error,
+    hasMarks: true,
+    pressError: null,
+    type: 'load-end',
+  });
 
   return page;
 }

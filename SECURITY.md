@@ -2,8 +2,8 @@
 
 ## Report a vulnerability
 
-Do not open a public issue. Press [Report a vulnerability](../../security/advisories/new) in the Security tab of this
-repository. Only the people who maintain Soba can read your report.
+Do not open a public issue. Press [Report a vulnerability](https://github.com/reyzai/soba/security/advisories/new) in the
+Security tab of this repository. Only the people who maintain Soba can read your report.
 
 Tell us:
 
@@ -24,3 +24,6 @@ Only the newest release gets fixes. The Mac app offers its update by itself.
 - Two servers in the Mac app must share nothing.
 - The code of a story runs in the browser of each person who opens it. So a team publishes only stories of people that it
   trusts, and that alone is no vulnerability.
+- One server is for people who trust each other. Everybody who can sign in to it, and each of its service tokens, can reach
+  all its projects. The check of the repository prevents a publish to the wrong project by mistake, and is no border between
+  teams. Teams that do not trust each other need two servers.

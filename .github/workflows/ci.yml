@@ -78,6 +78,17 @@ jobs:
       - run: bun run verify
       # It uploads nothing, and it fails for a part whose licence `packages/notices` does not accept.
       - run: bun run pack
+      # A team installs the package with npm and without install scripts. `soba deploy` then installs Wrangler from the
+      # lockfile in the package, in the same way.
+      - name: Install the packed package with npm
+        run: |
+          set -euo pipefail
+          folder="$(mktemp -d "$RUNNER_TEMP/npm-XXXXXX")"
+          wrangler="$folder/node_modules/@reyzai/soba/wrangler"
+          npm install --prefix "$folder" --ignore-scripts --no-audit --no-fund --cache "$folder/cache" "$PWD"/dist/soba-[0-9]*.tgz
+          "$folder/node_modules/.bin/soba" --help
+          npm ci --prefix "$wrangler" --ignore-scripts --no-audit --no-fund --cache "$folder/cache"
+          node "$wrangler/node_modules/wrangler/bin/wrangler.js" --version
 
   browser:
     name: Browser tests

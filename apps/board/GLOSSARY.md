@@ -209,6 +209,16 @@ One page on the canvas with its name and comments. It shows a state in one langu
 size. Side by side, several cards show the same state, and each one has the name of what differs.
 _Avoid_: tile, frame
 
+**Picture**:
+An image of a loaded page that stands in its card while the page itself is not there. It belongs to one version,
+screen size, language and theme. An old picture shows an earlier version, or a text that changed since. It stays until
+the new page is there.
+_Avoid_: screenshot, which a person or a tool takes, thumbnail, snapshot
+
+**Live page**:
+A page that runs in its card, so a person can use it. A card shows its live page or a picture.
+_Avoid_: real page, active page
+
 **Screen size**:
 The viewport of the pages on the canvas: a configured one, such as Tablet, or a free size that a person
 gave with the handles of a card.

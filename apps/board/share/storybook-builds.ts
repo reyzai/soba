@@ -262,8 +262,13 @@ export class StorybookBuilds {
     const build = spawn('nice', ['-n', '19', program, ...args], {
       cwd: app,
       detached: true,
-      // Storybook reads this variable, and it wins over the folder in the arguments.
-      env: { ...toAppEnvironment(app), SBCONFIG_OUTPUT_DIR: outputFolder },
+      // Storybook reads both variables. A person can set the first one, and the second one wins over the folder in
+      // the arguments.
+      env: {
+        STORYBOOK_DISABLE_TELEMETRY: '1',
+        ...toAppEnvironment(app),
+        SBCONFIG_OUTPUT_DIR: outputFolder,
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 

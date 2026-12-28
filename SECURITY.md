@@ -27,10 +27,17 @@ Only the newest release gets fixes. The Mac app offers its update by itself.
   The app cannot see what the press was on. A server that uses a press on something else can so install or remove this one
   plugin, and that alone is no vulnerability. Each server that the person added can read which agents have it.
 - A board can start an agent of the person only after a real press, and only one of the three agents. The text of the comment is
-  fixed at the press. The app chooses the folder, the program and its options, and asks the person before the first run in a
-  folder. A page or a server that chooses one of them, starts a run without a press, or changes what the agent may use is a
-  vulnerability. The app cannot see what the press was on, so a hostile server can use a press for a run with a text of its own.
-  That is why the app says to allow only a server that the person trusts.
+  fixed at the press. The app chooses the program and its options, and asks the person before the first run in a folder. A page or a
+  server that reaches a repository that the person did not allow, starts a run without a press, or changes what the
+  agent may use is a vulnerability.
+- A page can still name these, and that alone is no vulnerability:
+  - The project, by an ID and a name. The app uses only the folder that the person allowed for this ID on this server, and asks for a
+    new ID. The name stands in the question, short and on one line.
+  - The board, and so the worktree of that project. It must have the branch of the board. The address of the window is no check of
+    the name, because a page can change it.
+  - The number of the thread, its place and its comments. The agent gets the last two as data, and its answer goes only to this server.
+- The app cannot see what the press was on, so a hostile server can use a press for a run with a text of its own. That is why the
+  app says to allow only a server that the person trusts.
 - The commands of such a run cannot write the Git repository and cannot reach the hosts of its remotes. A way around that with the
   MCP servers off is a vulnerability. These are none:
   - The agent reads each file that the person can read.

@@ -14,7 +14,12 @@
 //   then asks, also after a reload. A run goes on while the page reloads and after the board closes.
 // - The list has the runs of this person on this server, of all its boards. A run that ends well leaves it, and its
 //   answer is a comment of the thread. One that ends with a fault stays until the person tries again or stops it, or
-//   until a new mention of the same agent in the thread.
+//   until a new mention of the same agent in the thread. A sign-out ends all runs of the server.
+// - The list of the board on this Mac has only the runs of the folder that this Mac shows now, because each folder numbers its
+//   threads from 1.
+// - `hasChanges` comes with the end of the program, so after a stop it can come in a later list. Without it, the page says
+//   nothing of changes.
+// - `answer` is there only with the fault `answerRefused`. The server will never take it, so the person can copy it.
 // - `step` and `folder` can hold the name of a file, so a page sends them to nobody. The team can see who works, and no more.
 // - `nestedRepository` is a warning, and it can take the place of each other status of a run that ended. The page names the
 //   `folder`, and says to look at it before an editor opens the project. Its button calls `changeRun` with `stop`.
@@ -73,7 +78,7 @@ export function canRunAgents(): boolean {
 }
 
 // The agents on this Mac that can work, Udon first. An agent that is not here is not in the list, and one that is too old
-// needs an update first. The app looks again at each call, and that can take a second.
+// needs an update first. That can take a second. The app looks again at most once a second, and gives its last answer in between.
 export async function readRunAgents(): Promise<readonly RunAgent[]> {
   const { promise, resolve } = Promise.withResolvers<readonly RunAgent[]>();
 

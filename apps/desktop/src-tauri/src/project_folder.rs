@@ -151,7 +151,8 @@ async fn find_top(folder: &Path) -> Option<PathBuf> {
     Some(Checkout::open(folder).await.ok()?.folder)
 }
 
-async fn read_served_folder(this_mac: &Server) -> Option<PathBuf> {
+/// The folder of the project whose board runs on this Mac now. Each worktree can run its own.
+pub async fn read_served_folder(this_mac: &Server) -> Option<PathBuf> {
     let answer = build_client()
         .ok()?
         .get(this_mac.address.join(SERVED_FOLDER).ok()?)
@@ -333,15 +334,7 @@ mod tests {
         let served = json!({ "folder": folder }).to_string();
         let this_mac = StandIn::start(move |_| write_answer("200 OK", &served)).await;
 
-        let section = json!({
-            "thisMac": {
-                "address": format!("http://127.0.0.1:{}", this_mac.port()),
-                "name": "This Mac",
-                "startCommand": "bun run start",
-            },
-        });
-
-        let app = TestApp::start_with(&json!([protect(TEAM)]), &section);
+        let (app, _) = TestApp::start_at_this_mac(&protect(TEAM), this_mac.port());
         let sheets = SheetAnswers::new(answers);
 
         sheets.answer_folder(&folder);

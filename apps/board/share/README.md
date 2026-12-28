@@ -48,7 +48,7 @@ Nobody reviews a text before your app shows it. So the command trusts neither th
 - It writes only into the message folders of the settings, it follows no link out of them, and it changes only a text that a
   Storybook of your own build has.
 - It replaces a text only where the file still has the text that the person saw, and only with the same variables.
-- It refuses a text with markup when the old one has none. Another text can still mean something to your app, such as the
+- It refuses new markup. The tags of the old text stay as they are. Another text can still mean something to your app, such as the
   address of a link.
 - It writes only while the branch of the board is checked out. In the middle of a rebase it writes nothing.
 

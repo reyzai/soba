@@ -26,6 +26,9 @@ Only the newest release gets fixes. The Mac app offers its update by itself.
   and only the plugin of the app itself. A change without a press, from a frame or with other content is a vulnerability.
   The app cannot see what the press was on. A server that uses a press on something else can so install or remove this one
   plugin, and that alone is no vulnerability. Each server that the person added can read which agents have it.
+- A page in the Mac app can open the menu of the servers, a web link or a mail link only after such a press too. One of
+  these without a press is a vulnerability, but not while VoiceOver or Switch Control runs, because these tools can press
+  without an event.
 - The code of a story runs in the browser of each person who opens it. So a team publishes only stories of people that it
   trusts, and that alone is no vulnerability.
 - One server is for people who trust each other. Everybody who can sign in to it, and each of its service tokens, can reach

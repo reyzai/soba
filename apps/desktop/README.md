@@ -237,9 +237,8 @@ check mark at the server of the window, "Add Server…" and "Show All Servers".
 
 - The page gets no answer. So it learns no name and no address of another server, no name that the person gave, and not
   what the person chose.
-- The menu opens only after a press of the person. `forward-server-menu.js` opens a window with an address of the app, and
-  `WebKit` lets a page open a window only then. The app reads the place from the address and opens no window. The same rule
-  guards each link, so no flag of the page counts.
+- The menu opens only after a press of the person, as "The press of the person" says. `forward-server-menu.js` asks for a
+  window with an address of the app. The app reads the place from the address and opens no window.
 - The address holds a key that is new for each window of a board. A page in a frame gets no key, so it cannot ask for the
   menu.
 - One menu is open at a time. The app keeps its place inside the window, whatever the page names.
@@ -292,22 +291,14 @@ that asks without end. A window that closes takes its question along.
 One press makes the change, with no question of the app. The app runs the program of the agent with fixed arguments and
 without a shell. It looks for the program only in the folders of `agent_program.rs`.
 
-A page must not change an agent alone, so the app takes only a real press:
+A page must not change an agent alone:
 
-- `press.rs` reads the event that macOS gave to the app, and counts a click, Return or Space only when its window is the one
-  of the board. A press in a sheet, a menu or another window counts for no board. No script can make such an event.
-- The press must be less than 2 seconds old by the time of its event, and it counts for one change alone. An item of the
-  menu bar uses it up, also by its keys.
-- `WebKit` is no witness for it. It takes each script that the app runs in a board for a press, and the page can react
-  inside of that script.
-- With `VoiceOver`, press Return or Space. Its own press command, Control-Option-Space, can give the app no event, and the
-  app then refuses the change.
+- The app makes a change only after a press, as "The press of the person" says. So a hostile server can wait for the next
+  press in its board, and use it to install or remove this plugin. It gains no code of its own on the Mac, and a new press
+  takes the change back.
 - The right to the change holds only at the origin of a server that the person added, and in the main frame.
 - The page names an agent and nothing else. The app installs its own fixed plugin, and removes no other one.
-
-The app cannot see what the press was on. So a hostile server can wait for the next click, Return or Space in its board, and use it to
-install or remove this plugin. It gains no code of its own on the Mac, and a new press takes the change back. Each board
-also reads the states, so its server can learn which of the agents this Mac has.
+- Each board also reads the states, so its server can learn which of the agents this Mac has.
 
 A board of an earlier version works as before, and gets the states at once. An earlier app still shows its sheets. It
 answers `get-agents` with `null` until the person agreed, and a board then offers "Install", which leads to the sheet.
@@ -406,9 +397,28 @@ does not know about the press. "The menu of the servers" describes it.
 Two servers share nothing. Each window has a data store of its own, so the cookies, the storage and the service
 workers of one server never reach the other.
 
-A page can open a link or a window only after a press of the person, and `WebKit` counts the press
-itself. The rules that hold against hostile code are in `navigation.rs` and `window.rs`. The page
-script `apply-frame-rules.js` is a second line, because a page can fake each part of it.
+A page can open a link or a window only after a press of the person, and the default browser shows it. The rules that hold
+against hostile code are in `navigation.rs`, `press.rs` and `window.rs`. The page script `apply-frame-rules.js` is a second
+line, because a page can fake each part of it.
+
+### The press of the person
+
+Three things need a press: a change of an agent, the menu of the servers, and each link or window that opens in the
+default browser. `press.rs` decides for all three, from the events that macOS gave to the app. No script can make one.
+
+- A click with the left or the middle button counts, and so do Return, Enter and Space. The window of the event must be
+  the one of the board. An item of the context menu counts for the board under it. A press in a sheet, in another window
+  or on the menu bar counts for no board.
+- The press must be less than 2 seconds old by the time of its event, and it counts for one thing alone.
+- `WebKit` also asks for a press before a page opens a window, but it is no witness. It takes each script that the app runs
+  in a board for a press, and the page can react inside of that script.
+- While VoiceOver or Switch Control runs, the count of `WebKit` is enough for the menu and the links, because these tools
+  can press without an event. To install or remove the plugin of an agent with VoiceOver, press Return or Space, because its
+  own press, Control-Option-Space, can give the app no event.
+- A story that opens a window at another key, when the button goes down, or more than 2 seconds after the press opens none.
+
+The app cannot see what the press was on. So a page can wait for the next press in its window, and use it for one of the
+three.
 
 ### The window stays with the board
 

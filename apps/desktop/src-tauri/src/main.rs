@@ -67,7 +67,7 @@ use crate::new_server::{CheckedServer, NewServer};
 use crate::opening::{BoardReturns, SignInChecks};
 use crate::page_question::PageQuestions;
 use crate::page_zoom::PageZoom;
-use crate::press::LastPress;
+use crate::press::{ButtonWatch, LastPress};
 use crate::second_copy::SavedLink;
 use crate::server_list::Servers;
 use crate::server_menu::OpenServerMenu;
@@ -76,7 +76,7 @@ use crate::start_page::CurrentStart;
 use crate::updates::Updates;
 
 fn main() -> tauri::Result<()> {
-    let app = add_commands(tauri::Builder::default())
+    let mut app = add_commands(tauri::Builder::default())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(LevelFilter::Info)
@@ -123,6 +123,8 @@ fn main() -> tauri::Result<()> {
             Ok(())
         })
         .build(read_context())?;
+
+    app.wry_plugin(ButtonWatch(app.handle().clone()));
 
     app.run(|app, event| match event {
         RunEvent::MainEventsCleared => press::watch(app),

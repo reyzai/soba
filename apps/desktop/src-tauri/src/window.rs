@@ -26,7 +26,7 @@ use crate::server_menu::{self, MenuAddress};
 #[cfg(test)]
 use crate::test_app::{BoardScripts, UnsentText};
 use crate::window_frame::{Frame, center, fit};
-use crate::{agent_plugin, default_browser, last_view, opening, start_page, symbols};
+use crate::{agent_plugin, default_browser, last_view, opening, press, start_page, symbols};
 
 /// The small window of the start page.
 pub const START_LABEL: &str = "start";
@@ -442,11 +442,17 @@ fn build<R: Runtime>(
         ))
         .on_navigation(move |url| follow(&navigating, own_server.as_ref(), url))
         .on_new_window(move |url, _| {
-            if let Some(place) = menu_address.read_place(&url) {
-                server_menu::show(&asking, &label, place);
-            } else {
-                default_browser::open(&url);
-            }
+            let place = menu_address.read_place(&url);
+            let app = asking.clone();
+            let window = label.clone();
+
+            press::run_after_press(&asking, &label, move || {
+                if let Some(place) = place {
+                    server_menu::show(&app, &window, place);
+                } else {
+                    default_browser::open(&url);
+                }
+            });
 
             NewWindowResponse::Deny
         })
@@ -470,8 +476,8 @@ pub fn set_up_new_windows() -> TauriPlugin<Wry> {
         .build()
 }
 
-/// Lets a page open a window only after a press of the person. `WebKit` counts the press itself, so
-/// no script can fake one. macOS asks for none by default.
+/// Lets a page ask for a window only after a press of the person. macOS asks for none by default. `WebKit` also takes a
+/// script of the app for a press, so `press.rs` decides.
 #[expect(
     unsafe_code,
     reason = "Tauri and wry have no option for it, and WebKit has no safe binding to a web view's preferences"

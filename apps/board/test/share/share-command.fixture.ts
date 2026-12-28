@@ -1,5 +1,5 @@
 import type { ChildProcess, ChildProcessByStdio } from 'node:child_process';
-import type { Readable } from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -24,6 +24,8 @@ import { fileURLToPath } from 'node:url';
 const BOARD_FOLDER = path.resolve(import.meta.dirname, '../..');
 const VITE = path.join(BOARD_FOLDER, 'node_modules/vite/bin/vite.js');
 const PUBLISH_COMMAND = path.resolve(import.meta.dirname, '../../share/publish.ts');
+const DELETE_COMMAND = path.resolve(import.meta.dirname, '../../share/delete.ts');
+const LINK_COMMAND = path.resolve(import.meta.dirname, '../../share/link.ts');
 const SHARE_COMMAND = fileURLToPath(import.meta.resolve('./share-branch.fixture.ts'));
 const START_COMMAND = fileURLToPath(import.meta.resolve('./start-board.fixture.ts'));
 const TEXTS_COMMAND = fileURLToPath(import.meta.resolve('./text-pull-request.fixture.ts'));
@@ -61,6 +63,11 @@ export interface CommandResult {
   readonly output: string;
 }
 
+interface LinkOptions {
+  readonly args?: readonly string[];
+  readonly variables?: Readonly<Record<string, string>>;
+}
+
 interface TextsCommand {
   readonly address: string;
   readonly board: string;
@@ -79,7 +86,7 @@ export interface WatchingCommand {
 
 // Waits for the end of a command.
 export async function readCommandResult(
-  child: ChildProcessByStdio<null, Readable, Readable>,
+  child: ChildProcessByStdio<Writable | null, Readable, Readable>,
 ): Promise<CommandResult> {
   const [stdout, stderr] = await Promise.all([
     text(child.stdout),
@@ -246,11 +253,28 @@ export class Workspace {
     return this.#watchLines([TEXTS_COMMAND, address, board, ...install]);
   }
 
-  async #runCommand(
+  // Answers the question of the command with a line. An empty one is no answer.
+  public async runLink(
+    answer: string,
+    { args = [], variables = {} }: LinkOptions = {},
+  ): Promise<CommandResult> {
+    return this.#runCommand([LINK_COMMAND, ...args], variables, answer);
+  }
+
+  // Deletes a board, as CI does at the end of a branch.
+  public async runDelete(
     args: readonly string[],
     variables: Readonly<Record<string, string>> = {},
   ): Promise<CommandResult> {
-    return readCommandResult(this.#spawn(args, variables));
+    return this.#runCommand([DELETE_COMMAND, ...args], variables);
+  }
+
+  async #runCommand(
+    args: readonly string[],
+    variables: Readonly<Record<string, string>> = {},
+    input = '',
+  ): Promise<CommandResult> {
+    return readCommandResult(this.#spawn(args, variables, input));
   }
 
   public watch(args: readonly string[]): WatchingCommand {
@@ -391,13 +415,15 @@ export class Workspace {
   #spawn(
     args: readonly string[],
     variables: Readonly<Record<string, string>> = {},
-  ): ChildProcessByStdio<null, Readable, Readable> {
+    input = '',
+  ): ChildProcessByStdio<Writable, Readable, Readable> {
     const child = spawn(process.execPath, args, {
       cwd: this.#root,
       env: { ...this.environment, ...variables },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
 
+    child.stdin.end(input);
     this.#processes.push(child);
 
     return child;

@@ -30,10 +30,29 @@ export const COMMANDS = {
     options: {},
     summary: 'Fails when a flow names a state that no story has',
   },
+  delete: {
+    options: {
+      board: {
+        description: 'The board of the branch, such as branch:my-branch.',
+        type: 'string',
+        value: 'branch:<git branch>',
+      },
+      server: SERVER,
+    },
+    summary: 'Deletes the board of a branch, for CI after the branch is merged or closed',
+  },
   deploy: {
     notes: [TOKEN_NOTE],
     options: { server: SERVER },
     summary: 'Brings this version of Soba and your settings to the server of the team',
+  },
+  link: {
+    notes: [
+      'Without an address of a repository, it links the one of this clone. It asks before it changes anything.',
+    ],
+    options: { server: SERVER },
+    positionals: '[<address of the repository>]',
+    summary: 'Lets a moved repository, or another address of it, publish to its project',
   },
   mcp: {
     options: {},

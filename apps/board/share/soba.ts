@@ -10,7 +10,9 @@ import { formatCommandHelp, formatOverview } from './format-help.ts';
 // A command reads its own arguments, and only its own packages load. The build finds each file by its name here.
 const PROGRAMS = {
   'check-flows': async (): Promise<object> => import('./check-flows.ts'),
+  delete: async (): Promise<object> => import('./delete.ts'),
   deploy: async (): Promise<object> => import('./deploy.ts'),
+  link: async (): Promise<object> => import('./link.ts'),
   mcp: async (): Promise<object> => import('./mcp.ts'),
   publish: async (): Promise<object> => import('./publish.ts'),
   setup: async (): Promise<object> => import('./setup.ts'),

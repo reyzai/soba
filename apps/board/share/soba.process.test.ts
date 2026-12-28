@@ -2,7 +2,18 @@ import { describe, expect } from 'vitest';
 
 import { it } from '#test/share/setup-scene.fixture.ts';
 
-const COMMANDS = ['check-flows', 'deploy', 'mcp', 'publish', 'setup', 'share', 'start', 'texts'];
+const COMMANDS = [
+  'check-flows',
+  'delete',
+  'deploy',
+  'link',
+  'mcp',
+  'publish',
+  'setup',
+  'share',
+  'start',
+  'texts',
+];
 
 describe.concurrent('the help', () => {
   it.for([[], ['--help'], ['-h']])('lists each command for %j', async (args, { project }) => {

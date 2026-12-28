@@ -1,14 +1,11 @@
 import type { JSX } from 'react';
 
-import { BoardIcon } from '@soba/ui/components/ui/board-icon';
 import { SidebarFooter } from '@soba/ui/components/ui/sidebar';
 import { TabsList } from '@soba/ui/components/ui/tabs';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@soba/ui/components/ui/tooltip';
 
 import { ChangesToggle } from './changes-toggle.tsx';
-import { footIconVariants } from './foot-icon-variants.ts';
 import { ListTab } from './list-tab.tsx';
-import { showDialog } from './open-dialog.ts';
+import { SettingsButton } from './settings-button.tsx';
 
 interface SidebarFootProps {
   // A board without flows has one list, so it needs no tabs.
@@ -39,19 +36,7 @@ export function SidebarFoot(props: SidebarFootProps): JSX.Element {
       )}
 
       <div className="flex flex-1 justify-end">
-        <Tooltip>
-          <TooltipTrigger
-            aria-label="Settings"
-            className={footIconVariants()}
-            onClick={() => {
-              showDialog('settings');
-            }}
-          >
-            <BoardIcon symbol="gearshape" />
-          </TooltipTrigger>
-
-          <TooltipContent>Settings</TooltipContent>
-        </Tooltip>
+        <SettingsButton />
       </div>
     </SidebarFooter>
   );

@@ -4,10 +4,9 @@ import { SERVER_ADDRESS } from '@soba/config';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
-// The server in the arguments of the command, or the one of the team.
-export function readServerAddress({ server }: Config): string {
-  const { values } = parseArgs({ options: { server: { type: 'string' } } });
-  const address = values.server ?? server?.address;
+// The server that the person gave, or the one of the team.
+export function findServerAddress(given: string | undefined, config: Config | undefined): string {
+  const address = given ?? config?.server?.address;
 
   if (address === undefined) {
     throw new Error(
@@ -22,4 +21,11 @@ export function readServerAddress({ server }: Config): string {
   }
 
   return checked.data;
+}
+
+// For a command that takes no other argument.
+export function readServerAddress(config: Config): string {
+  const { values } = parseArgs({ options: { server: { type: 'string' } } });
+
+  return findServerAddress(values.server, config);
 }

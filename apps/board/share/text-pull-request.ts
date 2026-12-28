@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { Refusal, ReportedText, TextEdit } from '#server/text-edit.ts';
 
+import { toProjectBoard } from '#server/project-board.ts';
 import { REFUSAL_TEXTS } from '#src/refusal-texts.ts';
 
 import type { ChangeOutcome } from './message-files.ts';
@@ -9,6 +10,7 @@ import type { ChangeOutcome } from './message-files.ts';
 import { openAccessSession } from './access.ts';
 import { toBoardAddress } from './board-address.ts';
 import { BoardClient } from './board-client.ts';
+import { findBoardProject } from './board-project.ts';
 import { describeTexts } from './describe-texts.ts';
 import { writeTexts } from './message-files.ts';
 import { hasProgram, runProgram } from './run-program.ts';
@@ -24,6 +26,7 @@ export interface TextPullRequestOptions {
   readonly address: string;
   // The git branch that the pull request goes into.
   readonly base: string;
+  // Its name inside the project.
   readonly board: string;
   // The git branch of the pull request. One pull request at a time is open.
   readonly branch: string;
@@ -33,6 +36,7 @@ export interface TextPullRequestOptions {
   readonly installHint?: string | undefined;
   // The folders that may get new texts, from the root of the repository.
   readonly messageFolders: readonly string[];
+  readonly project?: string | undefined;
   readonly title: string;
 }
 
@@ -294,16 +298,21 @@ class TextPullRequest {
   }
 }
 
-async function publishTexts(options: TextPullRequestOptions, signal: AbortSignal): Promise<void> {
-  const { address, board } = options;
+async function publishTexts(
+  { project, ...options }: TextPullRequestOptions,
+  signal: AbortSignal,
+): Promise<void> {
+  const { address } = options;
 
   await signIn(address);
 
   const { headers } = await openAccessSession(address);
+  const boardProject = await findBoardProject({ address, headers }, project);
+  const board = toProjectBoard(boardProject, options.board);
   const server = new BoardClient({ address, board, headers });
 
   try {
-    await new TextPullRequest(options, server, signal).publish();
+    await new TextPullRequest({ ...options, board }, server, signal).publish();
   } finally {
     server.close();
   }

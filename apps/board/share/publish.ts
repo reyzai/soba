@@ -2,6 +2,8 @@ import { SERVER_ADDRESS } from '@soba/config';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
+import { COMMANDS } from './commands.ts';
+import { findConfigFile } from './config-file.ts';
 import { findGitBranch } from './git-branch.ts';
 import { openLiveBoard, openNamedBoard } from './open-board.ts';
 import { publishStories } from './publish-stories.ts';
@@ -35,11 +37,7 @@ type Command = z.infer<typeof COMMAND>;
 function readCommand(): Command {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: {
-      board: { type: 'string' },
-      server: { type: 'string' },
-      watch: { default: false, type: 'boolean' },
-    },
+    options: COMMANDS.publish.options,
   });
 
   const command = COMMAND.safeParse({ ...values, storybooks: positionals });
@@ -52,13 +50,15 @@ function readCommand(): Command {
 }
 
 async function publish({ board, server: address, storybooks }: Command): Promise<void> {
+  const { config } = (await findConfigFile()) ?? {};
+
   const { name, server } =
     board === undefined
-      ? await openLiveBoard(address, await findGitBranch())
-      : await openNamedBoard(address, board);
+      ? await openLiveBoard({ address, config }, await findGitBranch())
+      : await openNamedBoard({ address, config }, board);
 
   try {
-    const { id, uploadedCount } = await publishStories(server, storybooks);
+    const { id, uploadedCount } = await publishStories(server, { config, storybooks });
 
     process.stderr.write(`Published ${id} to ${name}. New files: ${uploadedCount}.\n`);
   } finally {

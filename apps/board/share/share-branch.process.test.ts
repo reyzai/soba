@@ -84,6 +84,28 @@ it('builds again after a change anywhere in the repository when nothing names th
   expect(await command.readLines('Building')).toContain('Building web.');
 });
 
+it('publishes again after a change of the settings that the board shows, without a build', async () => {
+  const command = await workspace.startSharing(edge.address, ['web']);
+
+  await command.readLines('Published');
+
+  const storybooks = [{ app: 'apps/web', prefix: 'web' }];
+
+  await workspace.writeFiles({
+    'soba.config.json': JSON.stringify({ locales: ['de'], storybooks }),
+  });
+
+  expect(await command.readLines('Published')).toContain('1 new files');
+
+  const board = encodeURIComponent(toLiveBoard(PERSON_ID, BRANCH));
+
+  const settings = await edge.readStory(
+    `/boards/${board}/versions/${edge.published.at(-1)}/soba.config.json`,
+  );
+
+  expect(JSON.parse(settings)).toMatchObject({ locales: ['de'] });
+});
+
 it('goes on after a build that fails', async () => {
   const command = await workspace.startSharing(edge.address, ['web']);
 

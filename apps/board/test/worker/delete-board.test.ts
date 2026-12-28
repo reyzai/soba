@@ -1,13 +1,15 @@
 import type { JWTPayload } from 'jose';
 
 import { env } from 'cloudflare:workers';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { ALICE, ALICES_BOARD, CI } from './access-token.ts';
 import { openBoard } from './board-socket.ts';
+import { openThread } from './thread-request.ts';
 import {
   createVersion,
   publishVersion,
+  requireOk,
   toBoardPath,
   toHash,
   toStoryUrl,
@@ -24,6 +26,10 @@ const NOT_FOUND = 404;
 const GONE = 4410;
 
 const MERGED = 'branch:merged';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 async function deleteBoard(claims: JWTPayload, board: string): Promise<Response> {
   return send(claims, toBoardPath(board), { method: 'DELETE' });
@@ -74,6 +80,24 @@ it('answers the same for a board that is gone already', async () => {
   const response = await deleteBoard(CI, 'branch:gone');
 
   expect(response.status).toBe(NO_CONTENT);
+});
+
+// A deletion can break off after each step. A board that no list shows would keep its comments for ever.
+it('takes the board out of the list as the last step', async () => {
+  const board = 'branch:listed-last';
+
+  await openThread(board);
+
+  const removal = vi.spyOn(env.STORIES, 'delete');
+
+  await requireOk(await deleteBoard(CI, board));
+
+  const [last] = removal.mock.calls
+    .map(([key]) => key)
+    .filter((key) => String(key).endsWith(board))
+    .slice(-1);
+
+  expect(last).toBe(`boards/${board}`);
 });
 
 it.each([

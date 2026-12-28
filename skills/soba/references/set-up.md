@@ -69,3 +69,8 @@ for the API token in the chat. Do this:
 
 The section "A server for a team" in the `README.md` of `@reyzai/soba` holds the costs, CI and how to remove a server.
 `apps/board/PACKAGE.md` in the clone is the same file.
+
+One server holds several projects. When the team has a server already, a new repository needs no `soba setup`. It needs two
+fields in its `soba.config.json`: `server`, with the address, and `project`, a new short ID. Ask the person for the ID,
+because it never changes. "Several projects on one server" in the same `README.md` holds the rules, and the order of the
+steps for a server that has boards already.

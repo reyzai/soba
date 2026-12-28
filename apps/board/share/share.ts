@@ -1,5 +1,4 @@
 import { readConfigFile } from './config-file.ts';
-import { listStorybooks } from './configured-storybooks.ts';
 import { runAndPrintFailure } from './run-command.ts';
 import { readServerAddress } from './server-address.ts';
 import { startSharing } from './share-branch.ts';
@@ -17,7 +16,6 @@ const isDone = await runAndPrintFailure(async () => {
     address: readServerAddress(config),
     firstRetryMs: FIRST_RETRY_MS,
     restMs: REST_MS,
-    readApps: async () => listStorybooks(await readConfigFile()),
   });
 });
 

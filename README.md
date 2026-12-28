@@ -18,6 +18,12 @@ and puts each story on one board, where your team can press, comment and present
   <img src="docs/screenshots/board-light.png" alt="The board with the five states of the search page of Dormer, a booking app for night trains, the cursors of two people, and an open comment" width="100%">
 </picture>
 
+<br>
+
+<a href="https://youtu.be/wq37GH6tIhc"><img src="docs/media/film.jpg" alt="A soba shop on a snowy night, with the lights on: the first picture of the film" width="100%"></a>
+
+[Watch the film, with sound (1:23)](https://youtu.be/wq37GH6tIhc)
+
 </div>
 
 ## Start

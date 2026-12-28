@@ -60,6 +60,9 @@ const BOARD_PERMISSIONS: [&str; 10] = [
     "allow-sign-out",
 ];
 
+/// The agents that a board can name. A board of a later version can know more of them, and shows only these.
+const AGENTS: &str = "udon claudeCode codex";
+
 pub fn find_start<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
     app.get_webview_window(START_LABEL)
 }
@@ -519,7 +522,8 @@ fn write_page_script(
         );
 
         format!(
-            "{script} document.documentElement.dataset.agentServerCommand = {command}; \
+            "{script} document.documentElement.dataset.agents = '{AGENTS}'; \
+            document.documentElement.dataset.agentServerCommand = {command}; \
             {menu} document.documentElement.dataset.serverMenu = '';"
         )
     });
@@ -704,10 +708,11 @@ mod tests {
     use semver::Version;
 
     use super::{
-        BOARD_PERMISSIONS, START_LABEL, name_frame, write_board_config, write_label,
+        AGENTS, BOARD_PERMISSIONS, START_LABEL, name_frame, write_board_config, write_label,
         write_page_script,
     };
     use crate::access_token::tests::protect;
+    use crate::agents::Agent;
     use crate::server_menu::MenuAddress;
 
     #[test]
@@ -737,6 +742,13 @@ mod tests {
         let script = write_page_script(Some(&server), &Version::new(1, 2, 3), &MenuAddress::new());
 
         assert!(script.contains("exec npx -y @reyzai/soba@1.2.3 mcp"));
+    }
+
+    #[test]
+    fn tells_a_board_only_agents_that_it_can_change() {
+        for agent in AGENTS.split(' ') {
+            serde_json::from_value::<Agent>(agent.into()).expect("names an agent");
+        }
     }
 
     #[test]

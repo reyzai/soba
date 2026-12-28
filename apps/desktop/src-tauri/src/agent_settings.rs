@@ -62,7 +62,7 @@ mod tests {
     use super::{Change, change};
     use crate::access_token::tests::protect;
     use crate::agents::tests::{add_programs, read_changes};
-    use crate::agents::{Agent, AgentState, Agents};
+    use crate::agents::{Agent, AgentState, Agents, PluginAgent};
     use crate::press::{LastPress, read_uptime};
     use crate::server_list::Servers;
     use crate::test_app::{TestApp, read_team_section};
@@ -122,7 +122,7 @@ mod tests {
 
         assert!(!change(&team, Agent::Codex, Change::Install).await);
         assert_eq!(
-            read_changes(app.folder(), Agent::Codex),
+            read_changes(app.folder(), PluginAgent::Codex),
             Vec::<String>::new()
         );
 

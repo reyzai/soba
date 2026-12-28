@@ -215,6 +215,7 @@ The app adds these to `<html>` before the page's own code runs. A browser has no
 | `data-ready-version`                   | The version that a restart installs, while an update waits.   |
 | `--symbol-chevron-right` and others    | An SF Symbol.                                                 |
 | `data-server-menu`                     | The app shows the menu of the servers. Only a board gets it, and then has the buttons for it. |
+| `data-agents`                          | The agents that the app can change: `udon claudeCode codex`. A board shows only the rows of these. |
 | `data-agent-server-command`            | The command that starts the MCP server. Only a board gets it, and then shows the agents in its settings. |
 
 The start page and the boards get them, but `data-ready-version` goes to the boards alone, after each load. A product page gets no symbol and no size, in a frame or alone in
@@ -281,8 +282,8 @@ that asks without end. A window that closes takes its question along.
 
 ### The agents
 
-"Agents" in the settings of a board installs the plugin of Soba in Claude Code and Codex. The page sends one of three
-events on `window`, and can name only one of the two agents:
+"Agents" in the settings of a board installs Soba in Udon, Claude Code and Codex. The page sends one of three events on
+`window`, and can name only one of these agents:
 
 - `get-agents` answers with the state of each agent. A call that does not reach the app answers with `null`.
 - `install-plugin` also updates the plugin, and `remove-plugin` removes it. The `detail` has `agent` and `takeAnswer`.
@@ -315,13 +316,29 @@ The app keeps no state of an agent, and asks its program each time. A read ends 
 with all processes of the program. `codex mcp list` contacts each MCP server of the person, so the app asks for the one
 server `soba` with `codex mcp get`.
 
+#### Claude Code and Codex
+
 The plugin is in `~/.soba/plugin`, with a marketplace `soba-app` of its own, because both agents take a plugin only from
 one. Codex gives no list at all while the folder of a marketplace is gone, so the app writes this folder again when the
 settings of an agent name it. The folder goes away with the last agent that uses it. It holds
 `skills/soba` and starts the MCP server with `npx`, from the npm package. A plugin, a marketplace or an MCP server of
 somebody else stays as it is.
 
-An agent starts the server in the folder of the open project, and that project can come from somebody else. There `npx`
+#### Udon
+
+Udon has no plugins. `udon.rs` gives it the MCP server with `udon mcp add` and the skill with `udon skill add`, and writes
+no file of it. Udon copies the skill into its own home, so it does not need `~/.soba/plugin`.
+
+- An Udon without these commands takes `udon mcp list` for a message and starts to work. So the app first runs
+  `udon help mcp`, which such an Udon refuses. The row then says "Update Udon first".
+- A server `soba` is the one of this app when it starts the package in the way of the app. Another one, or a skill `soba`
+  without the server, stays as it is.
+- Udon still asks the person before the agent does something with the server, as its mode says.
+- An older app sets no `data-agents`, and the board then has no row for Udon. An older board shows the other two.
+
+#### The command of the server
+
+Claude Code and Codex start the server in the folder of the open project, and that project can come from somebody else. There `npx`
 obeys the project: its `.npmrc` names the registry and options for Node, and a program in `node_modules/.bin` runs in
 place of the package, of `node` or of `sh`. The option `--prefix` of `npx` does not close the last two. So the command
 goes to `/` first, where only an administrator can put a file, and hands the project over as an argument:
@@ -329,6 +346,9 @@ goes to `/` first, where only an administrator can put a file, and hands the pro
 ```sh
 /bin/sh -c 'cd / && exec npx -y @reyzai/soba@0.1.0 mcp --cwd "$OLDPWD"'
 ```
+
+Udon starts the server outside of the project, and names the project in `UDON_PROJECT_DIR`. There this variable takes the
+place of `$OLDPWD`.
 
 A test in `agent_plugin.rs` runs it with the real `npx` in such projects. The plugin of the repo starts `node` in the
 same way.

@@ -15,7 +15,7 @@ import { openSettings } from '#test/render/open-settings.ts';
 import { renderBoard } from '#test/render/render-board.tsx';
 
 function setStates(claudeCode: AgentState, codex: AgentState): void {
-  setAgents({ claudeCode, codex, hasNode: true });
+  setAgents({ claudeCode, codex, hasNode: true, udon: 'notFound' });
 }
 
 function refusePlugin(): void {
@@ -63,7 +63,7 @@ describe('The agents', () => {
     expect(status.getAttribute('role')).toBe('status');
     expect(document.activeElement).toBe(button);
     expect(within(pane).getByRole('button', { name: 'Remove Claude Code' })).toBeTruthy();
-    expect(within(pane).getByText('Not found on this Mac')).toBeTruthy();
+    expect(within(pane).getAllByText('Not found on this Mac')).toHaveLength(2);
     expect(within(pane).queryByRole('button', { name: /Codex/u })).toBeNull();
   });
 
@@ -179,8 +179,52 @@ describe('The agents', () => {
     expect(await within(pane).findByRole('button', { name: 'Remove Claude Code' })).toBeTruthy();
   });
 
-  it('can be installed in an app of an earlier version, which shows no state before its own question', async () => {
+  it('start with Udon', async () => {
     const calls = watchApp();
+
+    setAgents({
+      claudeCode: 'notInstalled',
+      codex: 'notInstalled',
+      hasNode: true,
+      udon: 'notInstalled',
+    });
+
+    const pane = await openAgents();
+    const buttons = await within(pane).findAllByRole('button', { name: /^Install/u });
+
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Install Udon',
+      'Install Claude Code',
+      'Install Codex',
+    ]);
+
+    await user.click(within(pane).getByRole('button', { name: 'Install Udon' }));
+
+    expect(calls).toContainEqual({ agent: 'udon', command: 'install_plugin' });
+  });
+
+  it('ask for an update of an Udon that cannot take Soba yet', async () => {
+    watchApp();
+    setAgents({ claudeCode: 'notFound', codex: 'notFound', hasNode: true, udon: 'tooOld' });
+
+    const pane = await openAgents();
+
+    expect(await within(pane).findByText('Update Udon first')).toBeTruthy();
+    expect(within(pane).queryByRole('button', { name: /Udon/u })).toBeNull();
+  });
+
+  it('leave out Udon in an app that does not know it', async () => {
+    watchApp({ hasAgentNames: false });
+    setStates('notInstalled', 'notInstalled');
+
+    const pane = await openAgents();
+
+    expect(await within(pane).findByRole('button', { name: 'Install Codex' })).toBeTruthy();
+    expect(within(pane).queryByText('Udon')).toBeNull();
+  });
+
+  it('can be installed in an app of an earlier version, which shows no state before its own question', async () => {
+    const calls = watchApp({ hasAgentNames: false });
 
     setAgents(null);
 
@@ -199,7 +243,7 @@ describe('The agents', () => {
 
 it('names the Node.js that the MCP server needs when the app did not find it', async () => {
   watchApp();
-  setAgents({ claudeCode: 'installed', codex: 'installed', hasNode: false });
+  setAgents({ claudeCode: 'installed', codex: 'installed', hasNode: false, udon: 'notFound' });
 
   const pane = await openAgents();
 

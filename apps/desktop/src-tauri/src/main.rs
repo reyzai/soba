@@ -45,6 +45,7 @@ mod start_page;
 mod symbols;
 #[cfg(test)]
 mod test_app;
+mod udon;
 mod update_schedule;
 mod update_sheets;
 mod updates;

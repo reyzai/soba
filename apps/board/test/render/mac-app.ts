@@ -81,17 +81,26 @@ addSymbols(':root{}', (name) => {
 });
 
 interface AppOptions {
+  // An app of an earlier version names no agents, and has no Udon.
+  readonly hasAgentNames?: boolean;
   // An app of an earlier version draws no menu of the servers.
   readonly hasServerMenu?: boolean;
 }
 
 // Runs the board in a window of the Mac app until the end of the test. It keeps the calls of the board.
-export function watchApp({ hasServerMenu = true }: AppOptions = {}): readonly AppCall[] {
+export function watchApp({
+  hasAgentNames = true,
+  hasServerMenu = true,
+}: AppOptions = {}): readonly AppCall[] {
   const { dataset } = document.documentElement;
 
   calls = [];
   describeTitleBar();
   dataset['agentServerCommand'] = SERVER_COMMAND;
+
+  if (hasAgentNames) {
+    dataset['agents'] = 'udon claudeCode codex';
+  }
 
   if (hasServerMenu) {
     dataset['serverMenu'] = '';
@@ -99,6 +108,7 @@ export function watchApp({ hasServerMenu = true }: AppOptions = {}): readonly Ap
 
   onTestFinished(() => {
     delete dataset['agentServerCommand'];
+    delete dataset['agents'];
     delete dataset['appAppearance'];
     delete dataset['desktopApp'];
     delete dataset['serverMenu'];

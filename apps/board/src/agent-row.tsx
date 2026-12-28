@@ -52,6 +52,7 @@ const DESCRIPTIONS: Readonly<Record<AgentState, string>> = {
   notInstalled: 'Not installed',
   outdated: 'Update available',
   partlyRemoved: FAILURES.remove,
+  tooOld: 'Update Udon first',
 };
 
 function findAction(state: AgentState | null | undefined): RowAction | undefined {

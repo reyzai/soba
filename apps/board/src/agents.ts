@@ -22,6 +22,11 @@ export function readServerCommand(): string | undefined {
   return document.documentElement.dataset['agentServerCommand'];
 }
 
+// The agents that the app can change. An app of an earlier version names none, and knows only these two.
+export function readAgentNames(): ReadonlySet<string> {
+  return new Set((document.documentElement.dataset['agents'] ?? 'claudeCode codex').split(' '));
+}
+
 // Null in an app of an earlier version, until the person let this board see the agents.
 export async function readAgents(): Promise<AgentStates | null> {
   const { promise, resolve } = Promise.withResolvers<AgentStates | null>();

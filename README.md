@@ -182,7 +182,7 @@ claude plugin marketplace add <the folder of your clone>
 claude plugin install soba@soba
 ```
 
-The Mac app can install both too, in Claude Code and in Codex. Open **Settings**, then **Agents**, on a board, and press
+The Mac app can install both too, in [Udon](https://github.com/reyzai/udon), in Claude Code and in Codex. Open **Settings**, then **Agents**, on a board, and press
 **Install**. The same pane has the command for another agent.
 
 - Start the agent in the folder of your product, and leave `soba start` open. The tools read the states from that board.

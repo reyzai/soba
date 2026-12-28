@@ -4,11 +4,12 @@ use crate::agent_plugin::SERVER_COMMAND;
 use crate::agents::Agent;
 use crate::sheet::Sheet;
 
-/// The parts of the plugin, as the sheets list them.
+/// What the plugin puts into an agent. The command has a line of its own, so the person can read it as a whole.
 fn list_parts() -> String {
     format!(
-        "• a skill, which teaches the agent to work with a board\n\
-        • an MCP server, which starts with “{}”",
+        "• A skill that explains the board\n\
+        • An MCP server that runs\n   {}\n\n\
+        The plugin is in the folder ~/.soba.",
         SERVER_COMMAND.join(" ")
     )
 }
@@ -18,21 +19,19 @@ pub fn describe_install(agent: Agent) -> Sheet {
 
     Sheet {
         title: format!("Install Soba in {name}?"),
-        text: format!(
-            "Soba writes the plugin “soba” to the folder .soba in your home folder, and adds it to your settings \
-            of {name}. It holds:\n\n{}",
-            list_parts()
-        ),
+        text: format!("This adds the plugin “soba” to {name}:\n\n{}", list_parts()),
         confirm: "Install",
         cancel: Some("Cancel"),
     }
 }
 
 pub fn describe_update(agent: Agent) -> Sheet {
+    let name = agent.name();
+
     Sheet {
-        title: format!("Update Soba in {}?", agent.name()),
+        title: format!("Update Soba in {name}?"),
         text: format!(
-            "The plugin “soba” gets the version of this app. It holds:\n\n{}",
+            "This updates the plugin “soba” in {name}:\n\n{}",
             list_parts()
         ),
         confirm: "Update",
@@ -41,13 +40,9 @@ pub fn describe_update(agent: Agent) -> Sheet {
 }
 
 pub fn describe_removal(agent: Agent) -> Sheet {
-    let name = agent.name();
-
     Sheet {
-        title: format!("Remove Soba from {name}?"),
-        text: format!(
-            "The plugin “soba” goes out of your settings of {name}, with its skill and its MCP server."
-        ),
+        title: format!("Remove Soba from {}?", agent.name()),
+        text: "This removes the plugin “soba” with its skill and its MCP server.".to_owned(),
         confirm: "Remove",
         cancel: Some("Cancel"),
     }

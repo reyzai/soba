@@ -199,8 +199,12 @@ The address can come from the `soba.config.json` of a stranger, so `access.ts` p
 | Both hosts have the same application | A strange host for the pages |
 | The token of a person names this application and this team | A host with an Access application of a stranger, who can choose its audience |
 
-A service token names no team. So it goes to each host that passes the first two checks, also to one of another team. Who can
-change the address in a branch can also change the workflow that has the secrets, so a check here would protect nothing more.
+A service token names no team. So it goes to each host that passes the first two checks, also to one of another team. No
+variable names the expected team, because it would protect little: who can change the address in a run that has the secret
+can also change the command or the workflow there, and read the secret.
+
+`http:` is only for this computer, and the check of the settings and of `--server` refuses it for another host. No request
+with a credential follows a redirect, because `fetch` would send the headers of Access to the next host too.
 
 A server on this computer, with `http:`, has no Access in front. It gets only a token that it signed itself.
 

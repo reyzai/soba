@@ -16,6 +16,7 @@ const FOREIGN_TEAM = 'other.cloudflareaccess.com';
 const AUDIENCE = 'audience-of-the-board';
 const OTHER_AUDIENCE = 'audience-of-another-application';
 
+const TEMPORARY_REDIRECT = 307;
 const NOT_FOUND = 404;
 const BAD_GATEWAY = 502;
 
@@ -146,6 +147,66 @@ describe.for(SENDERS)('the sign-in of %s', ([, variables]) => {
     expect(receivers).toStrictEqual([]);
     expect(output).toContain(`pages.${HOST}`);
   });
+});
+
+describe.for(SENDERS)('a request with the sign-in of %s', ([, variables]) => {
+  it('follows no redirect to another host', async ({ network, publish, receivers, serve }) => {
+    const { team } = network;
+    const requests: string[] = [];
+
+    serve(`pages.${HOST}`, async (host) => team.signMetadata(host, AUDIENCE));
+
+    network.serveHost(HOST, async ({ headers }) => {
+      if (SECRETS.some((name) => headers.has(name))) {
+        receivers.push(HOST);
+      }
+
+      return new Response(null, {
+        headers: {
+          'cf-access-metadata': await team.signMetadata(HOST, AUDIENCE),
+          location: `https://${FOREIGN_HOST}/`,
+        },
+        status: TEMPORARY_REDIRECT,
+      });
+    });
+
+    network.serveHost(FOREIGN_HOST, ({ url }) => {
+      requests.push(url);
+
+      return new Response(null, { status: NOT_FOUND });
+    });
+
+    await publish(HOST, variables);
+
+    expect(receivers).toStrictEqual([HOST]);
+    expect(requests).toStrictEqual([]);
+  });
+
+  it.for([`http://${HOST}`, 'http://localhost.example.org', 'http://127.0.0.1.example.org'])(
+    'goes to no address without TLS on another computer: %s',
+    async (address, { network, token, workspace }) => {
+      const args = ['--board', 'branch:main'];
+
+      await workspace.signIn(address, token);
+
+      await workspace.writeFiles({
+        'soba.config.json': JSON.stringify({
+          server: { address },
+          storybooks: [{ app: '.', prefix: 'web' }],
+        }),
+      });
+
+      const environment = { ...network.environment, ...variables };
+      const fromSettings = await workspace.runDelete(args, environment);
+      const fromOption = await workspace.runDelete([...args, '--server', address], environment);
+      const refusal = 'Write the server as https://<host>';
+
+      expect(fromSettings).toMatchObject({ code: 1 });
+      expect(fromSettings.output).toContain(refusal);
+      expect(fromOption).toMatchObject({ code: 1 });
+      expect(fromOption.output).toContain(refusal);
+    },
+  );
 });
 
 describe('the sign-in of a person', () => {

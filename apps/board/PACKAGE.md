@@ -171,8 +171,9 @@ step of GitHub Actions publishes a built Storybook:
     CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
 ```
 
-Never give the secrets to a workflow that checks out the code of a stranger, such as one for `pull_request_target`. That code
-runs in the workflow, and can read them. GitHub gives no secret to a workflow for `pull_request` of a fork.
+Run it on a `push` to a branch that only your team can change, or on a `pull_request` of the same repository, with
+`$GITHUB_HEAD_REF` as the branch. Never run it on `pull_request_target` with the code of the pull request, and keep "Send
+secrets to workflows from pull requests" off for the forks of a private repository: that code could read the secrets.
 
 ### Bring a new version to the server
 

@@ -1,3 +1,5 @@
+import { listObjects } from '#server/list-objects.ts';
+
 const PREFIX = 'in-use/';
 const IS_SET = 'is-marked-in-use';
 
@@ -33,15 +35,8 @@ export class InUseMark {
   }
 }
 
-export async function listBoardsInUse(
-  stories: R2Bucket,
-  cursor?: string,
-): Promise<readonly string[]> {
-  const page = await stories.list(
-    cursor === undefined ? { prefix: PREFIX } : { cursor, prefix: PREFIX },
-  );
+export async function listBoardsInUse(stories: R2Bucket): Promise<readonly string[]> {
+  const objects = await listObjects(stories, { prefix: PREFIX });
 
-  const names = page.objects.map(({ key }) => key.slice(PREFIX.length));
-
-  return page.truncated ? [...names, ...(await listBoardsInUse(stories, page.cursor))] : names;
+  return objects.map(({ key }) => key.slice(PREFIX.length));
 }

@@ -74,6 +74,11 @@
         "pattern": "^[\\da-z]+(?:\\.[\\da-z]+)*$"
       }
     },
+    "project": {
+      "description": "The fixed ID of the project on the server of the team, such as shop. Another ID is another project. The `name` can change.",
+      "type": "string",
+      "pattern": "^(?!(?:branch|live)$)[a-z](?:[\\da-z-]{0,38}[\\da-z])?$"
+    },
     "properNames": {
       "default": [],
       "description": "The words that keep their capitals in the names of the pages and the states.",
@@ -113,6 +118,11 @@
       },
       "minItems": 1,
       "description": "The Storybooks of the team, in the order of the sidebar."
+    },
+    "symbol": {
+      "description": "The SF Symbol of the project in the list of projects, such as cart. Without it, the first letter of the `name`.",
+      "type": "string",
+      "pattern": "^[\\da-z]+(?:\\.[\\da-z]+)*$"
     },
     "texts": {
       "description": "Lets people change the texts of the pages, and take them into a pull request.",

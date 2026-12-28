@@ -6,7 +6,7 @@ import { Spinner } from '@soba/ui/components/ui/spinner';
 import { useState, useTransition } from 'react';
 
 import { useBoard } from './board-context.ts';
-import { FIRST_BOARD } from './boards.ts';
+import { isFirstBoard } from './boards.ts';
 import { CanvasNote } from './canvas-note.tsx';
 import { capsuleVariants } from './capsule-variants.ts';
 import { useHaveCatalogsFailed } from './catalogs.ts';
@@ -47,7 +47,7 @@ export function TextBar(): JSX.Element {
   const [isPending, startPublish] = useTransition();
   const newEdits = edits.filter(({ publication }) => publication === null);
   const publishedCount = edits.length - newEdits.length;
-  const canPublish = boardName === FIRST_BOARD;
+  const canPublish = boardName !== undefined && isFirstBoard(boardName);
 
   const draftCount = useHiddenDraftCount();
 

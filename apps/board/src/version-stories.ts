@@ -7,7 +7,7 @@ import type { Connection } from './room-state.ts';
 import type { BoardVersion, Stories, StoriesProblem } from './screens.ts';
 import type { WatchStories } from './use-stories.ts';
 
-import { FIRST_BOARD } from './boards.ts';
+import { isFirstBoard } from './boards.ts';
 import { room } from './room.ts';
 import { PAGES_ORIGIN, readAllStories, readJson, readProblem } from './screens.ts';
 
@@ -49,7 +49,7 @@ async function readConnectionProblem(connection: Connection): Promise<StoriesPro
 async function readNoStories(board: string, connection: Connection): Promise<Stories> {
   // The server holds no version. The first board waits for its first one, and it opens without a link.
   // The link to any other board comes from a publish, so that board is gone.
-  const emptyProblem = board === FIRST_BOARD ? 'missing' : 'deleted';
+  const emptyProblem = isFirstBoard(board) ? 'missing' : 'deleted';
   const problem = connection === 'open' ? emptyProblem : await readConnectionProblem(connection);
 
   return { flows: [], haveFlowsFailed: false, problem, screens: [], version: null };

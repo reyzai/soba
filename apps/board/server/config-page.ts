@@ -1,4 +1,4 @@
-import type { Config } from '@soba/config';
+import type { ClientConfig, Config } from '@soba/config';
 
 import { CLIENT_CONFIG, CONFIG_FILE } from '@soba/config';
 
@@ -12,7 +12,7 @@ export function requireConfigPlaceholder(page: string): void {
 }
 
 // Writes the settings into the page, so the board has them at its first paint and asks for no file.
-export function addConfigToPage(page: string, config: Config): string {
+export function addConfigToPage(page: string, config: ClientConfig | Config): string {
   requireConfigPlaceholder(page);
 
   // No text of a setting may end the script.

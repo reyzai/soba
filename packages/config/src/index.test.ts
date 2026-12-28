@@ -56,6 +56,12 @@ it('reads its own result again, so the server can give it to the board', () => {
   expect(parseConfig(JSON.stringify(config))).toStrictEqual(config);
 });
 
+it('takes the ID and the symbol of a project', () => {
+  const { project, symbol } = parse({ project: 'press-kit-2', symbol: 'cart.fill' });
+
+  expect({ project, symbol }).toStrictEqual({ project: 'press-kit-2', symbol: 'cart.fill' });
+});
+
 // The Mac app has the same rule in Rust, and its test reads the same file.
 it('takes only the address of one host for a server', () => {
   const { allowed, refused } = serverAddresses;
@@ -101,6 +107,16 @@ describe('A wrong setting', () => {
     ['viewports[0].value', { viewports: [{ ...PHONE, value: 'my phone' }] }],
     ['server.address', { server: { address: 'https://design.example.com/boards' } }],
     ['texts.messageFolders', { texts: {} }],
+    ['project', { project: 'Shop' }],
+    ['project', { project: '../shop' }],
+    // Letters of another alphabet that look like `shop`.
+    ['project', { project: 'ѕһор' }],
+    ['project', { project: 'shop-' }],
+    ['project', { project: 'a-project-id-of-more-than-forty-characters' }],
+    // The name of a board without a project starts with one of them.
+    ['project', { project: 'branch' }],
+    ['project', { project: 'live' }],
+    ['symbol', { symbol: 'cart fill' }],
   ])('is named in the message: %s', (field, settings) => {
     expect(readProblems(settings)).toContain(`  → at ${field}`);
   });

@@ -15,13 +15,27 @@ team, hostname, product or Storybook.
 
 **Board**:
 One set of product screens under a name: `branch:<git branch>` or
-`live:<person ID>:<hash of the git branch>`. One Durable Object holds it. A board shows one version at a time.
-_Avoid_: project; canvas, which names the surface that the client draws
+`live:<person ID>:<hash of the git branch>`, with the ID of its project in front. One Durable Object holds it. A board shows one version at a time.
+_Avoid_: project, which has many boards; canvas, which names the surface that the client draws
+
+**Project**:
+The work of one repository on a server: its boards, its baseline, its name, languages and sizes. `project` in
+`soba.config.json` is its fixed ID. The first publish makes it, and it stays when its boards are gone.
+_Avoid_: product; app, which is a part of a Storybook path; workspace, tenant, team
+
+**Default project**:
+The project of a server whose boards have names without an ID, as each board had before there were projects. The
+settings of the deployment name it, and its first publish fixes it.
+_Avoid_: main project, first project, legacy project
+
+**Link**:
+To let a repository publish to its project from another address too. Only a person does it, with `soba link`.
+_Avoid_: claim, transfer, connect
 
 **Server**:
-One installation of Soba at one address, with one sign-in and its own boards. The app on a Mac lists the servers that
+One installation of Soba at one address, with one sign-in and its own projects. The app on a Mac lists the servers that
 its person added. Its name comes from `soba.config.json`, and the app reads it at `GET /api/server`.
-_Avoid_: team, which is the people; project, which is the work of one product; workspace
+_Avoid_: team, which is the people; project, of which a server has many; workspace
 
 **Live board**:
 The board of one person's work on one git branch. The ID in its name is the `sub` claim of the
@@ -85,8 +99,8 @@ prefixes of a version to its `storybooks.json`.
 _Avoid_: app name, namespace
 
 **Delete**:
-To remove a board with every version, file and thread. CI does it for a branch that is merged or closed. A
-live board does it itself, 30 days after its last use. The board closes its sockets with the code 4410, and a page then does not connect again.
+To remove a board with every version, file and thread. CI does it for a branch that is merged or closed, with
+`soba delete`. A live board does it itself, 30 days after its last use. The board closes its sockets with the code 4410, and a page then does not connect again.
 _Avoid_: archive, remove
 
 **Room**:
@@ -231,8 +245,8 @@ One card of a presentation.
 _Avoid_: page, step
 
 **Baseline**:
-The version that another version is compared with: the current version of the board that
-`BASELINE_BOARD` names. For that board itself, it is the version before.
+The version that another version is compared with: the current version of the board of the
+default branch in the same project. `BASELINE_BOARD` names it for the default project. For that board itself, it is the version before.
 _Avoid_: reference, golden
 
 **Resolve**:

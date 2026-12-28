@@ -20,6 +20,9 @@ import {
   toTitle,
   visitPlace,
 } from './place.ts';
+import { ProjectName } from './project-name.tsx';
+import { ProjectTile } from './project-tile.tsx';
+import { useProjects } from './projects-context.ts';
 
 interface SearchResultsProps {
   readonly onPick: () => void;
@@ -29,6 +32,20 @@ interface SearchResultsProps {
 export function SearchResults({ onPick, stories }: SearchResultsProps): JSX.Element {
   const [text, setText] = useState('');
   const { flows, screens } = stories;
+  const projects = useProjects();
+  const part = text.trim().toLowerCase();
+
+  const placeholder =
+    projects === null ? 'Search flows, pages and states' : `Search ${projects.openProject.name}`;
+
+  // The search is loose for a page. Of the name of a project it needs a part, or `acc` finds `Back office`.
+  const otherProjects =
+    projects === null || part === ''
+      ? []
+      : projects.projects.filter(
+          ({ id, name }) => id !== projects.openProject.id && name.toLowerCase().includes(part),
+        );
+
   const pages = screens.map(({ path, states }) => ({ states, title: toTitle(path) }));
 
   function pick(href: string): void {
@@ -38,11 +55,7 @@ export function SearchResults({ onPick, stories }: SearchResultsProps): JSX.Elem
 
   return (
     <Command label="Search flows, pages and states">
-      <CommandInput
-        placeholder="Search flows, pages and states"
-        value={text}
-        onValueChange={setText}
-      />
+      <CommandInput placeholder={placeholder} value={text} onValueChange={setText} />
 
       <CommandList>
         <CommandEmpty>No flow, page or state has this name.</CommandEmpty>
@@ -76,6 +89,25 @@ export function SearchResults({ onPick, stories }: SearchResultsProps): JSX.Elem
             </CommandItem>
           ))}
         </CommandGroup>
+
+        {/* The names of the other projects alone. Their pages would bring the same names many times. */}
+        {otherProjects.length > 0 && (
+          <CommandGroup heading="Other projects">
+            {otherProjects.map((project) => (
+              <CommandItem
+                key={project.id}
+                value={`Project ${project.name} ${project.id ?? ''}`}
+                onSelect={() => {
+                  projects?.onOpen(project);
+                  onPick();
+                }}
+              >
+                <ProjectTile project={project} size="sm" />
+                <ProjectName project={project} />
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
 
         {/* Hundreds of states show only for a search. */}
         {text.trim() !== '' && (

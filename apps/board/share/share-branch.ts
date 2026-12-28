@@ -1,11 +1,14 @@
+import { CLIENT_CONFIG } from '@soba/config';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import pRetry from 'p-retry';
 
-import type { StorybookApp } from './storybook-builds.ts';
+import type { ConfigFile } from './config-file.ts';
 
 import { toBoardAddress } from './board-address.ts';
+import { readConfigFile } from './config-file.ts';
+import { listStorybooks } from './configured-storybooks.ts';
 import { followSources } from './follow-sources.ts';
 import { findGitBranch } from './git-branch.ts';
 import { findGitRepository } from './git-repository.ts';
@@ -25,8 +28,6 @@ interface ShareOptions {
   readonly firstRetryMs: number;
   // How long the files rest before a build.
   readonly restMs: number;
-  // Each build reads the settings again, so a corrected one counts.
-  readonly readApps: () => Promise<readonly StorybookApp[]>;
 }
 
 class BranchShare {
@@ -34,21 +35,21 @@ class BranchShare {
   readonly #builds: StorybookBuilds;
   readonly #firstRetryMs: number;
   #published = '';
-  readonly #readApps: ShareOptions['readApps'];
 
-  public constructor({ address, firstRetryMs, readApps }: ShareOptions, builds: StorybookBuilds) {
+  public constructor({ address, firstRetryMs }: ShareOptions, builds: StorybookBuilds) {
     this.#address = address;
     this.#builds = builds;
     this.#firstRetryMs = firstRetryMs;
-    this.#readApps = readApps;
   }
 
   public async publishChanges(): Promise<void> {
-    const branch = await findGitBranch();
+    // Each build reads the settings again, so a corrected one counts.
+    const [branch, configFile] = await Promise.all([findGitBranch(), readConfigFile()]);
 
-    await this.#builds.buildChanged(await this.#readApps());
+    await this.#builds.buildChanged(listStorybooks(configFile));
 
-    const state = `${branch} ${this.#builds.state}`;
+    const settings = JSON.stringify(CLIENT_CONFIG.parse(configFile.config));
+    const state = `${branch} ${this.#builds.state} ${settings}`;
 
     if (state === this.#published) {
       return;
@@ -60,7 +61,7 @@ class BranchShare {
 
     await signIn(this.#address);
 
-    await pRetry(async () => this.#publish(branch), {
+    await pRetry(async () => this.#publish(branch, configFile), {
       minTimeout: this.#firstRetryMs,
       onFailedAttempt: ({ error, retriesLeft }) => {
         if (retriesLeft > 0) {
@@ -75,11 +76,12 @@ class BranchShare {
     this.#published = state;
   }
 
-  async #publish(branch: string): Promise<void> {
-    const { name, server } = await openLiveBoard(this.#address, branch);
+  async #publish(branch: string, { config }: ConfigFile): Promise<void> {
+    const { name, server } = await openLiveBoard({ address: this.#address, config }, branch);
 
     try {
-      const { uploadedCount } = await publishStories(server, this.#builds.storybooks);
+      const { storybooks } = this.#builds;
+      const { uploadedCount } = await publishStories(server, { config, storybooks });
       const link = toBoardAddress(this.#address, name);
 
       process.stderr.write(`Published ${branch}, ${uploadedCount} new files: ${link}\n`);

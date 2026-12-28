@@ -6,6 +6,7 @@ import {
   SelectContent,
   SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@soba/ui/components/ui/select';
@@ -16,8 +17,15 @@ import { startTransition, useState } from 'react';
 import type { PublishedBoard } from '#server/published-board.ts';
 
 import { BoardOwner } from './board-owner.tsx';
-import { readBoards, toBoardLabel, toOrderedBoards, visitBoard } from './boards.ts';
+import {
+  findSiblingBoards,
+  readBoards,
+  toBoardLabel,
+  toOrderedBoards,
+  visitBoard,
+} from './boards.ts';
 import { capsuleVariants } from './capsule-variants.ts';
+import { useProjects } from './projects-context.ts';
 import { PublishTime } from './publish-time.tsx';
 
 // Quiet text in front of the title. It keeps room for the title, also with the name of a long branch.
@@ -43,14 +51,16 @@ export function BoardSwitch({ boards, openBoard }: BoardSwitchProps): JSX.Elemen
   const [shownBoards, setShownBoards] = useState(boards);
   const shownBoard = shownBoards.find(({ name }) => name === openBoard);
 
+  const projects = useProjects();
   const label = shownBoard === undefined ? 'Board' : toBoardLabel(shownBoard);
 
   function refresh(isOpen: boolean): void {
     startTransition(async () => {
-      const read = isOpen ? await readBoards() : null;
+      const boardsNow = isOpen ? await readBoards() : null;
+      const read = findSiblingBoards(boardsNow ?? [], openBoard);
 
       // A server that fails gives an empty list, and the last one stays.
-      if (read !== null && read.length > 0) {
+      if (read.length > 0) {
         setShownBoards(read);
       }
     });
@@ -87,6 +97,12 @@ export function BoardSwitch({ boards, openBoard }: BoardSwitchProps): JSX.Elemen
 
       <SelectContent align="start" alignItemWithTrigger={false} className="max-w-96">
         <SelectGroup>
+          {projects !== null && (
+            <SelectLabel>
+              Boards of <bdi>{projects.openProject.name}</bdi>
+            </SelectLabel>
+          )}
+
           {toOrderedBoards(shownBoards).map((board) => (
             <SelectItem key={board.name} value={board.name}>
               <span className="flex min-w-0 flex-col">

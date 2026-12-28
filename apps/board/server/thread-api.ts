@@ -8,7 +8,7 @@ import type { AppEnv } from '#server/middleware.ts';
 import type { ThreadError, ThreadFailure, ThreadOutcome } from '#server/thread-store.ts';
 import type { Author } from '#server/thread.ts';
 
-import { canUseThreads } from '#server/board-name.ts';
+import { canUseThreads } from '#server/board-permissions.ts';
 import { isFromBrowser, requirePersonInBrowser } from '#server/middleware.ts';
 import { readBody } from '#server/read-body.ts';
 import {

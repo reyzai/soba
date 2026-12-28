@@ -63,6 +63,8 @@ the open one, shows, and closes the old one. `src-tauri/src/server_switch.rs` do
 - The open board stays until the next one loaded. When that fails, the start page says why over the open board. It also
   shows after 5 seconds, and says which server opens.
 - When the open board holds a text that nobody sent, a sheet asks once the next board is ready. "Cancel" keeps the board.
+- Neither window has the open and close animation of macOS during the switch. A first open and a close by the person keep
+  it.
 - In full screen, the next window fills the same display. macOS gives it a Space of its own and slides there. The old
   window closes after that, because macOS can refuse the slide while another such window closes.
 - Tauri can put many web views into one window, but only with its `unstable` feature. Command-C and Command-V then

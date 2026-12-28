@@ -5,17 +5,16 @@ import path from 'node:path';
 
 import { addConfigToPage } from '#server/config-page.ts';
 
+import { CACHE_FOLDER } from './cache-folder.ts';
 import { readConfigFile } from './config-file.ts';
 import { listStorybooks } from './configured-storybooks.ts';
 import { followSources } from './follow-sources.ts';
 import { findGitRepository } from './git-repository.ts';
 import { listenOnNextPort } from './listen-on-free-port.ts';
+import { LocalComments } from './local-comments.ts';
 import { sendFile } from './send-file.ts';
 import { StoryServer } from './story-server.ts';
 import { StorybookBuilds } from './storybook-builds.ts';
-
-// The builds stay here for the next start.
-const CACHE = 'node_modules/.cache/soba';
 
 interface StartOptions {
   // The folder of the built board.
@@ -37,8 +36,8 @@ export async function startBoard({ client, port, restMs }: StartOptions): Promis
     readFile(path.join(client, 'index.html'), 'utf-8'),
   ]);
 
-  const outputFolder = path.join(folder, CACHE);
-  const stories = new StoryServer(folder);
+  const outputFolder = path.join(folder, CACHE_FOLDER);
+  const stories = new StoryServer(folder, await LocalComments.open(folder));
 
   const builds = new StorybookBuilds({
     onShow: (build): void => {

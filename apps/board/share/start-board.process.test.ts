@@ -140,7 +140,8 @@ it('builds again after a change, and tells the open board', async () => {
 
   await workspace.savePage('web', 'web, second');
 
-  const message = await text(builds.take(1));
+  // The comments come first.
+  const message = await text(builds.drop(1).take(1));
   const lines = await command.readLines('The board shows');
 
   expect(message).toBe('data: web\n\n');

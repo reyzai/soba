@@ -7,11 +7,11 @@ import { SettingGroup } from './setting-group.tsx';
 import { listShortcuts } from './shortcuts.ts';
 
 export function ShortcutsPane(): JSX.Element {
-  const { hasComments, hasTexts } = useBoard();
+  const { hasTexts } = useBoard();
 
   return (
     <>
-      {listShortcuts({ hasComments, hasTexts }).map(({ shortcuts, title }) => (
+      {listShortcuts({ hasTexts }).map(({ shortcuts, title }) => (
         <SettingGroup key={title} title={title}>
           {shortcuts.map(({ keys, label }) => (
             <dl className="flex items-center justify-between gap-4" key={label}>

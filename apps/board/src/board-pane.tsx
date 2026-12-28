@@ -11,12 +11,11 @@ import { SettingGroup } from './setting-group.tsx';
 import { resetSidebarWidth } from './sidebar-width.ts';
 
 export function BoardPane(): JSX.Element {
-  const { name: board, resetView } = useBoard();
+  const { resetView } = useBoard();
 
   return (
     <>
-      {/* A board with no server has no other people and no comments. */}
-      {board !== undefined && <RoomSettings />}
+      <RoomSettings />
 
       <SettingGroup title="Layout">
         <Field orientation="horizontal">

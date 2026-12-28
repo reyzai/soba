@@ -7,7 +7,7 @@ use serde::de::IgnoredAny;
 use serde_json::{Map, Result, Value};
 
 use crate::agent_plugin::{PLUGIN, ServerCommand};
-use crate::agents::Agent;
+use crate::agents::PluginAgent;
 
 /// A plugin in the list of an agent.
 pub struct ListedPlugin {
@@ -111,15 +111,15 @@ impl From<CodexPlugin> for ListedPlugin {
     }
 }
 
-pub fn read_plugins(agent: Agent, list: &[u8]) -> Result<Vec<ListedPlugin>> {
+pub fn read_plugins(agent: PluginAgent, list: &[u8]) -> Result<Vec<ListedPlugin>> {
     Ok(match agent {
-        Agent::ClaudeCode => serde_json::from_slice::<Vec<ClaudePlugin>>(list)?
+        PluginAgent::ClaudeCode => serde_json::from_slice::<Vec<ClaudePlugin>>(list)?
             .into_iter()
             // The list also holds the plugins of single projects.
             .filter(|plugin| !matches!(plugin.scope.as_deref(), Some("project" | "local")))
             .map(ListedPlugin::from)
             .collect(),
-        Agent::Codex => serde_json::from_slice::<CodexPlugins>(list)?
+        PluginAgent::Codex => serde_json::from_slice::<CodexPlugins>(list)?
             .installed
             .into_iter()
             .map(ListedPlugin::from)
@@ -127,10 +127,10 @@ pub fn read_plugins(agent: Agent, list: &[u8]) -> Result<Vec<ListedPlugin>> {
     })
 }
 
-pub fn read_marketplaces(agent: Agent, list: &[u8]) -> Result<Vec<Marketplace>> {
+pub fn read_marketplaces(agent: PluginAgent, list: &[u8]) -> Result<Vec<Marketplace>> {
     match agent {
-        Agent::ClaudeCode => serde_json::from_slice(list),
-        Agent::Codex => {
+        PluginAgent::ClaudeCode => serde_json::from_slice(list),
+        PluginAgent::Codex => {
             serde_json::from_slice::<CodexMarketplaces>(list).map(|list| list.marketplaces)
         }
     }

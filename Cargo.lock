@@ -3944,6 +3944,7 @@ dependencies = [
  "tauri-plugin-store",
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
+ "tauri-runtime-wry",
  "tempfile",
  "tokio",
  "ts-rs",

@@ -15,7 +15,7 @@ import { openSettings } from '#test/render/open-settings.ts';
 import { renderBoard } from '#test/render/render-board.tsx';
 
 function setStates(claudeCode: AgentState, codex: AgentState): void {
-  setAgents({ claudeCode, codex, hasNode: true });
+  setAgents({ claudeCode, codex, hasNode: true, udon: 'notFound' });
 }
 
 function refusePlugin(): void {
@@ -58,13 +58,31 @@ describe('The agents', () => {
     setStates('installed', 'notFound');
     answerPluginChange(true);
 
-    const status = await within(pane).findByText(/^Installed/u);
+    const status = await within(pane).findByText('Installed');
 
     expect(status.getAttribute('role')).toBe('status');
     expect(document.activeElement).toBe(button);
     expect(within(pane).getByRole('button', { name: 'Remove Claude Code' })).toBeTruthy();
-    expect(within(pane).getByText('Not found on this Mac.')).toBeTruthy();
+    expect(within(pane).getAllByText('Not found on this Mac')).toHaveLength(2);
     expect(within(pane).queryByRole('button', { name: /Codex/u })).toBeNull();
+  });
+
+  it('do not wait for each other', async () => {
+    watchApp();
+    setStates('notInstalled', 'notInstalled');
+
+    const pane = await openAgents();
+
+    await user.click(await within(pane).findByRole('button', { name: 'Install Codex' }));
+    await user.click(within(pane).getByRole('button', { name: 'Install Claude Code' }));
+    setStates('installed', 'notInstalled');
+    answerPluginChange(true);
+
+    const done = await within(pane).findByRole('button', { name: 'Remove Claude Code' });
+    const waiting = within(pane).getByRole('button', { name: 'Install Codex' });
+
+    expect(done.getAttribute('aria-disabled')).not.toBe('true');
+    expect(waiting.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('can be updated and removed', async () => {
@@ -86,7 +104,8 @@ describe('The agents', () => {
     ['refuses the plugin', refusePlugin],
     ['does not hear the app', failPluginChange],
   ])('say so when one of them %s', async (_what, endChange) => {
-    watchApp();
+    const calls = watchApp();
+
     setStates('notInstalled', 'notInstalled');
 
     const pane = await openAgents();
@@ -96,8 +115,14 @@ describe('The agents', () => {
 
     const alert = await within(pane).findByRole('alert');
 
-    expect(alert.textContent).toMatch(/failed/u);
-    expect(within(pane).getByRole('button', { name: 'Install Codex' })).toBeTruthy();
+    expect(alert.textContent).toBe('Install failed');
+
+    await user.click(within(pane).getByRole('button', { name: 'Try again Codex' }));
+
+    expect(calls.filter(({ command }) => command === 'install_plugin')).toHaveLength(2);
+    endChange();
+
+    expect(await within(pane).findByRole('alert')).toBeTruthy();
 
     setStates('notInstalled', 'installed');
     fireEvent.focus(globalThis.window);
@@ -107,18 +132,21 @@ describe('The agents', () => {
   });
 
   it.each([
-    ['is turned off', 'disabled', /turned off/u],
-    ['is only partly gone', 'partlyRemoved', /removal failed/u],
-  ] as const)('can lose a plugin that %s', async (_what, state, description) => {
+    ['is turned off', { button: 'Remove Codex', state: 'disabled', text: 'Turned off' }],
+    [
+      'is only partly gone',
+      { button: 'Try again Codex', state: 'partlyRemoved', text: 'Removal failed' },
+    ],
+  ] as const)('can lose a plugin that %s', async (_what, { button, state, text }) => {
     const calls = watchApp();
 
     setStates('notFound', state);
 
     const pane = await openAgents();
 
-    expect(await within(pane).findByText(description)).toBeTruthy();
+    expect(await within(pane).findByText(text)).toBeTruthy();
 
-    await user.click(within(pane).getByRole('button', { name: 'Remove Codex' }));
+    await user.click(within(pane).getByRole('button', { name: button }));
 
     expect(calls).toContainEqual({ agent: 'codex', command: 'remove_plugin' });
   });
@@ -129,7 +157,7 @@ describe('The agents', () => {
 
     const pane = await openAgents();
 
-    expect(await within(pane).findAllByText('Installed outside of this app.')).toHaveLength(2);
+    expect(await within(pane).findAllByText('Installed outside this app')).toHaveLength(2);
     expect(within(pane).queryByRole('button', { name: /Claude Code|Codex/u })).toBeNull();
   });
 
@@ -151,32 +179,75 @@ describe('The agents', () => {
     expect(await within(pane).findByRole('button', { name: 'Remove Claude Code' })).toBeTruthy();
   });
 
-  it('stay hidden from a board until the person lets it see them', async () => {
+  it('start with Udon', async () => {
     const calls = watchApp();
+
+    setAgents({
+      claudeCode: 'notInstalled',
+      codex: 'notInstalled',
+      hasNode: true,
+      udon: 'notInstalled',
+    });
+
+    const pane = await openAgents();
+    const buttons = await within(pane).findAllByRole('button', { name: /^Install/u });
+
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Install Udon',
+      'Install Claude Code',
+      'Install Codex',
+    ]);
+
+    await user.click(within(pane).getByRole('button', { name: 'Install Udon' }));
+
+    expect(calls).toContainEqual({ agent: 'udon', command: 'install_plugin' });
+  });
+
+  it('ask for an update of an Udon that cannot take Soba yet', async () => {
+    watchApp();
+    setAgents({ claudeCode: 'notFound', codex: 'notFound', hasNode: true, udon: 'tooOld' });
+
+    const pane = await openAgents();
+
+    expect(await within(pane).findByText('Update Udon first')).toBeTruthy();
+    expect(within(pane).queryByRole('button', { name: /Udon/u })).toBeNull();
+  });
+
+  it('leave out Udon in an app that does not know it', async () => {
+    watchApp({ hasAgentNames: false });
+    setStates('notInstalled', 'notInstalled');
+
+    const pane = await openAgents();
+
+    expect(await within(pane).findByRole('button', { name: 'Install Codex' })).toBeTruthy();
+    expect(within(pane).queryByText('Udon')).toBeNull();
+  });
+
+  it('can be installed in an app of an earlier version, which shows no state before its own question', async () => {
+    const calls = watchApp({ hasAgentNames: false });
 
     setAgents(null);
 
     const pane = await openAgents();
 
-    await user.click(await within(pane).findByRole('button', { name: 'Show… Codex' }));
+    await user.click(await within(pane).findByRole('button', { name: 'Install Codex' }));
 
     expect(calls).toContainEqual({ agent: 'codex', command: 'install_plugin' });
 
-    setStates('notFound', 'notInstalled');
+    setStates('notFound', 'installed');
     answerPluginChange(true);
 
-    expect(await within(pane).findByRole('button', { name: 'Install Codex' })).toBeTruthy();
-    expect(within(pane).queryByRole('button', { name: /Show/u })).toBeNull();
+    expect(await within(pane).findByRole('button', { name: 'Remove Codex' })).toBeTruthy();
   });
 });
 
 it('names the Node.js that the MCP server needs when the app did not find it', async () => {
   watchApp();
-  setAgents({ claudeCode: 'installed', codex: 'installed', hasNode: false });
+  setAgents({ claudeCode: 'installed', codex: 'installed', hasNode: false, udon: 'notFound' });
 
   const pane = await openAgents();
 
-  expect(await within(pane).findByText(/did not find Node\.js 26 or newer/u)).toBeTruthy();
+  expect(await within(pane).findByText(/needs Node\.js 26 or newer/u)).toBeTruthy();
 });
 
 it('gives the command for another agent', async () => {

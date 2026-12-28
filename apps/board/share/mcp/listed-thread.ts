@@ -2,11 +2,10 @@ import { z } from 'zod';
 
 import type { Author, Comment, Thread } from '#server/thread.ts';
 
-import { toBoardAddress } from '#share/board-address.ts';
 import { toStateHref } from '#src/place-href.ts';
 import { readJson } from '#src/read-json.ts';
 
-import type { TeamBoard } from './team-server.ts';
+import type { CommentBoard } from './comment-board.ts';
 
 import { takeFirstItems } from './tool-answer.ts';
 
@@ -50,16 +49,16 @@ export function readThreadPlace({ place }: Thread): ThreadPlace | null {
   return readJson(PLACE, place);
 }
 
-export function toThreadLink({ address, name }: TeamBoard, thread: Thread): string {
+export function toThreadLink({ address }: CommentBoard, thread: Thread): string {
   const place = readThreadPlace(thread);
   const hash = place === null ? '' : toStateHref(place.screen, place.state);
 
-  return `${toBoardAddress(address, name)}${hash}`;
+  return `${address}${hash}`;
 }
 
 function describeAuthor(
   author: Author,
-  { personId }: TeamBoard,
+  { personId }: CommentBoard,
 ): Pick<ListedComment, 'author' | 'isAgent' | 'isYou'> {
   return author.kind === 'ci'
     ? { author: 'CI', isAgent: true, isYou: false }
@@ -68,7 +67,7 @@ function describeAuthor(
 
 export function toListedComment(
   { author, createdAt, text }: Comment,
-  board: TeamBoard,
+  board: CommentBoard,
 ): ListedComment {
   return { ...describeAuthor(author, board), createdAt, text };
 }
@@ -81,7 +80,7 @@ function pickComments(comments: readonly ListedComment[]): readonly ListedCommen
   return first === undefined ? [] : [first, ...newest.toReversed()];
 }
 
-export function toListedThread(thread: Thread, board: TeamBoard): ListedThread {
+export function toListedThread(thread: Thread, board: CommentBoard): ListedThread {
   const place = readThreadPlace(thread);
   const anchor = thread.anchor === null ? null : readJson(ANCHOR, thread.anchor);
   const comments = pickComments(thread.comments.map((comment) => toListedComment(comment, board)));

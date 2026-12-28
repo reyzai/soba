@@ -60,6 +60,7 @@ describe('A search without a query', () => {
 
     await project.withBranch('feat/count', async () => {
       expect(await project.agent.readJson('search_board')).toStrictEqual({
+        commentsBoard: board,
         commentsProblem: null,
         missingStorybooks: [],
         nextCursor: null,

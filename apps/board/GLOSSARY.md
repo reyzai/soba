@@ -2,7 +2,8 @@
 
 A team's board of every product screen, on one Cloudflare Worker. Cloudflare Access signs each
 person in. The Worker serves the client, holds the uploaded stories and the comments, and connects
-the people who look at one board. It starts no trace yet.
+the people who look at one board. It starts no trace yet. A person can also run a board on their own computer, without the
+Worker.
 
 The Worker answers on two hostnames: one for the board with its API, and `pages.` plus that one for
 the uploaded files alone.
@@ -43,6 +44,12 @@ _Avoid_: team, which is the people; project, of which a server has many; workspa
 The native menu of the Mac app over a board, with the servers of the person, "Add Server…" and "Show All Servers". The
 board asks for it, and the app draws it.
 _Avoid_: server switcher, server list, which is the start page
+
+**Local board**:
+The board that `soba start` runs on a computer, for the person at it alone. It shows the builds of one worktree, and keeps the
+threads in its git folder. It has no version, no room and no sign-in. A tool names it `this-mac`, and the board of the team
+`team`. The name of each other board has a colon, so none can have these two.
+_Avoid_: live board, which is on the server
 
 **Live board**:
 The board of one person's work on one git branch. The ID in its name is the `sub` claim of the
@@ -271,6 +278,7 @@ To mark a thread as done. A person can reopen it.
 _Avoid_: close, archive
 
 **Agent**:
-A tool that reads, answers and resolves threads with the Access token of its person. Its comments
+A tool that reads, answers and resolves threads with the Access token of its person. On the local board it has no
+token: a request without a header of a browser is one of an agent. Its comments
 carry the mark `isAgent`. The mark is a hint: the holder of a token can hide the tool.
 _Avoid_: bot, assistant

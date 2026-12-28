@@ -113,6 +113,15 @@ describe('The settings of a version', () => {
   });
 
   it.each([
+    ['download-none', PRESS],
+    ['download-other', { ...PRESS, appDownloadUrl: 'https://other.example/soba' }],
+  ])('never change where people get the Mac app: %s', async (project, settings) => {
+    const config = await readBoardConfig(await publishSettings(project, JSON.stringify(settings)));
+
+    expect(config.appDownloadUrl).toBe('https://example.com/soba');
+  });
+
+  it.each([
     ['no-json', '{ "name": '],
     ['no-settings', '[]'],
     ['wrong-locale', JSON.stringify({ ...PRESS, locales: ['"><script>'] })],

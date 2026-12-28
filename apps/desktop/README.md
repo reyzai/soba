@@ -82,6 +82,62 @@ whole and then puts it in the place of the old one, so a stop in the middle leav
   `src-tauri/src/removal.rs` goes on at the next start when the app ends in the middle. The boards and the comments stay
   on the server.
 
+## Links and invitations
+
+An invitation is the web address of a server, such as `https://design.example.com/`. It holds no secret, and Cloudflare
+Access still decides who gets in. "Copy Invitation Link" stands in the File menu and in the menu of a row. The board of
+this Mac has none. The person opens the address in a browser, signs in, and the page there leads to the app.
+
+`soba://<host>/` opens a server in the app, with the view behind it: `soba://design.example.com/?board=main#screen=Cart`.
+macOS starts the app for it, by the scheme in `src-tauri/Info.plist`. `src-tauri/src/deep_link.rs` reads it:
+
+- A server of the list opens at that view, or at its last view when the link names none. An open board that holds a
+  comment that nobody sent keeps its page.
+- Any other host opens "Add Server" with the address filled in. No request goes out before a press on Continue. The view
+  opens after the first sign-in.
+- Any website can hold such a link. So it names a host alone, with a dot in it: no port, no path, no account, no
+  `localhost` and no IP address. The app drops every other link, and only comes to the front. The log says so.
+- macOS can start a second copy of the app for a link, and gives the link only after the setup. So a copy that finds
+  another one waits up to two seconds for a link, in `src-tauri/src/second_copy.rs`. It leaves the link in
+  `waiting-link.txt` in the data folder and ends, and the first copy opens it.
+
+macOS binds the scheme to an app that it knows, so a link reaches a built app, and not `bun run start` in this folder.
+
+## Updates
+
+A release looks for a newer version 20 seconds after its start and then once a day, by the clock of the Mac.
+Without a network it tries again after 15 minutes, then after 30, and so on up to a day. `src-tauri/src/updates.rs`
+holds it, on top of `tauri-plugin-updater`, and `update_schedule.rs` the times. The address and the public key are the
+section `plugins.updater` of the config, and only a release has it. Every other build has no menu item for it and sends
+no request.
+
+- The app loads the new version by itself and checks its signature. It shows no sheet then. Each open board shows a card
+  over the foot of its sidebar: "Soba 0.2.0 is ready", with "What’s New" and "Restart". The card stays until the restart.
+  While the sidebar is closed, the button that opens it has a blue dot.
+- The item in the app menu reads "Restart to Update…" meanwhile. So the person also finds the update on the start page, and
+  on the board of an older server, which does not know the card.
+- After a press on "Restart", the app asks each open board whether it holds a text that nobody sent. When one does, a
+  sheet warns first. A board that gives no answer in a second counts as one that does.
+- The app then reads the manifest once more. It drops the file when the release does not offer it any more, and
+  installs nothing without a network. A newer release takes the place of the one that waits.
+- "Check for Updates…" in the app menu checks at once, and answers each time with a sheet: "Restart Now" or "Later" for
+  a new version. It ends a check that the app runs by itself. The sheet asks the person to send each comment first.
+- The restart opens the board that the person used last, at its last view and in its last place.
+- When an update does not install, a sheet tells why. The card then takes another press.
+- The app updates itself only in `/Applications`. macOS runs an app from a disk image or from Downloads in a folder that
+  nobody can change. The check then sends no request, and the app says what to do.
+- By itself, the app shows a sheet for two faults only: it is not in `/Applications`, or the signature is wrong. It tells of each
+  once in each of its versions, and `updates.json` in the data folder keeps that. The log has every other fault.
+- macOS asks for the password of an admin when the person may not change `/Applications`.
+- An update can wait for days, so its file does not stay in memory. It lies on the disk without a name, so nothing is
+  left of it when the app ends. The updater plugin checks its signature again at the install. A download stops at 200 MB
+  or after 30 minutes.
+
+`GET /api/server` names the `lowestAppVersion` that a server needs. An older app opens no board of it, and asks the
+person to update. So a server can drop an old route once `LOWEST_APP_VERSION` in `apps/board/server/board-app.ts` is
+higher than the last app that used it. Raise it only after that app is out. Until then each change only adds: a
+new field or a new route.
+
 ## Change the name, the icon or the sizes
 
 The board of this Mac and the screen sizes come from `soba.config.json` in the root. `write:config` puts them into the
@@ -108,7 +164,8 @@ The icon's source is `src-tauri/icons/AppIcon.icon`. After a change, run
 `bun run --filter @soba/desktop icons`, which needs Xcode 26 or later.
 
 A server serves its board at its own host, and the product pages at `pages.<host>`. It lists its
-boards at `GET /api/boards`, so the app can tell that a board was deleted. `GET /api/server` gives its name.
+boards at `GET /api/boards`, so the app can tell that a board was deleted. `GET /api/server` gives its name and the
+oldest version of the app that it works with.
 
 ## How the board knows the app
 
@@ -127,9 +184,10 @@ The app adds these to `<html>` before the page's own code runs. A browser has no
 | `data-page-zoom`                       | The zoom of the page. Both sizes already follow it.           |
 | `data-tauri-drag-region="deep"` (page) | The page sets it on each area that moves the window.          |
 | `data-app-appearance`                  | The look that the person chose: `system`, `light` or `dark`.  |
+| `data-ready-version`                   | The version that a restart installs, while an update waits.   |
 | `--symbol-chevron-right` and others    | An SF Symbol.                                                 |
 
-The start page and the boards get them. A product page gets no symbol and no size, in a frame or alone in
+The start page and the boards get them, but `data-ready-version` goes to the boards alone, after each load. A product page gets no symbol and no size, in a frame or alone in
 the window.
 
 The person sets System, Light or Dark in View > Appearance, or in the settings of the board. A board asks for
@@ -155,6 +213,18 @@ A board asks for another sign-in with the event `renew-session` on `window`, and
 - The app sends `session-end` on `window` when a page of the open board met the sign-in page of Access, and the
   server then refused the token. The board stays, so it keeps a comment that nobody sent. The app asks the server
   once in 10 seconds at most, because a page can navigate without end.
+
+### The update
+
+A board asks for the restart into the update that waits with the event `restart-to-update` on `window`. The event names
+no version, no address and no file. Its `detail` is a function that takes `false` when the app goes on: no update waits,
+the person pressed "Cancel", or the update did not install. The app answers `false` at once while a sheet of this board
+is open, and in the 3 seconds after one.
+
+A page can send the event with no press of the person. The worst that follows is a restart into an update that the app
+checked itself, and a text that nobody sent still brings the warning.
+
+"What’s New" is a link of the board to the release on GitHub, so it needs no right.
 
 ### The menu bar
 
@@ -191,9 +261,10 @@ stays sharp at each zoom of the page:
 
 ## What a page may do
 
-`src-tauri/src/window.rs` gives each server six rights, at its exact origin and in its own window: move the window,
-zoom it, change the look of the app to one of three, get the picture of a symbol, renew the session, and sign out.
-The last two act on the server of that board alone, and no answer holds a token. A page in a frame has no right.
+`src-tauri/src/window.rs` gives each server seven rights, at its exact origin and in its own window: move the window,
+zoom it, change the look of the app to one of three, get the picture of a symbol, restart the app into the update that
+the app checked, renew the session, and sign out. The last two act on the server of that board alone, and no answer
+holds a token. A page in a frame has no right.
 No page can start a download, use the camera, or leave the two origins of its server. A pressed link to another
 site opens in the default browser.
 

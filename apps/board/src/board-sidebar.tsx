@@ -27,6 +27,7 @@ import { SidebarIcon } from './sidebar-icon.tsx';
 import { SidebarListPanel } from './sidebar-list-panel.tsx';
 import { SidebarLists } from './sidebar-lists.tsx';
 import { sidebarRowVariants } from './sidebar-row-variants.ts';
+import { UpdateCard } from './update-card.tsx';
 import { useStateChangeFilter } from './use-state-change-filter.ts';
 
 interface BoardSidebarProps {
@@ -144,6 +145,7 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
         )}
 
         <ProblemNote haveFlowsFailed={stories.haveFlowsFailed} storiesProblem={stories.problem} />
+        <UpdateCard />
 
         <SidebarFoot
           hasFlows={hasFlows}

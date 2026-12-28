@@ -10,16 +10,12 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from '@soba/ui/components/ui/empty';
-import {
-  Sidebar,
-  SidebarFooter,
-  SidebarHeader,
-  SidebarInset,
-} from '@soba/ui/components/ui/sidebar';
+import { Sidebar, SidebarHeader, SidebarInset } from '@soba/ui/components/ui/sidebar';
 import { useRef } from 'react';
 
 import { BoardLayout } from './board-layout.tsx';
 import { BoardProvider } from './board-provider.tsx';
+import { EmptyProjectFoot } from './empty-project-foot.tsx';
 import { isDesktopApp } from './is-desktop-app.ts';
 import { MenuCommands } from './menu-commands.tsx';
 import { ProjectPathItem } from './project-path-item.tsx';
@@ -27,7 +23,6 @@ import { ProjectSwitch } from './project-switch.tsx';
 import { useProjects } from './projects-context.ts';
 import { PublishTime } from './publish-time.tsx';
 import { RemoveProjectDialog } from './remove-project-dialog.tsx';
-import { SettingsButton } from './settings-button.tsx';
 import { SettingsDialog } from './settings-dialog.tsx';
 import { SidebarToggle } from './sidebar-toggle.tsx';
 import { SignOutDialog } from './sign-out-dialog.tsx';
@@ -73,9 +68,7 @@ export function EmptyProject({ endedAt }: EmptyProjectProps): JSX.Element | null
             <ProjectSwitch place="sidebar" />
           </SidebarHeader>
 
-          <SidebarFooter className="mt-auto flex-row justify-end px-2.5 py-2">
-            <SettingsButton />
-          </SidebarFooter>
+          <EmptyProjectFoot />
         </Sidebar>
 
         <SidebarInset className="min-w-0 overflow-clip bg-panel md:rounded-panel! md:shadow-panel!">

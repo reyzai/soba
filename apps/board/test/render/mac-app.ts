@@ -1,16 +1,19 @@
 import type { OpenError } from '@soba/desktop/shell';
 
 import { addSymbols } from '@soba/desktop/scripts/add-symbols';
+import { askToLeave } from '@soba/desktop/scripts/ask-to-leave';
 import { describeTitleBar } from '@soba/desktop/scripts/describe-title-bar';
 import { forwardAppearance } from '@soba/desktop/scripts/forward-appearance';
+import { forwardRestart } from '@soba/desktop/scripts/forward-restart';
 import { forwardSession } from '@soba/desktop/scripts/forward-session';
+import { writeReadyVersion } from '@soba/desktop/scripts/write-ready-version';
 import { act } from '@testing-library/react';
 import { onTestFinished } from 'vitest';
 
 type AppCall =
   | { readonly appearance: unknown; readonly command: 'set_appearance' }
   | { readonly command: 'draw_symbol'; readonly name: string }
-  | { readonly command: 'renew_session' | 'sign_out' };
+  | { readonly command: 'renew_session' | 'restart_to_update' | 'sign_out' };
 
 // How the app ends a call.
 interface AppAnswer<Answer> {
@@ -21,6 +24,7 @@ interface AppAnswer<Answer> {
 let calls: AppCall[] = [];
 let signIn: AppAnswer<OpenError | null> | null = null;
 let signOut: AppAnswer<boolean> | null = null;
+let restart: AppAnswer<boolean> | null = null;
 
 // These are the scripts of the app itself, so an event with another name on one side reaches nobody here.
 forwardSession(
@@ -36,6 +40,11 @@ forwardSession(
     signOut = { onAnswer, onFail };
   },
 );
+
+forwardRestart((onAnswer, onFail) => {
+  calls.push({ command: 'restart_to_update' });
+  restart = { onAnswer, onFail };
+});
 
 forwardAppearance((appearance) => {
   calls.push({ appearance, command: 'set_appearance' });
@@ -55,6 +64,7 @@ export function watchApp(): readonly AppCall[] {
   onTestFinished(() => {
     delete dataset['appAppearance'];
     delete dataset['desktopApp'];
+    writeReadyVersion(null);
   });
 
   return calls;
@@ -88,4 +98,31 @@ export function failSignOut(): void {
   act(() => {
     signOut?.onFail();
   });
+}
+
+// The app checked an update, or it has none any more.
+export async function setReadyVersion(version: string | null): Promise<void> {
+  await act(async () => {
+    writeReadyVersion(version);
+    await Promise.resolve();
+  });
+}
+
+// The app goes on after the last request for a restart.
+export function refuseRestart(): void {
+  act(() => {
+    restart?.onAnswer(false);
+  });
+}
+
+// The last request for a restart does not reach the app.
+export function failRestart(): void {
+  act(() => {
+    restart?.onFail();
+  });
+}
+
+// The app asks the board before a restart, and gets `true` when no text is lost.
+export function askToRestart(): boolean {
+  return askToLeave();
 }

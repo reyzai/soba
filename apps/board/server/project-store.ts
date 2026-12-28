@@ -58,7 +58,7 @@ interface ShownRecord extends Pick<ProjectRecord, 'defaultBranch' | 'name' | 'sy
 }
 
 // The settings that no version may bring by itself.
-type PageSettings = Pick<ClientConfig, 'commands' | 'defaultBranch' | 'name'>;
+type PageSettings = Pick<ClientConfig, 'appDownloadUrl' | 'commands' | 'defaultBranch' | 'name'>;
 
 export type ProjectError =
   | 'NO_DEFAULT_PROJECT'
@@ -156,11 +156,11 @@ export class ProjectStore {
   }
 
   // A person can publish any settings to a live board. So the commands to run, and what names the project, come
-  // from its record, or from the server.
+  // from its record, or from the server. The address of the Mac app comes from the server alone.
   public async readSettings(boardName: string): Promise<PageSettings> {
     const boardProjectId = findProjectId(boardName);
 
-    const [{ commands, defaultBranch, name }, id] = await Promise.all([
+    const [{ appDownloadUrl, commands, defaultBranch, name }, id] = await Promise.all([
       readConfig(this.#env),
       boardProjectId ?? this.readDefaultId(),
     ]);
@@ -169,6 +169,7 @@ export class ProjectStore {
     const record = stored?.record;
 
     return {
+      appDownloadUrl,
       commands: { ...commands, ...record?.commands },
       defaultBranch: (boardProjectId === null ? null : record?.defaultBranch) ?? defaultBranch,
       name: record?.name ?? toProjectName(name),

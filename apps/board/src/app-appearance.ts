@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import type { Appearance } from './settings.ts';
 
 import { APPEARANCES } from './settings.ts';
+import { watchRootAttribute } from './watch-root-attribute.ts';
 
 const CHANGE_EVENT = 'change-appearance';
 
@@ -19,13 +20,7 @@ function readAppearance(): Appearance {
 }
 
 function watchAppearance(onChange: () => void): () => void {
-  const observer = new MutationObserver(onChange);
-
-  observer.observe(document.documentElement, { attributeFilter: ['data-app-appearance'] });
-
-  return () => {
-    observer.disconnect();
-  };
+  return watchRootAttribute('data-app-appearance', onChange);
 }
 
 // The look of the Mac app. The app keeps it, and it writes each change on the root element, also one from

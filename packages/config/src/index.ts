@@ -151,6 +151,13 @@ const TEXTS = z.strictObject({
 // The settings of a team. The board shows nothing that names the team or its product from anywhere else.
 export const CONFIG = z.strictObject({
   $schema: z.string().optional(),
+  appDownloadUrl: z
+    .url({ protocol: /^https$/u })
+    .optional()
+    .meta({
+      description:
+        'Where people get the Mac app. With it, a browser that opens a board of the server shows a page with this link, and no board. The board on a computer stays in the browser.',
+    }),
   commands: COMMANDS.prefault({}).meta({
     description: 'What the board tells a person to run, at the root of the repository.',
   }),
@@ -202,11 +209,21 @@ export const CONFIG = z.strictObject({
 
 export type Config = z.infer<typeof CONFIG>;
 
-const { commands, defaultBranch, locales, name, pageIcons, properNames, viewports } = CONFIG.shape;
+const {
+  appDownloadUrl,
+  commands,
+  defaultBranch,
+  locales,
+  name,
+  pageIcons,
+  properNames,
+  viewports,
+} = CONFIG.shape;
 
 // The part of the settings that the board shows. It drops every other field, so the page of the board holds no
 // server, no folder and no command of the build.
 export const CLIENT_CONFIG = z.object({
+  appDownloadUrl,
   commands,
   defaultBranch,
   locales,

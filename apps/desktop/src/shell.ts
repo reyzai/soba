@@ -54,6 +54,11 @@ export async function moveServer({ address }: Server, place: number): Promise<vo
   await invoke('move_server', { address, place });
 }
 
+// Puts the web address of the server on the clipboard. It holds no secret, and gives no right.
+export async function copyInvitationLink({ address }: Server): Promise<void> {
+  await invoke('copy_invitation_link', { address });
+}
+
 // Answers with `false` when the server is still in the list.
 export async function removeServer({ address }: Server): Promise<boolean> {
   return invoke<boolean>('remove_server', { address });

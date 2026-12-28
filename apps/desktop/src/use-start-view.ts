@@ -8,10 +8,13 @@ import { addServer, cancelSignIn, openBoard, signIn } from './shell.ts';
 /** The web view reports no failed load. A board that loads replaces this page long before. */
 const LOAD_LIMIT_MS = 20_000;
 
+/** Who wrote the address of a new server: the person, a link, or the person before a sign-in to another website. */
+export type AddressSource = 'invitation' | 'notSoba' | 'person';
+
 /** What the page shows: the servers, the form of a new one, or one server and what happens with it. */
 type StartView =
   | { readonly error: ServerError; readonly kind: 'failed'; readonly server: Server }
-  | { readonly kind: 'adding'; readonly notSoba: string | null }
+  | { readonly host: string; readonly kind: 'adding'; readonly source: AddressSource }
   | {
       readonly kind: 'opening' | 'removing' | 'renaming' | 'signingIn';
       readonly server: Server;
@@ -30,11 +33,15 @@ interface StartViewState {
 
 function readFailed(server: Server, error: OpenError): StartView {
   return error.kind === 'notSoba'
-    ? { kind: 'adding', notSoba: new URL(server.address).host }
+    ? { host: new URL(server.address).host, kind: 'adding', source: 'notSoba' }
     : { error, kind: 'failed', server };
 }
 
-function readView({ address, error, servers }: StartState): StartView {
+function readView({ address, error, invitation, servers }: StartState): StartView {
+  if (invitation !== null) {
+    return { host: new URL(invitation).host, kind: 'adding', source: 'invitation' };
+  }
+
   const server = servers.find((known) => known.address === address);
 
   if (server === undefined) {

@@ -17,7 +17,9 @@ pub struct StandIn {
 }
 
 impl StandIn {
-    pub async fn start(answer: impl Fn(&str) -> String + Send + 'static) -> Self {
+    pub async fn start<Answer: AsRef<[u8]> + Send>(
+        answer: impl Fn(&str) -> Answer + Send + 'static,
+    ) -> Self {
         let stand_in = Self::start_slow(answer).await;
 
         stand_in.answer();
@@ -26,7 +28,9 @@ impl StandIn {
     }
 
     /// Starts a server that answers nothing until `answer` runs.
-    pub async fn start_slow(answer: impl Fn(&str) -> String + Send + 'static) -> Self {
+    pub async fn start_slow<Answer: AsRef<[u8]> + Send>(
+        answer: impl Fn(&str) -> Answer + Send + 'static,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .expect("binds a port");
@@ -53,7 +57,7 @@ impl StandIn {
                 let _released = released.acquire().await.expect("waits");
 
                 connection
-                    .write_all(answer(&text).as_bytes())
+                    .write_all(answer(&text).as_ref())
                     .await
                     .expect("answers");
             }
@@ -84,6 +88,10 @@ impl StandIn {
         server.id = Uuid::from_u128(port.into());
 
         server
+    }
+
+    pub const fn port(&self) -> u16 {
+        self.port
     }
 
     pub fn server(&self) -> Server {

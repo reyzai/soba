@@ -8,6 +8,7 @@
     "allow-cancel-sign-in",
     "allow-check-address",
     "allow-check-server",
+    "allow-copy-invitation-link",
     "allow-get-start",
     "allow-move-server",
     "allow-open-board",

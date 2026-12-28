@@ -4,9 +4,11 @@ mod access_token;
 mod app_menu;
 mod appearance;
 mod board_menu;
+mod clipboard;
 mod cloudflared;
 mod commands;
 mod credentials;
+mod deep_link;
 mod default_browser;
 mod keychain_item;
 mod last_view;
@@ -14,14 +16,17 @@ mod navigation;
 mod new_server;
 mod open_error;
 mod opening;
+mod page_questions;
 mod page_zoom;
 mod removal;
 mod renewal_question;
+mod second_copy;
 mod server;
 mod server_check;
 mod server_file;
 mod server_list;
 mod session;
+mod sheet;
 mod sign_in;
 #[cfg(test)]
 mod stand_in;
@@ -29,6 +34,9 @@ mod start_page;
 mod symbols;
 #[cfg(test)]
 mod test_app;
+mod update_schedule;
+mod update_sheets;
+mod updates;
 mod window;
 mod window_frame;
 
@@ -43,19 +51,16 @@ use crate::credentials::SignOuts;
 use crate::navigation::{BoardPages, OngoingNavigation};
 use crate::new_server::{CheckedServer, NewServer};
 use crate::opening::SignInChecks;
+use crate::page_questions::PageQuestions;
 use crate::page_zoom::PageZoom;
-use crate::renewal_question::RenewalQuestions;
+use crate::second_copy::SavedLink;
 use crate::server_list::Servers;
 use crate::sign_in::RunningSignIn;
 use crate::start_page::CurrentStart;
+use crate::updates::Updates;
 
 fn main() -> tauri::Result<()> {
     let app = add_commands(tauri::Builder::default())
-        // A second copy would delete the files of a sign-in that runs in the first one, and would not know
-        // of its sign-outs. So it ends before it does anything.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            window::focus(app);
-        }))
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(LevelFilter::Info)
@@ -77,23 +82,23 @@ fn main() -> tauri::Result<()> {
             PageLoadEvent::Finished => finish_load(webview, load.url()),
         })
         .setup(|app| {
-            prepare(app.handle())?;
-
-            if let Err(error) = cloudflared::delete_files(app.handle()) {
-                log::error!("The files of an earlier sign-in are still there: {error}");
-            }
-
-            let appearance = appearance::read(app.handle());
-
-            appearance::apply(app.handle(), appearance);
-            app_menu::mark_appearance(app.handle(), appearance)?;
-            app_menu::enable_acknowledgements(app.handle())?;
-            app_menu::list_servers(app.handle(), &app.state::<Servers>().list());
-            start_page::launch(app.handle())?;
-
             let app = app.handle().clone();
 
-            tauri::async_runtime::spawn(async move { removal::finish_all(&app).await });
+            if !second_copy::is_beside_another(&app) {
+                return start(&app);
+            }
+
+            tauri::async_runtime::spawn(async move {
+                second_copy::wait_for_link(&app).await;
+
+                if let Err(error) = app.run_on_main_thread({
+                    let app = app.clone();
+
+                    move || start_late(&app)
+                }) {
+                    log::error!("The app did not start: {error}");
+                }
+            });
 
             Ok(())
         })
@@ -101,6 +106,11 @@ fn main() -> tauri::Result<()> {
 
     app.run(|app, event| match event {
         RunEvent::ExitRequested { .. } => last_view::save_open(app),
+        RunEvent::Opened { urls } => {
+            if let Some(link) = urls.into_iter().next() {
+                follow_link(app, link);
+            }
+        }
         RunEvent::Exit => {
             tauri::async_runtime::block_on(app.state::<RunningSignIn>().cancel_any());
         }
@@ -108,6 +118,74 @@ fn main() -> tauri::Result<()> {
     });
 
     Ok(())
+}
+
+fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error>> {
+    // A second copy would delete the files of a sign-in that runs in the first one, and would not know of its
+    // sign-outs. So it ends here, before it reads or writes a file of the app.
+    app.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        answer_second_copy(app);
+    }))?;
+
+    prepare(app)?;
+
+    if let Err(error) = cloudflared::delete_files(app) {
+        log::error!("The files of an earlier sign-in are still there: {error}");
+    }
+
+    let appearance = appearance::read(app);
+
+    appearance::apply(app, appearance);
+    app_menu::mark_appearance(app, appearance)?;
+    app_menu::enable_acknowledgements(app)?;
+    updates::start(app)?;
+    app_menu::list_servers(app, &app.state::<Servers>().list());
+    start_page::launch(app)?;
+
+    if let Some(link) = deep_link::take_waiting(app) {
+        follow_link(app, link);
+    }
+
+    let app = app.clone();
+
+    tauri::async_runtime::spawn(async move { removal::finish_all(&app).await });
+
+    Ok(())
+}
+
+/// Starts a copy that had another one beside it. That one can be gone by now, as after an update.
+fn start_late<R: Runtime>(app: &AppHandle<R>) {
+    if let Err(error) = start(app) {
+        log::error!("The app did not start: {error}");
+        app.exit(1);
+    }
+}
+
+/// Opens the link that a person pressed in another app. It can come before the app started.
+fn follow_link<R: Runtime>(app: &AppHandle<R>, link: Url) {
+    if app.try_state::<Servers>().is_none() {
+        deep_link::save_waiting(app, &link);
+        app.state::<SavedLink>().note();
+
+        return;
+    }
+
+    let app = app.clone();
+
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = deep_link::open(&app, &link).await {
+            log::error!("The link did not open: {error}");
+        }
+    });
+}
+
+/// Comes to the front in place of a second copy that ended, with the link that macOS gave to that one.
+fn answer_second_copy<R: Runtime>(app: &AppHandle<R>) {
+    window::focus(app);
+
+    if let Some(link) = deep_link::take_waiting(app) {
+        follow_link(app, link);
+    }
 }
 
 /// The config, the icons and the access list of the build. The macro embeds a symbol, so it stands
@@ -123,6 +201,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::cancel_sign_in,
             commands::check_address,
             commands::check_server,
+            commands::copy_invitation_link,
             commands::draw_symbol,
             commands::get_start,
             commands::move_server,
@@ -130,6 +209,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::remove_server,
             commands::rename_server,
             commands::renew_session,
+            commands::restart_to_update,
             commands::set_appearance,
             commands::sign_in,
             commands::sign_out,
@@ -140,10 +220,12 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .manage(SignOuts::default())
         .manage(BoardPages::default())
         .manage(OngoingNavigation::default())
+        .manage(PageQuestions::default())
         .manage(PageZoom::default())
-        .manage(RenewalQuestions::default())
         .manage(RunningSignIn::default())
+        .manage(SavedLink::default())
         .manage(SignInChecks::default())
+        .manage(Updates::default())
 }
 
 /// Reads the saved servers, and gives each board its rights.
@@ -176,7 +258,7 @@ fn follow_window<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             let window = window.clone();
 
             app.state::<BoardPages>().close(window.label());
-            app.state::<RenewalQuestions>().forget(window.label());
+            app.state::<PageQuestions>().forget(window.label());
 
             // A sign-in that goes on would save a token for a person who no longer waits for it.
             tauri::async_runtime::spawn(async move {
@@ -187,7 +269,8 @@ fn follow_window<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             last_view::save_open(app);
 
             if *is_focused {
-                app_menu::enable_board_items(app, board.is_some());
+                app.state::<Updates>().note_return();
+                app_menu::enable_board_items(app, board.as_ref().map(|(server, _)| server));
             }
 
             if let Some((server, _)) = board.filter(|_| *is_focused) {
@@ -226,6 +309,11 @@ fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
     window::update_title_bar_area(&board);
     window::update_appearance(&board, appearance::read(app));
 
+    // A new page holds no version yet.
+    if let Some(version) = app.state::<Updates>().ready_version() {
+        window::update_ready_version(&board, Some(&version));
+    }
+
     if let Err(error) = window::show_loaded_board(&board) {
         log::error!("The board did not show: {error}");
     }
@@ -234,6 +322,7 @@ fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
 #[cfg(test)]
 mod tests {
     use std::future::ready;
+    use std::time::Duration;
 
     use serde_json::{Value, json};
     use tauri::ipc::{CallbackFn, InvokeBody};
@@ -241,8 +330,11 @@ mod tests {
     use tauri::webview::InvokeRequest;
     use tauri::{App, Manager, WebviewWindow, WindowEvent};
     use tempfile::TempDir;
+    use tokio::time::sleep;
 
-    use super::{follow_window, new_server, window};
+    use super::{
+        answer_second_copy, deep_link, follow_link, follow_window, new_server, second_copy, window,
+    };
     use crate::access_token::tests::protect;
     use crate::cloudflared::tests::{WAIT_FOR_BROWSER, install, wait_for_file};
     use crate::navigation::BoardPages;
@@ -250,13 +342,15 @@ mod tests {
     use crate::server::Server;
     use crate::server_list::Servers;
     use crate::sign_in::RunningSignIn;
-    use crate::test_app::{build_app, end_soon, read_team_section};
+    use crate::start_page::Start;
+    use crate::test_app::{TestApp, build_app, end_soon, read_team_section};
 
-    const APP_COMMANDS: [&str; 10] = [
+    const APP_COMMANDS: [&str; 11] = [
         "add_server",
         "cancel_sign_in",
         "check_address",
         "check_server",
+        "copy_invitation_link",
         "get_start",
         "move_server",
         "open_board",
@@ -265,12 +359,13 @@ mod tests {
         "sign_in",
     ];
 
-    const BOARD_COMMANDS: [&str; 6] = [
+    const BOARD_COMMANDS: [&str; 7] = [
         "plugin:window|start_dragging",
         "plugin:window|internal_toggle_maximize",
         "draw_symbol",
         "set_appearance",
         "renew_session",
+        "restart_to_update",
         "sign_out",
     ];
 
@@ -390,6 +485,8 @@ mod tests {
                 "plugin:event|listen",
                 "plugin:app|version",
                 "plugin:path|resolve_directory",
+                "plugin:updater|check",
+                "plugin:updater|download_and_install",
             ] {
                 assert!(!may_call(board, url, command), "{url} calls {command}");
             }
@@ -450,6 +547,44 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[tokio::test]
+    async fn opens_the_link_of_a_second_copy_in_the_first_one() {
+        let first = TestApp::start(&[]);
+        let second = first.start_second_copy();
+        let link = "soba://design.example.com/?board=cards";
+
+        // macOS gives a link after the setup. The second copy ends when its wait is over.
+        let end_second = async {
+            second_copy::wait_for_link(second.handle()).await;
+            answer_second_copy(first.handle());
+        };
+
+        let give_link = async {
+            sleep(Duration::from_millis(20)).await;
+            follow_link(second.handle(), link.parse().expect("parses the link"));
+        };
+
+        tokio::join!(end_second, give_link);
+
+        let start = end_soon(async {
+            loop {
+                match first.read_start().await {
+                    Start::Servers => sleep(Duration::from_millis(5)).await,
+                    start => return start,
+                }
+            }
+        })
+        .await;
+
+        let view = "https://design.example.com/?board=cards";
+
+        assert_eq!(
+            start,
+            Start::Invitation(view.parse().expect("parses the view"))
+        );
+        assert_eq!(deep_link::take_waiting(first.handle()), None);
     }
 
     #[tokio::test]

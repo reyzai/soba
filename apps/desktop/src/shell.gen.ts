@@ -10,7 +10,7 @@ defaultName: string, address: string,
  */
 startCommand: string | null, };
 
-export type OpenError = { "kind": "accountRefused" } | { "kind": "boardDeleted", board: string, } | { "kind": "failing", status: number, } | { "kind": "notProtected" } | { "kind": "notSoba" } | { "kind": "signInFailed" } | { "kind": "signedOut" } | { "kind": "teamChanged", teamHost: string, } | { "kind": "unreachable" };
+export type OpenError = { "kind": "appTooOld", version: string, } | { "kind": "accountRefused" } | { "kind": "boardDeleted", board: string, } | { "kind": "failing", status: number, } | { "kind": "notProtected" } | { "kind": "notSoba" } | { "kind": "signInFailed" } | { "kind": "signedOut" } | { "kind": "teamChanged", teamHost: string, } | { "kind": "unreachable" };
 
 export type ServerStatus = "accountRefused" | "failing" | "notProtected" | "ready" | "signedOut" | "teamChanged" | "unreachable";
 
@@ -22,4 +22,8 @@ export type StartState = { appName: string, rowHeight: number, servers: Array<Se
 /**
  * The server that the page opens at once, or the one that `error` is about.
  */
-address: string | null, error: OpenError | null, };
+address: string | null, error: OpenError | null, 
+/**
+ * The address of a new server, from a link. The page asks it only after a press.
+ */
+invitation: string | null, };

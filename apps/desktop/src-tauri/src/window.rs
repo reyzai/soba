@@ -17,6 +17,7 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 use uuid::Uuid;
 
+use crate::agent_runs::AgentRun;
 use crate::appearance::Appearance;
 use crate::navigation::{BoardPages, NavigationPolicy, decide_policy, is_start_page};
 use crate::page_zoom::PageZoom;
@@ -43,21 +44,28 @@ const PAGE_ANSWER_TIME: Duration = Duration::from_secs(1);
 /// bar can move the window, and zoom it on a double click. `WebKit` has no other way to do these from a
 /// web page. It can also change the look of the app, to one of three, get the picture of a symbol, end or
 /// renew the session on its own server, and restart the app into the update that the app checked. It can read
-/// which agents have the plugin, and install or remove it after a press of the person. No call names a server, an
-/// update or a plugin, or gives a token to the page. The pages in the frames get no right.
+/// which agents have the plugin, and install or remove it after a press of the person. It can read the runs of the
+/// agents for its own server, stop one, and start one after a press. No call names a server, an update, a plugin, a
+/// folder or a program, or gives a token to the page. The pages in the frames get no right.
 ///
 /// The menu of the servers needs no right here, because `server_menu.rs` takes the request with a new window.
-const BOARD_PERMISSIONS: [&str; 10] = [
+const BOARD_PERMISSIONS: [&str; 16] = [
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
+    "allow-change-agent-run",
+    "allow-claim-agent-runs",
     "allow-draw-symbol",
+    "allow-get-agent-runs",
     "allow-get-agents",
+    "allow-get-run-agents",
     "allow-install-plugin",
+    "allow-open-agent-access",
     "allow-remove-plugin",
     "allow-renew-session",
     "allow-restart-to-update",
     "allow-set-appearance",
     "allow-sign-out",
+    "allow-start-agent-runs",
 ];
 
 /// The agents that a board can name. A board of a later version can know more of them, and shows only these.
@@ -516,6 +524,18 @@ fn write_page_script(
             (agent, onAnswer, onFail) => __TAURI_INTERNALS__.invoke('remove_plugin', { agent }).then(onAnswer, onFail)",
         );
 
+        let runs = write_call(
+            include_str!("../scripts/forward-agent-runs.js"),
+            "{ \
+            changeRun: ({ runId, action }, onAnswer, onFail) => __TAURI_INTERNALS__.invoke('change_agent_run', { runId, action }).then(onAnswer, onFail), \
+            claimRuns: ({ agents, text }, onAnswer, onFail) => __TAURI_INTERNALS__.invoke('claim_agent_runs', { agents, text }).then(onAnswer, onFail), \
+            getRunAgents: (onAnswer, onFail) => __TAURI_INTERNALS__.invoke('get_run_agents').then(onAnswer, onFail), \
+            getRuns: (onAnswer, onFail) => __TAURI_INTERNALS__.invoke('get_agent_runs').then(onAnswer, onFail), \
+            openAccess: project => __TAURI_INTERNALS__.invoke('open_agent_access', { project }), \
+            startRuns: ({ claim, thread }, onAnswer, onFail) => __TAURI_INTERNALS__.invoke('start_agent_runs', { claim, thread }).then(onAnswer, onFail) \
+            }",
+        );
+
         let command = Value::from(agent_plugin::format_server_command(version));
 
         // The page has not run yet, so this is the function of the web view itself.
@@ -528,7 +548,8 @@ fn write_page_script(
         );
 
         format!(
-            "{script} document.documentElement.dataset.agents = '{AGENTS}'; \
+            "{script} {runs} document.documentElement.dataset.agentRuns = ''; \
+            document.documentElement.dataset.agents = '{AGENTS}'; \
             document.documentElement.dataset.agentServerCommand = {command}; \
             {menu} document.documentElement.dataset.serverMenu = '';"
         )
@@ -624,6 +645,25 @@ pub fn update_ready_version<R: Runtime>(board: &WebviewWindow<R>, version: Optio
 
     if let Err(error) = run_script(board, script) {
         log::warn!("The board did not take the version of the update: {error}");
+    }
+}
+
+/// Gives the board of a server the runs of its agents, when it is open.
+pub fn send_agent_runs<R: Runtime>(app: &AppHandle<R>, server: Uuid, runs: &[AgentRun]) {
+    let Some(board) = app.get_webview_window(&write_label(server)) else {
+        return;
+    };
+
+    let sent = serde_json::to_string(runs)
+        .map_err(tauri::Error::from)
+        .and_then(|runs| {
+            let script = write_call(include_str!("../scripts/send-agent-runs.js"), &runs);
+
+            run_script(&board, script)
+        });
+
+    if let Err(error) = sent {
+        log::warn!("The board did not take the runs: {error}");
     }
 }
 

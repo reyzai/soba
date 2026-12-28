@@ -3,14 +3,19 @@
 const COMMANDS: &[&str] = &[
     "add_server",
     "cancel_sign_in",
+    "change_agent_run",
     "check_address",
     "check_server",
+    "claim_agent_runs",
     "copy_invitation_link",
     "draw_symbol",
+    "get_agent_runs",
     "get_agents",
+    "get_run_agents",
     "get_start",
     "install_plugin",
     "move_server",
+    "open_agent_access",
     "open_board",
     "remove_plugin",
     "remove_server",
@@ -20,6 +25,7 @@ const COMMANDS: &[&str] = &[
     "set_appearance",
     "sign_in",
     "sign_out",
+    "start_agent_runs",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

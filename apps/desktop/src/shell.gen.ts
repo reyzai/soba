@@ -28,7 +28,7 @@ export type RunAgent = { agent: Agent,
  */
 isTooOld: boolean, };
 
-export type RunStatus = "branchMoved" | "busy" | "failed" | "interrupted" | "limited" | "queued" | "starting" | "stopped" | "working";
+export type RunStatus = "branchMoved" | "busy" | "failed" | "interrupted" | "limited" | "nestedRepository" | "queued" | "starting" | "stopped" | "working";
 
 export type RunFault = "error" | "limit" | "noBranch" | "noFolder" | "notAllowed" | "signedOut";
 
@@ -43,6 +43,10 @@ board: string, threadId: number, status: RunStatus,
  * What the agent does now, such as "Edits page.tsx". Only this person sees it, so a page sends it nowhere.
  */
 step: string | null, fault: RunFault | null, branch: string | null, missing: AgentAccess | null, 
+/**
+ * In the checkout, such as "packages/new". Only this person sees it, so a page sends it nowhere.
+ */
+folder: string | null, 
 /**
  * The time as ISO 8601.
  */

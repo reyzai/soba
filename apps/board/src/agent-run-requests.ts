@@ -15,7 +15,9 @@
 // - The list has the runs of this person on this server, of all its boards. A run that ends well leaves it, and its
 //   answer is a comment of the thread. One that ends with a fault stays until the person tries again or stops it, or
 //   until a new mention of the same agent in the thread.
-// - `step` can hold the name of a file, so a page sends it to nobody. The team can see who works, and no more.
+// - `step` and `folder` can hold the name of a file, so a page sends them to nobody. The team can see who works, and no more.
+// - `nestedRepository` is a warning, and it can take the place of each other status of a run that ended. The page names the
+//   `folder`, and says to look at it before an editor opens the project. Its button calls `changeRun` with `stop`.
 // - The app posts the answer itself with `{ text, requestId, agentName }`, and with a reply no page is necessary.
 // - One app has one window for a server. The same thread in a browser, or on another Mac, gets no runs from here, so it
 //   can show only what the room tells.

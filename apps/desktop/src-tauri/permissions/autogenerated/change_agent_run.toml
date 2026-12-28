@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-change-agent-run"
+description = "Enables the change_agent_run command without any pre-configured scope."
+commands.allow = ["change_agent_run"]
+
+[[permission]]
+identifier = "deny-change-agent-run"
+description = "Denies the change_agent_run command without any pre-configured scope."
+commands.deny = ["change_agent_run"]

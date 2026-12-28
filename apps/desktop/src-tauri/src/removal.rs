@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::navigation::OngoingNavigation;
 use crate::server::Server;
 use crate::server_list::Servers;
-use crate::{credentials, last_view, window};
+use crate::{agent_runs, credentials, last_view, window};
 
 /// `WebKit` keeps the web data while the closed window goes away, which takes a moment.
 const DATA_ATTEMPTS: u8 = 10;
@@ -23,6 +23,7 @@ pub async fn start<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Re
     // A board that is about to open stays closed.
     app.state::<OngoingNavigation>().start();
     window::close_board(app, &server.address);
+    agent_runs::forget(app, server.id);
 
     app.state::<Servers>().change(app, |servers| {
         servers.edit(server.id, |server| server.is_removed = true);

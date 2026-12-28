@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use rustix::process::{Pid, Signal, kill_process_group};
 use semver::Version;
-use tokio::process::Command;
+use tokio::process::{Child, Command};
 use tokio::time::timeout;
 
 /// An agent answers in about half a second. One that hangs must not hold the settings.
@@ -63,9 +63,26 @@ pub fn read_version(text: &str) -> Option<Version> {
 }
 
 /// A program and all that it started. They end together when the value goes away.
-struct ProcessGroup(Option<Pid>);
+pub struct ProcessGroup(Option<Pid>);
 
 impl ProcessGroup {
+    /// The child must lead a group of its own.
+    pub fn new(child: &Child) -> Self {
+        Self(
+            child
+                .id()
+                .and_then(|id| i32::try_from(id).ok())
+                .and_then(Pid::from_raw),
+        )
+    }
+
+    pub fn send(&self, signal: Signal) {
+        if let Some(group) = self.0 {
+            // A group that ended already is gone.
+            let _ = kill_process_group(group, signal);
+        }
+    }
+
     /// Leaves what goes on after the program itself ended.
     const fn release(&mut self) {
         self.0 = None;
@@ -74,10 +91,7 @@ impl ProcessGroup {
 
 impl Drop for ProcessGroup {
     fn drop(&mut self) {
-        if let Some(group) = self.0 {
-            // A group that ended already is gone.
-            let _ = kill_process_group(group, Signal::KILL);
-        }
+        self.send(Signal::KILL);
     }
 }
 
@@ -99,63 +113,42 @@ impl Programs {
             })
     }
 
-    /// Runs a program that only answers.
+    /// Runs a program that only answers. An agent reads the settings of the project in its folder, and the root has
+    /// none.
     pub async fn ask(&self, name: &str, arguments: &[&str]) -> io::Result<Vec<u8>> {
-        timeout(READ_LIMIT, self.run(name, arguments)).await?
+        ask(self.prepare(Path::new("/"), name)?.args(arguments)).await
     }
 
     /// Runs a program that changes something, and has more time for it.
     pub async fn change(&self, name: &str, arguments: &[&str]) -> io::Result<()> {
-        timeout(CHANGE_LIMIT, self.run(name, arguments))
+        let mut command = self.prepare(Path::new("/"), name)?;
+
+        timeout(CHANGE_LIMIT, run(command.args(arguments)))
             .await?
             .map(drop)
     }
 
-    /// Runs a program, and answers with its standard output. It stops with the future, and with it all
-    /// that it started.
+    /// Prepares a program of this Mac, in a group of its own. A program from npm is a script that starts the real one,
+    /// and it looks for `node` on the path.
     ///
     /// # Errors
     ///
-    /// Fails when the program is not on this Mac, does not start or ends with an error.
-    async fn run(&self, name: &str, arguments: &[&str]) -> io::Result<Vec<u8>> {
+    /// Fails when the program is not on this Mac.
+    pub fn prepare(&self, folder: &Path, name: &str) -> io::Result<Command> {
         let program = self.find(name).ok_or(io::ErrorKind::NotFound)?;
+        let mut command = Command::new(program);
 
-        let child = Command::new(program)
-            .args(arguments)
+        command
             .env("PATH", self.write_path()?)
-            // An agent reads the settings of the project in its folder, and this one has none.
-            .current_dir("/")
+            .current_dir(folder)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            // A program from npm is a script that starts the real one.
-            .process_group(0)
-            .kill_on_drop(true)
-            .spawn()?;
+            .process_group(0);
 
-        let mut group = ProcessGroup(
-            child
-                .id()
-                .and_then(|id| i32::try_from(id).ok())
-                .and_then(Pid::from_raw),
-        );
-
-        let output = child.wait_with_output().await?;
-
-        group.release();
-
-        if output.status.success() {
-            return Ok(output.stdout);
-        }
-
-        let message = String::from_utf8_lossy(&output.stderr);
-
-        Err(io::Error::other(
-            message.trim().lines().last().unwrap_or_default().to_owned(),
-        ))
+        Ok(command)
     }
 
-    /// A program from npm is a script, and it looks for `node` on the path.
     fn write_path(&self) -> io::Result<OsString> {
         std::env::join_paths(
             self.0
@@ -165,6 +158,35 @@ impl Programs {
         )
         .map_err(io::Error::other)
     }
+}
+
+/// Runs a prepared program that only answers.
+pub async fn ask(command: &mut Command) -> io::Result<Vec<u8>> {
+    timeout(READ_LIMIT, run(command)).await?
+}
+
+/// Runs a prepared program, and answers with its standard output. It stops with the future, and with it all that it
+/// started.
+///
+/// # Errors
+///
+/// Fails when the program does not start or ends with an error.
+async fn run(command: &mut Command) -> io::Result<Vec<u8>> {
+    let child = command.kill_on_drop(true).spawn()?;
+    let mut group = ProcessGroup::new(&child);
+    let output = child.wait_with_output().await?;
+
+    group.release();
+
+    if output.status.success() {
+        return Ok(output.stdout);
+    }
+
+    let message = String::from_utf8_lossy(&output.stderr);
+
+    Err(io::Error::other(
+        message.trim().lines().last().unwrap_or_default().to_owned(),
+    ))
 }
 
 #[cfg(test)]
@@ -198,7 +220,7 @@ mod tests {
         let programs = Programs::new(vec![home.path().to_owned()]);
 
         tokio::select! {
-            _ = programs.run("codex", &[]) => panic!("the program ended"),
+            _ = programs.change("codex", &[]) => panic!("the program ended"),
             () = end_soon(wait_for_file(&started)) => {}
         }
 

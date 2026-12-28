@@ -225,6 +225,14 @@ describe('A run of the person at the board', () => {
   it.each([
     {
       button: 'Try Again',
+      // The words between the day and the time depend on the browser.
+      detail: /^It can go on after Dec 31\D+23:05\.$/u,
+      // The limit of a week ends on another day.
+      run: { fault: 'limit', status: 'failed', until: '2026-12-31T23:05:00' },
+      title: 'Claude Code reached its limit',
+    },
+    {
+      button: 'Try Again',
       detail: 'No folder on this Mac has the branch “cart-page”.',
       run: { branch: 'cart-page', fault: 'noBranch', status: 'failed' },
       title: 'Claude Code did not start',

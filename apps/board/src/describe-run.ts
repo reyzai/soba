@@ -4,6 +4,7 @@ import type { SharedAgentRun } from '#server/agent-run.ts';
 import type { ServerParticipant } from '#server/board-messages.ts';
 
 import { readAgentName } from './agent-names.ts';
+import { formatDayAndTime } from './format-day-and-time.ts';
 
 interface RunButton {
   // `openAccess` shows the sheet of the app with the switches. The others change the run.
@@ -149,8 +150,6 @@ const ACCESS_TITLES: ReadonlyMap<string | null, string> = new Map([
   ['mcpServers', 'could not use your MCP servers'],
 ]);
 
-const TIME = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
-
 function findText({ fault, status }: AgentRun): RunText {
   return fault === null
     ? (STATUS_TEXTS.get(status) ?? UNKNOWN)
@@ -163,7 +162,7 @@ function findDetail({ branch, step, until }: AgentRun): string | null {
   }
 
   if (until !== null) {
-    return `It can go on at ${TIME.format(new Date(until))}.`;
+    return `It can go on after ${formatDayAndTime(until)}.`;
   }
 
   return branch === null ? null : `No folder on this Mac has the branch “${branch}”.`;

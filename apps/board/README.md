@@ -30,7 +30,7 @@ The states of a page stand on a canvas, as in Figma:
   and the frame has a `sandbox` that refuses it. The Mac app and Chrome then do nothing, and Safari opens the story in
   a new tab. A link that the app of the story handles itself, as a router does, works as always.
 - Escape does one step at a time: it closes a menu or a dialog, then an open comment, then ends the Comment or
-  the Text mode, then the full view.
+  the Text mode, then the full view, then the states side by side.
   An older Safari or Firefox keeps Escape for itself. The first press there also ends the full screen of
   the browser, and the page then fills the window.
 - Press `+` and `-` to zoom, Shift+1 to see all states and Shift+0 for 100 %.
@@ -200,7 +200,8 @@ built Storybook, so it reaches every board with the stories. A Storybook without
 Press the three dots beside the name of a state, and pick Languages, Themes or Screen sizes. The canvas then
 shows that one state in each of them. Its address is a link, and a person who follows you goes there too.
 
-- The name of the page in the header, or the state in the sidebar, goes back to all states.
+- The arrow before the name in the header goes back to all states, at the card that you came from. Escape does the same
+  in the Hand mode. The name of the page and the state in the sidebar go back too.
 - The states of the page give their places up, so only the pages side by side are loaded. The bound of ten
   pages holds here too: more than ten load from the middle of the canvas outwards, as below.
 - Each page starts at the first state of its story. The presses of a person in the card are not there.

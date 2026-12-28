@@ -26,6 +26,7 @@ interface CanvasActionsOptions {
   readonly fitAll: Camera['fitAll'];
   readonly fullView: FullView;
   readonly mode: CanvasMode;
+  readonly onBack: () => void;
   readonly setIsHandHeld: (isHeld: boolean) => void;
   readonly slides: Slides;
   readonly startComment: () => void;
@@ -34,7 +35,7 @@ interface CanvasActionsOptions {
 
 // Runs what a key, a button of the toolbar or a page asks for.
 export function useCanvasActions(options: CanvasActionsOptions): (action: CanvasAction) => void {
-  const { changeMode, fitAll, fullView, mode, setIsHandHeld } = options;
+  const { changeMode, fitAll, fullView, mode, onBack, setIsHandHeld } = options;
   const { slides, startComment, startText } = options;
   const { enterFullView, exitFullView, isOn } = fullView;
   const { hasComments } = useBoard();
@@ -115,6 +116,7 @@ export function useCanvasActions(options: CanvasActionsOptions): (action: Canvas
     hasFullView: isOn,
     mode,
     onAction: runAction,
+    onBack,
     onZoom: changeZoomByWheel,
   });
 

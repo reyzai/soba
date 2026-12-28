@@ -451,7 +451,10 @@ it('gets the press on its picture also after three used pages, and only the olde
   await pressPicture('Search');
   await waitForUnload('Full');
 
-  expect(oldest.isClosed()).toBe(true);
+  await waitFor(() => {
+    expect(oldest.isClosed()).toBe(true);
+  });
+
   expect(findFrame('Empty').src).not.toBe('');
   expect(findFrame('Error').src).not.toBe('');
 });

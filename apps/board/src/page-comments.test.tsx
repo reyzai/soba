@@ -54,7 +54,9 @@ async function sendComment(
 ): Promise<ThreadDraft> {
   const count = drafts.length;
 
-  await user.type(await findNewCommentField(), `${text}{Enter}`);
+  await user.click(await findNewCommentField());
+  await user.paste(text);
+  await user.keyboard('{Enter}');
 
   await waitFor(() => {
     expect(drafts).toHaveLength(count + 1);

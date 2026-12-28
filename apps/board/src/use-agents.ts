@@ -6,7 +6,7 @@ import { readAgents } from './agents.ts';
 
 interface Agents {
   readonly refresh: () => Promise<void>;
-  // Undefined until the first answer, and null while this board may not see them.
+  // Undefined until the first answer. Null in an app of an earlier version, before the person answered its question.
   readonly states: AgentStates | null | undefined;
 }
 

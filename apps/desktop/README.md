@@ -200,14 +200,19 @@ A board asks for another sign-in with the event `renew-session` on `window`, and
 - `renew-session` answers with `null` once the new sign-in holds, or with `{ kind }`, a kind of `OpenError` in
   `src/shell.gen.ts`. A page can send the event with no press of the person, so the app asks first, in a sheet on the
   window of the board. The browser opens only after a press on its "Sign In" button. The kind is `signedOut` after
-  "Cancel" and while a sheet is open. Between two sheets are 3 seconds, so the person can close a page that asks
-  without end. A call that does not reach the app answers with
-  `signInFailed`.
+  "Cancel" and while a sheet is open. A call that does not reach the app answers with `signInFailed`.
 - `sign-out` answers with `false` when the person is still signed in. Else the board closes with no answer. A start
   page that is open stays as it is, so a page cannot end the sign-in to another server.
 - The app sends `session-end` on `window` when a page of the open board met the sign-in page of Access, and the
   server then refused the token. The board stays, so it keeps a comment that nobody sent. The app asks the server
   once in 10 seconds at most, because a page can navigate without end.
+
+### The questions of the app
+
+A page can cause a sheet at any time, also while the person types. So no key answers a question at once: Return does
+nothing, Escape cancels, and the button that says yes takes no press in the first second. Tab and Space reach the
+buttons when the keyboard navigation of macOS is on. Between two sheets are 3 seconds, so the person can close a page
+that asks without end. A window that closes takes its question along.
 
 ### The agents
 
@@ -222,11 +227,16 @@ The app asks before each change, in a sheet that lists what the plugin holds. It
 with fixed arguments and without a shell. It looks for the program only in the folders of `agent_program.rs`.
 
 The board of this Mac may see the states at once. The board of a server sees nothing until the person agreed in a sheet
-that names the server. The app keeps that in `agents.json`. It keeps no state of an agent, and asks its program each
-time. A read ends after 10 seconds, and a change after 60.
+that names the server. Before that, `install-plugin` only shows this sheet, and the app does not look for the agents: the
+time until the sheet would tell the server about them. The app keeps the answer in `agents.json`.
+
+The app keeps no state of an agent, and asks its program each time. A read ends after 10 seconds, and a change after 60,
+with all processes of the program. `codex mcp list` contacts each MCP server of the person, so the app asks for the one
+server `soba` with `codex mcp get`.
 
 The plugin is in `~/.soba/plugin`, with a marketplace `soba-app` of its own, because both agents take a plugin only from
-one. It holds `skills/soba` and starts the MCP server with `npx`, from the npm package. A plugin, a marketplace or an
+one. Codex gives no list at all while the folder of a marketplace is gone, so the app writes this folder again when the
+settings of an agent name it. The folder goes away with the last agent that uses it. It holds `skills/soba` and starts the MCP server with `npx`, from the npm package. A plugin, a marketplace or an
 MCP server of somebody else stays as it is.
 
 ### The menu bar

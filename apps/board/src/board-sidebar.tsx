@@ -1,32 +1,24 @@
 import type { JSX } from 'react';
 
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarHeader,
-  SidebarMenuButton,
-} from '@soba/ui/components/ui/sidebar';
+import { Sidebar, SidebarContent, SidebarHeader } from '@soba/ui/components/ui/sidebar';
 import { Tabs } from '@soba/ui/components/ui/tabs';
-import { cn } from '@soba/ui/lib/utils';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Screen, Stories } from './screens.ts';
 import type { SidebarList } from './sidebar-list-panel.tsx';
 
+import { BranchSection } from './branch-section.tsx';
 import { FilterNote } from './filter-note.tsx';
 import { FlowList } from './flow-list.tsx';
-import { showDialog } from './open-dialog.ts';
 import { toFlowHref, toScreenHref, toStateHref, toTitle } from './place.ts';
 import { ProblemNote } from './problem-note.tsx';
 import { ProjectSwitch } from './project-switch.tsx';
-import { readSearchShortcut } from './read-search-shortcut.ts';
 import { ScreenList } from './screen-list.tsx';
 import { scrollToRow } from './scroll-to-row.ts';
+import { SearchButton } from './search-button.tsx';
 import { SidebarFoot } from './sidebar-foot.tsx';
-import { SidebarIcon } from './sidebar-icon.tsx';
 import { SidebarListPanel } from './sidebar-list-panel.tsx';
 import { SidebarLists } from './sidebar-lists.tsx';
-import { sidebarRowVariants } from './sidebar-row-variants.ts';
 import { UpdateCard } from './update-card.tsx';
 import { useStateChangeFilter } from './use-state-change-filter.ts';
 
@@ -97,33 +89,20 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
           {/* The row of the traffic lights and of the button that hides the sidebar. */}
           <div className="hidden h-titlebar-row shrink-0 desktop-app:block" />
           <ProjectSwitch place="sidebar" />
+          <SearchButton />
+        </SidebarHeader>
 
-          {/* It looks like a field, and the dialog that it opens holds the field itself. */}
-          <SidebarMenuButton
-            className={cn(
-              sidebarRowVariants(),
-              'bg-raised text-muted-foreground shadow-raised hover:bg-raised hover:text-muted-foreground active:bg-raised-pressed',
-            )}
-            onClick={() => {
-              showDialog('search');
-            }}
-          >
-            <SidebarIcon symbol="magnifyingglass" />
-            <span className="flex-1">Search</span>
+        <BranchSection />
 
-            <kbd aria-hidden className="font-sans text-xs">
-              {readSearchShortcut()}
-            </kbd>
-          </SidebarMenuButton>
-
-          {isChangedOnly && (
+        {isChangedOnly && (
+          <div className="px-2.5 pb-2.5">
             <FilterNote
               onEnd={() => {
                 setIsChangedOnly(false);
               }}
             />
-          )}
-        </SidebarHeader>
+          </div>
+        )}
 
         {hasFlows ? (
           <SidebarLists openList={openList} onOpenChange={setOpenList}>

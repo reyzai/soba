@@ -89,18 +89,16 @@ the skill tells the agent to ask you before it acts on one that is not yours. No
 The server is one Cloudflare Worker with a Durable Object and an R2 bucket, behind Cloudflare Access. One person of the
 team makes it once, with one command. It stands in your own Cloudflare account, and no part of it is at Soba.
 
-### What you do by hand first
+### What you need
 
-| What | Where |
+| What | Why |
 | --- | --- |
-| A Cloudflare account with a payment method. R2 and Zero Trust ask for one, also when you pay nothing | [Billing](https://developers.cloudflare.com/billing/) |
-| Your domain as an active zone in this account | [Add a site](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/) |
-| A Zero Trust organization, with a team name and the Free plan | [Set up Zero Trust](https://developers.cloudflare.com/cloudflare-one/setup/) |
-| R2, turned on for the account | "R2 Object Storage" in the dashboard |
-| "Workers & Pages", opened once. That gives the account its `workers.dev` subdomain, and Cloudflare takes no Worker without one | [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) |
-| The role Super Administrator, or a member with the role API Token Provisioning. Only they can make the API token | [Account API tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/) |
+| A Cloudflare account. [Signing up](https://dash.cloudflare.com/sign-up) is free | The server stands in it. You need the role Super Administrator or API Token Provisioning, which the person who signs up has |
+| A payment method for this account | Cloudflare asks for one before it turns on Zero Trust and R2, also when you pay nothing |
+| A domain, and the sign-in at the company where you bought it | The server gets a hostname on it. A domain that is new at Cloudflare needs other nameservers, and that can take up to 24 hours |
 
-The command says so when one of them is missing, and changes nothing then.
+You need not prepare anything else. The command looks at the account and lists every part that is missing, with the link and
+what to do there.
 
 ### Make the server
 
@@ -114,9 +112,19 @@ The command says so when one of them is missing, and changes nothing then.
 
 3. Open the link that it prints. It selects the rights. Press "Review token" and "Create token", and paste the token into
    the terminal.
-4. Read the plan, and answer `y`.
-5. Commit `soba.config.json`, and send the address to your team.
+4. When a part is missing, do what the list says in your browser, and press Enter. The command looks again. It keeps the
+   token until it ends.
+5. Read the plan, and answer `y`.
+6. Commit `soba.config.json`, and send the address to your team.
 
+- A token of the wrong account changes nothing. The command names the account when Cloudflare tells it, and takes
+  another token in the same run.
+- Cloudflare takes no Worker without a `workers.dev` subdomain. When the account has none, the plan names the one that the
+  command makes. You turn on Zero Trust and R2 yourself, because you choose a plan and give a payment method there.
+- Without a terminal, such as in CI, the command prints the list once and ends with an error.
+- At the end, the command asks both hostnames as a stranger. When this computer does not reach them, it asks
+  `cloudflare-dns.com` for their public address and checks the server there. So it can say that the server is ready, and that
+  only your computer still has an old address.
 - `--allow` takes an email domain or one address. Give it again for more. The next run with `--allow` replaces the list.
   A public mail domain such as `gmail.com` is refused, because everybody can get an address there.
 - A person signs in with a code from an email of Cloudflare. You can add Google, Okta or another login in the Zero Trust

@@ -5,6 +5,9 @@ import { UnavailableError } from '#share/unavailable-error.ts';
 
 import type { Right } from './rights.ts';
 
+import { MissingRightError } from './missing-right-error.ts';
+import { NotEnabledError } from './not-enabled-error.ts';
+
 const BAD_REQUEST = 400;
 const UNAUTHORIZED = 401;
 const FORBIDDEN = 403;
@@ -30,15 +33,15 @@ type Answer = z.infer<typeof ANSWER>;
 
 const RUN_AGAIN = 'Run the same command again later. It goes on where it stopped.';
 
-function describeRefusal({ errors, status }: Answer, right: Right): string {
+function toRefusal({ errors, status }: Answer, right: Right, options: ErrorOptions): Error {
   const codes = new Set(errors.map(({ code }) => code));
 
   if (codes.has(R2_NOT_ENABLED)) {
-    return 'R2 is not on in this Cloudflare account. Turn it on in the dashboard, under "R2 Object Storage". Cloudflare asks for a payment method there, also for the free amount.';
+    return new NotEnabledError('R2 is not on in this Cloudflare account.', options);
   }
 
   if (errors.some(({ message }) => message.includes(ZERO_TRUST_NOT_ENABLED))) {
-    return 'This Cloudflare account has no Zero Trust organization. Open https://one.dash.cloudflare.com, choose a team name and the Free plan, and run the command again.';
+    return new NotEnabledError('Zero Trust is not on in this Cloudflare account.', options);
   }
 
   if (
@@ -48,14 +51,20 @@ function describeRefusal({ errors, status }: Answer, right: Right): string {
     // Cloudflare has one code for a token that it does not know, and for one without a right.
     errors.some(({ code, message }) => code === INVALID_ACCESS_TOKEN && message.includes('token'))
   ) {
-    return 'Cloudflare does not know this API token. It is wrong, deleted or expired.';
+    return new Error(
+      'Cloudflare does not know this API token. It is wrong, deleted or expired.',
+      options,
+    );
   }
 
   if (status === FORBIDDEN) {
-    return `The API token misses a right: "${right}". Without the variable CLOUDFLARE_API_TOKEN, this command prints a link to a new token with every right that it needs.`;
+    return new MissingRightError(
+      `The API token misses a right: "${right}". Without the variable CLOUDFLARE_API_TOKEN, this command prints a link to a new token with every right that it needs.`,
+      options,
+    );
   }
 
-  return 'Cloudflare refused a request.';
+  return new Error('Cloudflare refused a request.', options);
 }
 
 // Says in the words of a person why a call failed, with the words of Cloudflare as the cause. The message of the
@@ -79,7 +88,7 @@ function toFailure(error: Error, right: Right): Error {
 
   return status >= SERVER_ERROR
     ? new UnavailableError(`Cloudflare has a problem. ${RUN_AGAIN}`, { cause })
-    : new Error(describeRefusal(answer, right), { cause });
+    : toRefusal(answer, right, { cause });
 }
 
 // Runs a call that needs a right.

@@ -2,6 +2,72 @@
 export const CLOUDFLARE_API: unknown = {
   "openapi": "3.0.3",
   "paths": {
+    "/accounts": {
+      "get": {
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "readOnly": true
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "default": 20,
+              "maximum": 50,
+              "minimum": 5
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "requestBody": {},
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam_response_collection_accounts"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam_api-response-common-failure"
+                }
+              }
+            }
+          }
+        },
+        "x-api-token-group": []
+      }
+    },
     "/zones": {
       "get": {
         "parameters": [
@@ -2396,6 +2462,67 @@ export const CLOUDFLARE_API: unknown = {
           "Workers Scripts Write",
           "Workers Scripts Read"
         ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/workers_identifier"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/workers_subdomain-2"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/workers_api-response-common"
+                    },
+                    {
+                      "properties": {
+                        "result": {
+                          "$ref": "#/components/schemas/workers_subdomain-2"
+                        }
+                      },
+                      "required": [
+                        "result"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workers_api-response-common-failure"
+                }
+              }
+            }
+          }
+        },
+        "x-api-token-group": [
+          "Workers Admin",
+          "Workers Scripts Write"
+        ]
       }
     },
     "/accounts/{account_id}/workers/workers/{worker_id}": {
@@ -2507,6 +2634,244 @@ export const CLOUDFLARE_API: unknown = {
   },
   "components": {
     "schemas": {
+      "iam_response_collection_accounts": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/iam_api-response-collection"
+          },
+          {
+            "properties": {
+              "result": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/iam_account"
+                }
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "iam_api-response-collection": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/iam_api-response-common"
+          },
+          {
+            "properties": {
+              "result_info": {
+                "$ref": "#/components/schemas/iam_result_info"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "iam_api-response-common": {
+        "type": "object",
+        "properties": {
+          "errors": {
+            "$ref": "#/components/schemas/iam_messages"
+          },
+          "messages": {
+            "$ref": "#/components/schemas/iam_messages"
+          },
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "errors",
+          "messages"
+        ]
+      },
+      "iam_messages": {
+        "type": "array",
+        "items": {
+          "properties": {
+            "code": {
+              "type": "integer",
+              "minimum": 1000
+            },
+            "documentation_url": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "source": {
+              "type": "object",
+              "properties": {
+                "pointer": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object",
+          "uniqueItems": true
+        }
+      },
+      "iam_result_info": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "per_page": {
+            "type": "number"
+          },
+          "total_count": {
+            "type": "number"
+          }
+        }
+      },
+      "iam_account": {
+        "type": "object",
+        "properties": {
+          "created_on": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "id": {
+            "$ref": "#/components/schemas/iam_common_components-schemas-identifier"
+          },
+          "legacy_flags": {
+            "type": "object",
+            "properties": {
+              "enterprise_zone_quota": {
+                "type": "object",
+                "properties": {
+                  "available": {
+                    "type": "integer"
+                  },
+                  "current": {
+                    "type": "integer"
+                  },
+                  "maximum": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "readOnly": true
+          },
+          "managed_by": {
+            "type": "object",
+            "properties": {
+              "parent_org_id": {
+                "type": "string",
+                "maxLength": 32,
+                "readOnly": true
+              },
+              "parent_org_name": {
+                "type": "string",
+                "readOnly": true
+              },
+              "root_org_id": {
+                "type": "string",
+                "maxLength": 32,
+                "readOnly": true
+              },
+              "should_display_parent_orgs": {
+                "type": "boolean",
+                "readOnly": true
+              }
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "abuse_contact_email": {
+                "type": "string"
+              },
+              "enforce_twofactor": {
+                "type": "boolean",
+                "default": false
+              }
+            }
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/iam_account-type"
+              }
+            ],
+            "readOnly": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type"
+        ]
+      },
+      "iam_common_components-schemas-identifier": {
+        "type": "string",
+        "maxLength": 32,
+        "minLength": 32
+      },
+      "iam_account-type": {
+        "enum": [
+          "standard",
+          "enterprise"
+        ]
+      },
+      "iam_api-response-common-failure": {
+        "type": "object",
+        "properties": {
+          "errors": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/iam_messages"
+              }
+            ],
+            "minLength": 1
+          },
+          "messages": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/iam_messages"
+              }
+            ]
+          },
+          "result": {
+            "type": "object",
+            "enum": [
+              null
+            ],
+            "nullable": true
+          },
+          "success": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "errors",
+          "messages",
+          "result"
+        ]
+      },
       "zones_api-response-common": {
         "type": "object",
         "properties": {

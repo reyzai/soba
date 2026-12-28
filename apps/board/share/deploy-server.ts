@@ -3,10 +3,11 @@ import { checkServer } from './cloudflare/check-server.ts';
 import { createCloudflareClient } from './cloudflare/client.ts';
 import { findWorker } from './cloudflare/deployed-worker.ts';
 import { findHostsStep, findHostWorker } from './cloudflare/hosts.ts';
+import { findTeamServer } from './cloudflare/prerequisites.ts';
 import { readApiToken } from './cloudflare/read-api-token.ts';
-import { DEPLOY_RIGHTS } from './cloudflare/rights.ts';
-import { findTeamServer } from './cloudflare/team-server.ts';
+import { DEPLOY_RIGHTS, toTokenLink } from './cloudflare/rights.ts';
 import { findWorkerStep } from './cloudflare/worker.ts';
+import { refuseMissingSubdomain } from './cloudflare/workers-dev.ts';
 import { retryUnavailable } from './retry-unavailable.ts';
 
 interface DeployOptions {
@@ -31,8 +32,14 @@ export async function deployServer({
   project,
   timeLimitMs,
 }: DeployOptions): Promise<void> {
-  const client = createCloudflareClient(await readApiToken('Soba deploy', DEPLOY_RIGHTS));
-  const server = await retryUnavailable(async () => findTeamServer(client, address), firstRetryMs);
+  const tokenLink = toTokenLink('Soba deploy', DEPLOY_RIGHTS);
+  const client = createCloudflareClient(await readApiToken(tokenLink));
+
+  const server = await retryUnavailable(
+    async () => findTeamServer(client, address, tokenLink),
+    firstRetryMs,
+  );
+
   const context = { client, server };
 
   const worker = await retryUnavailable(
@@ -43,6 +50,7 @@ export async function deployServer({
   await retryUnavailable(async () => {
     const { bucket = server.name } = (await findWorker(context, worker)) ?? {};
 
+    await refuseMissingSubdomain(context);
     await checkAccount(context, { bucket, project, worker });
   }, firstRetryMs);
 
@@ -65,5 +73,4 @@ export async function deployServer({
   }
 
   await checkServer(context, timeLimitMs);
-  process.stderr.write(`The server is ready: ${address}\n`);
 }

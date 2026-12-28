@@ -19,6 +19,7 @@ const SCRIPT = `${ACCOUNT}/workers/scripts/{script_name}`;
 const SERVICE_TOKENS = `${ACCOUNT}/access/service_tokens`;
 
 const OPERATIONS = {
+  '/accounts': ['get'],
   '/zones': ['get'],
   '/zones/{zone_id}/dns_records': ['get'],
   '/zones/{zone_id}/workers/routes': ['get'],
@@ -44,7 +45,7 @@ const OPERATIONS = {
   [`${ACCOUNT}/access/organizations`]: ['get'],
   [`${ACCOUNT}/workers/assets/upload`]: ['post'],
   [`${ACCOUNT}/workers/domains`]: ['get', 'put'],
-  [`${ACCOUNT}/workers/subdomain`]: ['get'],
+  [`${ACCOUNT}/workers/subdomain`]: ['get', 'put'],
   [`${ACCOUNT}/workers/workers/{worker_id}`]: ['get'],
 } satisfies Readonly<Record<string, readonly string[]>>;
 

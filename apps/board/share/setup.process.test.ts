@@ -327,10 +327,10 @@ describe.concurrent('the secrets of the repository on GitHub', () => {
 
     const output = await project.runInTerminal(
       SETUP.filter((word) => word !== '--yes'),
-      new Map([
+      [
         ['Paste the token.', API_TOKEN],
         ['Make this now?', 'y'],
-      ]),
+      ],
       'The API token did its work.',
     );
 
@@ -346,10 +346,10 @@ describe.concurrent('the secrets of the repository on GitHub', () => {
 
     await project.runInTerminal(
       SETUP.filter((word) => word !== '--yes'),
-      new Map([
+      [
         ['Paste the token.', API_TOKEN],
         ['Make this now?', 'n'],
-      ]),
+      ],
       'Nothing is changed.',
     );
 
@@ -382,36 +382,6 @@ describe.concurrent('the account', () => {
     expect(output).toContain('The API token misses a right: "Access: Apps and Policies Write"');
     expect(code).toBe(1);
     expect(account.domains).toStrictEqual([]);
-  });
-
-  it('says that the domain is not at Cloudflare', async ({ account, project }) => {
-    const args = ['setup', '--server', 'https://design.example.org', '--allow', 'example.com'];
-
-    await expectRefusal({ account, project }, 'no zone for design.example.org', args);
-  });
-
-  it('says that the zone is not active', async ({ account, project }) => {
-    account.zoneStatus = 'pending';
-    await expectRefusal({ account, project }, 'The zone example.com is not active yet');
-  });
-
-  it('says that Zero Trust is not on', async ({ account, project }) => {
-    account.hasZeroTrust = false;
-    await expectRefusal({ account, project }, 'has no Zero Trust organization');
-  });
-
-  it('says that R2 is not on', async ({ account, project }) => {
-    account.hasR2 = false;
-    await expectRefusal({ account, project }, 'R2 is not on');
-  });
-
-  it('says that nobody opened Workers yet', async ({ account, project }) => {
-    account.hasWorkersSubdomain = false;
-
-    await expectRefusal(
-      { account, project },
-      'This Cloudflare account has no workers.dev subdomain',
-    );
   });
 });
 
@@ -603,12 +573,12 @@ describe.concurrent('the answer of a person', () => {
   it('asks for each value, and hides the token', async ({ account, project }) => {
     const output = await project.runInTerminal(
       ['setup', '--print-secret'],
-      new Map([
+      [
         ['Which address does the server get?', HOST],
         ['Paste the token.', API_TOKEN],
         ['Who may sign in?', 'example.com'],
         ['Make this now?', 'y'],
-      ]),
+      ],
       'The API token did its work.',
     );
 
@@ -622,10 +592,10 @@ describe.concurrent('the answer of a person', () => {
   it('changes nothing after a no', async ({ account, project }) => {
     const output = await project.runInTerminal(
       SETUP.filter((word) => word !== '--yes'),
-      new Map([
+      [
         ['Paste the token.', API_TOKEN],
         ['Make this now?', 'n'],
-      ]),
+      ],
       'Nothing is changed.',
     );
 

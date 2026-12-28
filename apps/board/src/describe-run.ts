@@ -3,6 +3,8 @@ import type { AgentRun, RunAction } from '@soba/desktop/shell';
 import type { SharedAgentRun } from '#server/agent-run.ts';
 import type { ServerParticipant } from '#server/board-messages.ts';
 
+import { toShownText } from '#server/shown-text.ts';
+
 import { findAgentName } from './agent-names.ts';
 import { formatDayAndTime } from './format-day-and-time.ts';
 
@@ -119,7 +121,8 @@ const STATUS_TEXTS: ReadonlyMap<string, RunText> = new Map([
     {
       ...FAULT,
       button: { action: 'stop', label: 'OK' },
-      detail: 'It left a Git repository in your project. Look at it before you open an editor.',
+      detail:
+        'Look at the project before you open it in an editor. The agent left a Git repository there.',
       title: 'needs a look',
     },
   ],
@@ -165,20 +168,32 @@ function findText({ fault, status }: AgentRun): RunText {
     : (FAULT_TEXTS.get(fault) ?? FAILURE);
 }
 
+// The start of a text, in whole characters.
+const SHOWN_START = /^.{0,100}/su;
+
+// An agent or a teammate chooses these names, so none can hide the words around it, turn them or end their quotes.
+function toShownName(name: string): string {
+  const text = toShownText(name).replaceAll(/[“”]/gu, '"');
+  const start = SHOWN_START.exec(text)?.[0] ?? '';
+
+  return start === text ? text : `${start}…`;
+}
+
+// A name comes after the words of the board.
 function findDetail({ branch, folder, step, until }: AgentRun): string | null {
   if (folder !== null) {
-    return `It left a Git repository in ${folder}. Look at it before you open the project in an editor.`;
+    return `Look at this folder before you open the project in an editor. The agent left a Git repository there: “${toShownName(folder)}”`;
   }
 
   if (step !== null) {
-    return step;
+    return toShownName(step);
   }
 
   if (until !== null) {
     return `It can go on after ${formatDayAndTime(until)}.`;
   }
 
-  return branch === null ? null : `No folder on this Mac has the branch “${branch}”.`;
+  return branch === null ? null : `No folder on this Mac has the branch “${toShownName(branch)}”.`;
 }
 
 // What the author of the mention sees.

@@ -33,6 +33,8 @@ import { toComment, toThread } from '#test/render/threads.ts';
 const THREAD_ID = 71;
 const REPLIES_PATH = `${THREADS_PATH}/:id/comments`;
 const CLAIM = 'claim-1';
+const LONGEST_NAME = 100;
+const LONG_NAME = 300;
 const MENTION_TEXT = '@Claude Code make it red';
 
 const AGENTS = [
@@ -253,7 +255,7 @@ describe('A run of the person at the board', () => {
     {
       button: 'OK',
       detail:
-        'It left a Git repository in packages/new. Look at it before you open the project in an editor.',
+        'Look at this folder before you open the project in an editor. The agent left a Git repository there: “packages/new”',
       run: { folder: 'packages/new', status: 'nestedRepository' },
       title: 'Claude Code needs a look',
     },
@@ -271,6 +273,40 @@ describe('A run of the person at the board', () => {
     expect(await screen.findByText(title)).toBeTruthy();
     expect(screen.getByText(detail)).toBeTruthy();
     expect(screen.getByRole('button', { name: button })).toBeTruthy();
+  });
+
+  // The agent can choose a name that hides or turns the words around it.
+  it.each([
+    {
+      detail:
+        'Look at this folder before you open the project in an editor. The agent left a Git repository there: “lib"new safe”',
+      run: { folder: 'lib”\u202Enew\u200B\n\n safe\u2069', status: 'nestedRepository' },
+    },
+    {
+      detail: `Look at this folder before you open the project in an editor. The agent left a Git repository there: “${'x'.repeat(LONGEST_NAME)}…”`,
+      run: { folder: 'x'.repeat(LONG_NAME), status: 'nestedRepository' },
+    },
+    {
+      detail: 'Edits page.tsx',
+      run: { status: 'working', step: 'Edits \u202Epage.tsx\u0007\n' },
+    },
+    {
+      detail: `Edits ${'x'.repeat(LONGEST_NAME - 'Edits '.length)}…`,
+      run: { status: 'working', step: `Edits ${'x'.repeat(LONG_NAME)}` },
+    },
+    {
+      detail: 'No folder on this Mac has the branch “cart"page”.',
+      run: { branch: 'cart”\u2066page', fault: 'noBranch', status: 'failed' },
+    },
+  ] as const)('cleans the names in a text of a run, as in "$detail"', async ({ detail, run }) => {
+    watchApp();
+    await openThreadInApp();
+    setRuns([toRun(run)]);
+
+    const note = await screen.findByText(detail);
+
+    // The search ignores the space at the ends.
+    expect(note.textContent).toBe(detail);
   });
 
   it('opens the switches of the app when it had no internet', async () => {

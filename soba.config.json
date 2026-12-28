@@ -1,12 +1,12 @@
 {
   "$schema": "./packages/config/config.schema.json",
-  "project": "shop",
-  "name": "Shop",
-  "symbol": "cart",
+  "project": "dormer",
+  "name": "Dormer",
+  "symbol": "tram",
   "storybooks": [
     {
-      "prefix": "shop",
-      "app": "examples/shop",
+      "prefix": "dormer",
+      "app": "examples/night-train",
       "sources": [".", "../../packages/bridge"]
     }
   ],
@@ -15,15 +15,18 @@
     "start": "bun run start",
     "texts": "bun run texts"
   },
-  "flows": "examples/shop/.storybook/flows.json",
-  "locales": ["en", "de"],
-  "texts": { "messageFolders": ["examples/shop/messages"] },
+  "flows": "examples/night-train/.storybook/flows.json",
+  "locales": ["en", "de", "ja"],
+  "texts": { "messageFolders": ["examples/night-train/messages"] },
   "pageIcons": {
-    "Shop / Products": "square.grid.2x2",
-    "Shop / Product": "lamp.table",
-    "Shop / Cart": "cart",
-    "Shop / Checkout": "creditcard",
-    "Account / Orders": "list.bullet",
-    "Account / Order": "shippingbox"
+    "Book / Search": "magnifyingglass",
+    "Book / Route": "map",
+    "Book / Cabin": "bed.double",
+    "Book / Checkout": "creditcard",
+    "Travel / Trips": "suitcase",
+    "Travel / Ticket": "ticket",
+    "On board / Where we are": "location",
+    "On board / Breakfast": "cup.and.saucer",
+    "On board / Wake-up call": "alarm"
   }
 }

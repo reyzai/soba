@@ -1,0 +1,33 @@
+{
+  "name": "@soba/night-train",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A booking app for sleeper trains, only as an example of a product with a Storybook.",
+  "license": "MIT",
+  "type": "module",
+  "imports": {
+    "#messages/*": "./messages/*",
+    "#src/*": "./src/*"
+  },
+  "scripts": {
+    "storybook": "storybook dev -p 6012 --no-open",
+    "storybook:build": "storybook build --disable-telemetry"
+  },
+  "dependencies": {
+    "@fontsource-variable/familjen-grotesk": "5.3.1",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@soba/bridge": "workspace:*",
+    "@storybook/react-vite": "10.6.11",
+    "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "storybook": "catalog:",
+    "tailwindcss": "catalog:",
+    "vite": "catalog:"
+  }
+}

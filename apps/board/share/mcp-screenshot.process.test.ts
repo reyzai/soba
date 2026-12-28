@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { Agent } from '#test/share/agent.fixture.ts';
 import { Workspace } from '#test/share/share-command.fixture.ts';
 
-const EXAMPLE = path.resolve(import.meta.dirname, '../../../examples/shop');
+const EXAMPLE = path.resolve(import.meta.dirname, '../../../examples/night-train');
 const BUILD_TIMEOUT_MS = 180_000;
 
 // Where a PNG file holds its width and its height.
@@ -21,7 +21,7 @@ const PNG_HEIGHT_AT = 20;
 const CONFIG = {
   locales: ['en', 'de'],
   storybooks: [
-    { app: 'shop', prefix: 'shop' },
+    { app: 'dormer', prefix: 'dormer' },
     { app: 'broken', prefix: 'broken' },
   ],
   viewports: [
@@ -97,7 +97,7 @@ describe.runIf(env['CI'] !== undefined)('A screenshot', () => {
 
     const storybook = spawn(
       path.join(EXAMPLE, 'node_modules/.bin/storybook'),
-      ['build', '--disable-telemetry', '--output-dir', workspace.toPath('shop/storybook-static')],
+      ['build', '--disable-telemetry', '--output-dir', workspace.toPath('dormer/storybook-static')],
       { cwd: EXAMPLE, stdio: 'inherit' },
     );
 
@@ -114,7 +114,7 @@ describe.runIf(env['CI'] !== undefined)('A screenshot', () => {
   });
 
   it('has the first size of the settings, and no error for a story that works', async () => {
-    const { errors, height, width } = await takeScreenshot('shop/shop-cart--with-items');
+    const { errors, height, width } = await takeScreenshot('dormer/book-cabin--berth-chosen');
 
     expect(errors).toStrictEqual({ error: null, pressError: null });
     expect({ height, width }).toStrictEqual({ height: 844, width: 390 });
@@ -122,16 +122,16 @@ describe.runIf(env['CI'] !== undefined)('A screenshot', () => {
 
   it('shows the theme and the language that the agent asks for', async () => {
     const pictures = await Promise.all([
-      takeScreenshot('shop/shop-cart--with-items'),
-      takeScreenshot('shop/shop-cart--with-items', { theme: 'dark' }),
-      takeScreenshot('shop/shop-cart--with-items', { locale: 'de' }),
+      takeScreenshot('dormer/book-cabin--berth-chosen'),
+      takeScreenshot('dormer/book-cabin--berth-chosen', { theme: 'dark' }),
+      takeScreenshot('dormer/book-cabin--berth-chosen', { locale: 'de' }),
     ]);
 
     expect(new Set(pictures.map(({ picture }) => picture)).size).toBe(pictures.length);
   });
 
   it('is at most 1,600 pixels long', async () => {
-    const { height, width } = await takeScreenshot('shop/shop-cart--with-items', {
+    const { height, width } = await takeScreenshot('dormer/book-cabin--berth-chosen', {
       screenSize: 'wide',
     });
 

@@ -37,8 +37,8 @@ options = { sortTailwindcss = { stylesheet = "apps/desktop/src/app.css", functio
 ] } }
 
 [[fmt.overrides]]
-files = ["examples/shop/**"]
-options = { sortTailwindcss = { stylesheet = "examples/shop/src/app.css", functions = [
+files = ["examples/night-train/**"]
+options = { sortTailwindcss = { stylesheet = "examples/night-train/src/app.css", functions = [
   "cn",
   "clsx",
   "cva",

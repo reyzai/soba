@@ -19,7 +19,10 @@ const DESIGN_SYSTEM_TIMEOUT_MS = 180_000;
 // components of `packages/ui` have no stylesheet of their own: the board loads them.
 const ENTRY_POINTS = [
   { files: 'apps/desktop/**', use: path.join(REPO_ROOT, 'apps/desktop/src/app.css') },
-  { files: 'examples/shop/**', use: path.join(REPO_ROOT, 'examples/shop/src/app.css') },
+  {
+    files: 'examples/night-train/**',
+    use: path.join(REPO_ROOT, 'examples/night-train/src/app.css'),
+  },
   { files: '**', use: path.join(REPO_ROOT, 'apps/board/src/app.css') },
 ];
 

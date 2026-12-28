@@ -14,7 +14,7 @@ When it does not, ask the registry with `npm view @reyzai/soba version`:
 - It answers 404: no registry has them yet. In a clone of the Soba repository, `bun run pack` builds both as tarballs.
   Say this first, and ask how to go on.
 
-A Storybook inside the clone, such as `examples/shop`, has `@soba/bridge` in place of the second one, and needs neither
+A Storybook inside the clone, such as `examples/night-train`, has `@soba/bridge` in place of the second one, and needs neither
 package.
 
 ## Steps

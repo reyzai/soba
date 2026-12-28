@@ -27,7 +27,7 @@ const PACKAGE = path.resolve(import.meta.dirname, '..');
 const REPOSITORY = path.resolve(PACKAGE, '../..');
 
 // The default project of the server, and a second one with settings of its own. Both show the same builds.
-const SHOP = await readConfigFile();
+const DORMER = await readConfigFile();
 const PRESS_KIT = await readConfigFile(path.join(REPOSITORY, 'examples/press-kit'));
 const [OWNER] = PEOPLE;
 
@@ -46,8 +46,8 @@ const BOARDS: readonly LocalBoard[] = [
   {
     claims: { common_name: 'ci' },
     commit: await findGitCommit(),
-    configFile: SHOP,
-    name: toBranchBoard(SHOP.config.defaultBranch),
+    configFile: DORMER,
+    name: toBranchBoard(DORMER.config.defaultBranch),
   },
   {
     claims: { common_name: 'ci' },
@@ -60,7 +60,7 @@ const BOARDS: readonly LocalBoard[] = [
   },
   {
     claims: { custom: { name: OWNER.name }, email: OWNER.email, sub: OWNER.id },
-    configFile: SHOP,
+    configFile: DORMER,
     name: toLiveBoard(OWNER.id, OWNERS_BRANCH),
     title: OWNERS_BRANCH,
   },
@@ -111,7 +111,7 @@ const uploads = new WritableStream<Date>({
 });
 
 async function publishBuilds(): Promise<never> {
-  await watchBuilds(listBuiltStorybooks(SHOP)).pipeTo(uploads);
+  await watchBuilds(listBuiltStorybooks(DORMER)).pipeTo(uploads);
 
   throw new Error('The watch of the builds ended.');
 }

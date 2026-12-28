@@ -32,7 +32,7 @@ bun install
 bun run start
 ```
 
-That builds the small shop in [`examples/shop`](examples/shop) and shows it at `http://localhost:6013`. The Mac app adds the
+That builds Dormer, the booking app for night trains in [`examples/night-train`](examples/night-train), and shows it at `http://localhost:6013`. The Mac app adds the
 window, the menus and the icons. [Its guide](apps/desktop#run-it) says how to build and start it.
 
 ## Why Soba

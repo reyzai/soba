@@ -37,7 +37,7 @@
   "scripts": {
     "build": "bun run --filter @soba/board build",
     "dev": "bun run example && bun run --filter @soba/board dev",
-    "example": "bun run --filter @soba/shop storybook:build",
+    "example": "bun run --filter @soba/night-train storybook:build",
     "fix": "bun lint --fix && bun fmt",
     "pack": "node scripts/pack.ts",
     "prepare": "git config core.hooksPath .githooks",

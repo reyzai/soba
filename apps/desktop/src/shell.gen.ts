@@ -12,15 +12,61 @@ startCommand: string | null, };
 
 export type OpenError = { "kind": "appTooOld", version: string, } | { "kind": "accountRefused" } | { "kind": "boardDeleted", board: string, } | { "kind": "failing", status: number, } | { "kind": "notProtected" } | { "kind": "notSoba" } | { "kind": "signInFailed" } | { "kind": "signedOut" } | { "kind": "teamChanged", teamHost: string, } | { "kind": "unreachable" };
 
-export type Agent = "claudeCode" | "codex";
+export type Agent = "udon" | "claudeCode" | "codex";
 
-export type AgentState = "disabled" | "failing" | "installed" | "installedByOther" | "notFound" | "notInstalled" | "outdated" | "partlyRemoved";
+export type AgentState = "disabled" | "failing" | "installed" | "installedByOther" | "notFound" | "notInstalled" | "outdated" | "partlyRemoved" | "tooOld";
 
-export type AgentStates = { claudeCode: AgentState, codex: AgentState, 
+export type AgentStates = { udon: AgentState, claudeCode: AgentState, codex: AgentState, 
 /**
  * Whether this Mac has a Node that the MCP server runs on.
  */
 hasNode: boolean, };
+
+export type RunAgent = { agent: Agent, 
+/**
+ * It knows no guarded run yet, so a claim leaves it out. The person updates it first.
+ */
+isTooOld: boolean, };
+
+export type RunStatus = "branchMoved" | "busy" | "failed" | "interrupted" | "limited" | "queued" | "starting" | "stopped" | "working";
+
+export type RunFault = "error" | "limit" | "noBranch" | "noFolder" | "notAllowed" | "signedOut";
+
+export type AgentAccess = "internet" | "mcpServers";
+
+export type AgentRun = { id: string, agent: Agent, 
+/**
+ * The name of the board, and the thread on it.
+ */
+board: string, threadId: number, status: RunStatus, 
+/**
+ * What the agent does now, such as "Edits page.tsx". Only this person sees it, so a page sends it nowhere.
+ */
+step: string | null, fault: RunFault | null, branch: string | null, missing: AgentAccess | null, 
+/**
+ * The time as ISO 8601.
+ */
+until: string | null, };
+
+export type RunAction = "continue" | "start" | "stop";
+
+export type RunProject = { 
+/**
+ * The default project of a server can have none.
+ */
+id: string | null, name: string, };
+
+export type RunComment = { author: string, isAgent: boolean, text: string, };
+
+export type RunThread = { project: RunProject, board: string, threadId: number, 
+/**
+ * The page and the state in words, with what else helps to find it, such as the story and the element.
+ */
+place: string, 
+/**
+ * In their order. The last one is the comment that the person sent.
+ */
+comments: Array<RunComment>, };
 
 export type ServerStatus = "accountRefused" | "failing" | "notProtected" | "ready" | "signedOut" | "teamChanged" | "unreachable";
 

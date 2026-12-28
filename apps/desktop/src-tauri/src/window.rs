@@ -26,7 +26,7 @@ use crate::server_menu::{self, MenuAddress};
 #[cfg(test)]
 use crate::test_app::{BoardScripts, UnsentText};
 use crate::window_frame::{Frame, center, fit};
-use crate::{agent_plugin, default_browser, last_view, opening, start_page, symbols};
+use crate::{agent_plugin, default_browser, last_view, opening, press, start_page, symbols};
 
 /// The small window of the start page.
 pub const START_LABEL: &str = "start";
@@ -42,9 +42,9 @@ const PAGE_ANSWER_TIME: Duration = Duration::from_secs(1);
 /// The rights of a board page, and only at the exact origin of its own server. The page's title
 /// bar can move the window, and zoom it on a double click. `WebKit` has no other way to do these from a
 /// web page. It can also change the look of the app, to one of three, get the picture of a symbol, end or
-/// renew the session on its own server, and restart the app into the update that the app checked. It can ask
-/// for the plugin in an agent, and the person answers. No call names a server or an update, or gives a token
-/// to the page. The pages in the frames get no right.
+/// renew the session on its own server, and restart the app into the update that the app checked. It can read
+/// which agents have the plugin, and install or remove it after a press of the person. No call names a server, an
+/// update or a plugin, or gives a token to the page. The pages in the frames get no right.
 ///
 /// The menu of the servers needs no right here, because `server_menu.rs` takes the request with a new window.
 const BOARD_PERMISSIONS: [&str; 10] = [
@@ -59,6 +59,9 @@ const BOARD_PERMISSIONS: [&str; 10] = [
     "allow-set-appearance",
     "allow-sign-out",
 ];
+
+/// The agents that a board can name. A board of a later version can know more of them, and shows only these.
+const AGENTS: &str = "udon claudeCode codex";
 
 pub fn find_start<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
     app.get_webview_window(START_LABEL)
@@ -439,11 +442,17 @@ fn build<R: Runtime>(
         ))
         .on_navigation(move |url| follow(&navigating, own_server.as_ref(), url))
         .on_new_window(move |url, _| {
-            if let Some(place) = menu_address.read_place(&url) {
-                server_menu::show(&asking, &label, place);
-            } else {
-                default_browser::open(&url);
-            }
+            let place = menu_address.read_place(&url);
+            let app = asking.clone();
+            let window = label.clone();
+
+            press::run_after_press(&asking, &label, move || {
+                if let Some(place) = place {
+                    server_menu::show(&app, &window, place);
+                } else {
+                    default_browser::open(&url);
+                }
+            });
 
             NewWindowResponse::Deny
         })
@@ -467,8 +476,8 @@ pub fn set_up_new_windows() -> TauriPlugin<Wry> {
         .build()
 }
 
-/// Lets a page open a window only after a press of the person. `WebKit` counts the press itself, so
-/// no script can fake one. macOS asks for none by default.
+/// Lets a page ask for a window only after a press of the person. macOS asks for none by default. `WebKit` also takes a
+/// script of the app for a press, so `press.rs` decides.
 #[expect(
     unsafe_code,
     reason = "Tauri and wry have no option for it, and WebKit has no safe binding to a web view's preferences"
@@ -519,7 +528,8 @@ fn write_page_script(
         );
 
         format!(
-            "{script} document.documentElement.dataset.agentServerCommand = {command}; \
+            "{script} document.documentElement.dataset.agents = '{AGENTS}'; \
+            document.documentElement.dataset.agentServerCommand = {command}; \
             {menu} document.documentElement.dataset.serverMenu = '';"
         )
     });
@@ -704,10 +714,11 @@ mod tests {
     use semver::Version;
 
     use super::{
-        BOARD_PERMISSIONS, START_LABEL, name_frame, write_board_config, write_label,
+        AGENTS, BOARD_PERMISSIONS, START_LABEL, name_frame, write_board_config, write_label,
         write_page_script,
     };
     use crate::access_token::tests::protect;
+    use crate::agents::Agent;
     use crate::server_menu::MenuAddress;
 
     #[test]
@@ -737,6 +748,13 @@ mod tests {
         let script = write_page_script(Some(&server), &Version::new(1, 2, 3), &MenuAddress::new());
 
         assert!(script.contains("exec npx -y @reyzai/soba@1.2.3 mcp"));
+    }
+
+    #[test]
+    fn tells_a_board_only_agents_that_it_can_change() {
+        for agent in AGENTS.split(' ') {
+            serde_json::from_value::<Agent>(agent.into()).expect("names an agent");
+        }
     }
 
     #[test]

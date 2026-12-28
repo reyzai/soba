@@ -215,6 +215,7 @@ The app adds these to `<html>` before the page's own code runs. A browser has no
 | `data-ready-version`                   | The version that a restart installs, while an update waits.   |
 | `--symbol-chevron-right` and others    | An SF Symbol.                                                 |
 | `data-server-menu`                     | The app shows the menu of the servers. Only a board gets it, and then has the buttons for it. |
+| `data-agents`                          | The agents that the app can change: `udon claudeCode codex`. A board shows only the rows of these. |
 | `data-agent-server-command`            | The command that starts the MCP server. Only a board gets it, and then shows the agents in its settings. |
 
 The start page and the boards get them, but `data-ready-version` goes to the boards alone, after each load. A product page gets no symbol and no size, in a frame or alone in
@@ -236,9 +237,8 @@ check mark at the server of the window, "Add Server…" and "Show All Servers".
 
 - The page gets no answer. So it learns no name and no address of another server, no name that the person gave, and not
   what the person chose.
-- The menu opens only after a press of the person. `forward-server-menu.js` opens a window with an address of the app, and
-  `WebKit` lets a page open a window only then. The app reads the place from the address and opens no window. The same rule
-  guards each link, so no flag of the page counts.
+- The menu opens only after a press of the person, as "The press of the person" says. `forward-server-menu.js` asks for a
+  window with an address of the app. The app reads the place from the address and opens no window.
 - The address holds a key that is new for each window of a board. A page in a frame gets no key, so it cannot ask for the
   menu.
 - One menu is open at a time. The app keeps its place inside the window, whatever the page names.
@@ -274,30 +274,40 @@ checked itself, and a text that nobody sent still brings the warning.
 
 ### The questions of the app
 
-A page can cause a sheet at any time, also while the person types. So no key answers a question at once: Return does
+A page can cause a sheet for a restart or a new sign-in at any time, also while the person types. So no key answers a question at once: Return does
 nothing, Escape cancels, and the button that says yes takes no press in the first second. Tab and Space reach the
 buttons when the keyboard navigation of macOS is on. Between two sheets are 3 seconds, so the person can close a page
 that asks without end. A window that closes takes its question along.
 
 ### The agents
 
-"Agents" in the settings of a board installs the plugin of Soba in Claude Code and Codex. The page sends one of three
-events on `window`, and can name only one of the two agents:
+"Agents" in the settings of a board installs Soba in Udon, Claude Code and Codex. The page sends one of three events on
+`window`, and can name only one of these agents:
 
-- `get-agents` answers with the state of each agent, or with `null` for a board that may not see them.
+- `get-agents` answers with the state of each agent. A call that does not reach the app answers with `null`.
 - `install-plugin` also updates the plugin, and `remove-plugin` removes it. The `detail` has `agent` and `takeAnswer`.
-  The answer is `false` when the agent refused the change, and else `true`, also after "Cancel".
+  The answer is `false` when the agent refused the change, or when the person pressed nothing.
 
-The app asks before each change, in a sheet that lists what the plugin holds. It then runs the program of the agent
-with fixed arguments and without a shell. It looks for the program only in the folders of `agent_program.rs`.
+One press makes the change, with no question of the app. The app runs the program of the agent with fixed arguments and
+without a shell. It looks for the program only in the folders of `agent_program.rs`.
 
-The board of this Mac may see the states at once. The board of a server sees nothing until the person agreed in a sheet
-that names the server. Before that, `install-plugin` only shows this sheet, and the app does not look for the agents: the
-time until the sheet would tell the server about them. The app keeps the answer in `agents.json`.
+A page must not change an agent alone:
+
+- The app makes a change only after a press, as "The press of the person" says. So a hostile server can wait for the next
+  press in its board, and use it to install or remove this plugin. It gains no code of its own on the Mac, and a new press
+  takes the change back.
+- The right to the change holds only at the origin of a server that the person added, and in the main frame.
+- The page names an agent and nothing else. The app installs its own fixed plugin, and removes no other one.
+- Each board also reads the states, so its server can learn which of the agents this Mac has.
+
+A board of an earlier version works as before, and gets the states at once. An earlier app still shows its sheets. It
+answers `get-agents` with `null` until the person agreed, and a board then offers "Install", which leads to the sheet.
 
 The app keeps no state of an agent, and asks its program each time. A read ends after 10 seconds, and a change after 60,
 with all processes of the program. `codex mcp list` contacts each MCP server of the person, so the app asks for the one
 server `soba` with `codex mcp get`.
+
+#### Claude Code and Codex
 
 The plugin is in `~/.soba/plugin`, with a marketplace `soba-app` of its own, because both agents take a plugin only from
 one. Codex gives no list at all while the folder of a marketplace is gone, so the app writes this folder again when the
@@ -305,7 +315,21 @@ settings of an agent name it. The folder goes away with the last agent that uses
 `skills/soba` and starts the MCP server with `npx`, from the npm package. A plugin, a marketplace or an MCP server of
 somebody else stays as it is.
 
-An agent starts the server in the folder of the open project, and that project can come from somebody else. There `npx`
+#### Udon
+
+Udon has no plugins. `udon.rs` gives it the MCP server with `udon mcp add` and the skill with `udon skill add`, and writes
+no file of it. Udon copies the skill into its own home, so it does not need `~/.soba/plugin`.
+
+- An Udon without these commands takes `udon mcp list` for a message and starts to work. So the app first runs
+  `udon help mcp`, which such an Udon refuses. The row then says "Update Udon first".
+- A server `soba` is the one of this app when it starts the package in the way of the app. Another one, or a skill `soba`
+  without the server, stays as it is.
+- Udon still asks the person before the agent does something with the server, as its mode says.
+- An older app sets no `data-agents`, and the board then has no row for Udon. An older board shows the other two.
+
+#### The command of the server
+
+Claude Code and Codex start the server in the folder of the open project, and that project can come from somebody else. There `npx`
 obeys the project: its `.npmrc` names the registry and options for Node, and a program in `node_modules/.bin` runs in
 place of the package, of `node` or of `sh`. The option `--prefix` of `npx` does not close the last two. So the command
 goes to `/` first, where only an administrator can put a file, and hands the project over as an argument:
@@ -313,6 +337,9 @@ goes to `/` first, where only an administrator can put a file, and hands the pro
 ```sh
 /bin/sh -c 'cd / && exec npx -y @reyzai/soba@0.1.0 mcp --cwd "$OLDPWD"'
 ```
+
+Udon starts the server outside of the project, and names the project in `UDON_PROJECT_DIR`. There this variable takes the
+place of `$OLDPWD`.
 
 A test in `agent_plugin.rs` runs it with the real `npx` in such projects. The plugin of the repo starts `node` in the
 same way.
@@ -360,7 +387,7 @@ stays sharp at each zoom of the page:
 `src-tauri/src/window.rs` gives each server ten rights, at its exact origin and in its own window: move the window,
 zoom it, change the look of the app to one of three, get the picture of a symbol, restart the app into the update that
 the app checked, renew the session, sign out, read the state of the agents, and install or remove the plugin in one of
-them. The session is the one of that board alone, and no answer holds a token. A page in a frame has no right.
+them after a press. The session is the one of that board alone, and no answer holds a token. A page in a frame has no right.
 No page can start a download, use the camera, or leave the two origins of its server. A pressed link to another
 site opens in the default browser.
 
@@ -370,9 +397,28 @@ does not know about the press. "The menu of the servers" describes it.
 Two servers share nothing. Each window has a data store of its own, so the cookies, the storage and the service
 workers of one server never reach the other.
 
-A page can open a link or a window only after a press of the person, and `WebKit` counts the press
-itself. The rules that hold against hostile code are in `navigation.rs` and `window.rs`. The page
-script `apply-frame-rules.js` is a second line, because a page can fake each part of it.
+A page can open a link or a window only after a press of the person, and the default browser shows it. The rules that hold
+against hostile code are in `navigation.rs`, `press.rs` and `window.rs`. The page script `apply-frame-rules.js` is a second
+line, because a page can fake each part of it.
+
+### The press of the person
+
+Three things need a press: a change of an agent, the menu of the servers, and each link or window that opens in the
+default browser. `press.rs` decides for all three, from the events that macOS gave to the app. No script can make one.
+
+- A click with the left or the middle button counts, and so do Return, Enter and Space. The window of the event must be
+  the one of the board. An item of the context menu counts for the board under it. A press in a sheet, in another window
+  or on the menu bar counts for no board.
+- The press must be less than 2 seconds old by the time of its event, and it counts for one thing alone.
+- `WebKit` also asks for a press before a page opens a window, but it is no witness. It takes each script that the app runs
+  in a board for a press, and the page can react inside of that script.
+- While VoiceOver or Switch Control runs, the count of `WebKit` is enough for the menu and the links, because these tools
+  can press without an event. To install or remove the plugin of an agent with VoiceOver, press Return or Space, because its
+  own press, Control-Option-Space, can give the app no event.
+- A story that opens a window at another key, when the button goes down, or more than 2 seconds after the press opens none.
+
+The app cannot see what the press was on. So a page can wait for the next press in its window, and use it for one of the
+three.
 
 ### The window stays with the board
 

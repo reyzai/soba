@@ -5,7 +5,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindow};
 use uuid::Uuid;
 
-use crate::agents::{Agent, AgentStates};
+use crate::agent_settings::Change;
+use crate::agents::{Agent, AgentStates, Agents};
 use crate::appearance::Appearance;
 use crate::new_server::{self, AddressCheck};
 use crate::open_error::OpenError;
@@ -292,33 +293,24 @@ pub async fn sign_out<R: Runtime>(window: WebviewWindow<R>) -> bool {
     ended.is_ok()
 }
 
-/// The plugin of Soba in the agents of this Mac, or nothing for a board that may not see it.
+/// The plugin of Soba in the agents of this Mac, or nothing for a window that holds no board any more.
 #[tauri::command]
 pub async fn get_agents<R: Runtime>(window: WebviewWindow<R>) -> Option<AgentStates> {
-    let server = find_server(&window)?;
+    find_server(&window)?;
 
-    agent_settings::read(window.app_handle(), &server).await
+    Some(window.state::<Agents>().read().await)
 }
 
-/// Installs the plugin in an agent after a press in the window of the app itself, or answers with `false` when the
-/// agent did not take it.
+/// Installs the plugin in an agent after a press, or answers with `false` when the agent did not take it.
 #[tauri::command]
 pub async fn install_plugin<R: Runtime>(window: WebviewWindow<R>, agent: Agent) -> bool {
-    let Some(server) = find_server(&window) else {
-        return false;
-    };
-
-    agent_settings::install(&window, &server, agent).await
+    find_server(&window).is_some() && agent_settings::change(&window, agent, Change::Install).await
 }
 
-/// Removes the plugin after a press in the window of the app itself, or answers with `false` when the agent kept it.
+/// Removes the plugin after a press, or answers with `false` when the agent kept it.
 #[tauri::command]
 pub async fn remove_plugin<R: Runtime>(window: WebviewWindow<R>, agent: Agent) -> bool {
-    let Some(server) = find_server(&window) else {
-        return false;
-    };
-
-    agent_settings::remove(&window, &server, agent).await
+    find_server(&window).is_some() && agent_settings::change(&window, agent, Change::Remove).await
 }
 
 fn find_server<R: Runtime>(board: &WebviewWindow<R>) -> Option<Server> {
@@ -353,6 +345,10 @@ mod tests {
         ListedServer, ServerStatus, StartState, add_server, get_start, remove_server, rename_server,
     };
     use crate::access_token::tests::protect;
+    use crate::agent_runs::{
+        AgentAccess, AgentRun, RunAction, RunAgent, RunComment, RunFault, RunProject, RunStatus,
+        RunThread,
+    };
     use crate::agents::{Agent, AgentState, AgentStates};
     use crate::last_view;
     use crate::new_server::{self, AddressCheck};
@@ -378,6 +374,15 @@ mod tests {
             Agent::decl(&config),
             AgentState::decl(&config),
             AgentStates::decl(&config),
+            RunAgent::decl(&config),
+            RunStatus::decl(&config),
+            RunFault::decl(&config),
+            AgentAccess::decl(&config),
+            AgentRun::decl(&config),
+            RunAction::decl(&config),
+            RunProject::decl(&config),
+            RunComment::decl(&config),
+            RunThread::decl(&config),
             ServerStatus::decl(&config),
             AddressCheck::decl(&config),
             BoardChoice::decl(&config),

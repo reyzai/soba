@@ -12,9 +12,8 @@ use crate::{app_menu, window};
 /// No app of macOS opens this scheme, and the default browser never gets it.
 const SCHEME: &str = "soba-server-menu";
 
-/// The address of a window that a board opens to ask for the menu. `WebKit` opens a window only after a press of the
-/// person, and counts the press itself, so a call that arrives here had one. A page in a frame can open a window
-/// too, but `WebKit` does not tell who asked. So the address holds a key that only the script in the board knows.
+/// The address of a window that a board opens to ask for the menu. A page in a frame can open a window too, and `WebKit`
+/// does not tell who asked. So the address holds a key that only the script in the board knows.
 pub struct MenuAddress(Uuid);
 
 impl MenuAddress {

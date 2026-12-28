@@ -1,13 +1,15 @@
-import type { AgentStates, OpenError } from '@soba/desktop/shell';
+import type { AgentRun, AgentStates, OpenError, RunAgent } from '@soba/desktop/shell';
 
 import { addSymbols } from '@soba/desktop/scripts/add-symbols';
 import { askToLeave } from '@soba/desktop/scripts/ask-to-leave';
 import { describeTitleBar } from '@soba/desktop/scripts/describe-title-bar';
+import { forwardAgentRuns } from '@soba/desktop/scripts/forward-agent-runs';
 import { forwardAgents } from '@soba/desktop/scripts/forward-agents';
 import { forwardAppearance } from '@soba/desktop/scripts/forward-appearance';
 import { forwardRestart } from '@soba/desktop/scripts/forward-restart';
 import { forwardServerMenu } from '@soba/desktop/scripts/forward-server-menu';
 import { forwardSession } from '@soba/desktop/scripts/forward-session';
+import { sendAgentRuns } from '@soba/desktop/scripts/send-agent-runs';
 import { writeReadyVersion } from '@soba/desktop/scripts/write-ready-version';
 import { act } from '@testing-library/react';
 import { onTestFinished } from 'vitest';
@@ -15,7 +17,12 @@ import { onTestFinished } from 'vitest';
 type AppCall =
   | { readonly appearance: unknown; readonly command: 'set_appearance' }
   | { readonly agent: unknown; readonly command: 'install_plugin' | 'remove_plugin' }
+  | {
+      readonly command: 'change_agent_run' | 'claim_agent_runs' | 'start_agent_runs';
+      readonly request: unknown;
+    }
   | { readonly command: 'draw_symbol'; readonly name: string }
+  | { readonly command: 'open_agent_access'; readonly project: unknown }
   | { readonly command: 'renew_session' | 'restart_to_update' | 'sign_out' }
   | { readonly command: 'show_server_menu'; readonly place: unknown };
 
@@ -28,6 +35,10 @@ interface AppAnswer<Answer> {
 export const SERVER_COMMAND = `/bin/sh -c 'cd / && exec npx -y @reyzai/soba@0.1.0 mcp --cwd "$OLDPWD"'`;
 
 let agents: AgentStates | null = null;
+let runAgents: readonly RunAgent[] = [];
+let runs: readonly AgentRun[] = [];
+// Null as in the app, which refuses a claim without a press.
+let runClaim: string | null = null;
 let calls: AppCall[] = [];
 let pluginChange: AppAnswer<boolean> | null = null;
 let signIn: AppAnswer<OpenError | null> | null = null;
@@ -76,29 +87,74 @@ forwardAgents(
   },
 );
 
+forwardAgentRuns({
+  changeRun: (request, onAnswer) => {
+    calls.push({ command: 'change_agent_run', request });
+    onAnswer(true);
+  },
+  claimRuns: (request, onAnswer) => {
+    calls.push({ command: 'claim_agent_runs', request });
+    onAnswer(runClaim);
+  },
+  getRunAgents: (onAnswer) => {
+    onAnswer(runAgents);
+  },
+  getRuns: (onAnswer) => {
+    onAnswer(runs);
+  },
+  openAccess: (project) => {
+    calls.push({ command: 'open_agent_access', project });
+  },
+  startRuns: (request, onAnswer) => {
+    calls.push({ command: 'start_agent_runs', request });
+    onAnswer(true);
+  },
+});
+
 addSymbols(':root{}', (name) => {
   calls.push({ command: 'draw_symbol', name });
 });
 
 interface AppOptions {
+  // An app of an earlier version names no agents, and has no Udon.
+  readonly hasAgentNames?: boolean;
+  // An app of an earlier version starts no agent.
+  readonly hasAgentRuns?: boolean;
   // An app of an earlier version draws no menu of the servers.
   readonly hasServerMenu?: boolean;
 }
 
 // Runs the board in a window of the Mac app until the end of the test. It keeps the calls of the board.
-export function watchApp({ hasServerMenu = true }: AppOptions = {}): readonly AppCall[] {
+export function watchApp({
+  hasAgentNames = true,
+  hasAgentRuns = true,
+  hasServerMenu = true,
+}: AppOptions = {}): readonly AppCall[] {
   const { dataset } = document.documentElement;
 
   calls = [];
+  runAgents = [];
+  runClaim = null;
+  runs = [];
   describeTitleBar();
   dataset['agentServerCommand'] = SERVER_COMMAND;
+
+  if (hasAgentNames) {
+    dataset['agents'] = 'udon claudeCode codex';
+  }
+
+  if (hasAgentRuns) {
+    dataset['agentRuns'] = '';
+  }
 
   if (hasServerMenu) {
     dataset['serverMenu'] = '';
   }
 
   onTestFinished(() => {
+    delete dataset['agentRuns'];
     delete dataset['agentServerCommand'];
+    delete dataset['agents'];
     delete dataset['appAppearance'];
     delete dataset['desktopApp'];
     delete dataset['serverMenu'];
@@ -108,9 +164,25 @@ export function watchApp({ hasServerMenu = true }: AppOptions = {}): readonly Ap
   return calls;
 }
 
-// What the app tells about the agents from now on. Null is for a board that may not see them.
+// What the app tells about the agents from now on. Null comes from an app of an earlier version, before the person
+// answered its question.
 export function setAgents(states: AgentStates | null): void {
   agents = states;
+}
+
+// The agents that can work, and what the app answers to the next claims.
+export function setRunAgents(newAgents: readonly RunAgent[], claim: string | null): void {
+  runAgents = newAgents;
+  runClaim = claim;
+}
+
+// A run changed in the app. It tells the whole list.
+export function setRuns(newRuns: readonly AgentRun[]): void {
+  runs = newRuns;
+
+  act(() => {
+    sendAgentRuns(runs);
+  });
 }
 
 // The app ends the last change of a plugin.

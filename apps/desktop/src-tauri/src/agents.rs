@@ -137,6 +137,10 @@ impl Agents {
         }
     }
 
+    pub const fn programs(&self) -> &Programs {
+        &self.programs
+    }
+
     pub async fn read(&self) -> AgentStates {
         let mut last = self.last.lock().await;
 

@@ -5,6 +5,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindow};
 use uuid::Uuid;
 
+use crate::agent_runs::{self, AgentRun, AgentRuns, RunAction, RunAgent, RunProject, RunThread};
 use crate::agent_settings::Change;
 use crate::agents::{Agent, AgentStates, Agents};
 use crate::appearance::Appearance;
@@ -16,8 +17,8 @@ use crate::server_list::{ServerList, Servers};
 use crate::sign_in::{self, RunningSignIn};
 use crate::start_page::{CurrentStart, ROW_HEIGHT, Start};
 use crate::{
-    access_metadata, agent_settings, app_menu, clipboard, last_view, removal, renewal_question,
-    session, symbols, updates, window,
+    access_metadata, agent_access, agent_run, agent_settings, app_menu, clipboard, last_view,
+    press, removal, renewal_question, session, symbols, updates, window,
 };
 
 /// A server in the list of the start page.
@@ -311,6 +312,67 @@ pub async fn install_plugin<R: Runtime>(window: WebviewWindow<R>, agent: Agent) 
 #[tauri::command]
 pub async fn remove_plugin<R: Runtime>(window: WebviewWindow<R>, agent: Agent) -> bool {
     find_server(&window).is_some() && agent_settings::change(&window, agent, Change::Remove).await
+}
+
+/// The agents of this Mac that can work for a mention.
+#[tauri::command]
+pub async fn get_run_agents<R: Runtime>(window: WebviewWindow<R>) -> Vec<RunAgent> {
+    if find_server(&window).is_none() {
+        return Vec::new();
+    }
+
+    agent_run::list_agents(window.state::<Agents>().programs()).await
+}
+
+/// The runs of this person on the server of this board.
+#[tauri::command]
+pub async fn get_agent_runs<R: Runtime>(window: WebviewWindow<R>) -> Vec<AgentRun> {
+    find_server(&window)
+        .map(|server| window.state::<AgentRuns>().list(&server))
+        .unwrap_or_default()
+}
+
+/// Takes the press for a mention, or answers with nothing when no agent starts.
+#[tauri::command]
+pub async fn claim_agent_runs<R: Runtime>(
+    window: WebviewWindow<R>,
+    agents: Vec<Agent>,
+    text: String,
+) -> Option<Uuid> {
+    find_server(&window)?;
+
+    agent_runs::claim(&window, &agents, text).await
+}
+
+/// Starts the agents of a claim, or answers with `false` for one that does not count any more.
+#[tauri::command]
+pub async fn start_agent_runs<R: Runtime>(
+    window: WebviewWindow<R>,
+    claim: Uuid,
+    thread: RunThread,
+) -> bool {
+    agent_runs::start(&window, claim, thread)
+}
+
+#[tauri::command]
+pub async fn change_agent_run<R: Runtime>(
+    window: WebviewWindow<R>,
+    run_id: Uuid,
+    action: RunAction,
+) -> bool {
+    agent_runs::change(&window, run_id, action).await
+}
+
+/// Shows what the agents of a project can use. The page gets no answer, because it is no concern of a page.
+#[tauri::command]
+pub async fn open_agent_access<R: Runtime>(window: WebviewWindow<R>, project: RunProject) {
+    let Some(server) = find_server(&window) else {
+        return;
+    };
+
+    if press::take(window.app_handle(), window.label()).await {
+        agent_access::ask(&window, &server, &project).await;
+    }
 }
 
 fn find_server<R: Runtime>(board: &WebviewWindow<R>) -> Option<Server> {

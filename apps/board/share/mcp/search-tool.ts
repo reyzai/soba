@@ -13,6 +13,7 @@ import type { LocalState } from './local-board.ts';
 import { findThreads } from './find-threads.ts';
 import { readThreadPlace } from './listed-thread.ts';
 import { LocalBoard } from './local-board.ts';
+import { openCommentBoard } from './open-comment-board.ts';
 import { readNewerConfig } from './read-newer-config.ts';
 import { TeamServer } from './team-server.ts';
 import { takeFirstItems, toAnswer } from './tool-answer.ts';
@@ -40,6 +41,8 @@ const SEARCH_INPUT = z.object({
 type SearchInput = z.infer<typeof SEARCH_INPUT>;
 
 interface OpenComments {
+  // The board that has them.
+  readonly board: string | null;
   // The number of open threads of each page.
   readonly counts: ReadonlyMap<string | undefined, number> | null;
   // Why nobody knows the numbers.
@@ -59,6 +62,7 @@ interface BoardPart {
 }
 
 interface PagePart extends BoardPart {
+  readonly commentsBoard: string | null;
   readonly commentsProblem: string | null;
   readonly pages: readonly Page[];
 }
@@ -125,10 +129,12 @@ function takePart<Item>(items: readonly Item[], cursor: number, maxCount: number
 class BoardSearch {
   readonly #board: LocalBoard;
   readonly #configFile: ConfigFile;
+  readonly #localPorts: readonly number[];
 
-  public constructor(board: LocalBoard, configFile: ConfigFile) {
+  public constructor(board: LocalBoard, configFile: ConfigFile, localPorts: readonly number[]) {
     this.#board = board;
     this.#configFile = configFile;
+    this.#localPorts = localPorts;
   }
 
   public async search({
@@ -175,7 +181,7 @@ class BoardSearch {
   }
 
   async #listPages(cursor: number): Promise<PagePart> {
-    const [{ missingStorybooks, states }, { counts, problem }] = await Promise.all([
+    const [{ missingStorybooks, states }, { board, counts, problem }] = await Promise.all([
       this.#board.readStates(),
       this.#countOpenComments(),
     ]);
@@ -189,15 +195,21 @@ class BoardSearch {
 
     const { items, nextCursor } = takePart(pages, cursor, MAX_PAGES);
 
-    return { commentsProblem: problem, missingStorybooks, nextCursor, pages: items };
+    return {
+      commentsBoard: board,
+      commentsProblem: problem,
+      missingStorybooks,
+      nextCursor,
+      pages: items,
+    };
   }
 
-  // A project without a server, and a person without a sign-in, still see the pages.
+  // A person without a sign-in still sees the pages.
   async #countOpenComments(): Promise<OpenComments> {
     try {
-      const server = await TeamServer.open(this.#configFile.config);
+      const board = await openCommentBoard(undefined, this.#localPorts);
 
-      const threads = await findThreads(await server.openBoard(), {
+      const threads = await findThreads(board, {
         after: 0,
         isWanted: () => true,
         maxCount: Infinity,
@@ -207,11 +219,16 @@ class BoardSearch {
       const byPage = Map.groupBy(threads, (thread) => readThreadPlace(thread)?.screen);
 
       return {
+        board: board.name,
         counts: new Map([...byPage].map(([page, { length }]) => [page, length])),
         problem: null,
       };
     } catch (error) {
-      return { counts: null, problem: error instanceof Error ? error.message : String(error) };
+      return {
+        board: null,
+        counts: null,
+        problem: error instanceof Error ? error.message : String(error),
+      };
     }
   }
 
@@ -259,13 +276,14 @@ export function addSearchTool(server: McpServer, localPorts: readonly number[]):
     {
       annotations: { openWorldHint: true, readOnlyHint: true },
       description:
-        'Reads the board that runs on this computer. Without a query, it lists each page with its number of states and of open comments. With one, it finds states and flows, each with its story file and link. The other tools take the ID of a state from here. missingStorybooks names each Storybook that is not built, so its states are not in the answer.',
+        'Reads the board that runs on this computer. Without a query, it lists each page with its number of states and of open comments. commentsBoard names the board of the comments. With one, it finds states and flows, each with its story file and link. The other tools take the ID of a state from here. missingStorybooks names each Storybook that is not built, so its states are not in the answer.',
       inputSchema: SEARCH_INPUT,
       title: 'Search the board',
     },
     async (input) => {
       const configFile = await readNewerConfig();
-      const search = new BoardSearch(await LocalBoard.open(localPorts, configFile), configFile);
+      const board = await LocalBoard.open(localPorts, configFile);
+      const search = new BoardSearch(board, configFile, localPorts);
 
       return toAnswer(JSON.stringify(await search.search(input)));
     },

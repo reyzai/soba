@@ -1,4 +1,3 @@
-import { CONFIG_FILE } from '@soba/config';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { except } from 'hono/combine';
@@ -9,23 +8,17 @@ import type { Baseline } from '#server/baseline.ts';
 import type { AppEnv } from '#server/middleware.ts';
 
 import packageJson from '#package.json' with { type: 'json' };
-import { readBoardConfig } from '#server/board-config.ts';
-import { listBoards } from '#server/board-list.ts';
+import { boardListApi } from '#server/board-list-api.ts';
 import { canDelete, canPublish } from '#server/board-permissions.ts';
-import { addConfigToPage } from '#server/config-page.ts';
-import { findServerName, readClientFile, readConfig } from '#server/deployed-config.ts';
-import { isLiveBoard } from '#server/live-board.ts';
-import {
-  authenticate,
-  isFromBrowser,
-  refuseOtherPages,
-  requireJson,
-  selectBoard,
-} from '#server/middleware.ts';
+import { clientApp } from '#server/client-app.ts';
+import { findServerName, readConfig } from '#server/deployed-config.ts';
+import { authenticate, selectBoard } from '#server/middleware.ts';
+import { saveNewStates } from '#server/new-states.ts';
 import { PROJECT_ERROR_STATUSES, projectApi } from '#server/project-api.ts';
 import { ProjectStore } from '#server/project-store.ts';
 import { PROJECT_CLAIM } from '#server/project.ts';
 import { PUBLICATION } from '#server/publication.ts';
+import { isFromBrowser, refuseOtherPages, requireJson } from '#server/request-guards.ts';
 import { textEditApi } from '#server/text-edit-api.ts';
 import { threadApi } from '#server/thread-api.ts';
 import { NEW_VERSION } from '#server/version.ts';
@@ -109,21 +102,7 @@ boardApp.get('/api/server', async (context) => {
   });
 });
 
-boardApp.get('/api/boards', async (context) => {
-  const { BOARDS, STORIES } = context.env;
-  const boards = await listBoards(STORIES);
-
-  // An entry without a version is of the time before a live board kept its last use. Nobody publishes
-  // to such a board again, so each list wakes it until it goes.
-  const formerBoards = boards.filter(({ name, version }) => isLiveBoard(name) && version === null);
-
-  context.executionCtx.waitUntil(
-    Promise.all(formerBoards.map(async ({ name }) => BOARDS.getByName(name).startRetention())),
-  );
-
-  return context.json({ boards });
-});
-
+boardApp.route('/api/boards', boardListApi);
 boardApp.route('/api/projects', projectApi);
 
 boardApp.use('/api/boards/:board/*', selectBoard);
@@ -285,10 +264,8 @@ boardApp.post('/api/boards/:board/versions/:version/publish', async (context) =>
     return context.json({ error: refusal }, PROJECT_ERROR_STATUSES[refusal]);
   }
 
-  const outcome = await board.publishVersion(context.req.param('version'), identity, {
-    commit,
-    title,
-  });
+  const version = context.req.param('version');
+  const outcome = await board.publishVersion(version, identity, { commit, title });
 
   if (outcome === 'unknown-version') {
     return context.json({ error: 'UNKNOWN_VERSION' }, NOT_FOUND);
@@ -300,27 +277,10 @@ boardApp.post('/api/boards/:board/versions/:version/publish', async (context) =>
 
   // Somebody can remove the project before the board stands in the list. This then makes it anew.
   await projects.claim(boardName, claim);
+  // Nobody waits for the count, and a failure of it leaves the publish as it is.
+  context.executionCtx.waitUntil(saveNewStates(context.env, { board: boardName, version }));
 
   return context.body(null, NO_CONTENT);
 });
 
-// The client is the same for each team and each project, so the page gets the settings here. The browser asks for the page
-// each time, because the tag of the file does not change with the settings.
-boardApp.get('/', async ({ env, html, req }) => {
-  const [page, config] = await Promise.all([
-    readClientFile(env, '/'),
-    readBoardConfig(env, new URL(req.url)),
-  ]);
-
-  return html(addConfigToPage(page, config), OK, { 'cache-control': 'no-cache' });
-});
-
-// The file as a whole is for the Worker. The page has the part that the board shows.
-boardApp.get(`/${CONFIG_FILE}`, async (context) => context.notFound());
-
-boardApp.get('*', async (context) => {
-  const asset = await context.env.CLIENT.fetch(context.req.raw);
-
-  // The headers of a fetched response are read-only. A new response takes the security headers.
-  return new Response(asset.body, asset);
-});
+boardApp.route('/', clientApp);

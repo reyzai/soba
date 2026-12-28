@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { listObjects } from '#server/list-objects.ts';
+import { readBoardMetadata } from '#server/board-metadata.ts';
 
 const PREFIX = 'open-threads/';
 const SAVED_COUNT = 'saved-open-thread-count';
@@ -45,12 +45,7 @@ export class OpenThreadCount {
 export async function readOpenThreadCounts(
   stories: R2Bucket,
 ): Promise<ReadonlyMap<string, number>> {
-  const objects = await listObjects(stories, { include: ['customMetadata'], prefix: PREFIX });
+  const metadata = await readBoardMetadata(stories, PREFIX, METADATA);
 
-  return new Map(
-    objects.map(({ customMetadata, key }) => [
-      key.slice(PREFIX.length),
-      METADATA.parse(customMetadata).count,
-    ]),
-  );
+  return new Map([...metadata].map(([name, { count }]) => [name, count]));
 }

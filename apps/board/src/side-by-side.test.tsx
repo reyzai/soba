@@ -50,6 +50,43 @@ it('shows one state in each theme, and the page with all its states again', asyn
   });
 });
 
+async function pressBackButton(): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'Back to all states' }));
+}
+
+async function pressEscape(): Promise<void> {
+  await user.keyboard('{Escape}');
+}
+
+it.each([
+  { goBack: pressBackButton, way: 'button' },
+  { goBack: pressEscape, way: 'Escape key' },
+])('goes back to the states of the page with the $way', async ({ goBack }) => {
+  await openBoard();
+  await showThemes('Full');
+  await goBack();
+
+  await waitFor(() => {
+    expect(listPageNames()).toStrictEqual(['Full', 'Empty']);
+  });
+
+  expect(screen.queryByRole('button', { name: 'Back to all states' })).toBeNull();
+});
+
+it('closes an open menu before it leaves side by side', async () => {
+  await openBoard();
+  await showThemes('Full');
+  await user.click(screen.getByRole('button', { name: 'More for Light' }));
+  await screen.findByRole('menuitem', { name: 'Themes' });
+  await user.keyboard('{Escape}');
+
+  await waitFor(() => {
+    expect(screen.queryByRole('menuitem', { name: 'Themes' })).toBeNull();
+  });
+
+  expect(listPageNames()).toStrictEqual(['Light', 'Dark']);
+});
+
 it('keeps the keyboard on the canvas when the card of the menu makes way', async () => {
   await openBoard();
   await showThemes('Full');

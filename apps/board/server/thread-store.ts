@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import type { Sql, SqlValue } from '#server/sql.ts';
 import type {
   Author,
   Comment,
@@ -11,6 +12,7 @@ import type {
   ThreadStatus,
 } from '#server/thread.ts';
 
+import { readFirstRow } from '#server/sql.ts';
 import { AUTHOR, THREAD_STATUS } from '#server/thread.ts';
 
 const MAX_THREADS = 1000;
@@ -56,7 +58,7 @@ interface CommentRequest {
   readonly threadId?: number;
 }
 
-interface ThreadRow extends Record<string, SqlStorageValue> {
+interface ThreadRow extends Record<string, SqlValue> {
   readonly anchor: string | null;
   readonly id: number;
   readonly place: string;
@@ -65,7 +67,7 @@ interface ThreadRow extends Record<string, SqlStorageValue> {
   readonly y: number;
 }
 
-interface CommentRow extends Record<string, SqlStorageValue> {
+interface CommentRow extends Record<string, SqlValue> {
   readonly author: string;
   readonly created_at: string;
   readonly edited_at: string | null;
@@ -78,21 +80,21 @@ interface CommentRow extends Record<string, SqlStorageValue> {
  * calls have one order and no comment has two writers.
  */
 export class ThreadStore {
-  readonly #sql: SqlStorage;
+  readonly #sql: Sql;
 
-  public constructor(sql: SqlStorage) {
+  public constructor(sql: Sql) {
     this.#sql = sql;
   }
 
   public listThreads({ after, status }: ThreadQuery): ThreadPage {
-    const rows = this.#sql
-      .exec<ThreadRow>(
+    const rows = [
+      ...this.#sql.exec<ThreadRow>(
         'SELECT * FROM threads WHERE id > ? AND status = ifnull(?, status) ORDER BY id LIMIT ?',
         after,
         status ?? null,
         MAX_PAGE_THREADS + 1,
-      )
-      .toArray();
+      ),
+    ];
 
     const threads: Thread[] = [];
 
@@ -115,9 +117,11 @@ export class ThreadStore {
   }
 
   public countOpenThreads(): number {
-    const { count } = this.#sql
-      .exec<{ count: number }>("SELECT count(*) AS count FROM threads WHERE status = 'open'")
-      .one();
+    const { count } = readFirstRow(
+      this.#sql.exec<{ count: number }>(
+        "SELECT count(*) AS count FROM threads WHERE status = 'open'",
+      ),
+    );
 
     return count;
   }
@@ -190,9 +194,9 @@ export class ThreadStore {
 
   // When the oldest request expires.
   public readNextRequestExpiry(): number | undefined {
-    const { oldest } = this.#sql
-      .exec<{ oldest: number | null }>('SELECT min(created_at) AS oldest FROM requests')
-      .one();
+    const { oldest } = readFirstRow(
+      this.#sql.exec<{ oldest: number | null }>('SELECT min(created_at) AS oldest FROM requests'),
+    );
 
     return oldest === null ? undefined : oldest + REQUEST_ID_LIFETIME_MS;
   }
@@ -243,23 +247,23 @@ export class ThreadStore {
   }
 
   #createThread({ anchor, place, point, text }: ThreadDraft, author: Author): ThreadOutcome {
-    const { count } = this.#sql
-      .exec<{ count: number }>('SELECT count(*) AS count FROM threads')
-      .one();
+    const { count } = readFirstRow(
+      this.#sql.exec<{ count: number }>('SELECT count(*) AS count FROM threads'),
+    );
 
     if (count >= MAX_THREADS) {
       return { error: 'BOARD_FULL' };
     }
 
-    const { id } = this.#sql
-      .exec<{ id: number }>(
+    const { id } = readFirstRow(
+      this.#sql.exec<{ id: number }>(
         'INSERT INTO threads (place, x, y, anchor) VALUES (?, ?, ?, ?) RETURNING id',
         place,
         point.x,
         point.y,
         anchor,
-      )
-      .one();
+      ),
+    );
 
     this.#insertComment(id, text, author);
 

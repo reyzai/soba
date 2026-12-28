@@ -2,11 +2,15 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { findBoardOrigin } from '@soba/bridge/origins';
 
+import { isFromOtherPage } from '#server/request-guards.ts';
 import { BUILDS_PATH } from '#src/builds-path.ts';
 
+import type { LocalComments } from './local-comments.ts';
 import type { SettingsFolder } from './settings-folder.ts';
 import type { Storybook } from './storybook.ts';
 
+import { LOCAL_BOARD_PATH } from './local-comments.ts';
+import { toHeaders, toOrigin } from './node-request.ts';
 import { answerEmpty, sendFile } from './send-file.ts';
 import { SETTINGS_FOLDER_PATH } from './settings-folder.ts';
 
@@ -26,12 +30,14 @@ const LOCAL_HOST = /^(?:pages\.)?localhost(?::\d+)?$/u;
  */
 export class StoryServer {
   readonly #boards = new Set<ServerResponse>();
+  readonly #comments: LocalComments;
   readonly #settingsFolder: SettingsFolder;
   // The folder of each build, by its prefix.
   readonly #storybooks = new Map<string, string>();
 
   // Takes the folder of the settings.
-  public constructor(folder: string) {
+  public constructor(folder: string, comments: LocalComments) {
+    this.#comments = comments;
     this.#settingsFolder = { folder };
   }
 
@@ -70,7 +76,9 @@ export class StoryServer {
     } else if (isForPages) {
       answerEmpty(response, NOT_FOUND);
     } else if (url === BUILDS_PATH) {
-      this.#addBoard(response);
+      this.#addBoard(request, response);
+    } else if (url.startsWith(LOCAL_BOARD_PATH)) {
+      this.#comments.answer(request, response);
     } else if (url === SETTINGS_FOLDER_PATH) {
       response.setHeader('content-type', 'application/json');
       response.end(JSON.stringify(this.#settingsFolder));
@@ -79,10 +87,18 @@ export class StoryServer {
     }
   }
 
-  #addBoard(response: ServerResponse): void {
+  #addBoard(request: IncomingMessage, response: ServerResponse): void {
+    // The stream brings the comments too.
+    if (isFromOtherPage(toHeaders(request), toOrigin(request))) {
+      answerEmpty(response, FORBIDDEN);
+
+      return;
+    }
+
     response.writeHead(OK, { 'cache-control': 'no-store', 'content-type': 'text/event-stream' });
     response.flushHeaders();
 
+    this.#comments.sendChanges(response);
     this.#boards.add(response);
 
     response.on('close', () => {

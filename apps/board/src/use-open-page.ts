@@ -5,7 +5,6 @@ import type { FullView } from './use-full-view.ts';
 import type { Slides } from './use-slides.ts';
 import type { LoadResults } from './use-state-loads.ts';
 
-import { useBoard } from './board-context.ts';
 import { openLayer } from './layers.ts';
 import { findOpenPage, focusOpenPage } from './open-page.ts';
 import { sendMode } from './page-messages.ts';
@@ -56,7 +55,6 @@ function returnFocus(before: Element | null, mode: CanvasMode): void {
 // so its page never loads again, and the zoom of the canvas does not reach it.
 export function useOpenPage(options: OpenPageOptions): void {
   const { fullViewCard, isPresenting, mode, results } = options;
-  const { hasComments } = useBoard();
   const isOpen = fullViewCard !== null;
 
   const leaveScreen = useEffectEvent((before: Element | null) => {
@@ -79,7 +77,7 @@ export function useOpenPage(options: OpenPageOptions): void {
 
     page.setAttribute('popover', 'manual');
     openLayer(page);
-    sendMode(frame, { hasComments, mode });
+    sendMode(frame, mode);
 
     // A field of a slide would take the arrow keys, so the focus leaves the page until a press in it. A
     // person can press a button of the header again.
@@ -102,7 +100,7 @@ export function useOpenPage(options: OpenPageOptions): void {
     if (page && frame) {
       page.hidePopover();
       page.removeAttribute('popover');
-      sendMode(frame, { hasComments, mode });
+      sendMode(frame, mode);
     }
   });
 

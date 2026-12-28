@@ -7,6 +7,11 @@ export const PUBLISHED_BOARD = z.object({
   // Somebody has it open.
   isInUse: z.boolean(),
   name: z.string(),
+  // How many states it has that the board of the default branch does not have. An older server does not say, and a
+  // board has none while there is nothing to compare with.
+  newStateCount: z.number().optional(),
+  // An older server does not say, and a board from before the counts has none until somebody uses it.
+  openCommentCount: z.number().optional(),
   // The name of the person whose live work it shows. A branch has none.
   owner: z.string().nullable(),
   ownerId: z.string().nullable(),

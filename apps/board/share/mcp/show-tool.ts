@@ -7,8 +7,8 @@ import { toFlowHref } from '#src/place-href.ts';
 import { findThread } from './find-threads.ts';
 import { toThreadLink } from './listed-thread.ts';
 import { LocalBoard } from './local-board.ts';
+import { openThreadBoard } from './open-comment-board.ts';
 import { readNewerConfig } from './read-newer-config.ts';
-import { TeamServer } from './team-server.ts';
 import { toAnswer } from './tool-answer.ts';
 import { BOARD, STATE_ID, THREAD_ID } from './tool-input.ts';
 
@@ -29,16 +29,13 @@ async function findLink(
   { board: boardName, flowName, stateId, threadId }: z.infer<typeof SHOW_INPUT>,
   localPorts: readonly number[],
 ): Promise<string> {
-  const configFile = await readNewerConfig();
-
   if (threadId !== undefined) {
-    const server = await TeamServer.open(configFile.config);
-    const board = await server.openBoard(boardName);
+    const board = await openThreadBoard(threadId, boardName, localPorts);
 
     return toThreadLink(board, await findThread(board, threadId));
   }
 
-  const localBoard = await LocalBoard.open(localPorts, configFile);
+  const localBoard = await LocalBoard.open(localPorts, await readNewerConfig());
 
   if (stateId !== undefined) {
     const { link } = await localBoard.findState(stateId);

@@ -21,6 +21,7 @@ import type { BoardThread, ThreadPlace } from './board-thread.ts';
 import type { Canvas } from './canvas.ts';
 import type { Screen } from './screens.ts';
 
+import { useBoard } from './board-context.ts';
 import { isOnPage } from './board-thread.ts';
 import { capsuleVariants } from './capsule-variants.ts';
 import { hasMentionOf } from './mention.ts';
@@ -90,6 +91,7 @@ interface CommentListProps {
 
 // Every thread of the board. A press goes to its state.
 export function CommentList({ canvas, onClose, screens }: CommentListProps): JSX.Element {
+  const { name: board } = useBoard();
   const threads = useThreads();
   const openPinName = useOpenComment((comment) => comment.openPinName);
   const list = useRef<HTMLElement>(null);
@@ -200,6 +202,12 @@ export function CommentList({ canvas, onClose, screens }: CommentListProps): JSX
             />
           ))}
         </ItemGroup>
+      )}
+
+      {board === undefined && (
+        <p className="mt-auto px-4 py-3 text-xs text-muted-foreground">
+          These comments stay on your computer.
+        </p>
       )}
     </aside>
   );

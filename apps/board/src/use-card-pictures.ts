@@ -13,8 +13,8 @@ import { useExternalStore } from './external-store.ts';
 import { isSameMessage, toPageEdits } from './page-edits.ts';
 import { toPageId, toPictureKey } from './picture-key.ts';
 import { pictures } from './pictures.ts';
+import { findMe } from './room-state.ts';
 import { useRoom } from './room.ts';
-import { useMyPersonId } from './use-my-person-id.ts';
 
 export interface ShownPicture {
   // What a right picture shows, with the new texts of the team in the language of the card.
@@ -67,7 +67,7 @@ function findState(
 export function useCardPictures(options: CardPicturesOptions): ReadonlyMap<string, ShownPicture> {
   const { build, cards, readPageSize } = options;
   const { name: board } = useBoard();
-  const personId = useMyPersonId();
+  const personId = useRoom((state) => findMe(state)?.personId);
   const known = useExternalStore(pictures, (state) => state);
   const saved = useRoom(({ textEdits }) => textEdits);
   const localBuild = board === undefined ? build : null;

@@ -2,7 +2,8 @@
 
 A team's board of every product screen, on one Cloudflare Worker. Cloudflare Access signs each
 person in. The Worker serves the client, holds the uploaded stories and the comments, and connects
-the people who look at one board. It starts no trace yet.
+the people who look at one board. It starts no trace yet. A person can also run a board on their own computer, without the
+Worker.
 
 The Worker answers on two hostnames: one for the board with its API, and `pages.` plus that one for
 the uploaded files alone.
@@ -44,12 +45,24 @@ The native menu of the Mac app over a board, with the servers of the person, "Ad
 board asks for it, and the app draws it.
 _Avoid_: server switcher, server list, which is the start page
 
+**Local board**:
+The board that `soba start` runs on a computer, for the person at it alone. It shows the builds of one worktree, and keeps the
+threads in its git folder. It has no version, no room and no sign-in. A tool names it `this-mac`, and the board of the team
+`team`. The name of each other board has a colon, so none can have these two.
+_Avoid_: live board, which is on the server
+
 **Live board**:
 The board of one person's work on one git branch. The ID in its name is the `sub` claim of the
 person's Access token. The name stands in addresses, and logs keep those. So it holds no email, no name
 of a person and only a hash of the branch. Only that person publishes to it. CI publishes to the boards of
 the branches. It goes 30 days after its last use.
 _Avoid_: personal board, draft
+
+**Branches**:
+The boards of a project without the one of the default branch: the live boards, and the boards that CI publishes for
+a branch. The section of this name in the sidebar shows the ones that somebody published last, and the switch in the
+header lists every board.
+_Avoid_: drafts, previews, other boards
 
 **In use**:
 Said of a board that somebody has open now. The board marks it with an empty object in R2, at most a
@@ -66,7 +79,7 @@ _Avoid_: board name, which is the name in the address
 
 **Version**:
 One upload of the built stories: a fixed list of files, with one or more Storybooks, each under its
-own path prefix. The server does not know the prefixes. The ID of a version is the hash of its
+own path prefix. The server reads the prefixes only to count the new states. The ID of a version is the hash of its
 manifest, so the same files give the same version. Its address never changes, so a browser keeps
 its files. The current version of a board stays. An old one goes 30 days after the next one took its
 place.
@@ -88,7 +101,8 @@ The command that publishes built stories once is `publish:stories`.
 _Avoid_: sync, stream
 
 **New state**:
-A state that the baseline does not have, by the ID of its story. The board marks it as New.
+A state that the baseline does not have, by the ID of its story. The board marks it as New. The server saves the IDs
+at each publish of a branch, and a publish of the default branch drops the ones that it has now.
 _Avoid_: added, changed
 
 **Removed state**:
@@ -271,6 +285,7 @@ To mark a thread as done. A person can reopen it.
 _Avoid_: close, archive
 
 **Agent**:
-A tool that reads, answers and resolves threads with the Access token of its person. Its comments
+A tool that reads, answers and resolves threads with the Access token of its person. On the local board it has no
+token: a request without a header of a browser is one of an agent. Its comments
 carry the mark `isAgent`. The mark is a hint: the holder of a token can hide the tool.
 _Avoid_: bot, assistant

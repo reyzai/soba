@@ -1,3 +1,7 @@
+import type { Sql } from '#server/sql.ts';
+
+import { readFirstRow } from '#server/sql.ts';
+
 const VERSIONS = `
   -- The current version alone has no expiry.
   CREATE TABLE versions (id TEXT PRIMARY KEY, expires_at INTEGER);
@@ -123,7 +127,7 @@ const MIGRATIONS = [
 
 // Each board has a database of its own, so each one brings itself up to date when it starts. The
 // runtime commits writes with no `await` between them together, so no migration stops half-way.
-export function migrate(sql: SqlStorage): void {
+export function migrate(sql: Sql): void {
   sql.exec(`
     CREATE TABLE IF NOT EXISTS _sql_schema_migrations (
       id INTEGER PRIMARY KEY,
@@ -131,9 +135,11 @@ export function migrate(sql: SqlStorage): void {
     )
   `);
 
-  const { lastId } = sql
-    .exec<{ lastId: number }>('SELECT coalesce(max(id), 0) AS lastId FROM _sql_schema_migrations')
-    .one();
+  const { lastId } = readFirstRow(
+    sql.exec<{ lastId: number }>(
+      'SELECT coalesce(max(id), 0) AS lastId FROM _sql_schema_migrations',
+    ),
+  );
 
   for (const [index, migration] of MIGRATIONS.slice(lastId).entries()) {
     sql.exec(migration);

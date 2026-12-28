@@ -7,6 +7,7 @@ import type { Identity } from '#server/identity.ts';
 import type { Publication } from '#server/publication.ts';
 import type { TextEditOutcome } from '#server/text-edit-store.ts';
 import type { Editor, PullRequestReport, TextDraft, TextEdit } from '#server/text-edit.ts';
+import type { ThreadBoard } from '#server/thread-api.ts';
 import type { CommentAddress, DeletionOutcome, ThreadOutcome } from '#server/thread-store.ts';
 import type {
   Author,
@@ -19,11 +20,12 @@ import type {
 import type { PublishOutcome, Upload, UploadOutcome } from '#server/version-store.ts';
 import type { CreatedVersion, Manifest } from '#server/version.ts';
 
+import { verifyAccessToken } from '#server/access-token.ts';
 import { addBoardToList, removeBoardFromList } from '#server/board-list.ts';
-import { verifyAccessToken } from '#server/identity.ts';
 import { InUseMark } from '#server/in-use-mark.ts';
 import { LastUse } from '#server/last-use.ts';
 import { migrate } from '#server/migrations.ts';
+import { deleteNewStates } from '#server/new-states.ts';
 import { OpenThreadCount } from '#server/open-thread-count.ts';
 import { saveBoardEnd } from '#server/project-store.ts';
 import { Room } from '#server/room.ts';
@@ -45,7 +47,7 @@ const COUNT_DELAY_MS = 5000;
 // Five minutes.
 const NEXT_TRY_MS = 300_000;
 
-export class Board extends DurableObject<Env> {
+export class Board extends DurableObject<Env> implements ThreadBoard {
   // The Worker reaches a board by its name alone, so the ID always carries it.
   readonly #name = this.ctx.id.name ?? '';
   readonly #inUseMark = new InUseMark(this.ctx.storage, this.env.STORIES, this.#name);
@@ -250,6 +252,7 @@ export class Board extends DurableObject<Env> {
       }
 
       await this.#openThreadCount.delete();
+      await deleteNewStates(this.env.STORIES, this.#name);
       this.#versions.expireVersions();
       this.#textEdits.deleteEdits();
       this.#threads.deleteThreads();

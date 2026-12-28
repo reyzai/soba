@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises';
+import { rename, rm } from 'node:fs/promises';
 import { z } from 'zod';
 
 import { toLiveBoard } from '#server/live-board.ts';
@@ -189,6 +189,16 @@ export class ShopProject {
 
     await work(agent);
     await agent.stop();
+  }
+
+  // Runs the work of an agent on a computer where nobody started a board yet.
+  public async withUnusedComputer(work: (agent: Agent) => Promise<void>): Promise<void> {
+    const comments = this.#workspace.toPath('.git/soba');
+    const hidden = this.#workspace.toPath('tmp/soba-comments');
+
+    await rename(comments, hidden);
+    await this.withClosedBoard(async (agent) => work(agent));
+    await rename(hidden, comments);
   }
 
   public async buildStories(stories: readonly Story[]): Promise<void> {

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="apps/desktop/src/assets/icon-light.png" width="128" alt="The icon of Soba">
+<img src="packages/theme/app-icon/light.png" width="128" alt="The icon of Soba">
 
 # Soba
 

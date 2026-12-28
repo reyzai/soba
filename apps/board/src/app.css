@@ -49,6 +49,13 @@
   --z-index-skip-button: 30;
 }
 
+/* A card rises over the next cards, for a pin at its edge, and never over the cursors of the others. */
+@layer components {
+  .react-flow__nodes {
+    isolation: isolate;
+  }
+}
+
 /* The header has more than one row in a narrow window. */
 @utility anchor-header {
   anchor-name: --board-header;

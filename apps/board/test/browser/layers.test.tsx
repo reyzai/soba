@@ -1,8 +1,10 @@
 import type { Locator } from 'vitest/browser';
 
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 
+import { CursorMark } from '#src/cursor-mark.tsx';
 import { openLayer } from '#src/layers.ts';
 import { dropNewPin } from '#src/open-comment.ts';
 import { closeDialog, showDialog } from '#src/open-dialog.ts';
@@ -41,6 +43,16 @@ function findLiveNotes(): HTMLElement {
   }
 
   return layer;
+}
+
+function findPart(root: ParentNode, selector: string): HTMLElement {
+  const part = root.querySelector<HTMLElement>(selector);
+
+  if (part === null) {
+    throw new Error(`The board shows no ${selector}.`);
+  }
+
+  return part;
 }
 
 async function placePin(): Promise<void> {
@@ -151,4 +163,29 @@ it('shows the search over the open comment', async () => {
 
   await userEvent.keyboard('{Escape}');
   await expect.element(FIELD).toBeVisible();
+});
+
+it('shows the cursor of another person over the card under the pointer', async () => {
+  const card = findPart(document, '.react-flow__node');
+  const { e: x, f: y } = new DOMMatrix(getComputedStyle(card).transform);
+  const middle = { x: x + card.offsetWidth / 2, y: y + card.offsetHeight / 2 };
+
+  dropNewPin();
+  await expect.element(FIELD).not.toBeInTheDocument();
+
+  const layer = document.createElement('div');
+
+  findPart(document, '.react-flow__viewport-portal').append(layer);
+  await render(<CursorMark color="blue" name="Mina" point={middle} />, { container: layer });
+
+  const cursor = page.getByText('Mina');
+
+  await page.getByRole('heading', { name: 'Full' }).hover();
+
+  expect(card.matches(':hover')).toBe(true);
+
+  // A cursor takes no press, so the browser would not find it at its point.
+  cursor.element().style.pointerEvents = 'auto';
+
+  expect(isOnTop(cursor)).toBe(true);
 });

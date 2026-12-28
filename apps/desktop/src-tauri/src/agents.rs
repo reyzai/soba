@@ -749,8 +749,8 @@ pub mod tests {
             write_file(&home, &format!("{}/refuses", agent.program()), "");
             agents.install(agent).await.expect_err("installs nothing");
 
-            assert_eq!(read_state(&home, agent).await, AgentState::NotInstalled);
             assert!(!home.path().join(".soba").exists());
+            assert_eq!(read_state(&home, agent).await, AgentState::NotInstalled);
         }
     }
 

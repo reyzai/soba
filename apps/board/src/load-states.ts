@@ -133,6 +133,8 @@ class StateLoader implements StateLoads {
   readonly #running = new Set<RunningLoad>();
   #focusHolder = document.activeElement;
   #hadSession: boolean;
+  // The board held as many pages as it can since it last came to rest.
+  #wasFull = false;
   #unloadedNames: ReadonlySet<string> = new Set();
   #lastInputAt = Number.NEGATIVE_INFINITY;
   #isLongAway = false;
@@ -358,6 +360,7 @@ class StateLoader implements StateLoads {
     this.#sendUnloadedNames(isDone || hasLastPages ? this.#listUnloadedNames(needs) : []);
 
     if (isDone) {
+      this.#wasFull = false;
       this.#stopChecks();
     }
   }
@@ -420,6 +423,7 @@ class StateLoader implements StateLoads {
     if (!this.#options.isBoardVisible()) {
       this.#absenceTimer = setTimeout(() => {
         this.#isLongAway = true;
+        this.#wasFull = false;
         this.#dropStuckPages();
         this.#dropIdlePages();
       }, LONG_ABSENCE_MS);
@@ -595,8 +599,13 @@ class StateLoader implements StateLoads {
 
     const isUrgent = this.#isUrgent(state);
 
-    // The idle pages go first, or they would add to the memory of the new ones.
-    if (!isUrgent && this.#listIdleNames(needs).length > 0) {
+    // The browser frees a page late. So the idle pages go first, and once the board was full, also those that still
+    // draw their pictures. Otherwise the new pages would add to their memory.
+    const hasLeavingPages =
+      this.#listIdleNames(needs).length > 0 ||
+      (this.#wasFull && this.#findDrawable() !== undefined);
+
+    if (!isUrgent && hasLeavingPages) {
       return false;
     }
 
@@ -715,6 +724,7 @@ class StateLoader implements StateLoads {
         wasSuspended: false,
       });
 
+      this.#wasFull ||= this.#isFull;
       openLoadingLayer(page);
       frame.src = state.url;
     }

@@ -234,6 +234,8 @@ itself, and the picture takes its place on the card.
      each pixel of the page
 - Three pages load at the same time, from the middle of the canvas outwards, and one more when a person waits for it.
   No page draws its picture while another one loads, while you move the canvas or type, or in the full view.
+- Ten pages at most show live before the first one draws. After that, a canvas with more cards loads three pages, and
+  the next ones wait until those gave their pictures.
 - A page goes only while no other page loads or draws. The service worker of a new page can ask another page for its
   mocked answers, and a page that is gone never answers.
 - A page that nobody can draw right stays live, such as one with a video. The
@@ -270,13 +272,16 @@ all processes of the window together.
 | Case | Memory |
 | --- | --- |
 | Ten live pages, before the board had pictures | 2.7 to 3.0 GB, with a peak of 3.9 to 4.7 GB |
-| The first visit, while the pages load and draw | a peak of 2.8 GB |
-| Pictures only, right after the first visit | 0.6 to 1.6 GB |
+| The first visit, while the pages load and draw | a peak of 3.5 to 4.2 GB, for about 15 seconds |
+| Pictures only, right after the first visit | 0.5 to 1.7 GB |
+| A new build, while the pages load again | a peak of 3.5 GB |
+| The first visit to 39 cards, all in view | a peak of 6 GB, for about one minute |
 | Pictures only, in the next visit | 0.4 GB |
 | One live page, two, and three | 0.9 to 1.1 GB, 1.4 GB, and 1.6 GB |
 
-The first visit takes 23 to 31 seconds for ten large pages, and the next one 0.3 seconds. Three or four loads at the
-same time are not faster, because all pages share one thread in WebKit.
+At the first visit the first pages of ten show after 2 seconds, and the last one after 8. The last picture is there
+after 15 seconds. The next visit takes 0.3 seconds. More loads at the same time are not faster, because all pages share
+one thread in WebKit. One page draws its picture in 0.2 to 0.4 seconds, after 0.3 seconds of rest.
 
 A known limit: WebKit does not give the memory of a page back when the page goes. Of ten pages that the board had
 removed, some were still there after 30 seconds, and their memory went only with the next clean-up of WebKit. So the

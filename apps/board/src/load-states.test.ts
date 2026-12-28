@@ -831,6 +831,7 @@ describe('A full board', () => {
 });
 
 const LIVE_LIMIT = 3;
+const LOADS_AT_ONCE = 3;
 const [FIRST = '', SECOND = '', THIRD = '', FOURTH = '', FIFTH = ''] = NAMES;
 
 describe('A canvas whose pages give a picture', () => {
@@ -853,6 +854,29 @@ describe('A canvas whose pages give a picture', () => {
     expect(canvas.unloadedNames).toStrictEqual([]);
   });
 
+  // The browser frees a page late, so ten live pages with others that come and go would fill the memory.
+  it('loads only a few more at a time, once it held as many pages as it can', () => {
+    const canvas = new Canvas({ namesWithoutPicture: [] });
+
+    canvas.moveCanvas(LONG_THOUGHT_MS);
+
+    expect(canvas.loadedNames).toHaveLength(PAGE_LIMIT);
+
+    const counts: number[] = [];
+
+    for (let passed = 0; passed < LONG_COVER_MS; passed += NEXT_CHECK_MS) {
+      canvas.wait(NEXT_CHECK_MS);
+      counts.push(canvas.loadedNames.length);
+    }
+
+    const laterCounts = counts.slice(counts.findIndex((count) => count <= LOADS_AT_ONCE));
+
+    expect(canvas.loadedNames).toStrictEqual([]);
+    expect(Math.max(...laterCounts)).toBe(LOADS_AT_ONCE);
+  });
+});
+
+describe('A page that can give its picture', () => {
   // Its picture would take the pointer, and load it again.
   it('keeps the page under the pointer, also after its picture', () => {
     const canvas = new Canvas({ namesWithoutPicture: [], width: PAGE_SIZE * 2 });

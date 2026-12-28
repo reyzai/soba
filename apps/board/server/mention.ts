@@ -30,12 +30,17 @@ export function findPersonMentions(mentions: readonly Mention[] = []): readonly 
   return mentions.filter((mention) => mention.kind === 'person');
 }
 
+export function isMentionInText(text: string, { name, start }: Mention): boolean {
+  return text.startsWith(`@${name}`, start);
+}
+
 // Whether each one stands in the text, after the end of the one before.
 export function hasMentionsInText(text: string, mentions: readonly Mention[] = []): boolean {
   let end = 0;
 
-  return mentions.every(({ name, start }) => {
-    const isInText = start >= end && text.startsWith(`@${name}`, start);
+  return mentions.every((mention) => {
+    const { name, start } = mention;
+    const isInText = start >= end && isMentionInText(text, mention);
 
     end = start + name.length + 1;
 

@@ -15,7 +15,7 @@ import type {
   ThreadStatus,
 } from '#server/thread.ts';
 
-import { findPersonMentions, MENTION } from '#server/mention.ts';
+import { findPersonMentions, isMentionInText, MENTION } from '#server/mention.ts';
 import { readFirstRow } from '#server/sql.ts';
 import { AUTHOR, THREAD_STATUS } from '#server/thread.ts';
 
@@ -77,6 +77,11 @@ interface ThreadRow extends Record<string, SqlValue> {
   readonly status: string;
   readonly x: number;
   readonly y: number;
+}
+
+interface RequestRow extends Record<string, SqlValue> {
+  readonly body_hash: string;
+  readonly thread_id: number;
 }
 
 interface CommentRow extends Record<string, SqlValue> {
@@ -149,6 +154,11 @@ export class ThreadStore {
     );
   }
 
+  // Whether the request made its comment before.
+  public hasRequest({ requestId }: ReplyDraft, author: Author): boolean {
+    return requestId !== undefined && this.#findRequest(requestId, author) !== undefined;
+  }
+
   public setStatus(threadId: number, status: ThreadStatus): ThreadOutcome {
     this.#sql.exec('UPDATE threads SET status = ? WHERE id = ?', status, threadId);
 
@@ -168,15 +178,19 @@ export class ThreadStore {
 
     const before = this.listMentions(address);
 
+    // A page from before the mentions sends only the text.
+    const mentions =
+      draft.mentions ?? before.filter((mention) => isMentionInText(draft.text, mention));
+
     this.#sql.exec(
       'UPDATE comments SET text = ?, mentions = ?, edited_at = ? WHERE id = ?',
       draft.text,
-      this.#toMentionsJson(draft),
+      this.#toMentionsJson(mentions),
       new Date().toISOString(),
       address.commentId,
     );
 
-    this.#updateUnreadMentions(address.commentId, { after: draft.mentions, before }, personId);
+    this.#updateUnreadMentions(address.commentId, { after: mentions, before }, personId);
 
     return this.#readChange(address.threadId);
   }
@@ -273,16 +287,8 @@ export class ThreadStore {
       return run();
     }
 
-    const authorId = author.kind === 'ci' ? 'ci' : author.id;
     const bodyHash = createHash('sha256').update(JSON.stringify({ draft, threadId })).digest('hex');
-
-    this.deleteExpiredRequests();
-
-    const [known] = this.#sql.exec<{ body_hash: string; thread_id: number }>(
-      'SELECT body_hash, thread_id FROM requests WHERE author_id = ? AND id = ?',
-      authorId,
-      draft.requestId,
-    );
+    const known = this.#findRequest(draft.requestId, author);
 
     if (known !== undefined) {
       return known.body_hash === bodyHash
@@ -295,7 +301,7 @@ export class ThreadStore {
     if ('thread' in outcome) {
       this.#sql.exec(
         'INSERT INTO requests (author_id, id, body_hash, thread_id, created_at) VALUES (?, ?, ?, ?, ?)',
-        authorId,
+        this.#toAuthorId(author),
         draft.requestId,
         bodyHash,
         outcome.thread.id,
@@ -310,6 +316,22 @@ export class ThreadStore {
     }
 
     return outcome;
+  }
+
+  #findRequest(requestId: string, author: Author): RequestRow | undefined {
+    this.deleteExpiredRequests();
+
+    const [known] = this.#sql.exec<RequestRow>(
+      'SELECT body_hash, thread_id FROM requests WHERE author_id = ? AND id = ?',
+      this.#toAuthorId(author),
+      requestId,
+    );
+
+    return known;
+  }
+
+  #toAuthorId(author: Author): string {
+    return author.kind === 'ci' ? 'ci' : author.id;
   }
 
   #createThread(draft: ThreadDraft, author: Author): ThreadOutcome {
@@ -373,7 +395,7 @@ export class ThreadStore {
         threadId,
         JSON.stringify(author),
         draft.text,
-        this.#toMentionsJson(draft),
+        this.#toMentionsJson(draft.mentions),
         new Date().toISOString(),
       ),
     );
@@ -390,7 +412,7 @@ export class ThreadStore {
     }
   }
 
-  #toMentionsJson({ mentions = [] }: CommentDraft): string | null {
+  #toMentionsJson(mentions: readonly Mention[] = []): string | null {
     return mentions.length === 0 ? null : JSON.stringify(mentions);
   }
 

@@ -38,10 +38,20 @@ const OTHER_BOB = {
   sub: 'c4d1f0de-0000-4000-8000-000000000003',
 };
 
+const LONG_ID = 1100;
+
+// R2 takes no key as long as this ID.
+const DORA = {
+  custom: { name: 'Dora Dunn' },
+  email: 'dora@example.com',
+  sub: 'd'.repeat(LONG_ID),
+};
+
 const PAGE_HEADERS = { origin: BOARD_ORIGIN, 'sec-fetch-site': 'same-origin' };
 
 const AT_BOB: Mention = { id: BOB.sub, kind: 'person', name: 'Bob Brown', start: 0 };
 const AT_ALICE: Mention = { id: ALICE.sub, kind: 'person', name: 'Alice Adams', start: 0 };
+const AT_NOBODY = { mentions: [] };
 const AT_CLAUDE: Mention = { kind: 'agent', name: 'Claude Code', start: 0 };
 
 interface CommentBody extends CommentDraft {
@@ -211,6 +221,27 @@ describe('the people of a project', () => {
     expect(await listPeople(board)).toMatchObject([{ id: BOB.sub }]);
   });
 
+  it.each([
+    ['without the space around it', ' Carol Clark ', 'Carol Clark'],
+    ['from the email address when it is only space', ' ', 'carol'],
+  ])('have a name %s, so a comment can end with it', async (_title, name, shown) => {
+    const board = `spaced-${shown.length}:branch:main`;
+    const claims = { ...OTHER_BOB, custom: { name }, email: 'carol@example.com' };
+    const mentions = [{ id: claims.sub, kind: 'person' as const, name: shown, start: 6 }];
+
+    await publishPage(board, 'one');
+    await visitBoard(claims, board);
+
+    const body = { ...DRAFT, mentions, text: `Hello @${shown}` };
+
+    expect(await listPeople(board)).toStrictEqual([{ id: claims.sub, name: shown }]);
+
+    const response = await sendFromBrowser(ALICE, board, { body, method: 'POST', path: '' });
+    const { comments } = await readThread(response);
+
+    expect(comments[0]).toMatchObject({ mentions });
+  });
+
   it('are no list for a tool, and none for CI', async () => {
     const path = `${toBoardPath('branch:people-tool')}/people`;
     const answers = await Promise.all([send(BOB, path), requestPeople(CI, 'branch:people-tool')]);
@@ -317,6 +348,55 @@ describe('a mention', () => {
   });
 });
 
+describe('a comment with a mention', () => {
+  it('that comes a second time answers as the first time, also after its person left', async () => {
+    const board = 'branch:mention-again';
+    const thread = await openThread(board);
+
+    await visitBoard(BOB, board);
+
+    const reply = { mentions: [AT_BOB], requestId: crypto.randomUUID(), text: '@Bob Brown look' };
+    const draft = { ...DRAFT, ...reply, requestId: crypto.randomUUID() };
+
+    async function sendBoth(): Promise<readonly Response[]> {
+      return Promise.all([
+        addComment(sendFromBrowser, { board, thread }, reply),
+        sendFromBrowser(ALICE, board, { body: draft, method: 'POST', path: '' }),
+      ]);
+    }
+
+    await sendBoth();
+    await env.STORIES.delete(`people//${BOB.sub}`);
+
+    const answers = await sendBoth();
+    const [replied, opened] = await Promise.all(answers.map(async (answer) => readThread(answer)));
+
+    expect(replied).toMatchObject({ comments: [{}, { mentions: [AT_BOB] }], id: thread.id });
+    expect(opened).toMatchObject({ comments: [{ mentions: [AT_BOB] }] });
+  });
+
+  it('keeps the ones at their place after an edit of a page from before the mentions', async () => {
+    const board = 'branch:old-page';
+    const thread = await openThread(board);
+
+    await visitBoard(BOB, board);
+
+    const text = '@Bob Brown and @Claude Code look';
+    const mentions = [AT_BOB, { ...AT_CLAUDE, start: 15 }];
+    const sent = await readThread(await editLast(board, thread, { mentions, text }));
+
+    const edited = await readThread(
+      await editLast(board, sent, { text: '@Bob Brown, and @Claude Code look' }),
+    );
+
+    expect(edited.comments[0]).toMatchObject({ mentions: [AT_BOB] });
+
+    const emptied = await readThread(await editLast(board, edited, { ...AT_NOBODY, text }));
+
+    expect(emptied.comments[0]).not.toHaveProperty('mentions');
+  });
+});
+
 describe('a person whom a comment mentions', () => {
   it('has the thread as unread on each of their pages, until they looked at it', async () => {
     const board = 'branch:unread';
@@ -419,6 +499,31 @@ describe('the number of unread threads', () => {
     await readChange(bob);
 
     expect(await countMentions(BOB, board)).toBeUndefined();
+  });
+
+  it('follows the next change also after the store refused that of another person', async () => {
+    const board = 'branch:half-counted';
+    const stub = env.BOARDS.getByName(board);
+    const key = `unread-mentions/${BOB.sub}/${board}`;
+    const thread = await openThread(board);
+
+    await visitBoard(BOB, board);
+    await editLast(board, thread, { mentions: [AT_BOB], text: '@Bob Brown' });
+
+    await addComment(
+      sendFromTool,
+      { board, claims: DORA, thread },
+      { agentName: 'Codex', text: 'Done.' },
+    );
+
+    await expect(runDurableObjectAlarm(stub)).rejects.toThrow('not valid');
+    expect(await env.STORIES.head(key)).not.toBeNull();
+
+    await markRead(board, thread);
+
+    await expect(runDurableObjectAlarm(stub)).rejects.toThrow('not valid');
+
+    expect(await env.STORIES.head(key)).toBeNull();
   });
 
   it('goes with its board', async () => {

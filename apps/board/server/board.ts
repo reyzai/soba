@@ -162,7 +162,7 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
 
   // A board without a version is new or deleted, so a page that stays open adds nothing to it.
   public async createThread(draft: ThreadDraft, author: Author): Promise<ThreadOutcome> {
-    const refusal = await this.#refuseMentions(draft);
+    const refusal = await this.#refuseNewComment(draft, author);
 
     if (refusal !== undefined) {
       return refusal;
@@ -184,7 +184,7 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     draft: ReplyDraft,
     author: Author,
   ): Promise<ThreadOutcome> {
-    const refusal = await this.#refuseMentions(draft);
+    const refusal = await this.#refuseNewComment(draft, author);
 
     if (refusal !== undefined) {
       return refusal;
@@ -453,6 +453,11 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     await addBoardToList(this.env.STORIES, this.#name, { ...publication, publisher, version: id });
 
     return outcome;
+  }
+
+  // A comment that comes a second time is here already, also when somebody whom it mentions left since.
+  async #refuseNewComment(draft: ReplyDraft, author: Author): Promise<ThreadFailure | undefined> {
+    return this.#threads.hasRequest(draft, author) ? undefined : this.#refuseMentions(draft);
   }
 
   async #refuseMentions(

@@ -256,7 +256,7 @@ pub fn show_loaded_board<R: Runtime>(board: &WebviewWindow<R>) -> tauri::Result<
 }
 
 /// Brings the board of a server to the front in place of the start page, or answers with `false` when it is
-/// not open. A board that still loads closes.
+/// not open. A window that shows another page loads its board again. A board that still loads closes.
 pub fn return_to_board<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<bool> {
     let Some(board) =
         find_board(app, server).filter(|board| app.state::<BoardPages>().is_shown(board.label()))
@@ -264,6 +264,7 @@ pub fn return_to_board<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri
         return Ok(false);
     };
 
+    restore_board(server, &board)?;
     focus_window(&board)?;
     close_loading_boards(app);
 
@@ -272,6 +273,15 @@ pub fn return_to_board<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri
     }
 
     Ok(true)
+}
+
+/// Loads the board in its window again when another page is there. An open board stays as it is.
+pub fn restore_board<R: Runtime>(server: &Server, board: &WebviewWindow<R>) -> tauri::Result<()> {
+    if board.url().is_ok_and(|url| server.is_board(&url)) {
+        return Ok(());
+    }
+
+    board.navigate(last_view::find_board(board.app_handle(), server))
 }
 
 /// Shows a view in the open board of a server. Without one, it does nothing.

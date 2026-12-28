@@ -95,6 +95,11 @@ impl Server {
         url.origin() == self.address.origin()
     }
 
+    /// Whether the URL is the address of a board. The origin has other addresses too, such as those of its API.
+    pub fn is_board(&self, url: &Url) -> bool {
+        self.serves_board(url) && url.path() == self.address.path()
+    }
+
     /// Whether the URL is on the origin of the product pages.
     pub fn serves_page(&self, url: &Url) -> bool {
         self.pages_address()
@@ -269,6 +274,29 @@ mod tests {
             "*.example.com",
         ] {
             assert_eq!(read_address(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn knows_the_address_of_a_board_from_every_other_one() {
+        let server = Server::new(parse("https://design.example.com"), None);
+
+        for url in [
+            "https://design.example.com/",
+            "https://design.example.com/?board=cards#screen=Cart&state=Empty",
+        ] {
+            assert!(server.is_board(&parse(url)), "{url}");
+        }
+
+        for url in [
+            "about:blank",
+            "blob:https://design.example.com/0b1f",
+            "https://design.example.com/api/server",
+            "https://design.example.com/cdn-cgi/access/logout",
+            "https://pages.design.example.com/",
+            "https://pages.design.example.com/shop/iframe.html?id=shop-products--all-products#product",
+        ] {
+            assert!(!server.is_board(&parse(url)), "{url}");
         }
     }
 

@@ -108,10 +108,14 @@ pub async fn read_name(server: &Server, token: Option<&AccessToken>) -> Result<S
     }
 }
 
-/// Asks the server what it tells about itself. One from before this answer gives nothing.
+/// Asks the server what it tells about itself. One that fails, or is from before this answer, gives nothing.
 pub async fn read_info(server: &Server, token: Option<&AccessToken>) -> Option<ServerInfo> {
     let token = token.and_then(|token| token.expose(server));
-    let answer = send(server, "api/server", token).await?;
+
+    let answer = send(server, "api/server", token)
+        .await
+        .filter(|answer| answer.status().is_success())?;
+
     let body = read_body(answer).await.ok()??;
 
     parse_info(&body)

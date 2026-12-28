@@ -17,7 +17,7 @@ pub struct StandIn {
 }
 
 impl StandIn {
-    pub async fn start<Answer: AsRef<[u8]> + Send>(
+    pub async fn start<Answer: AsRef<[u8]> + Send + 'static>(
         answer: impl Fn(&str) -> Answer + Send + 'static,
     ) -> Self {
         let stand_in = Self::start_slow(answer).await;
@@ -28,8 +28,26 @@ impl StandIn {
     }
 
     /// Starts a server that answers nothing until `answer` runs.
-    pub async fn start_slow<Answer: AsRef<[u8]> + Send>(
+    pub async fn start_slow<Answer: AsRef<[u8]> + Send + 'static>(
         answer: impl Fn(&str) -> Answer + Send + 'static,
+    ) -> Self {
+        Self::listen(answer, |_| true).await
+    }
+
+    /// Starts a server that answers nothing at one path until `answer` runs, and every other request at once.
+    pub async fn start_slow_at<Answer: AsRef<[u8]> + Send + 'static>(
+        path: &'static str,
+        answer: impl Fn(&str) -> Answer + Send + 'static,
+    ) -> Self {
+        Self::listen(answer, move |request| {
+            request.split_whitespace().nth(1) == Some(path)
+        })
+        .await
+    }
+
+    async fn listen<Answer: AsRef<[u8]> + Send + 'static>(
+        answer: impl Fn(&str) -> Answer + Send + 'static,
+        is_slow: impl Fn(&str) -> bool + Send + 'static,
     ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
@@ -54,12 +72,19 @@ impl StandIn {
                     .push(text.clone());
                 notify.notify_one();
 
-                let _released = released.acquire().await.expect("waits");
+                let written = answer(&text);
+                let released = is_slow(&text).then(|| Arc::clone(&released));
 
-                connection
-                    .write_all(answer(&text).as_ref())
-                    .await
-                    .expect("answers");
+                tokio::spawn(async move {
+                    if let Some(released) = released {
+                        let _released = released.acquire().await.expect("waits");
+                    }
+
+                    connection
+                        .write_all(written.as_ref())
+                        .await
+                        .expect("answers");
+                });
             }
         });
 

@@ -17,16 +17,48 @@ export function applyFrameRules() {
   globalThis.open = (...parameters) =>
     navigator.userActivation.isActive ? openWindow(...parameters) : null;
 
-  // A link to another site opens in the default browser.
+  // A link to another site opens in the default browser. A link to the parent opens nothing, because the board would
+  // go. Storybook writes `<base target="_parent">` into its pages, so each link of a story without a target is one.
   document.addEventListener('click', (event) => {
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-    const isForeign = link instanceof HTMLAnchorElement && link.origin !== location.origin;
 
-    if (!event.isTrusted || event.defaultPrevented || !isForeign) {
+    if (!event.isTrusted || event.defaultPrevented || !(link instanceof HTMLAnchorElement)) {
       return;
     }
 
-    event.preventDefault();
-    openWindow(link.href);
+    const target = link.target || document.querySelector('base[target]')?.getAttribute('target');
+    const isForeign = link.origin !== location.origin;
+
+    if (isForeign || ['_parent', '_top'].includes(target?.toLowerCase() ?? '')) {
+      event.preventDefault();
+    }
+
+    if (isForeign) {
+      openWindow(link.href);
+    }
   });
+
+  // The web view loads a link from another app in place of the board, wherever it drops. A field takes it as text, and
+  // a page that handles its drops has cancelled the event. The effect stays `none`, so the drag ends as it does without
+  // this rule.
+  /** @type {readonly ['dragover', 'drop']} */
+  const dropEvents = ['dragover', 'drop'];
+
+  for (const name of dropEvents) {
+    globalThis.addEventListener(name, (event) => {
+      const isInField =
+        event.target instanceof Element &&
+        event.target.closest('input, textarea, [contenteditable]') !== null;
+
+      if (isInField || event.defaultPrevented) {
+        return;
+      }
+
+      event.preventDefault();
+
+      if (event.dataTransfer !== null) {
+        event.dataTransfer.dropEffect = 'none';
+      }
+    });
+  }
 }

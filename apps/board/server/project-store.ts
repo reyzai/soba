@@ -14,7 +14,7 @@ import type { PublishedBoard } from '#server/published-board.ts';
 
 import { listBoards } from '#server/board-list.ts';
 import { BRANCH_PREFIX, toBranchBoard } from '#server/branch-board.ts';
-import { readConfig } from '#server/deployed-config.ts';
+import { findServerName, readConfig } from '#server/deployed-config.ts';
 import { listObjects } from '#server/list-objects.ts';
 import { LIVE_PREFIX } from '#server/live-board.ts';
 import { readOpenThreadCounts } from '#server/open-thread-count.ts';
@@ -244,7 +244,7 @@ export class ProjectStore {
 
     return {
       projects,
-      serverName: config.server?.name ?? new URL(this.#env.BOARD_ORIGIN).host,
+      serverName: findServerName(config, this.#env),
       uncountedBoards: boards.filter(({ name }) => !openThreadCounts.has(name)),
     };
   }

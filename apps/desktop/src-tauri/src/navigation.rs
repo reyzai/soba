@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use tauri::Url;
 
@@ -87,8 +88,33 @@ impl BoardPages {
     }
 }
 
+/// A page can navigate without end, so what the app does about it starts at most once in this time for each server.
+const PAUSE: Duration = Duration::from_secs(10);
+
+/// The last start of one action, for each server.
+#[derive(Default)]
+pub struct Cooldown(Mutex<HashMap<Url, Instant>>);
+
+impl Cooldown {
+    /// Answers with `false` for a pause after each start.
+    pub fn start(&self, server: &Server, now: Instant) -> bool {
+        let mut starts = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+
+        let may_start = starts
+            .get(&server.address)
+            .is_none_or(|last| now.duration_since(*last) >= PAUSE);
+
+        if may_start {
+            starts.insert(server.address.clone(), now);
+        }
+
+        may_start
+    }
+}
+
 /// Decides a navigation of any frame in the window of a server. A cancelled one opens nothing, because a
-/// page can start it with no press of the person.
+/// page can start it with no press of the person. The web view does not say which frame navigates, so a product
+/// page may load here in place of the board too. `opening::leave_page` then goes back.
 pub fn decide_policy(url: &Url, server: &Server) -> NavigationPolicy {
     if url.scheme() == "about" || server.serves_board(url) || server.serves_page(url) {
         NavigationPolicy::Allow
@@ -109,9 +135,11 @@ pub fn is_start_page(url: &Url, start_page: &Url) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use tauri::Url;
 
-    use super::{NavigationPolicy, decide_policy, is_start_page};
+    use super::{Cooldown, NavigationPolicy, decide_policy, is_start_page};
     use crate::access_token::tests::protect;
     use crate::stand_in::StandIn;
 
@@ -123,6 +151,19 @@ mod tests {
         let server = protect("https://design.example.com");
 
         decide_policy(&parse(url), &server)
+    }
+
+    #[test]
+    fn answers_a_page_that_keeps_navigating_only_after_a_pause() {
+        let cooldown = Cooldown::default();
+        let start = Instant::now();
+        let [first, second] = [1, 2].map(StandIn::name_server);
+
+        let may_start = [0, 1, 9, 10, 11, 20]
+            .map(|second| cooldown.start(&first, start + Duration::from_secs(second)));
+
+        assert_eq!(may_start, [true, false, false, true, false, true]);
+        assert!(cooldown.start(&second, start + Duration::from_secs(21)));
     }
 
     #[test]

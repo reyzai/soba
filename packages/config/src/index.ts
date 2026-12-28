@@ -83,7 +83,7 @@ const SERVER = z
     }),
     name: TEXT.optional().meta({
       description:
-        'The name in the server list of the Mac app. Without it, the `name` of the board.',
+        'The name in the server list of the Mac app. Without it, the host of the `address`.',
     }),
   })
   .meta({ description: 'The server of the team. Without it, each board is only on its computer.' });

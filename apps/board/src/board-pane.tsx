@@ -5,6 +5,7 @@ import { Field, FieldContent, FieldDescription, FieldTitle } from '@soba/ui/comp
 
 import { useBoard } from './board-context.ts';
 import { capsuleVariants } from './capsule-variants.ts';
+import { LicenseNotices } from './license-notices.tsx';
 import { RoomSettings } from './room-settings.tsx';
 import { SettingGroup } from './setting-group.tsx';
 import { resetSidebarWidth } from './sidebar-width.ts';
@@ -40,6 +41,8 @@ export function BoardPane(): JSX.Element {
           </Button>
         </Field>
       </SettingGroup>
+
+      <LicenseNotices />
     </>
   );
 }

@@ -26,6 +26,9 @@ The states of a page stand on a canvas, as in Figma:
 - After a press in the page, Escape goes to the page first. The full view stays when the page used the key, for
   example to close its own menu. A menu that the browser itself closes counts as not used. The button in the
   header always goes back.
+- A press on a link of a story never takes the board away. Storybook sends each link without a target to the parent,
+  and the frame has a `sandbox` that refuses it. The Mac app and Chrome then do nothing, and Safari opens the story in
+  a new tab. A link that the app of the story handles itself, as a router does, works as always.
 - Escape does one step at a time: it closes a menu or a dialog, then an open comment, then ends the Comment or
   the Text mode, then the full view.
   An older Safari or Firefox keeps Escape for itself. The first press there also ends the full screen of
@@ -73,7 +76,7 @@ Mac app. The browser keeps each setting, and no server gets it.
 | --- | --- |
 | Account | Your name and email address, the end of your sign-in, and which board is open. Nothing here can be edited. |
 | Appearance | The light or dark look, the app color and its tint. **Neutral** brings the greys of macOS back. |
-| Board | The cursors and the comments of the team, and a reset of the sidebar and the view. |
+| Board | The cursors and the comments of the team, a reset of the sidebar and the view, and the licenses of third-party software. |
 | Shortcuts | Each key of the board. |
 
 The app color goes to the window, the panel and the accent. The screens keep their own colours.
@@ -626,7 +629,7 @@ Each other field has a default or turns a part of Soba on:
 
 | Field | What it holds | Without it |
 | --- | --- | --- |
-| `server` | The `address` where the team shares its boards, and the `name` in the Mac app | Each board is only on its computer |
+| `server` | The `address` where the team shares its boards, and the `name` in the Mac app, or else its host | Each board is only on its computer |
 | `texts` | The `messageFolders` that may get new texts, and how to open the pull request | No Text mode |
 | `flows` | The file with the flows, for `verify:flows` | The check of the flows finds nothing to check |
 | `locales` | The language codes of the pages. The first one opens first | `en` alone, and no language menu |

@@ -164,6 +164,17 @@ describe('A page out of view of a full board', () => {
   });
 });
 
+it('gives a page its own origin and its windows, but not the place of the board', async () => {
+  const { full } = await openBoard();
+  const allowed = full.frame.getAttribute('sandbox')?.split(' ');
+
+  expect(allowed).toStrictEqual(
+    expect.arrayContaining(['allow-popups', 'allow-same-origin', 'allow-scripts']),
+  );
+
+  expect(allowed?.filter((token) => token.startsWith('allow-top-navigation'))).toStrictEqual([]);
+});
+
 it('loads the page of an open comment while the person writes', async () => {
   await openRoom([toThread({ id: 53, state: 'Menu' })]);
 

@@ -12,3 +12,9 @@ export async function readClientFile({ BOARD_ORIGIN, CLIENT }: Env, path: string
 export async function readConfig(env: Env): Promise<Config> {
   return parseConfig(await readClientFile(env, `/${CONFIG_FILE}`));
 }
+
+// The name that the team gave its server, or its host. The `name` of the settings is the title of the window, and can
+// be the one of a project.
+export function findServerName({ server }: Config, { BOARD_ORIGIN }: Env): string {
+  return server?.name ?? new URL(BOARD_ORIGIN).host;
+}

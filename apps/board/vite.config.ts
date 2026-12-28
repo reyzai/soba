@@ -1,7 +1,9 @@
 import type { HotUpdateOptions, Rolldown, ViteDevServer } from 'vite';
 
 import { CONFIG_FILE, LOCAL_PORT } from '@soba/config';
+import { formatNotices, readBundleNotices, readNotices } from '@soba/notices';
 import { writeMetafile } from '@soba/notices/metafile';
+import { NOTICES_FILE } from '@soba/notices/notices-file';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { watchFile } from 'node:fs';
@@ -15,6 +17,9 @@ import { StoryServer } from './share/story-server.ts';
 
 const CHECK_EVERY_MS = 500;
 const REST_MS = 500;
+
+const REPOSITORY = path.join(import.meta.dirname, '../..');
+const METAFILE = 'dist/client-metafile.json';
 
 async function addStories({ middlewares }: ViteDevServer): Promise<void> {
   const configFile = await readConfigFile();
@@ -66,6 +71,16 @@ async function writeConfig(this: Rolldown.PluginContext): Promise<void> {
   this.emitFile({ fileName: CONFIG_FILE, source: JSON.stringify(config), type: 'asset' });
 }
 
+// A release puts the notices of the commands and of the Worker into the same file.
+async function writeNotices(this: Rolldown.PluginContext): Promise<void> {
+  const notices = await Promise.all([
+    readBundleNotices(METAFILE, { folder: import.meta.dirname, repository: REPOSITORY }),
+    readNotices(path.join(REPOSITORY, 'packages/ui/third-party-notices.json')),
+  ]);
+
+  this.emitFile({ fileName: NOTICES_FILE, source: formatNotices(notices.flat()), type: 'asset' });
+}
+
 export default defineConfig({
   // A missing file answers 404, never the page of the board.
   appType: 'mpa',
@@ -87,7 +102,9 @@ export default defineConfig({
       // The page as it is after every other step of the build.
       transformIndexHtml: { handler: requireConfigPlaceholder, order: 'post' },
     },
-    writeMetafile('dist/client-metafile.json'),
+    writeMetafile(METAFILE),
+    // It reads the metafile, so it comes after it.
+    { apply: 'build', generateBundle: writeNotices, name: 'write-notices' },
   ],
   // Another branch's board can hold the port. Vite then takes the next one, so two run side by side.
   server: { port: LOCAL_PORT },

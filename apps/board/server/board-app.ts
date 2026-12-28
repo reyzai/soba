@@ -13,7 +13,7 @@ import { readBoardConfig } from '#server/board-config.ts';
 import { listBoards } from '#server/board-list.ts';
 import { canDelete, canPublish } from '#server/board-permissions.ts';
 import { addConfigToPage } from '#server/config-page.ts';
-import { readClientFile, readConfig } from '#server/deployed-config.ts';
+import { findServerName, readClientFile, readConfig } from '#server/deployed-config.ts';
 import { isLiveBoard } from '#server/live-board.ts';
 import {
   authenticate,
@@ -96,7 +96,7 @@ boardApp.get('/api/account', (context) => {
 // each server keeps the name. A command asks it for the default project, whose boards have no ID in their
 // names. A server from before the projects has no such field.
 boardApp.get('/api/server', async (context) => {
-  const [{ name, server }, defaultProject] = await Promise.all([
+  const [config, defaultProject] = await Promise.all([
     readConfig(context.env),
     new ProjectStore(context.env).readDefaultId(),
   ]);
@@ -104,7 +104,7 @@ boardApp.get('/api/server', async (context) => {
   return context.json({
     defaultProject,
     lowestAppVersion: LOWEST_APP_VERSION,
-    name: server?.name ?? name,
+    name: findServerName(config, context.env),
     version: packageJson.version,
   });
 });

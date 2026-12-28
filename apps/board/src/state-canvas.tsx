@@ -27,6 +27,9 @@ import { ZoomScope } from './zoom-scope.tsx';
 // The Org chart's background: 2 px dots on a 22 px pitch.
 const DOT_PITCH = 22;
 
+// The settings name React Flow instead.
+const PRO_OPTIONS = { hideAttribution: true };
+
 interface StateCanvasProps {
   readonly canvas: Canvas;
   readonly view: View;
@@ -120,6 +123,7 @@ export function StateCanvas(props: StateCanvasProps): JSX.Element {
         panActivationKeyCode={null}
         panOnScroll
         panOnScrollSpeed={1}
+        proOptions={PRO_OPTIONS}
         selectionKeyCode={null}
         zoomActivationKeyCode={null}
         zoomOnDoubleClick={false}

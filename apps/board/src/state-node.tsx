@@ -57,6 +57,11 @@ interface StateNodeData extends Record<string, unknown>, Omit<CardHeaderProps, '
   readonly slideNote: string | null;
 }
 
+// All that a frame may do without a sandbox, but not to show its page in place of the board. Storybook sends each
+// link of a story to the parent.
+const PAGE_SANDBOX =
+  'allow-downloads allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts';
+
 export type StateFlowNode = Node<StateNodeData, 'state'>;
 
 function hasRightPicture({ pictureImage, pictureState }: StateNodeData): boolean {
@@ -151,7 +156,7 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
                 that the browser paints it sharp at the new zoom. Safari gives the frame each turn of the
                 wheel that its story does not use, and `nowheel` keeps it from the canvas. It also leaves a page
                 white at times when the frame has no layer of its own, and `transform-gpu` gives it one. */}
-            {/* oxlint-disable-next-line react/iframe-missing-sandbox -- the frame shows only our own stories, and a story needs its scripts and its service worker. */}
+            {/* oxlint-disable-next-line react/iframe-missing-sandbox -- the pages have an origin of their own, so a story with its scripts and its service worker cannot take the sandbox away. */}
             <iframe
               allow="clipboard-write"
               className={cn('nowheel size-full', {
@@ -159,6 +164,7 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
                 'transform-gpu in-data-moving:will-change-transform': isLive,
               })}
               key={frameKey}
+              sandbox={PAGE_SANDBOX}
               ref={(frame) => {
                 setFrame(frameKey, frame);
               }}

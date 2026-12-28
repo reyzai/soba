@@ -2,6 +2,7 @@
 // publishes nothing.
 import { CONFIG_FILE } from '@soba/config';
 import { formatNotices, readBundleNotices, readNotices } from '@soba/notices';
+import { NOTICES_FILE } from '@soba/notices/notices-file';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
@@ -24,7 +25,6 @@ const WORKER_METAFILE = path.join(OUTPUT, 'worker-metafile.json');
 const BROWSER_DRIVER = 'playwright-core';
 const BRIDGE_NAME = '@reyzai/soba-bridge';
 const INDENT = 2;
-const NOTICES_FILE = 'THIRD-PARTY-NOTICES.txt';
 const WORKER_EXAMPLE = 'wrangler.example.jsonc';
 // The lockfile with which `soba deploy` installs Wrangler.
 const WRANGLER_LOCKFILE = 'wrangler';
@@ -176,7 +176,7 @@ async function buildSoba(): Promise<void> {
   ]);
 
   await writeFile(notices, formatNotices(parts.flat()));
-  // A browser gets the code of the client too, so the notices go with it.
+  // The build of the client wrote its own notices there. A deployment holds all parts, so it gets this list.
   await cp(notices, path.join(client, NOTICES_FILE));
 
   await writePackage(SOBA, {

@@ -166,8 +166,12 @@ async fn update_name<R: Runtime>(
     Ok(())
 }
 
-/// Saves the name that the team gave to a server.
+/// Saves the name that the team gave to a server. The board of this Mac keeps its own, from the settings of the app.
 pub fn save_name<R: Runtime>(app: &AppHandle<R>, server: &Server, name: String) {
+    if server.is_this_mac() || server.team_name.as_ref() == Some(&name) {
+        return;
+    }
+
     let saved = app.state::<Servers>().change(app, |servers| {
         servers.edit(server.id, |server| server.team_name = Some(name));
     });

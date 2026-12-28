@@ -34,7 +34,8 @@ _Avoid_: claim, transfer, connect
 
 **Server**:
 One installation of Soba at one address, with one sign-in and its own projects. The app on a Mac lists the servers that
-its person added. Its name comes from `soba.config.json`, and the app reads it at `GET /api/server`.
+its person added. Its name is the `server.name` of `soba.config.json`, or else its host. The app reads it at
+`GET /api/server`.
 _Avoid_: team, which is the people; project, of which a server has many; workspace
 
 **Live board**:

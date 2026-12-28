@@ -56,6 +56,12 @@ it('reads its own result again, so the server can give it to the board', () => {
   expect(parseConfig(JSON.stringify(config))).toStrictEqual(config);
 });
 
+it('names a project without a name by its ID', () => {
+  expect(parse({ project: 'shop' }).name).toBe('shop');
+  expect(parse({ name: 'Web Shop', project: 'shop' }).name).toBe('Web Shop');
+  expect(parse({}).name).toBe('Soba');
+});
+
 it('takes the ID and the symbol of a project', () => {
   const { project, symbol } = parse({ project: 'press-kit-2', symbol: 'cart.fill' });
 

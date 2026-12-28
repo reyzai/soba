@@ -449,7 +449,7 @@ One server holds the boards of many projects. Each repository names its project 
 | Setting | What it is |
 | --- | --- |
 | `project` | The fixed ID, such as `press-kit`. Another ID is another project |
-| `name` | The name that people see. It can change |
+| `name` | The name that people see. It can change. Without it, the ID |
 | `symbol` | The SF Symbol of the project. Without it, or in a browser, the first letter of the name |
 
 The open project and its server stand at the top of the sidebar, and in the header path while the sidebar is hidden. The
@@ -648,7 +648,7 @@ Each other field has a default or turns a part of Soba on:
 | `pageIcons` | The SF Symbol of a page, by the title of its stories | A window for each page |
 | `properNames` | The words that keep their capitals in the names of the pages | Only the first letter is a capital |
 | `defaultBranch` | The git branch whose board opens first, and that new texts go into | `main` |
-| `name` | The title of the window | `Soba` |
+| `name` | The name of the project, and the title of the window | The ID of the `project`, or else `Soba` |
 | `commands` | What the board tells a person to run | `npx @reyzai/soba share`, `npx @reyzai/soba start` and `npx @reyzai/soba texts` |
 
 - An editor shows each field and its values. `$schema` names the JSON Schema of

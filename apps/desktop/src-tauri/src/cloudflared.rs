@@ -1,4 +1,4 @@
-use std::fs::{self, DirBuilder};
+use std::fs::DirBuilder;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
@@ -10,6 +10,7 @@ use tokio::process::Command;
 use tokio::sync::oneshot;
 
 use crate::access_token::AccessToken;
+use crate::folder;
 use crate::open_error::OpenError;
 use crate::server::Server;
 
@@ -29,7 +30,7 @@ struct ToolHome<'path>(&'path Path);
 
 impl<'path> ToolHome<'path> {
     fn create(path: &'path Path) -> io::Result<Self> {
-        delete_folder(path)?;
+        folder::delete(path)?;
         DirBuilder::new().recursive(true).mode(0o700).create(path)?;
 
         Ok(Self(path))
@@ -38,7 +39,7 @@ impl<'path> ToolHome<'path> {
 
 impl Drop for ToolHome<'_> {
     fn drop(&mut self) {
-        if let Err(error) = delete_folder(self.0) {
+        if let Err(error) = folder::delete(self.0) {
             log::error!("The files of cloudflared are still there: {error}");
         }
     }
@@ -134,16 +135,9 @@ fn find_home<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<PathBuf> {
 /// Deletes the files of a sign-in that the app did not end. Earlier versions of the app kept their
 /// tokens there.
 pub fn delete_files<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    delete_folder(&find_home(app)?)?;
+    folder::delete(&find_home(app)?)?;
 
     Ok(())
-}
-
-fn delete_folder(folder: &Path) -> io::Result<()> {
-    match fs::remove_dir_all(folder) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }
 
 #[cfg(test)]

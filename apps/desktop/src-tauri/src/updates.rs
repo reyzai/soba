@@ -11,7 +11,7 @@ use std::pin::pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, PoisonError};
 use std::task::Poll;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 use tauri_plugin_store::StoreExt;
@@ -20,7 +20,7 @@ use tokio::sync::{Mutex, Notify};
 use tokio::time::sleep;
 
 use crate::app_menu::UpdateStep;
-use crate::page_questions::PageQuestions;
+use crate::page_question::PageQuestion;
 use crate::sheet::{self, Answer, Sheet};
 use crate::update_schedule::{TICK, UpdateSchedule};
 use crate::update_sheets::{describe_error, describe_newest, describe_ready, describe_unsent};
@@ -250,20 +250,18 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
 /// Restarts into the update that is ready, after a press in a board. It answers with `false` when the app goes on.
 ///
-/// A page can call it with no press of the person, so it gets one sheet at a time.
+/// A page can call it with no press of the person, and the warning and a fault both show a sheet. So the whole
+/// restart is one question of the page.
 pub async fn restart<R: Runtime>(board: &WebviewWindow<R>) -> bool {
-    let questions = board.state::<PageQuestions>();
+    let restart = async {
+        may_restart(board).await
+            && check(board.app_handle(), Check::Restart).await == Ok(CheckEnd::Installed)
+    };
 
-    if !questions.open(board.label(), Instant::now()) {
-        return false;
-    }
-
-    let is_restarting = may_restart(board).await
-        && check(board.app_handle(), Check::Restart).await == Ok(CheckEnd::Installed);
-
-    questions.close(board.label(), Instant::now());
-
-    is_restarting
+    PageQuestion::new(board)
+        .hold(restart)
+        .await
+        .unwrap_or(false)
 }
 
 /// Whether an update is ready, and the person knows of each text that a restart takes.
@@ -558,11 +556,11 @@ mod tests {
     use tauri_plugin_store::StoreExt;
     use tauri_plugin_updater::Error;
     use tokio::net::TcpListener;
-    use tokio::time::sleep;
+    use tokio::time::{sleep, timeout};
 
     use super::{
         Check, CheckEnd, DownloadLimits, Installation, TOLD_FILE, UpdateError, Updates,
-        check_installation, download, find, has_address, may_restart,
+        check_installation, download, find, has_address, may_restart, restart,
     };
     use crate::server::Server;
     use crate::sheet::Answer;
@@ -573,6 +571,7 @@ mod tests {
 
     const READY: &str = "Soba 99.0.0 is ready";
     const UP_TO_DATE: &str = "Soba is up to date";
+    const NOT_IN_APPLICATIONS: &str = "Move Soba to the Applications folder";
     const NOT_INSTALLED: &str = "Soba did not install the update";
     const NOT_SAFE: &str = "The update is not safe to install";
     const NOT_SENT: &str = "Restart without sending your text?";
@@ -857,6 +856,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn counts_a_whole_restart_as_one_question_of_the_page() {
+        let stand_in = serve_update("99.0.0", SignedApp::read().archive()).await;
+        let server = StandIn::name_server(1);
+
+        let installed = InstalledApp::with_servers(
+            &[&server],
+            stand_in.port(),
+            &[Answer::Confirmed, Answer::Confirmed],
+        );
+
+        installed.0.show_board(&server, server.address.clone());
+
+        installed.0.write_comment(&server);
+
+        let board = window::find_board(installed.0.handle(), &server).expect("finds the board");
+
+        assert_eq!(installed.check(Check::Automatic).await, Ok(CheckEnd::Ready));
+
+        // The program of the tests is not in the folder of the applications, so no restart installs anything.
+        assert!(!restart(&board).await);
+        assert_eq!(installed.titles(), [NOT_SENT, NOT_IN_APPLICATIONS]);
+
+        timeout(Duration::from_secs(1), restart(&board))
+            .await
+            .expect_err("waits for the end of the pause");
+
+        assert_eq!(installed.titles(), [NOT_SENT, NOT_IN_APPLICATIONS]);
+    }
+
+    #[tokio::test]
     async fn takes_the_offer_back_when_the_release_is_gone() {
         let stand_in = serve_update_once("0.0.1", SignedApp::read().signature).await;
         let installed = InstalledApp::new(stand_in.port(), &[Answer::Confirmed]);
@@ -992,7 +1021,7 @@ mod tests {
                 "/Applications",
                 UpdateError::NotInApplications,
                 "notInApplications",
-                "Move Soba to the Applications folder",
+                NOT_IN_APPLICATIONS,
             ),
         ] {
             let installed = InstalledApp::new(

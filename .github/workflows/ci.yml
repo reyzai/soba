@@ -30,12 +30,14 @@ jobs:
           persist-credentials: false
       # The checkout of a pull request is its merge with the base branch, so the first parent is the base.
       # `git diff` also fails when it does not find the base, as after a forced push. The Mac job then runs.
+      # The app embeds the Markdown of `skills/soba`, so only the Markdown of the other folders is left out.
       - id: compare
         name: Look for a change to the Mac app or to what it is built from
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
           if git diff --quiet "$BASE" HEAD -- \
+            .claude-plugin \
             .github \
             apps/desktop \
             packages/config \
@@ -47,8 +49,11 @@ jobs:
             Cargo.toml \
             package.json \
             rust-toolchain.toml \
+            skills/soba \
             soba.config.json \
-            ':(exclude)*.md'; then
+            ':(exclude).github/*.md' \
+            ':(exclude)apps/*.md' \
+            ':(exclude)packages/*.md'; then
             changed=false
           else
             changed=true

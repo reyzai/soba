@@ -5,6 +5,8 @@ import { useSidebar } from '@soba/ui/components/ui/sidebar';
 import { Tabs, TabsContent, TabsList } from '@soba/ui/components/ui/tabs';
 
 import { AccountPane } from './account-pane.tsx';
+import { AgentsPane } from './agents-pane.tsx';
+import { readServerCommand } from './agents.ts';
 import { AppearancePane } from './appearance-pane.tsx';
 import { BoardPane } from './board-pane.tsx';
 import { closeDialog, showSettingsPane, useOpenDialog, useSettingsPane } from './open-dialog.ts';
@@ -34,6 +36,13 @@ const PANES = [
     value: 'board',
   },
   {
+    hue: 200,
+    label: 'Agents',
+    Pane: AgentsPane,
+    symbol: 'terminal.fill',
+    value: 'agents',
+  },
+  {
     hue: 12,
     label: 'Shortcuts',
     Pane: ShortcutsPane,
@@ -47,6 +56,11 @@ export function SettingsDialog(): JSX.Element {
   const isOpen = useOpenDialog() === 'settings';
   const pane = useSettingsPane();
   const { isMobile } = useSidebar();
+
+  // Only the Mac app can ask the agents.
+  const panes = PANES.filter(
+    ({ value }) => value !== 'agents' || readServerCommand() !== undefined,
+  );
 
   return (
     <Dialog open={isOpen} onOpenChange={closeDialog}>
@@ -64,13 +78,13 @@ export function SettingsDialog(): JSX.Element {
             <DialogTitle className="px-2 pt-1">Settings</DialogTitle>
 
             <TabsList className="w-full max-w-none items-stretch gap-0.5 bg-transparent p-0.5 sm:flex-col">
-              {PANES.map(({ hue, label, symbol, value }) => (
+              {panes.map(({ hue, label, symbol, value }) => (
                 <SettingsTab hue={hue} key={value} label={label} symbol={symbol} value={value} />
               ))}
             </TabsList>
           </div>
 
-          {PANES.map(({ Pane, value }) => (
+          {panes.map(({ Pane, value }) => (
             <TabsContent
               // The close button stands above the part that scrolls.
               className="flex min-h-0 flex-col gap-5 overflow-y-auto p-5 sm:mt-11 sm:pt-1"

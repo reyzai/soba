@@ -83,7 +83,8 @@ async function confirmAccess(address: string): Promise<HostAccess | undefined> {
 
 async function readPersonToken(address: string): Promise<PersonToken> {
   try {
-    const token = await readOutput('cloudflared', ['access', 'token', `-app=${address}`]);
+    // A version manager takes the program from a file in the folder, and an agent opens projects of other people.
+    const token = await readOutput('cloudflared', ['access', 'token', `-app=${address}`], '/');
 
     return {
       // The server checks the signature.

@@ -25,8 +25,13 @@ async function waitForOutput(
 }
 
 // Answers nothing when the program fails. What it prints about the failure can hold a secret.
-export async function readOutput(program: string, args: readonly string[]): Promise<string> {
+export async function readOutput(
+  program: string,
+  args: readonly string[],
+  cwd = process.cwd(),
+): Promise<string> {
   const child = spawn(program, args, {
+    cwd,
     env: toProgramEnvironment(),
     stdio: ['ignore', 'pipe', 'ignore'],
   });

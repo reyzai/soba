@@ -1,10 +1,11 @@
-//! The commands of the pages. A board can call `draw_symbol`, `renew_session`, `restart_to_update`, `set_appearance`
-//! and `sign_out`, and the start page the others.
+//! The commands of the pages. `BOARD_PERMISSIONS` of `window.rs` names the ones that a board can call, and
+//! the start page can call the others.
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindow};
 use uuid::Uuid;
 
+use crate::agents::{Agent, AgentStates};
 use crate::appearance::Appearance;
 use crate::new_server::{self, AddressCheck};
 use crate::open_error::OpenError;
@@ -14,8 +15,8 @@ use crate::server_list::{ServerList, Servers};
 use crate::sign_in::{self, RunningSignIn};
 use crate::start_page::{CurrentStart, ROW_HEIGHT, Start};
 use crate::{
-    access_metadata, app_menu, clipboard, last_view, removal, renewal_question, session, symbols,
-    updates, window,
+    access_metadata, agent_settings, app_menu, clipboard, last_view, removal, renewal_question,
+    session, symbols, updates, window,
 };
 
 /// A server in the list of the start page.
@@ -285,6 +286,35 @@ pub async fn sign_out<R: Runtime>(window: WebviewWindow<R>) -> bool {
     ended.is_ok()
 }
 
+/// The plugin of Soba in the agents of this Mac, or nothing for a board that may not see it.
+#[tauri::command]
+pub async fn get_agents<R: Runtime>(window: WebviewWindow<R>) -> Option<AgentStates> {
+    let server = find_server(&window)?;
+
+    agent_settings::read(window.app_handle(), &server).await
+}
+
+/// Installs the plugin in an agent after a press in the window of the app itself, or answers with `false` when the
+/// agent did not take it.
+#[tauri::command]
+pub async fn install_plugin<R: Runtime>(window: WebviewWindow<R>, agent: Agent) -> bool {
+    let Some(server) = find_server(&window) else {
+        return false;
+    };
+
+    agent_settings::install(&window, &server, agent).await
+}
+
+/// Removes the plugin after a press in the window of the app itself, or answers with `false` when the agent kept it.
+#[tauri::command]
+pub async fn remove_plugin<R: Runtime>(window: WebviewWindow<R>, agent: Agent) -> bool {
+    let Some(server) = find_server(&window) else {
+        return false;
+    };
+
+    agent_settings::remove(&window, &server, agent).await
+}
+
 fn find_server<R: Runtime>(board: &WebviewWindow<R>) -> Option<Server> {
     window::find_labelled_board(board.app_handle(), board.label()).map(|(server, _)| server)
 }
@@ -315,6 +345,7 @@ mod tests {
 
     use super::{ListedServer, ServerStatus, StartState, add_server, remove_server, rename_server};
     use crate::access_token::tests::protect;
+    use crate::agents::{Agent, AgentState, AgentStates};
     use crate::last_view;
     use crate::new_server::{self, AddressCheck};
     use crate::open_error::OpenError;
@@ -336,6 +367,9 @@ mod tests {
         let declarations = [
             ListedServer::decl(&config),
             OpenError::decl(&config),
+            Agent::decl(&config),
+            AgentState::decl(&config),
+            AgentStates::decl(&config),
             ServerStatus::decl(&config),
             AddressCheck::decl(&config),
             BoardChoice::decl(&config),

@@ -186,6 +186,7 @@ The app adds these to `<html>` before the page's own code runs. A browser has no
 | `data-app-appearance`                  | The look that the person chose: `system`, `light` or `dark`.  |
 | `data-ready-version`                   | The version that a restart installs, while an update waits.   |
 | `--symbol-chevron-right` and others    | An SF Symbol.                                                 |
+| `data-agent-server-command`            | The command that starts the MCP server. Only a board gets it, and then shows the agents in its settings. |
 
 The start page and the boards get them, but `data-ready-version` goes to the boards alone, after each load. A product page gets no symbol and no size, in a frame or alone in
 the window.
@@ -206,8 +207,7 @@ A board asks for another sign-in with the event `renew-session` on `window`, and
 - `renew-session` answers with `null` once the new sign-in holds, or with `{ kind }`, a kind of `OpenError` in
   `src/shell.gen.ts`. A page can send the event with no press of the person, so the app asks first, in a sheet on the
   window of the board. The browser opens only after a press on its "Sign In" button. The kind is `signedOut` after
-  "Cancel", while a sheet is open, and in the 3 seconds after one. A call that does not reach the app answers with
-  `signInFailed`.
+  "Cancel" and while a sheet is open. A call that does not reach the app answers with `signInFailed`.
 - `sign-out` answers with `false` when the person is still signed in. Else the board closes with no answer. A start
   page that is open stays as it is, so a page cannot end the sign-in to another server.
 - The app sends `session-end` on `window` when a page of the open board met the sign-in page of Access, and the
@@ -218,13 +218,64 @@ A board asks for another sign-in with the event `renew-session` on `window`, and
 
 A board asks for the restart into the update that waits with the event `restart-to-update` on `window`. The event names
 no version, no address and no file. Its `detail` is a function that takes `false` when the app goes on: no update waits,
-the person pressed "Cancel", or the update did not install. The app answers `false` at once while a sheet of this board
-is open, and in the 3 seconds after one.
+the person pressed "Cancel", or the update did not install. The app also answers `false` while a question of this board
+is open. The whole restart counts as one question of the page, also with the sheet that tells why an update did not
+install. So the pause of "The questions of the app" follows it.
 
 A page can send the event with no press of the person. The worst that follows is a restart into an update that the app
 checked itself, and a text that nobody sent still brings the warning.
 
 "What’s New" is a link of the board to the release on GitHub, so it needs no right.
+
+### The questions of the app
+
+A page can cause a sheet at any time, also while the person types. So no key answers a question at once: Return does
+nothing, Escape cancels, and the button that says yes takes no press in the first second. Tab and Space reach the
+buttons when the keyboard navigation of macOS is on. Between two sheets are 3 seconds, so the person can close a page
+that asks without end. A window that closes takes its question along.
+
+### The agents
+
+"Agents" in the settings of a board installs the plugin of Soba in Claude Code and Codex. The page sends one of three
+events on `window`, and can name only one of the two agents:
+
+- `get-agents` answers with the state of each agent, or with `null` for a board that may not see them.
+- `install-plugin` also updates the plugin, and `remove-plugin` removes it. The `detail` has `agent` and `takeAnswer`.
+  The answer is `false` when the agent refused the change, and else `true`, also after "Cancel".
+
+The app asks before each change, in a sheet that lists what the plugin holds. It then runs the program of the agent
+with fixed arguments and without a shell. It looks for the program only in the folders of `agent_program.rs`.
+
+The board of this Mac may see the states at once. The board of a server sees nothing until the person agreed in a sheet
+that names the server. Before that, `install-plugin` only shows this sheet, and the app does not look for the agents: the
+time until the sheet would tell the server about them. The app keeps the answer in `agents.json`.
+
+The app keeps no state of an agent, and asks its program each time. A read ends after 10 seconds, and a change after 60,
+with all processes of the program. `codex mcp list` contacts each MCP server of the person, so the app asks for the one
+server `soba` with `codex mcp get`.
+
+The plugin is in `~/.soba/plugin`, with a marketplace `soba-app` of its own, because both agents take a plugin only from
+one. Codex gives no list at all while the folder of a marketplace is gone, so the app writes this folder again when the
+settings of an agent name it. The folder goes away with the last agent that uses it. It holds
+`skills/soba` and starts the MCP server with `npx`, from the npm package. A plugin, a marketplace or an MCP server of
+somebody else stays as it is.
+
+An agent starts the server in the folder of the open project, and that project can come from somebody else. There `npx`
+obeys the project: its `.npmrc` names the registry and options for Node, and a program in `node_modules/.bin` runs in
+place of the package, of `node` or of `sh`. The option `--prefix` of `npx` does not close the last two. So the command
+goes to `/` first, where only an administrator can put a file, and hands the project over as an argument:
+
+```sh
+/bin/sh -c 'cd / && exec npx -y @reyzai/soba@0.1.0 mcp --cwd "$OLDPWD"'
+```
+
+A test in `agent_plugin.rs` runs it with the real `npx` in such projects. The plugin of the repo starts `node` in the
+same way.
+
+The command names the version of the app, because a release has one version for both. So an older app starts no newer
+package. After an update of the app, the pane offers the update of the plugin, and the agent keeps the older package
+until then. It offers the update also for a plugin that starts the server with another command. The app gives the
+command to the board in `data-agent-server-command` on `<html>`, so "Another agent" shows the same one.
 
 ### The menu bar
 
@@ -261,10 +312,10 @@ stays sharp at each zoom of the page:
 
 ## What a page may do
 
-`src-tauri/src/window.rs` gives each server seven rights, at its exact origin and in its own window: move the window,
+`src-tauri/src/window.rs` gives each server ten rights, at its exact origin and in its own window: move the window,
 zoom it, change the look of the app to one of three, get the picture of a symbol, restart the app into the update that
-the app checked, renew the session, and sign out. The last two act on the server of that board alone, and no answer
-holds a token. A page in a frame has no right.
+the app checked, renew the session, sign out, read the state of the agents, and install or remove the plugin in one of
+them. The session is the one of that board alone, and no answer holds a token. A page in a frame has no right.
 No page can start a download, use the camera, or leave the two origins of its server. A pressed link to another
 site opens in the default browser.
 

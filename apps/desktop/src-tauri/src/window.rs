@@ -2,6 +2,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use objc2_web_kit::WKWebView;
+use semver::Version;
 use serde_json::Value;
 use tauri::ipc::CapabilityBuilder;
 use tauri::plugin::TauriPlugin;
@@ -24,7 +25,7 @@ use crate::server_list::Servers;
 #[cfg(test)]
 use crate::test_app::{BoardScripts, UnsentText};
 use crate::window_frame::{Frame, center, find_free_place, fit};
-use crate::{default_browser, last_view, opening, start_page, symbols};
+use crate::{agent_plugin, default_browser, last_view, opening, start_page, symbols};
 
 /// The small window of the start page.
 pub const START_LABEL: &str = "start";
@@ -41,12 +42,16 @@ const PAGE_ANSWER_TIME: Duration = Duration::from_secs(1);
 /// The rights of a board page, and only at the exact origin of its own server. The page's title
 /// bar can move the window, and zoom it on a double click. `WebKit` has no other way to do these from a
 /// web page. It can also change the look of the app, to one of three, get the picture of a symbol, end or
-/// renew the session on its own server, and restart the app into the update that the app checked. No call
-/// names a server or an update, or gives a token to the page. The pages in the frames get no right.
-const BOARD_PERMISSIONS: [&str; 7] = [
+/// renew the session on its own server, and restart the app into the update that the app checked. It can ask
+/// for the plugin in an agent, and the person answers. No call names a server or an update, or gives a token
+/// to the page. The pages in the frames get no right.
+const BOARD_PERMISSIONS: [&str; 10] = [
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
     "allow-draw-symbol",
+    "allow-get-agents",
+    "allow-install-plugin",
+    "allow-remove-plugin",
     "allow-renew-session",
     "allow-restart-to-update",
     "allow-set-appearance",
@@ -409,10 +414,7 @@ fn build<R: Runtime>(
     // web view alone, and the lights then jump back with each new title.
     WebviewWindowBuilder::from_config(app, config)?
         .title(title)
-        .initialization_script(write_page_script(
-            server,
-            &app.package_info().version.to_string(),
-        ))
+        .initialization_script(write_page_script(server, &app.package_info().version))
         .initialization_script_for_all_frames(write_call(
             include_str!("../scripts/apply-frame-rules.js"),
             "",
@@ -464,13 +466,27 @@ fn require_press_for_new_windows(webview: &Webview) -> tauri::Result<()> {
 }
 
 /// Writes the script that the start page and the boards run before their own code.
-fn write_page_script(server: Option<&Server>, version: &str) -> String {
+fn write_page_script(server: Option<&Server>, version: &Version) -> String {
     let pages = server
         .and_then(Server::pages_address)
         .map(|pages| pages.origin().ascii_serialization());
 
+    // The start page has no settings. A board shows the agents in its own ones only with the command.
+    let agents = server.map_or_else(String::new, |_| {
+        let script = write_call(
+            include_str!("../scripts/forward-agents.js"),
+            "(onAnswer, onFail) => __TAURI_INTERNALS__.invoke('get_agents').then(onAnswer, onFail), \
+            (agent, onAnswer, onFail) => __TAURI_INTERNALS__.invoke('install_plugin', { agent }).then(onAnswer, onFail), \
+            (agent, onAnswer, onFail) => __TAURI_INTERNALS__.invoke('remove_plugin', { agent }).then(onAnswer, onFail)",
+        );
+
+        let command = Value::from(agent_plugin::format_server_command(version));
+
+        format!("{script} document.documentElement.dataset.agentServerCommand = {command};")
+    });
+
     format!(
-        "if (location.origin !== {}) {{ {} {} {} {} {} document.documentElement.dataset.appVersion = {}; }}",
+        "if (location.origin !== {}) {{ {} {} {} {} {} {} document.documentElement.dataset.appVersion = {}; }}",
         Value::from(pages),
         write_call(include_str!("../scripts/describe-title-bar.js"), ""),
         write_call(
@@ -493,7 +509,8 @@ fn write_page_script(server: Option<&Server>, version: &str) -> String {
                 Value::from(symbols::SYMBOL_RULE.as_str())
             ),
         ),
-        Value::from(version),
+        agents,
+        Value::from(version.to_string()),
     )
 }
 
@@ -649,7 +666,10 @@ mod tests {
     use tauri::utils::config::WindowConfig;
     use uuid::Uuid;
 
+    use semver::Version;
+
     use super::{BOARD_PERMISSIONS, write_board_config, write_page_script};
+    use crate::access_token::tests::protect;
 
     #[test]
     fn gives_each_server_a_data_store_of_its_own() {
@@ -665,8 +685,17 @@ mod tests {
     }
 
     #[test]
+    fn gives_a_board_the_server_command_of_its_own_version() {
+        let server = protect("https://design.example.com");
+        let script = write_page_script(Some(&server), &Version::new(1, 2, 3));
+
+        assert!(script.contains("exec npx -y @reyzai/soba@1.2.3 mcp"));
+    }
+
+    #[test]
     fn calls_only_the_commands_that_a_board_may_call() {
-        let script = write_page_script(None, "1.0.0");
+        let server = protect("https://design.example.com");
+        let script = write_page_script(Some(&server), &Version::new(1, 0, 0));
 
         let mut calls: Vec<String> = script
             .split("invoke('")

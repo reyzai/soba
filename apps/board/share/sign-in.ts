@@ -8,6 +8,8 @@ import { toProgramEnvironment } from './program-environment.ts';
 async function openLogin(address: string): Promise<void> {
   // The login prints the token on its standard output, and what the person has to do on the other.
   const login = spawn('cloudflared', ['access', 'login', '--quiet', address], {
+    // No file of the project chooses the version here.
+    cwd: '/',
     env: toProgramEnvironment(),
     stdio: ['ignore', 'ignore', 2],
   });

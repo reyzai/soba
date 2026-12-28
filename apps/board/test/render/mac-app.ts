@@ -1,8 +1,9 @@
-import type { OpenError } from '@soba/desktop/shell';
+import type { AgentStates, OpenError } from '@soba/desktop/shell';
 
 import { addSymbols } from '@soba/desktop/scripts/add-symbols';
 import { askToLeave } from '@soba/desktop/scripts/ask-to-leave';
 import { describeTitleBar } from '@soba/desktop/scripts/describe-title-bar';
+import { forwardAgents } from '@soba/desktop/scripts/forward-agents';
 import { forwardAppearance } from '@soba/desktop/scripts/forward-appearance';
 import { forwardRestart } from '@soba/desktop/scripts/forward-restart';
 import { forwardSession } from '@soba/desktop/scripts/forward-session';
@@ -12,6 +13,7 @@ import { onTestFinished } from 'vitest';
 
 type AppCall =
   | { readonly appearance: unknown; readonly command: 'set_appearance' }
+  | { readonly agent: unknown; readonly command: 'install_plugin' | 'remove_plugin' }
   | { readonly command: 'draw_symbol'; readonly name: string }
   | { readonly command: 'renew_session' | 'restart_to_update' | 'sign_out' };
 
@@ -21,7 +23,11 @@ interface AppAnswer<Answer> {
   readonly onFail: () => void;
 }
 
+export const SERVER_COMMAND = `/bin/sh -c 'cd / && exec npx -y @reyzai/soba@0.1.0 mcp --cwd "$OLDPWD"'`;
+
+let agents: AgentStates | null = null;
 let calls: AppCall[] = [];
+let pluginChange: AppAnswer<boolean> | null = null;
 let signIn: AppAnswer<OpenError | null> | null = null;
 let signOut: AppAnswer<boolean> | null = null;
 let restart: AppAnswer<boolean> | null = null;
@@ -50,6 +56,20 @@ forwardAppearance((appearance) => {
   calls.push({ appearance, command: 'set_appearance' });
 });
 
+forwardAgents(
+  (onAnswer) => {
+    onAnswer(agents);
+  },
+  (agent, onAnswer, onFail) => {
+    calls.push({ agent, command: 'install_plugin' });
+    pluginChange = { onAnswer, onFail };
+  },
+  (agent, onAnswer, onFail) => {
+    calls.push({ agent, command: 'remove_plugin' });
+    pluginChange = { onAnswer, onFail };
+  },
+);
+
 addSymbols(':root{}', (name) => {
   calls.push({ command: 'draw_symbol', name });
 });
@@ -60,14 +80,35 @@ export function watchApp(): readonly AppCall[] {
 
   calls = [];
   describeTitleBar();
+  dataset['agentServerCommand'] = SERVER_COMMAND;
 
   onTestFinished(() => {
+    delete dataset['agentServerCommand'];
     delete dataset['appAppearance'];
     delete dataset['desktopApp'];
     writeReadyVersion(null);
   });
 
   return calls;
+}
+
+// What the app tells about the agents from now on. Null is for a board that may not see them.
+export function setAgents(states: AgentStates | null): void {
+  agents = states;
+}
+
+// The app ends the last change of a plugin.
+export function answerPluginChange(hasWorked: boolean): void {
+  act(() => {
+    pluginChange?.onAnswer(hasWorked);
+  });
+}
+
+// The last change of a plugin does not reach the app.
+export function failPluginChange(): void {
+  act(() => {
+    pluginChange?.onFail();
+  });
 }
 
 // The app answers the last request for a sign-in.

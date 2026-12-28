@@ -1,7 +1,9 @@
 import { LOCAL_PORT } from '@soba/config';
-import { env } from 'node:process';
+import { chdir, env } from 'node:process';
+import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
+import { COMMANDS } from './commands.ts';
 import { serveTools } from './mcp/serve-tools.ts';
 import { runAndPrintFailure } from './run-command.ts';
 
@@ -17,6 +19,12 @@ const isDone = await runAndPrintFailure(async () => {
 
   if (!port.success) {
     throw new Error('Give the port of the board on this computer: SOBA_PORT=<number>');
+  }
+
+  const { values } = parseArgs({ options: COMMANDS.mcp.options });
+
+  if (values.cwd !== undefined) {
+    chdir(values.cwd);
   }
 
   await serveTools(port.data === undefined ? LOCAL_PORTS : [port.data]);

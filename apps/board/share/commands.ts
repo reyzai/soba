@@ -55,7 +55,13 @@ export const COMMANDS = {
     summary: 'Lets a moved repository, or another address of it, publish to its project',
   },
   mcp: {
-    options: {},
+    options: {
+      cwd: {
+        description: 'The folder of the project. Without it, the one where the command starts.',
+        type: 'string',
+        value: '<folder>',
+      },
+    },
     summary: 'Gives an agent its tools. The agent starts it',
   },
   publish: {

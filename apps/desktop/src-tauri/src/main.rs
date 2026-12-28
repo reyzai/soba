@@ -1,6 +1,12 @@
 mod access_cookies;
 mod access_metadata;
 mod access_token;
+mod agent_lists;
+mod agent_plugin;
+mod agent_program;
+mod agent_settings;
+mod agent_sheets;
+mod agents;
 mod app_menu;
 mod appearance;
 mod board_menu;
@@ -10,13 +16,14 @@ mod commands;
 mod credentials;
 mod deep_link;
 mod default_browser;
+mod folder;
 mod keychain_item;
 mod last_view;
 mod navigation;
 mod new_server;
 mod open_error;
 mod opening;
-mod page_questions;
+mod page_question;
 mod page_zoom;
 mod removal;
 mod renewal_question;
@@ -47,11 +54,13 @@ use tauri::{
 use tauri_plugin_log::log::LevelFilter;
 use tauri_plugin_window_state::StateFlags;
 
+use crate::agent_program::{Programs, list_folders};
+use crate::agents::Agents;
 use crate::credentials::SignOuts;
 use crate::navigation::{BoardPages, OngoingNavigation};
 use crate::new_server::{CheckedServer, NewServer};
 use crate::opening::SignInChecks;
-use crate::page_questions::PageQuestions;
+use crate::page_question::PageQuestions;
 use crate::page_zoom::PageZoom;
 use crate::second_copy::SavedLink;
 use crate::server_list::Servers;
@@ -126,6 +135,14 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
     app.plugin(tauri_plugin_single_instance::init(|app, _, _| {
         answer_second_copy(app);
     }))?;
+
+    let home = app.path().home_dir()?;
+
+    app.manage(Agents::new(
+        &home,
+        Programs::new(list_folders(&home)),
+        app.package_info().version.clone(),
+    ));
 
     prepare(app)?;
 
@@ -203,9 +220,12 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::check_server,
             commands::copy_invitation_link,
             commands::draw_symbol,
+            commands::get_agents,
             commands::get_start,
+            commands::install_plugin,
             commands::move_server,
             commands::open_board,
+            commands::remove_plugin,
             commands::remove_server,
             commands::rename_server,
             commands::renew_session,
@@ -359,7 +379,7 @@ mod tests {
         "sign_in",
     ];
 
-    const BOARD_COMMANDS: [&str; 7] = [
+    const BOARD_COMMANDS: [&str; 10] = [
         "plugin:window|start_dragging",
         "plugin:window|internal_toggle_maximize",
         "draw_symbol",
@@ -367,6 +387,9 @@ mod tests {
         "renew_session",
         "restart_to_update",
         "sign_out",
+        "get_agents",
+        "install_plugin",
+        "remove_plugin",
     ];
 
     const TEAM: &str = "https://design.example.com/";

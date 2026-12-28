@@ -14,6 +14,8 @@ use tauri::{App, AppHandle, Context, Manager, Url};
 use tempfile::TempDir;
 use tokio::time::timeout;
 
+use crate::agent_program::Programs;
+use crate::agents::Agents;
 use crate::navigation::BoardPages;
 use crate::server::Server;
 use crate::sheet::{Answer, Sheet};
@@ -59,12 +61,21 @@ impl UnsentText {
     }
 }
 
-fn build(context: Context<MockRuntime>) -> App<MockRuntime> {
-    add_commands(mock_builder())
+fn build(context: Context<MockRuntime>, folder: &Path) -> App<MockRuntime> {
+    let app = add_commands(mock_builder())
         .manage(BoardScripts::default())
         .plugin(tauri_plugin_store::Builder::new().build())
         .build(context)
-        .expect("builds the app")
+        .expect("builds the app");
+
+    // The agents of the person stay out of the tests.
+    app.manage(Agents::new(
+        folder,
+        Programs::new(vec![folder.join("bin")]),
+        app.package_info().version.clone(),
+    ));
+
+    app
 }
 
 fn save_servers(app: &App<MockRuntime>, servers: &Value) {
@@ -86,7 +97,7 @@ pub fn build_app(folder: &Path, saved: Option<&Value>, section: &Value) -> App<M
         .0
         .insert("boards".to_owned(), section.clone());
 
-    let app = build(context);
+    let app = build(context, folder);
 
     if let Some(saved) = saved {
         save_servers(&app, saved);
@@ -185,7 +196,7 @@ impl TestApp {
             .0
             .insert("updater".to_owned(), read_updater_section(port, key));
 
-        let app = build(context);
+        let app = build(context, folder.path());
 
         save_servers(&app, &json!(servers));
         prepare(app.handle()).expect("starts the app");
@@ -204,7 +215,7 @@ impl TestApp {
 
     /// Starts a second copy of the app, which is not set up yet.
     pub fn start_second_copy(&self) -> App<MockRuntime> {
-        build(read_test_context(self.folder.path()))
+        build(read_test_context(self.folder.path()), self.folder.path())
     }
 
     /// Runs an action while the app can save no file.
@@ -224,6 +235,7 @@ impl TestApp {
         set_mode(0o700);
     }
 
+    /// The home folder of the person, and the place of `bin`, the one folder with programs.
     pub fn folder(&self) -> &Path {
         self.folder.path()
     }

@@ -28,6 +28,7 @@ objc2-core-graphics = { version = "0.3.2", default-features = false, features = 
 ] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
   "std",
+  "NSBundle",
   "NSData",
   "NSGeometry",
   "NSString",

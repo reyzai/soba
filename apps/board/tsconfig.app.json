@@ -6,6 +6,6 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "types": ["vite/client"]
   },
-  "include": ["design", "src", "test/browser", "test/render"],
+  "include": ["src", "test/browser", "test/render"],
   "exclude": ["src/server.ts"]
 }

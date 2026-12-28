@@ -14,12 +14,15 @@ export interface ThreadList {
   // The last ID that the server read out since the connection opened.
   readonly readTo: number;
   readonly threads: ReadonlyMap<number, BoardThread>;
+  // The threads with a comment that calls for this person since they looked at it.
+  readonly unreadIds: ReadonlySet<number>;
 }
 
 export const NO_THREADS: ThreadList = {
   deletedIds: new Set(),
   readTo: 0,
   threads: new Map(),
+  unreadIds: new Set(),
 };
 
 function addThreads(
@@ -37,11 +40,16 @@ function addThreads(
 export function applyThreadMessage(list: ThreadList, message: ThreadMessage): ThreadList {
   switch (message.type) {
     case 'thread': {
-      const { thread } = message;
+      const { isUnread = false, thread } = message;
+      const id = new Set([thread.id]);
 
       return list.deletedIds.has(thread.id)
         ? list
-        : { ...list, threads: addThreads(list.threads, [thread]) };
+        : {
+            ...list,
+            threads: addThreads(list.threads, [thread]),
+            unreadIds: isUnread ? list.unreadIds.union(id) : list.unreadIds.difference(id),
+          };
     }
 
     case 'thread-deleted': {
@@ -49,20 +57,28 @@ export function applyThreadMessage(list: ThreadList, message: ThreadMessage): Th
         ...list,
         deletedIds: new Set(list.deletedIds).add(message.id),
         threads: new Map([...list.threads].filter(([id]) => id !== message.id)),
+        unreadIds: list.unreadIds.difference(new Set([message.id])),
       };
     }
 
     case 'threads': {
       const readTo = message.next ?? Number.POSITIVE_INFINITY;
       const others = [...list.threads].filter(([id]) => id <= list.readTo || id > readTo);
+      const otherIds = new Set(others.map(([id]) => id));
 
-      return { ...list, readTo, threads: addThreads(new Map(others), message.threads) };
+      return {
+        ...list,
+        readTo,
+        threads: addThreads(new Map(others), message.threads),
+        unreadIds: list.unreadIds.intersection(otherIds).union(new Set(message.unreadThreadIds)),
+      };
     }
 
     case 'welcome': {
       return { ...list, readTo: 0 };
     }
 
+    case 'agent-runs':
     case 'cursor':
     case 'followed':
     case 'following':

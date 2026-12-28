@@ -23,7 +23,7 @@ import { describeRun } from './describe-run.ts';
 import { openPin, toPinName, useOpenComment } from './open-comment.ts';
 import { toPlaceHref, visitPlace } from './place.ts';
 import { RunIcon } from './run-icon.tsx';
-import { useTeam } from './team.ts';
+import { useUnreadThreadIds } from './threads.ts';
 import { useMyPersonId } from './use-my-person-id.ts';
 
 interface ThreadItemProps {
@@ -46,7 +46,7 @@ export function ThreadItem({ flow, hasPage, shownComment, thread }: ThreadItemPr
   const myId = useMyPersonId();
   const live = findRunAtWork(useThreadRuns(thread));
   const work = live === undefined ? null : describeRun(live, myId);
-  const isUnread = useTeam(({ unreadThreadIds }) => unreadThreadIds.has(id));
+  const isUnread = useUnreadThreadIds().has(id);
 
   // The button holds the row's content, because its own content wins over the item's.
   const button = useMemo(

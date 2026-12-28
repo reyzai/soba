@@ -22,6 +22,10 @@ const ERROR_TEXTS = new Map([
   ['REQUEST_ID_REUSED', 'This comment is on the board already. Delete this text.'],
   ['THREAD_FULL', 'This comment has no room for more replies. Start a new comment.'],
   ['UNKNOWN_COMMENT', DELETED],
+  [
+    'UNKNOWN_PERSON',
+    'Somebody in this comment is not in the project any more. Remove the name, then send it again.',
+  ],
   ['UNKNOWN_THREAD', DELETED],
 ]);
 

@@ -2,9 +2,9 @@ import type { EditorConfig, StaticNodeConfigRecord } from 'lexical';
 
 import { $create, $getState, $setState, createState, TextNode } from 'lexical';
 
-import type { Mention } from '#server/thread.ts';
+import type { Mention } from '#server/mention.ts';
 
-import { MENTION } from '#server/thread.ts';
+import { MENTION } from '#server/mention.ts';
 
 import { mentionVariants } from './mention-variants.ts';
 import { toMentionText } from './mention.ts';

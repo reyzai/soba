@@ -3,7 +3,7 @@ import type { JSX, ReactNode, RefObject } from 'react';
 import { BoardIcon } from '@soba/ui/components/ui/board-icon';
 import { Button } from '@soba/ui/components/ui/button';
 import { Spinner } from '@soba/ui/components/ui/spinner';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { startTransition, useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
 
 import type { BoardThread } from './board-thread.ts';
 
@@ -14,7 +14,7 @@ import { CommentForm } from './comment-form.tsx';
 import { CommentItem } from './comment-item.tsx';
 import { toReplyDraftName } from './drafts.ts';
 import { findReplyStart } from './reply-start.ts';
-import { readThreadMentions } from './team.ts';
+import { useUnreadThreadIds } from './threads.ts';
 import { useMyPersonId } from './use-my-person-id.ts';
 import { useThreadActions } from './use-thread-actions.ts';
 
@@ -31,7 +31,8 @@ interface ThreadViewProps {
 export function ThreadView(props: ThreadViewProps): JSX.Element {
   const { children, field, findNextFocus, onClose, thread } = props;
   const { comments, id, status } = thread;
-  const { addReply, setStatus } = useThreadActions();
+  const { addReply, markRead, setStatus } = useThreadActions();
+  const isUnread = useUnreadThreadIds().has(id);
   const list = useRef<HTMLOListElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startChange] = useTransition();
@@ -44,11 +45,17 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
   );
 
   // A look at the thread is enough. It takes the mark away.
+  const readMentions = useEffectEvent(() => {
+    startTransition(async () => {
+      await markRead(id);
+    });
+  });
+
   useEffect(() => {
-    if (comments.length > 0) {
-      readThreadMentions(id);
+    if (isUnread) {
+      readMentions();
     }
-  }, [comments.length, id]);
+  }, [isUnread]);
 
   // The newest reply stands at the end.
   useEffect(() => {

@@ -12,7 +12,7 @@ import {
 } from 'lexical';
 import { useEffect, useState } from 'react';
 
-import type { Mention } from '#server/thread.ts';
+import type { Mention } from '#server/mention.ts';
 
 import type { MentionOption } from './mention-options.ts';
 

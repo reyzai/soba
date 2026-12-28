@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 
-import type { Mention } from '#server/thread.ts';
+import type { Mention } from '#server/mention.ts';
 
 import type { CommentText as Text } from './mention.ts';
 

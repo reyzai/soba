@@ -8,7 +8,7 @@ import {
   $isElementNode,
 } from 'lexical';
 
-import type { Mention } from '#server/thread.ts';
+import type { Mention } from '#server/mention.ts';
 
 import type { CommentText } from './mention.ts';
 

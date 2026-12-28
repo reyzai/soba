@@ -1,4 +1,5 @@
-import type { Comment, Mention } from '#server/thread.ts';
+import type { Mention } from '#server/mention.ts';
+import type { Comment } from '#server/thread.ts';
 
 // What a person writes: the text, and where it names somebody.
 export interface CommentText {

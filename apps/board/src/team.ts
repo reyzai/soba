@@ -14,28 +14,14 @@ export interface Team {
   readonly agents: readonly string[] | null;
   // The one who was here last stands first.
   readonly members: readonly TeamMember[];
-  // The threads that mention this person since they looked at them.
-  readonly unreadThreadIds: ReadonlySet<number>;
 }
 
 // The server fills it.
 export const team = new ExternalStore<Team>({
   agents: null,
   members: [],
-  unreadThreadIds: new Set(),
 });
 
 export function useTeam<Value>(select: (state: Team) => Value): Value {
   return useExternalStore(team, select);
-}
-
-export function readThreadMentions(threadId: number): void {
-  const { unreadThreadIds } = team.state;
-
-  if (unreadThreadIds.has(threadId)) {
-    team.update({
-      ...team.state,
-      unreadThreadIds: new Set([...unreadThreadIds].filter((id) => id !== threadId)),
-    });
-  }
 }

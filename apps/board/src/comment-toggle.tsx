@@ -8,8 +8,7 @@ import { cn } from '@soba/ui/lib/utils';
 
 import { capsuleVariants } from './capsule-variants.ts';
 import { switchCommentList, useIsCommentListOpen } from './open-comment-list.ts';
-import { useTeam } from './team.ts';
-import { useThreads } from './threads.ts';
+import { useThreads, useUnreadThreadIds } from './threads.ts';
 import { ToolHint } from './tool-hint.tsx';
 
 const TOGGLE = (
@@ -35,7 +34,7 @@ function describeButton(openCount: number, mentionCount: number): string {
 export function CommentToggle(): JSX.Element {
   const isOpen = useIsCommentListOpen();
   const threads = useThreads();
-  const mentionCount = useTeam(({ unreadThreadIds }) => unreadThreadIds.size);
+  const mentionCount = useUnreadThreadIds().size;
   const openCount = [...threads.values()].filter(({ status }) => status === 'open').length;
 
   return (
@@ -48,7 +47,7 @@ export function CommentToggle(): JSX.Element {
       >
         <BoardIcon symbol="bubble.left" />
 
-        {openCount > 0 && (
+        {openCount + mentionCount > 0 && (
           <Badge className="absolute -top-0.5 left-4.5 min-w-4 px-0.5 tabular-nums" size="xs">
             {mentionCount > 0 && '@'}
             {toShownCount(mentionCount > 0 ? mentionCount : openCount)}

@@ -15,9 +15,9 @@ import { PagePopover } from './page-popover.tsx';
 import { PinPlace } from './pin-place.tsx';
 import { PinTrigger } from './pin-trigger.tsx';
 import { RunIcon } from './run-icon.tsx';
-import { useTeam } from './team.ts';
 import { ThreadNote } from './thread-note.tsx';
 import { ThreadView } from './thread-view.tsx';
+import { useUnreadThreadIds } from './threads.ts';
 import { useMyPersonId } from './use-my-person-id.ts';
 import { ViewMismatchNote } from './view-mismatch-note.tsx';
 
@@ -41,7 +41,7 @@ export function ThreadPin({ at, cover, isFullView, thread }: ThreadPinProps): JS
   const name = toPinName(id);
   const field = useRef<HTMLDivElement>(null);
   const isOpen = useOpenComment(({ openPinName }) => openPinName === name);
-  const isUnread = useTeam(({ unreadThreadIds }) => unreadThreadIds.has(id));
+  const isUnread = useUnreadThreadIds().has(id);
   const myId = useMyPersonId();
   const live = findRunAtWork(useThreadRuns(thread));
 

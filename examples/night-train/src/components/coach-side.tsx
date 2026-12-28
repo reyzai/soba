@@ -2,12 +2,16 @@ import type { JSX } from 'react';
 
 import { translate } from '#src/messages.ts';
 
+interface CoachSideProps {
+  readonly className: string;
+}
+
 /** The painted wall of a sleeping car, from one edge of the page to the other, behind its windows. */
-export function CoachSide(): JSX.Element {
+export function CoachSide({ className }: CoachSideProps): JSX.Element {
   return (
     <div
       aria-hidden="true"
-      className="absolute -inset-x-5 top-0 h-103 bg-frame text-linen/80 md:-inset-x-10 md:h-167 xl:-inset-x-14 xl:h-151"
+      className={`absolute -inset-x-5 top-0 bg-frame text-linen/80 md:-inset-x-10 xl:-inset-x-14 ${className}`}
     >
       <div className="h-1.5 bg-gasket" />
 

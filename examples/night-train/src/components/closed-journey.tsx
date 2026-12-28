@@ -19,24 +19,24 @@ export function ClosedJourney({ journey, onOpen }: ClosedJourneyProps): JSX.Elem
   const { arrivesAt, freeBerths, landscape, leavesAt, price, to } = journey;
 
   return (
-    <li className="group relative flex gap-4 md:grow md:basis-0 md:flex-col md:gap-14">
-      <TrainWindow className="h-32 w-28 shrink-0 md:h-144 md:w-full xl:h-126">
+    <li className="group relative flex gap-4 md:flex-col md:gap-14 md:max-xl:pt-14 xl:grow xl:basis-0">
+      <TrainWindow className="h-32 w-28 shrink-0 md:h-60 md:w-full xl:h-126">
         <Landscape isTall name={landscape} />
       </TrainWindow>
 
       <div className="flex flex-1 flex-col justify-center gap-1 md:justify-start">
         <button
           aria-expanded="false"
-          className="self-start text-left text-2xl font-semibold outline-offset-4 outline-action group-hover:underline after:absolute after:inset-0 after:rounded-4xl focus-visible:outline-2 md:text-xl md:max-xl:text-lg ja:md:max-xl:text-xs"
+          className="self-start text-left text-2xl font-semibold outline-offset-4 outline-action group-hover:underline after:absolute after:inset-0 after:rounded-4xl focus-visible:outline-2 xl:text-xl"
           onClick={onOpen}
           type="button"
         >
           {translate(to)}
         </button>
 
-        <p className="flex items-center gap-1.5 text-quiet tabular-nums md:max-xl:flex-col md:max-xl:items-start md:max-xl:gap-0">
+        <p className="flex items-center gap-1.5 text-quiet tabular-nums">
           {leavesAt}
-          <ArrowIcon className="h-2.5 w-4 md:max-xl:hidden" />
+          <ArrowIcon className="h-2.5 w-4" />
           <span>{arrivesAt}</span>
         </p>
 

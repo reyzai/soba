@@ -51,10 +51,10 @@ export function CheckoutPage({ step }: CheckoutPageProps): JSX.Element {
       <div className="flex grow flex-col max-xl:contents">
         <PageHeader />
 
-        <main className="flex w-full max-w-3xl grow flex-col gap-7 px-5 pt-8 pb-10 max-xl:order-last md:px-10 xl:justify-center xl:px-14 xl:pb-24">
-          <div aria-live="polite" className="flex flex-col gap-2">
+        <main className="flex w-full grow flex-col gap-7 pt-8 max-xl:order-last max-xl:max-w-3xl max-xl:px-5 max-xl:pb-10 md:max-xl:px-10 xl:gap-12 xl:pt-6">
+          <div aria-live="polite" className="flex flex-col gap-2 xl:px-14">
             <h1
-              className={`text-4xl font-semibold tracking-tight text-balance md:text-6xl ${isRefused ? 'text-signal' : ''}`}
+              className={`text-4xl font-semibold tracking-tight text-balance md:text-6xl xl:text-7xl ${isRefused ? 'text-signal' : ''}`}
             >
               {translate(TITLES[step])}
             </h1>
@@ -65,12 +65,12 @@ export function CheckoutPage({ step }: CheckoutPageProps): JSX.Element {
           </div>
 
           <form
-            className="flex flex-col gap-7"
+            className="flex flex-col gap-7 xl:grow xl:justify-between xl:rounded-t-4xl xl:bg-panel xl:px-14 xl:pt-12 xl:pb-14"
             onSubmit={(event) => {
               event.preventDefault();
             }}
           >
-            <fieldset className="grid grid-cols-2 gap-5" disabled={isPaying}>
+            <fieldset className="grid grid-cols-2 gap-5 xl:gap-x-6 xl:gap-y-9" disabled={isPaying}>
               <FormField
                 autoComplete="name"
                 className="max-md:col-span-2"

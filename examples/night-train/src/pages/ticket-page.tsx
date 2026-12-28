@@ -11,7 +11,7 @@ import { translate } from '#src/messages.ts';
 
 interface TicketMoment {
   readonly descriptionKey: MessageKey;
-  readonly isPunched?: boolean;
+  readonly isArrived?: boolean;
   readonly isSnowing?: boolean;
   readonly landscape: LandscapeName;
   readonly newTimes?: NewTimes;
@@ -22,7 +22,7 @@ interface TicketMoment {
 const MOMENTS = {
   arrived: {
     descriptionKey: 'ticketArrivedDescription',
-    isPunched: true,
+    isArrived: true,
     landscape: 'lagoon',
     titleKey: 'ticketArrivedTitle',
   },
@@ -53,7 +53,7 @@ interface TicketPageProps {
 export function TicketPage({ moment }: TicketPageProps): JSX.Element {
   const {
     descriptionKey,
-    isPunched,
+    isArrived,
     isSnowing,
     landscape,
     newTimes,
@@ -71,13 +71,13 @@ export function TicketPage({ moment }: TicketPageProps): JSX.Element {
             {translate(titleKey)}
           </h1>
 
-          <p className="max-w-2xl text-lg text-pretty text-quiet md:text-xl">
+          <p className="max-w-4xl text-lg text-pretty text-quiet md:text-xl">
             {translate(descriptionKey)}
           </p>
         </div>
 
         <Ticket
-          isPunched={isPunched ?? false}
+          isArrived={isArrived ?? false}
           isSnowing={isSnowing ?? false}
           journey={VENICE}
           landscape={landscape}

@@ -13,16 +13,18 @@ const NEXT_BLIND = 11;
 /** The windows of the results while the trains load. Each blind is a little further up than the last one. */
 export function LoadingWindows(): JSX.Element {
   return (
-    <CoachRow>
+    <CoachRow smallWindows={4}>
       {JOURNEYS.map(({ landscape, train }, index) => (
         <li
-          className={`flex gap-4 md:basis-0 md:flex-col md:gap-14 ${
-            index === 0 ? 'max-md:flex-col max-md:gap-14 max-md:pb-4 md:grow-4' : 'md:grow'
+          className={`flex gap-4 md:flex-col md:gap-14 xl:basis-0 ${
+            index === 0
+              ? 'max-md:flex-col max-md:gap-14 max-md:pb-4 md:max-xl:col-span-full xl:grow-4'
+              : 'md:max-xl:pt-14 xl:grow'
           }`}
           key={train}
         >
           <TrainWindow
-            className={`shrink-0 md:h-144 md:w-full xl:h-126 ${index === 0 ? 'h-80 w-full' : 'h-32 w-28'}`}
+            className={`shrink-0 md:w-full xl:h-126 ${index === 0 ? 'h-80 w-full md:h-94' : 'h-32 w-28 md:h-60'}`}
           >
             <Landscape isTall={index > 0} name={landscape} />
             <Blind closedPercent={FULLY_CLOSED - index * NEXT_BLIND} />

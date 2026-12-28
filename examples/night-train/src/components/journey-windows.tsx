@@ -18,7 +18,7 @@ export function JourneyWindows({ journeys }: JourneyWindowsProps): JSX.Element {
   const openTrain = chosenTrain ?? journeys[0]?.train;
 
   return (
-    <CoachRow>
+    <CoachRow smallWindows={4}>
       {journeys.map((journey) =>
         journey.train === openTrain ? (
           <OpenJourney journey={journey} key={journey.train} />

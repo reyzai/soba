@@ -370,8 +370,30 @@
   --lamp: #ffc861;
 }
 
-/* Snow clouds hide the moon. */
+/* Snow clouds hide the moon and the stars. */
 .dark [data-snowing] [data-landscape] {
   --moon: transparent;
   --crater: transparent;
+  --glow: transparent;
+  --star: transparent;
+}
+
+/* The end of the night: no moon, and the first light at the horizon. */
+.dark [data-dawn] [data-landscape='lagoon'] {
+  --sky-high: #0a1a2e;
+  --sky-upper: #1a3854;
+  --sky-mid: #4f6379;
+  --sky-low: #eb9a6f;
+  --moon: transparent;
+  --crater: transparent;
+  --glow: transparent;
+  --star: #e9f1f266;
+  --cloud: #a8717a;
+  --far: #4d4c66;
+  --mid: #2c3750;
+  --near: #131f35;
+  --water: #3d4c63;
+  --water-lit: #e79c78;
+  --ripple: #5d6177;
+  --front: #070e1a;
 }

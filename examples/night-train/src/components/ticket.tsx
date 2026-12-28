@@ -9,6 +9,7 @@ import { Landscape } from '#src/landscapes/landscape.tsx';
 import { Snowfall } from '#src/landscapes/snowfall.tsx';
 import { translate } from '#src/messages.ts';
 
+import { ArrivalStamp } from './arrival-stamp.tsx';
 import { HeronEmblem } from './heron-emblem.tsx';
 import { TicketCode } from './ticket-code.tsx';
 import { TicketPlace } from './ticket-place.tsx';
@@ -20,7 +21,8 @@ export interface NewTimes {
 }
 
 interface TicketProps {
-  readonly isPunched?: boolean;
+  /** The journey is over: the ticket has the stamp of the arrival, and the sky its first light. */
+  readonly isArrived?: boolean;
   readonly isSnowing?: boolean;
   readonly journey: Journey;
   readonly landscape: LandscapeName;
@@ -30,7 +32,7 @@ interface TicketProps {
 }
 
 export function Ticket({
-  isPunched = false,
+  isArrived = false,
   isSnowing = false,
   journey,
   landscape,
@@ -50,10 +52,15 @@ export function Ticket({
     >
       <div
         className="relative h-100 overflow-hidden rounded-3xl text-ink md:h-120 xl:h-auto xl:flex-1"
+        data-dawn={isArrived || undefined}
         data-snowing={isSnowing || undefined}
       >
-        <Landscape className="absolute inset-0 size-full" name={landscape} />
-        {isSnowing && <Snowfall />}
+        <Landscape
+          className={`absolute inset-0 size-full ${newTimes === undefined ? '' : 'max-md:pt-14'}`}
+          name={landscape}
+        />
+
+        {isSnowing && <Snowfall className="mask-t-from-55% mask-t-to-70%" />}
 
         {!isBoarding && (
           <div className="relative flex justify-between gap-4 p-5 md:p-9">
@@ -93,7 +100,10 @@ export function Ticket({
             </p>
           </div>
         ) : (
-          <TicketCode />
+          <div className="flex items-center justify-between">
+            <TicketCode />
+            {isArrived && <ArrivalStamp city={translate(to)} time={arrivesAt} />}
+          </div>
         )}
 
         <dl className="flex justify-between gap-6">
@@ -107,8 +117,6 @@ export function Ticket({
             ? translate('ticketTimes', { arrivesAt, leavesAt })
             : translate('ticketBerthPlace')}
         </p>
-
-        {isPunched && <span className="absolute right-8 bottom-6 size-12 rounded-full bg-wall" />}
       </div>
     </article>
   );

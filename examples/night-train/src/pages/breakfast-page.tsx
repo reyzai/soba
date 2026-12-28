@@ -9,6 +9,8 @@ import { ActionButton } from '#src/components/action-button.tsx';
 import { BreakfastTray } from '#src/components/breakfast-tray.tsx';
 import { DishList } from '#src/components/dish-list.tsx';
 import { PageHeader } from '#src/components/page-header.tsx';
+import { TrainWindow } from '#src/components/train-window.tsx';
+import { Landscape } from '#src/landscapes/landscape.tsx';
 import { translate } from '#src/messages.ts';
 
 interface BreakfastPageProps {
@@ -29,16 +31,12 @@ export function BreakfastPage({
   }
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <PageHeader />
+    <div className="flex min-h-dvh flex-col gap-5 max-xl:pb-8 md:gap-10 xl:flex-row xl:gap-0">
+      <div className="contents xl:flex xl:grow xl:basis-0 xl:flex-col">
+        <PageHeader />
 
-      <main className="flex grow flex-col gap-5 px-5 pt-2 pb-8 md:gap-10 md:px-10 xl:flex-row xl:items-center xl:gap-20 xl:px-14">
-        <div className="order-2 mx-auto w-full max-w-3xl xl:order-1 xl:max-w-none xl:grow xl:basis-0">
-          <BreakfastTray dishes={dishes} />
-        </div>
-
-        <div className="contents xl:order-2 xl:flex xl:w-130 xl:flex-col xl:gap-8">
-          <div className="order-1 flex flex-col gap-2">
+        <main className="contents xl:flex xl:grow xl:flex-col xl:gap-10 xl:pt-6">
+          <div className="flex flex-col gap-2 px-5 max-xl:-mt-3 md:px-10 md:max-xl:-mt-8 xl:px-14">
             <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-6xl">
               {translate(isOrdered ? 'breakfastOrderedTitle' : 'breakfastTitle')}
             </h1>
@@ -48,11 +46,11 @@ export function BreakfastPage({
             </p>
           </div>
 
-          <div className="order-3 flex flex-col gap-6">
+          <div className="flex flex-col gap-6 px-5 max-xl:order-2 md:px-10 xl:grow xl:justify-between xl:rounded-t-4xl xl:bg-panel xl:px-14 xl:pt-10 xl:pb-14">
             {isOrdered ? (
-              <ul className="flex flex-col divide-y divide-line border-y border-line text-xl font-medium">
+              <ul className="flex flex-col divide-y divide-line border-y border-line text-xl font-medium xl:text-2xl">
                 {dishes.map((dish) => (
-                  <li className="py-3" key={dish}>
+                  <li className="py-3 xl:py-5" key={dish}>
                     {translate(DISH_NAMES[dish])}
                   </li>
                 ))}
@@ -65,8 +63,16 @@ export function BreakfastPage({
               {translate(isOrdered ? 'breakfastChange' : 'breakfastOrder')}
             </ActionButton>
           </div>
-        </div>
-      </main>
+        </main>
+      </div>
+
+      <div className="max-xl:order-1 max-xl:mx-auto max-xl:w-full max-xl:max-w-3xl max-xl:px-5 md:max-xl:px-10 xl:flex xl:w-7/12 xl:flex-col xl:gap-10 xl:bg-frame xl:p-14">
+        <TrainWindow className="min-h-60 grow max-xl:hidden">
+          <Landscape name="lagoon" />
+        </TrainWindow>
+
+        <BreakfastTray dishes={dishes} />
+      </div>
     </div>
   );
 }

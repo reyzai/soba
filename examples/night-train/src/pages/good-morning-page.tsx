@@ -10,7 +10,7 @@ import { translate } from '#src/messages.ts';
 export function GoodMorningPage(): JSX.Element {
   return (
     <WindowPage>
-      <FullWindow landscape="lagoon">
+      <FullWindow isDawn landscape="lagoon">
         <PageHeader />
 
         <div className="px-5 pt-2 md:px-10 md:pt-8 xl:px-14">

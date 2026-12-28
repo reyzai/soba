@@ -30,6 +30,7 @@ export function describeBerths(freeBerths: number): string {
 }
 
 export const DEPARTURE_DAY = '2026-10-14';
+export const ARRIVAL_DAY = '2026-10-15';
 
 export const VENICE: Journey = {
   arrivesAt: '08:26',

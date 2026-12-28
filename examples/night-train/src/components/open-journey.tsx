@@ -19,8 +19,8 @@ export function OpenJourney({ journey }: OpenJourneyProps): JSX.Element {
   const { arrivesAt, freeBerths, landscape, leavesAt, price, to, train } = journey;
 
   return (
-    <li className="flex flex-col gap-14 max-md:pb-4 md:grow-4 md:basis-0">
-      <TrainWindow className="h-80 md:h-144 xl:h-126">
+    <li className="flex flex-col gap-14 max-xl:-order-1 max-md:pb-4 md:max-xl:col-span-full xl:grow-4 xl:basis-0">
+      <TrainWindow className="h-80 md:h-94 xl:h-126">
         <Landscape name={landscape} />
       </TrainWindow>
 

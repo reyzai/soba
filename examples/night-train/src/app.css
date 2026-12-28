@@ -125,14 +125,11 @@
     @apply bg-wall font-sans text-ink antialiased;
   }
 
+  /* A line ends after a comma or a full stop, so no line breaks inside a word. */
   :lang(ja) {
     line-break: strict;
-    word-break: auto-phrase;
-  }
-
-  h1:lang(ja) {
+    overflow-wrap: break-word;
     word-break: keep-all;
-    overflow-wrap: anywhere;
   }
 }
 

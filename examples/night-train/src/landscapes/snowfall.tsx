@@ -1,10 +1,15 @@
 import type { JSX } from 'react';
 
-export function Snowfall(): JSX.Element {
+interface SnowfallProps {
+  /** Where the snow starts, so no flake lies on the words above. */
+  readonly className: string;
+}
+
+export function Snowfall({ className }: SnowfallProps): JSX.Element {
   return (
     <svg
       aria-hidden="true"
-      className="absolute inset-0 size-full"
+      className={`absolute inset-0 size-full ${className}`}
       preserveAspectRatio="xMidYMid slice"
       viewBox="0 0 1600 1000"
     >

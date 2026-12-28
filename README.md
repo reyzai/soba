@@ -22,18 +22,20 @@ and puts each story on one board, where your team can press, comment and present
 
 ## Start
 
-> [!NOTE]
-> Soba has no release yet. For now you run it from this repo.
+**[Download Soba for the Mac](https://github.com/reyzai/soba/releases/latest)**. Take the `aarch64` disk image for a Mac with
+Apple silicon, or the `x64` one for a Mac with Intel. Soba needs macOS 14 or later, and updates itself.
 
-You need [Bun](https://bun.com) 1.5, [Node](https://nodejs.org) 26 and macOS 14 or later. In your clone:
+Then [connect your own product](#your-own-product), or look at the example first. Dormer is a booking app for night trains, in
+[`examples/night-train`](examples/night-train). It needs [Bun](https://bun.com) 1.5 and [Node](https://nodejs.org) 26:
 
 ```bash
+git clone https://github.com/reyzai/soba.git
+cd soba
 bun install
 bun run start
 ```
 
-That builds Dormer, the booking app for night trains in [`examples/night-train`](examples/night-train), and shows it at `http://localhost:6013`. The Mac app adds the
-window, the menus and the icons. [Its guide](apps/desktop#run-it) says how to build and start it.
+Leave the command open, and choose **This Mac** in the app. A browser shows the same board at `http://localhost:6013`.
 
 ## Why Soba
 
@@ -97,10 +99,10 @@ Comments, cursors and new texts need [a server](#for-a-team). To try them on you
 
 Soba needs a Storybook 10 and Git. Your framework, your bundler and your package manager are your choice.
 
-**1. Install the two packages.** Build them in your clone with `bun run pack`. Then, in your product:
+**1. Install the two packages** in your product:
 
 ```bash
-npm install -D <the folder of your clone>/dist/soba-*.tgz
+npm install -D @reyzai/soba @reyzai/soba-bridge
 ```
 
 **2. Connect your Storybook.** Add the addon in `.storybook/main.ts`:
@@ -169,8 +171,7 @@ claude plugin install soba@soba
 ```
 
 The Mac app can install both too, in Claude Code and in Codex. Open **Settings**, then **Agents**, on a board. The app asks you
-before each change. It needs the npm package, so it works from the first release on. The same pane has the
-command for another agent.
+before each change. The same pane has the command for another agent.
 
 - Start the agent in the folder of your product, and leave `soba start` open. The tools read the states from that board.
 - A reply of the agent has your name and the mark **Agent**. Comments need the server, `cloudflared` and your sign-in.

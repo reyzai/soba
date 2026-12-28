@@ -41,7 +41,7 @@ export async function refuseWorkerRoutes(
 
     if (route !== undefined) {
       throw new Error(
-        `The route "${route.pattern}" gives the requests for ${host} to the Worker "${route.script}", so they would not reach Soba. Add the routes ${hosts.map((name) => `"${name}/*"`).join(' and ')} without a Worker to the zone ${server.zoneName}, or choose another host.`,
+        `The route "${route.pattern}" gives the requests for ${host} to the Worker "${route.script}", so they would not reach Soba. Delete the route. When other hosts need it, keep it and add ${hosts.map((name) => `"${name}/*"`).join(' and ')} without a Worker to the routes of the zone ${server.zoneName}.`,
       );
     }
   }

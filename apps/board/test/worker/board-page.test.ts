@@ -170,7 +170,9 @@ describe('What a board tells a person to run', () => {
 
     await requireOk(await publishToProject({ board, claims: ALICE, files, project }));
 
-    expect(await readBoardConfig(board)).toMatchObject({ commands: { publish: 'soba share' } });
+    expect(await readBoardConfig(board)).toMatchObject({
+      commands: { publish: 'npx @reyzai/soba share' },
+    });
   });
 
   it('has no sign that nobody sees, and is not cut', async () => {
@@ -183,7 +185,9 @@ describe('What a board tells a person to run', () => {
       commands: { publish: 'bun run share' },
     });
 
-    expect(await readBoardConfig(refused)).toMatchObject({ commands: { texts: 'soba texts' } });
+    expect(await readBoardConfig(refused)).toMatchObject({
+      commands: { texts: 'npx @reyzai/soba texts' },
+    });
   });
 
   it('stays the one of the server on its default project, whose first publish is a live board', async () => {
@@ -197,7 +201,7 @@ describe('What a board tells a person to run', () => {
     );
 
     expect(await readBoardConfig(ALICES_BOARD)).toMatchObject({
-      commands: { publish: 'soba share', texts: 'soba texts' },
+      commands: { publish: 'npx @reyzai/soba share', texts: 'npx @reyzai/soba texts' },
       name: 'Shop design',
     });
   });

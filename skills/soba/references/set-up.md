@@ -29,9 +29,9 @@ package.
    in the clone. Read that file now, because the fields can change. Only `storybooks` is necessary. Write a field only when its default is wrong for the project.
    `app` is the folder with the `.storybook`. When a task runner such as Turborepo runs the `build`, it must give
    `SBCONFIG_OUTPUT_DIR` to its task. Turborepo needs the name in `env` of the task.
-5. **Commands.** `commands` says what the board and the tools tell a person to run. Its defaults start with `soba`, such as
-   `soba start`. A project runs the command of an installed package in a way of its own, such as `pnpm exec soba start`.
-   So name the commands that work in this project.
+5. **Commands.** `commands` says what the board and the tools tell a person to run. Its defaults start with `npx @reyzai/soba`, such as
+   `npx @reyzai/soba start`, which runs the package in the project. Write other ones only when the project has scripts of its
+   own for them. Never write `npx soba`: that package on npm belongs to somebody else.
 6. **Start.** Run the command in `commands.start` in the background, and leave it open. It prints its address, and
    builds each Storybook with the `build` of its settings, now and after each change of its sources.
 7. **Check.** Done when `search_board` without a query lists each page of the Storybook, and `take_screenshot` of one
@@ -48,30 +48,30 @@ Then tell the person what the board does not have yet: missing states ([states.m
 | `missingStorybooks` in an answer | These Storybooks have no build. The first one still runs, or it failed: read the output of the board. When it names `SBCONFIG_OUTPUT_DIR`, see step 4. Until then their states are not on the board, and they are not gone |
 | A state with no picture after 20 seconds | The addon is not in this Storybook, or the board shows an old build. Build again |
 | A picture with an error about the network | The mock of the story did not start. A service worker of a mock must load from the folder of the Storybook, not from the root of the address |
-| `soba.config.json has a wrong setting` | The message names the field. Compare it with the schema |
+| `soba.config.json has a wrong setting` | The message names the field. Compare it with the schema. When the schema has it, the package is older than the settings: update it |
 | "You are not signed in" | [share.md](share.md) |
 
 ## A server for a team
 
 Comments, live boards and published texts need one. It is a Worker in the Cloudflare account of the team, with
-Cloudflare Access in front of it. `soba setup` makes it.
+Cloudflare Access in front of it. `npx @reyzai/soba setup` makes it.
 
-It costs a decision and an account, so the person runs it. Do not run `soba setup` or `soba deploy` yourself, and never ask
+It costs a decision and an account, so the person runs it. Do not run `npx @reyzai/soba setup` or `npx @reyzai/soba deploy` yourself, and never ask
 for the API token in the chat. Do this:
 
 1. Ask for the hostname, such as `design.example.com`, and for the email domain of the team.
 2. Say what the person does by hand first: a Cloudflare account with a payment method, the domain as an active zone in it,
    a Zero Trust organization, R2 turned on, and "Workers & Pages" opened once. Only a Super Administrator of the account, or a
    member with the role API Token Provisioning, can make the API token.
-3. Give the command, in the form that works in this project:
-   `soba setup --server https://<host> --allow <email domain>`. It shows its plan and asks before it changes anything.
+3. Give the command:
+   `npx @reyzai/soba setup --server https://<host> --allow <email domain>`. It shows its plan and asks before it changes anything.
 4. When the person says that it is ready, check that `soba.config.json` has `server`, and say to commit it.
 5. Offer the step for CI from the guide.
 
 The section "A server for a team" in the `README.md` of `@reyzai/soba` holds the costs, CI and how to remove a server.
 `apps/board/PACKAGE.md` in the clone is the same file.
 
-One server holds several projects. When the team has a server already, a new repository needs no `soba setup`. It needs two
+One server holds several projects. When the team has a server already, a new repository needs no `npx @reyzai/soba setup`. It needs two
 fields in its `soba.config.json`: `server`, with the address, and `project`, a new short ID. Ask the person for the ID,
 because it never changes. "Several projects on one server" in the same `README.md` holds the rules, and the order of the
 steps for a server that has boards already.

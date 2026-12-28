@@ -39,7 +39,7 @@ it('says how to publish the first stories of a board', async () => {
   expect(await screen.findByRole('heading', { name: 'No stories yet' })).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
 
-  expect(screen.getByText(`soba share --server ${location.origin}`)).toBeTruthy();
+  expect(screen.getByText(`npx @reyzai/soba share --server ${location.origin}`)).toBeTruthy();
 });
 
 it('says how to build the stories on a board with no server', async () => {
@@ -52,7 +52,7 @@ it('says how to build the stories on a board with no server', async () => {
   });
 
   expect(await screen.findByRole('heading', { name: 'No stories yet' })).toBeTruthy();
-  expect(screen.getByText('soba start')).toBeTruthy();
+  expect(screen.getByText('npx @reyzai/soba start')).toBeTruthy();
 });
 
 describe('A board that cannot show its stories', () => {

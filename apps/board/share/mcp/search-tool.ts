@@ -5,7 +5,6 @@ import { z } from 'zod';
 import type { ConfigFile } from '#share/config-file.ts';
 import type { Flow } from '#src/flow.ts';
 
-import { readConfigFile } from '#share/config-file.ts';
 import { listFlowStates } from '#src/flow.ts';
 import { toFlowHref, toScreenHref } from '#src/place-href.ts';
 
@@ -14,6 +13,7 @@ import type { LocalState } from './local-board.ts';
 import { findThreads } from './find-threads.ts';
 import { readThreadPlace } from './listed-thread.ts';
 import { LocalBoard } from './local-board.ts';
+import { readNewerConfig } from './read-newer-config.ts';
 import { TeamServer } from './team-server.ts';
 import { takeFirstItems, toAnswer } from './tool-answer.ts';
 import { CURSOR } from './tool-input.ts';
@@ -264,7 +264,7 @@ export function addSearchTool(server: McpServer, localPorts: readonly number[]):
       title: 'Search the board',
     },
     async (input) => {
-      const configFile = await readConfigFile();
+      const configFile = await readNewerConfig();
       const search = new BoardSearch(await LocalBoard.open(localPorts, configFile), configFile);
 
       return toAnswer(JSON.stringify(await search.search(input)));

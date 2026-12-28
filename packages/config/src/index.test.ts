@@ -29,9 +29,9 @@ function readProblems(settings: Settings): readonly string[] {
 it('needs only the Storybooks of the team', () => {
   expect(parse({})).toStrictEqual({
     commands: {
-      publish: 'soba share',
-      start: 'soba start',
-      texts: 'soba texts',
+      publish: 'npx @reyzai/soba share',
+      start: 'npx @reyzai/soba start',
+      texts: 'npx @reyzai/soba texts',
     },
     defaultBranch: 'main',
     locales: ['en'],
@@ -121,8 +121,42 @@ describe('A wrong setting', () => {
     expect(readProblems(settings)).toContain(`  → at ${field}`);
   });
 
-  it('is also a name that Soba does not know', () => {
+  it('is also a name that Soba does not know, and a newer one may know it', () => {
     expect(() => parse({ viewport: [] })).toThrow('"viewport"');
+    expect(() => parse({ viewport: [] })).toThrow('A newer Soba may know it');
+    expect(() => parse({ project: 'Shop' })).not.toThrow('A newer Soba');
+  });
+});
+
+describe('For a program that is older than the settings', () => {
+  const NEWER = {
+    commands: { lint: 'make lint', start: 'make board' },
+    storybooks: [STORYBOOK, { app: '../admin', color: 'red', prefix: 'admin' }],
+    theme: 'dark',
+  };
+
+  it('leaves out each name that Soba does not know, and names it', () => {
+    const unknown: string[] = [];
+
+    const { commands, storybooks, ...rest } = parseConfig(JSON.stringify(NEWER), (warning) => {
+      unknown.push(warning);
+    });
+
+    expect(rest).not.toHaveProperty('theme');
+    expect(commands).toStrictEqual({ ...parse({}).commands, start: 'make board' });
+
+    expect(storybooks).toStrictEqual(
+      parse({ storybooks: [STORYBOOK, { app: '../admin', prefix: 'admin' }] }).storybooks,
+    );
+
+    expect(unknown).toHaveLength(1);
+    expect(unknown[0]).toMatch(/"theme"[^]*"lint"[^]*"color"|"lint"[^]*"color"[^]*"theme"/u);
+  });
+
+  it('refuses a wrong value as before', () => {
+    expect(() =>
+      parseConfig(JSON.stringify({ ...NEWER, project: 'Shop' }), () => undefined),
+    ).toThrow('at project');
   });
 });
 

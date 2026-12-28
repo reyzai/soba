@@ -18,24 +18,28 @@ Soba needs a Storybook 10, Git and Node 26. How you build, and with which packag
    }
    ```
 
-4. Run `soba start`. It builds your Storybook, prints the address of your board, and builds again after a change.
+4. Run `npx @reyzai/soba start`. It builds your Storybook, prints the address of your board, and builds again after a change.
 
 | Command | What it does |
 | --- | --- |
-| `soba start` | The board on your computer. It builds a Storybook again when its sources change |
-| `soba share` | Publishes your git branch to the server of the team, and again after each change |
-| `soba publish` | Uploads built Storybooks, for CI |
-| `soba delete` | Deletes the board of a branch, for CI after the branch is merged or closed |
-| `soba texts` | Takes the published texts of the board into the code |
-| `soba check-flows` | Fails when a flow names a state that no story has |
-| `soba link` | Lets a moved repository, or another address of it, publish to its project. A person runs it once |
-| `soba mcp` | Gives an agent its tools. The agent starts it |
-| `soba setup` | Makes the server of the team in your Cloudflare account |
-| `soba deploy` | Brings this version of Soba and your settings to the server of the team |
+| `npx @reyzai/soba start` | The board on your computer. It builds a Storybook again when its sources change |
+| `npx @reyzai/soba share` | Publishes your git branch to the server of the team, and again after each change |
+| `npx @reyzai/soba publish` | Uploads built Storybooks, for CI |
+| `npx @reyzai/soba delete` | Deletes the board of a branch, for CI after the branch is merged or closed |
+| `npx @reyzai/soba texts` | Takes the published texts of the board into the code |
+| `npx @reyzai/soba check-flows` | Fails when a flow names a state that no story has |
+| `npx @reyzai/soba link` | Lets a moved repository, or another address of it, publish to its project. A person runs it once |
+| `npx @reyzai/soba mcp` | Gives an agent its tools. The agent starts it |
+| `npx @reyzai/soba setup` | Makes the server of the team in your Cloudflare account |
+| `npx @reyzai/soba deploy` | Brings this version of Soba and your settings to the server of the team |
 
-`soba <command> --help` shows the options of a command.
+`npx @reyzai/soba <command> --help` shows the options of a command.
 
-`soba start` keeps the newest builds in `node_modules/.cache/soba`, beside `soba.config.json`. The next start shows the
+`npx` comes with Node.js, and takes the package that you installed in your project. Write the whole name: `soba` alone is
+another package on npm, of somebody else. The package manager of your project can start the same command, such as
+`pnpm exec soba start`. `commands` in `soba.config.json` holds what the board tells people to run.
+
+`npx @reyzai/soba start` keeps the newest builds in `node_modules/.cache/soba`, beside `soba.config.json`. The next start shows the
 last one at once. When the sources changed since then, the terminal says so, and the new build shows when it is ready.
 
 Soba turns off the telemetry of Storybook in the builds that it starts, unless you set `STORYBOOK_DISABLE_TELEMETRY` yourself.
@@ -75,7 +79,7 @@ An agent can find a state, take a picture of it, and read, answer and resolve th
    ln -s ../../node_modules/@reyzai/soba/skills/soba .claude/skills/soba
    ```
 
-3. Leave `soba start` open while the agent works. The tools read the states from that board.
+3. Leave `npx @reyzai/soba start` open while the agent works. The tools read the states from that board.
 
 A picture needs an installed Google Chrome. The package downloads no browser. A comment is a text of somebody else, and
 the skill tells the agent to ask you before it acts on one that is not yours. No tool can enforce that.
@@ -105,7 +109,7 @@ The command says so when one of them is missing, and changes nothing then.
 2. Run this command in your project, with the email domain of your team:
 
    ```sh
-   soba setup --server https://design.example.com --allow example.com
+   npx @reyzai/soba setup --server https://design.example.com --allow example.com
    ```
 
 3. Open the link that it prints. It selects the rights. Press "Review token" and "Create token", and paste the token into
@@ -132,34 +136,53 @@ The command says so when one of them is missing, and changes nothing then.
   a route first.
 - One server holds several projects. Add a `project` to `soba.config.json` before you make the server, such as
   `"project": "shop"`. [Several projects on one server](#several-projects-on-one-server) says what it does.
-- `soba deploy` makes the same checks of the account before it changes anything, also of a bucket that somebody made public.
+- `npx @reyzai/soba deploy` makes the same checks of the account before it changes anything, also of a bucket that somebody made public.
 - The API token stays in the memory of the command. Delete it at Cloudflare when the server is ready.
+
+### Sign in from the terminal
+
+`npx @reyzai/soba share`, `npx @reyzai/soba texts`, `npx @reyzai/soba link` and the comments in the tools of an agent need
+`cloudflared` 2026.8.0 or later, the program of Cloudflare for a sign-in. Each person installs it once:
+
+```sh
+brew install cloudflared
+```
+
+[Cloudflare has it for other computers too](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/).
+`cloudflared --version` prints your version. The command opens the page for the sign-in itself. An agent cannot, so it tells you
+what to run: `cloudflared access login https://design.example.com`.
+
+An older version can give your sign-in to a website that only says that it is your server. Soba asks Cloudflare Access who
+guards both hostnames of the address, and sends no sign-in when the signed answer names another server.
 
 Publish only stories of people that you trust: the code of a story runs in the browser of each person who opens it.
 
 ### Publish from CI
 
-`soba setup` makes a service token for CI. When you are signed in to GitHub with `gh`, its two values go into the secrets
+`npx @reyzai/soba setup` makes a service token for CI. When you are signed in to GitHub with `gh`, its two values go into the secrets
 of your repository. When secrets with these names are there already, the plan says that it replaces them. With
 `--print-secret` the command prints the values once in place of that, for another CI. The token ends after one year. This
 step of GitHub Actions publishes a built Storybook:
 
 ```yaml
-- run: npx soba publish --server https://design.example.com --board "branch:$GITHUB_REF_NAME" web=storybook-static
+- run: npx @reyzai/soba publish --server https://design.example.com --board "branch:$GITHUB_REF_NAME" web=storybook-static
   env:
     CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
     CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
 ```
 
+Never give the secrets to a workflow that checks out the code of a stranger, such as one for `pull_request_target`. That code
+runs in the workflow, and can read them. GitHub gives no secret to a workflow for `pull_request` of a fork.
+
 ### Bring a new version to the server
 
-Install the new version of `@reyzai/soba`, and run `soba deploy`. Run it too after a change of `soba.config.json`, because
+Install the new version of `@reyzai/soba`, and run `npx @reyzai/soba deploy`. Run it too after a change of `soba.config.json`, because
 the server shows the sizes, the languages and the name in it. It changes only the Worker, and asks nothing but the API
-token. In CI, put a token into the variable `CLOUDFLARE_API_TOKEN`. `soba deploy` prints a link with its rights when the
-variable is missing or empty. They are fewer than those of `soba setup`.
+token. In CI, put a token into the variable `CLOUDFLARE_API_TOKEN`. `npx @reyzai/soba deploy` prints a link with its rights when the
+variable is missing or empty. They are fewer than those of `npx @reyzai/soba setup`.
 
-The server belongs to the `project` that published to it first. Run `soba deploy` in the repository of that project. In
-another one it stops, because that project needs only `soba share` and `soba publish`.
+The server belongs to the `project` that published to it first. Run `npx @reyzai/soba deploy` in the repository of that project. In
+another one it stops, because that project needs only `npx @reyzai/soba share` and `npx @reyzai/soba publish`.
 
 Both commands need npm, which comes with Node.js. It puts Wrangler, the tool of Cloudflare for a deployment, into
 `~/.cache/soba`. That takes about 300 MB, and you can delete the folder at any time.
@@ -190,9 +213,9 @@ This deletes every board and comment. Keep the order, so no part ever stands ope
 
 Everything of the server has its hostname in its name: `soba-design-example-com` or `Soba design.example.com`.
 
-### Without `soba setup`
+### Without the command
 
-You can make each part by hand, and give it a name of your own. `soba deploy` then finds the Worker by its hostname:
+You can make each part by hand, and give it a name of your own. `npx @reyzai/soba deploy` then finds the Worker by its hostname:
 
 1. Make one self-hosted application in Cloudflare Access with both hostnames, and say who may enter. Turn `HttpOnly` on
    in its cookie settings. It is off by default, and without it the code of a story can read the token of the person who
@@ -202,7 +225,7 @@ You can make each part by hand, and give it a name of your own. `soba deploy` th
    `ACCESS_AUDIENCE` is the audience tag of the Access application.
 4. Put the address of the board into `soba.config.json`, as `address` in `server`.
 5. Copy `node_modules/@reyzai/soba/dist/client` to `soba-client`, and `soba.config.json` into that copy.
-6. Run `wrangler deploy --no-bundle`. From then on, `soba deploy` is enough.
+6. Run `wrangler deploy --no-bundle`. From then on, `npx @reyzai/soba deploy` is enough.
 
 **Keep the names after the first deployment.** The comments and the boards belong to the name of the Worker, the class
 `Board` and the binding `BOARDS`. With another name, the server starts with empty boards.
@@ -228,10 +251,10 @@ Each repository names its own project in its `soba.config.json`:
 - The languages, sizes and icons of a project come from this file, with each publish. The server needs no deployment.
 - The project in the settings of the server itself is its **default project**. Its first publish fixes that. A later change
   of the settings of the server moves no board.
-- Another repository with the same ID is refused. When a repository moved, a person runs `soba link` in it once.
+- Another repository with the same ID is refused. When a repository moved, a person runs `npx @reyzai/soba link` in it once.
 - CI can know the repository by another address than your clone, such as a host alias of SSH. Run
-  `git remote get-url origin` in CI, and then `soba link <that address>` on your computer.
-- CI deletes the board of a merged or closed branch with `soba delete --board branch:<git branch>`, in a clone with
+  `git remote get-url origin` in CI, and then `npx @reyzai/soba link <that address>` on your computer.
+- CI deletes the board of a merged or closed branch with `npx @reyzai/soba delete --board branch:<git branch>`, in a clone with
   `soba.config.json`. A server with several projects refuses a deletion that names no project, and one of another repository.
 - Everybody who can sign in to the server, and each of its service tokens, can reach all its projects. The check of the
   repository prevents mistakes, and is no border between teams. Teams that do not trust each other need two servers.
@@ -240,17 +263,17 @@ Each repository names its own project in its `soba.config.json`:
 
 Its boards and comments keep their names and belong to the default project. Do these steps in this order:
 
-1. Install the new package on your computer, add `project` to `soba.config.json`, and run `soba deploy`. It says to which
+1. Install the new package on your computer, add `project` to `soba.config.json`, and run `npx @reyzai/soba deploy`. It says to which
    project the boards belong. Do not commit both changes yet: the commands of the older package refuse a `soba.config.json`
-   with a field that they do not know. They go on to publish to the same boards. When you deploy by hand, add `project` only
+   with a field that they do not know. They go on to publish to the same boards without it. Only the tools of an agent take the file as it is. When you deploy by hand, add `project` only
    to `soba-client/soba.config.json`.
 2. In the repository of the product, commit both changes together: the new package, and `project` with the same ID. The next publish lands on the same boards, with their comments. A branch without this change goes on with the
    older package.
-3. When your CI deletes boards with a request of its own, let it run `soba delete` instead.
+3. When your CI deletes boards with a request of its own, let it run `npx @reyzai/soba delete` instead.
 4. Wait until each person and each open branch has the change of step 2.
 5. Now add the second repository, with another `project`. From then on the server refuses a deletion that names no project.
 
-When a repository gets the new package before the server, `soba publish` and `soba share` refuse and change nothing.
+When a repository gets the new package before the server, `npx @reyzai/soba publish` and `npx @reyzai/soba share` refuse and change nothing.
 
 ### Go back to the older package
 

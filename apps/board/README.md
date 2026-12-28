@@ -4,7 +4,7 @@ One board that shows every state of every page, live, from the built Storybooks 
 names. A new story shows on the board with no other step.
 
 Run `bun run start` from the root of the repo. It builds the client and the stories of the example, starts the
-board and prints its address. In your own project the command is `soba start`. After a change of the sources it
+board and prints its address. In your own project the command is `npx @reyzai/soba start`. After a change of the sources it
 builds that Storybook again, and an open board shows the new screens by itself.
 
 - One small Node server serves the files. It holds none of them, so it needs about 35 MB and no processor time at
@@ -94,7 +94,7 @@ browser stays signed in.
 
 Each person has a live board for each git branch. The team opens it in the browser, with no repo.
 
-1. Install `cloudflared` once: `brew install cloudflared`.
+1. Install `cloudflared` once: `brew install cloudflared`. It must be 2026.8.0 or later.
 2. Run `bun run share` in your worktree, on your branch.
 3. Sign in, in the page that opens. The command opens it only when your sign-in ended.
 4. Send the address that the command prints.
@@ -401,7 +401,7 @@ audience.
 
 ## A server for a team
 
-`soba setup` makes the server in the Cloudflare account of a team, and `soba deploy` brings a new version to it.
+`npx @reyzai/soba setup` makes the server in the Cloudflare account of a team, and `npx @reyzai/soba deploy` brings a new version to it.
 [The guide of the package](PACKAGE.md#a-server-for-a-team) says what a team needs, what it costs and how to remove a server.
 [`share/README.md`](share/README.md#the-server-of-a-team) says how the commands work. They deploy the built Worker, which
 only the package holds. So in this repo, run `bun run pack` first, and then `node dist/soba/commands/soba.js deploy`.
@@ -475,13 +475,13 @@ tokens, can reach all its projects. Teams that do not trust each other need two 
   of the fork has its own address alone, and is refused.
 - Without a remote, the first commit of the history stands for the repository. A shallow clone does not have that commit, so
   it is refused, with the text how to add a remote.
-- When a repository moved, a person runs `soba link` in it once. It names the repository, the project and the server, and asks first. A service token cannot link.
+- When a repository moved, a person runs `npx @reyzai/soba link` in it once. It names the repository, the project and the server, and asks first. A service token cannot link.
 - Some hosts have two addresses for one repository, such as `ssh.github.com`, a host alias of SSH, Azure DevOps and Bitbucket
-  Server. Link the one that is missing, with `soba link <address>`. For CI that is the output of `git remote get-url origin` there.
+  Server. Link the one that is missing, with `npx @reyzai/soba link <address>`. For CI that is the output of `git remote get-url origin` there.
 
 ### Delete the board of a branch
 
-`soba delete --board branch:<git branch>` deletes a board with every version and comment, for CI after the branch is merged
+`npx @reyzai/soba delete --board branch:<git branch>` deletes a board with every version and comment, for CI after the branch is merged
 or closed. It sends the project and the repository, as a publish does. The server refuses another project, and a
 repository that is not the one of the project.
 
@@ -494,7 +494,7 @@ has a `branch:main` and the request does not say whose it means.
 The board takes the new default branch only from the old one, so no other branch can take the project over.
 
 1. Change `defaultBranch` in `soba.config.json`.
-2. Publish once to the board of the **old** branch, in CI: `soba publish --board branch:master <prefix>=<folder>`.
+2. Publish once to the board of the **old** branch, in CI: `npx @reyzai/soba publish --board branch:master <prefix>=<folder>`.
 3. Rename the branch. From now on CI publishes to `branch:main`.
 
 When the old branch is gone already, step 2 still works from the new one. The same steps correct a default branch that is
@@ -596,7 +596,7 @@ A Storybook has these fields. Every path starts at `app`:
 | --- | --- | --- |
 | `prefix` | The first part of the path of its pages | Required |
 | `app` | The folder that has the `.storybook` | Required |
-| `build` | The program and its arguments that build it, for `soba start` and `soba share` | `["storybook", "build"]` |
+| `build` | The program and its arguments that build it, for `npx @reyzai/soba start` and `npx @reyzai/soba share` | `["storybook", "build"]` |
 | `sources` | What a build reads, as path patterns of Git | Each file of the repository |
 
 - `build` can be a script of your package manager or a task runner. It runs in `app`, and finds the programs in the
@@ -622,13 +622,13 @@ Each other field has a default or turns a part of Soba on:
 | `properNames` | The words that keep their capitals in the names of the pages | Only the first letter is a capital |
 | `defaultBranch` | The git branch whose board opens first, and that new texts go into | `main` |
 | `name` | The title of the window | `Soba` |
-| `commands` | What the board tells a person to run | `soba share`, `soba start` and `soba texts` |
+| `commands` | What the board tells a person to run | `npx @reyzai/soba share`, `npx @reyzai/soba start` and `npx @reyzai/soba texts` |
 
 - An editor shows each field and its values. `$schema` names the JSON Schema of
   [`@soba/config`](../../packages/config), which also holds the check and the defaults.
 - A wrong field stops the build, the board and the commands, and the message names the field.
-- `soba start` reads the file again after each save, also a corrected `build` and a new Storybook. The board shows them
-  after a reload. `soba share` reads the Storybooks again too.
+- `npx @reyzai/soba start` reads the file again after each save, also a corrected `build` and a new Storybook. The board shows them
+  after a reload. `npx @reyzai/soba share` reads the Storybooks again too.
 - `vite build` puts the file beside the built client, which names no team. The Worker writes into the page what the
   board shows, so the first paint has it. It serves neither the file nor the server, the folders and the install
   command in it. The commands and the build of the Mac app read the same file.

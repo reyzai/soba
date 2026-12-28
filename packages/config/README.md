@@ -21,12 +21,16 @@ soba.config.json has a wrong setting.
   → at storybooks[0].prefix
 ```
 
+It also refuses a name that it does not know. A program that can be older than the settings gives a second argument, `warn`.
+Then `parseConfig` leaves these names out, and calls `warn` with a text that names them.
+
 | Export | What it gives you |
 | --- | --- |
 | `parseConfig` | The settings in a text, checked and complete |
 | `CONFIG`, `Config` | The schema and its type |
 | `CLIENT_CONFIG`, `ClientConfig` | The part of the settings that the board shows, and nothing else |
 | `SERVER_ADDRESS` | The check of the address of a server, for the settings and for the commands |
+| `SOBA_COMMAND` | How a person runs a command of Soba |
 | `CONFIG_FILE` | The name of the file |
 | `LOCAL_PORT` | The port of the board on the computer of a person |
 | `PAGE_LIMITS`, `MAX_PAGE_HEIGHT` | The smallest and the largest size of a page |

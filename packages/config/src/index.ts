@@ -5,6 +5,10 @@ export const CONFIG_FILE = 'soba.config.json';
 // The board on the computer of a person. The Mac app looks for it here.
 export const LOCAL_PORT = 6013;
 
+// How a person runs a command of Soba. The package `soba` on npm belongs to somebody else, and `npx` takes the one in the
+// project when it is there.
+export const SOBA_COMMAND = 'npx @reyzai/soba';
+
 const SMALLEST_SIDE = 320;
 const LARGEST_WIDTH = 2560;
 
@@ -122,9 +126,9 @@ const VIEWPORT = z
   .meta({ id: 'viewport' });
 
 const COMMANDS = z.strictObject({
-  publish: TEXT.default('soba share'),
-  start: TEXT.default('soba start'),
-  texts: TEXT.default('soba texts'),
+  publish: TEXT.default(`${SOBA_COMMAND} share`),
+  start: TEXT.default(`${SOBA_COMMAND} start`),
+  texts: TEXT.default(`${SOBA_COMMAND} texts`),
 });
 
 const TEXTS = z.strictObject({
@@ -217,7 +221,9 @@ export const CLIENT_CONFIG = z.object({
 
 export type ClientConfig = z.infer<typeof CLIENT_CONFIG>;
 
-function readJson(text: string): z.core.util.JSONType {
+type Json = z.core.util.JSONType;
+
+function readJson(text: string): Json {
   try {
     return z.json().parse(JSON.parse(text));
   } catch (error) {
@@ -225,12 +231,67 @@ function readJson(text: string): z.core.util.JSONType {
   }
 }
 
-export function parseConfig(text: string): Config {
-  const config = CONFIG.safeParse(readJson(text));
+function isUnknownSetting(issue: z.core.$ZodIssue): issue is z.core.$ZodIssueUnrecognizedKeys {
+  return issue.code === 'unrecognized_keys';
+}
 
-  if (!config.success) {
-    throw new Error(`${CONFIG_FILE} has a wrong setting.\n${z.prettifyError(config.error)}`);
+const JSON_OBJECT = z.record(z.string(), z.json());
+
+// A copy without the names at the end of the path.
+function dropSettings(
+  settings: Json,
+  path: readonly PropertyKey[],
+  names: ReadonlySet<string>,
+): Json {
+  const [step, ...rest] = path;
+
+  if (Array.isArray(settings)) {
+    return settings.map((item, index) => (index === step ? dropSettings(item, rest, names) : item));
   }
 
-  return config.data;
+  const entries = Object.entries(JSON_OBJECT.parse(settings));
+
+  return Object.fromEntries(
+    step === undefined
+      ? entries.filter(([key]) => !names.has(key))
+      : entries.map(([key, value]) => [
+          key,
+          key === step ? dropSettings(value, rest, names) : value,
+        ]),
+  );
+}
+
+/*
+ * A name that Soba does not know is a typing error, or a setting of a newer Soba. So it is refused, except for a program
+ * that takes `warn`: that one can be older than the package of the project, and goes on without the setting.
+ */
+export function parseConfig(text: string, warn?: (warning: string) => void): Config {
+  const settings = readJson(text);
+  const config = CONFIG.safeParse(settings);
+
+  if (config.success) {
+    return config.data;
+  }
+
+  const unknown = config.error.issues.filter((issue) => isUnknownSetting(issue));
+
+  if (unknown.length > 0 && warn !== undefined) {
+    const known = unknown.reduce(
+      (rest, { keys, path }) => dropSettings(rest, path, new Set(keys)),
+      settings,
+    );
+
+    warn(
+      `This Soba does not know a setting of ${CONFIG_FILE}, and goes on without it. A newer Soba may know it.\n${z.prettifyError(new z.ZodError(unknown))}`,
+    );
+
+    return parseConfig(JSON.stringify(known));
+  }
+
+  const hint =
+    unknown.length > 0
+      ? '\nA newer Soba may know it. Check the spelling, or update @reyzai/soba.'
+      : '';
+
+  throw new Error(`${CONFIG_FILE} has a wrong setting.\n${z.prettifyError(config.error)}${hint}`);
 }

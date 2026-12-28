@@ -4,6 +4,8 @@ Both jobs send work to other people. The person asks for them by name.
 
 Both need a server in `soba.config.json`, and a sign-in. A tool or a command that says "You are not signed in" also
 names the command for it, `cloudflared access login <server>`. It opens a page in the browser, so the person does that part.
+The person needs `cloudflared` 2026.8.0 or later: `brew install cloudflared`. "No sign-in was sent to" means that the address
+is not proven to be the server of the team. Stop then, and show the person the address.
 
 ## Share a branch
 
@@ -22,12 +24,12 @@ The board of a branch is for its person alone to publish to. Everyone on the ser
 
 | The command says | Next step |
 | --- | --- |
-| "Another repository publishes this project." | Stop and tell the person. Either the ID belongs to another product, and this one needs its own `project`. Or the repository moved, and the person runs `soba link` |
+| "Another repository publishes this project." | Stop and tell the person. Either the ID belongs to another product, and this one needs its own `project`. Or the repository moved, and the person runs `npx @reyzai/soba link` |
 | "The server has several projects" | The team adds `project` to the `soba.config.json` of this repository |
 | "The settings of the server name no project" | The team adds `project` to the settings of the server and deploys it |
 | "runs an older Soba, which knows no projects" | The team deploys the newest server |
 
-`soba link` lets another repository replace the pages of a project. The person runs it, and answers its question.
+`npx @reyzai/soba link` lets another repository replace the pages of a project. The person runs it, and answers its question.
 
 ## Take the published texts into the code
 

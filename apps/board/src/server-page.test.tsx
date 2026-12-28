@@ -39,7 +39,7 @@ function toProject(id: string, project: Partial<ListedProject> = {}): ListedProj
     isDefault: false,
     name: id,
     openCommentCount: 0,
-    publishCommand: 'soba share',
+    publishCommand: 'npx @reyzai/soba share',
     publishedAt: PUBLISHED_AT,
     symbol: null,
     ...project,

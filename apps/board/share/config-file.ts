@@ -26,9 +26,15 @@ async function findConfigFolder(start: string): Promise<string | undefined> {
   }
 }
 
+// What a program does with a setting of a newer Soba. Without `warn`, it refuses the file.
+interface ReadOptions {
+  readonly warn?: (warning: string) => void;
+}
+
 // Undefined when neither the folder nor one above it has the file.
 export async function findConfigFile(
   start: string = process.cwd(),
+  { warn }: ReadOptions = {},
 ): Promise<ConfigFile | undefined> {
   const folder = await findConfigFolder(start);
 
@@ -36,11 +42,13 @@ export async function findConfigFile(
     return undefined;
   }
 
-  return { config: parseConfig(await readFile(path.join(folder, CONFIG_FILE), 'utf-8')), folder };
+  const text = await readFile(path.join(folder, CONFIG_FILE), 'utf-8');
+
+  return { config: parseConfig(text, warn), folder };
 }
 
-export async function readConfigFile(start?: string): Promise<ConfigFile> {
-  const configFile = await findConfigFile(start);
+export async function readConfigFile(start?: string, options?: ReadOptions): Promise<ConfigFile> {
+  const configFile = await findConfigFile(start, options);
 
   if (configFile === undefined) {
     throw new Error(`No ${CONFIG_FILE} is in this folder or in one above it.`);

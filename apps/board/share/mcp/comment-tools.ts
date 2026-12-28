@@ -5,7 +5,6 @@ import { z } from 'zod';
 import type { Thread } from '#server/thread.ts';
 
 import { COMMENT_DRAFT, THREAD_STATUS } from '#server/thread.ts';
-import { readConfigFile } from '#share/config-file.ts';
 
 import type { ListedThread } from './listed-thread.ts';
 import type { LocalState } from './local-board.ts';
@@ -14,6 +13,7 @@ import type { TeamBoard } from './team-server.ts';
 import { findThread, findThreads } from './find-threads.ts';
 import { readThreadPlace, toListedComment, toListedThread, toThreadLink } from './listed-thread.ts';
 import { LocalBoard } from './local-board.ts';
+import { readNewerConfig } from './read-newer-config.ts';
 import { TeamServer } from './team-server.ts';
 import { takeFirstItems, toAnswer } from './tool-answer.ts';
 import { BOARD, CURSOR, STATE_ID, THREAD_ID } from './tool-input.ts';
@@ -35,7 +35,7 @@ interface ThreadPart {
 }
 
 async function openBoard(name: string | undefined): Promise<TeamBoard> {
-  const { config } = await readConfigFile();
+  const { config } = await readNewerConfig();
   const server = await TeamServer.open(config);
 
   return server.openBoard(name);
@@ -115,7 +115,7 @@ class ThreadList {
   }
 
   async #findLocalBoard(): Promise<LocalBoard> {
-    return LocalBoard.open(this.#localPorts, await readConfigFile());
+    return LocalBoard.open(this.#localPorts, await readNewerConfig());
   }
 }
 

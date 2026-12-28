@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import type { ConfigFile } from './config-file.ts';
 
+import { requirePersonId } from './access.ts';
 import { toBoardAddress } from './board-address.ts';
 import { readConfigFile } from './config-file.ts';
 import { listStorybooks } from './configured-storybooks.ts';
@@ -104,7 +105,7 @@ export async function startSharing(options: ShareOptions): Promise<void> {
   const repository = await findGitRepository();
 
   await findGitBranch();
-  await signIn(options.address);
+  requirePersonId(await signIn(options.address));
 
   const outputFolder = await mkdtemp(path.join(tmpdir(), 'soba-share-'));
   const builds = new StorybookBuilds({ outputFolder });

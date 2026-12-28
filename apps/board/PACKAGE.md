@@ -167,6 +167,11 @@ brew install cloudflared
 `cloudflared --version` prints your version. The command opens the page for the sign-in itself. An agent cannot, so it tells you
 what to run: `cloudflared access login https://design.example.com`.
 
+When `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` are both in your shell, each command and the tools of your agent
+sign in as CI, also while you are signed in yourself. An answer to a comment then comes from "CI" and not from you, and
+`npx @reyzai/soba share` stops, because CI has no live board. So leave both in the secrets of your CI. To take them out of a
+shell, run `unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET`.
+
 An older version can give your sign-in to a website that only says that it is your server. Soba asks Cloudflare Access who
 guards both hostnames of the address, and sends no sign-in when the signed answer names another server.
 
@@ -233,9 +238,14 @@ Everything of the server has its hostname in its name: `soba-design-example-com`
 
 You can make each part by hand, and give it a name of your own. `npx @reyzai/soba deploy` then finds the Worker by its hostname:
 
-1. Make one self-hosted application in Cloudflare Access with both hostnames, and say who may enter. Turn `HttpOnly` on
-   in its cookie settings. It is off by default, and without it the code of a story can read the token of the person who
-   looks at it.
+1. Make one self-hosted application in Cloudflare Access with both hostnames, and say who may enter. Then set its
+   [cookies](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/):
+
+   | Setting | Value | Why |
+   | --- | --- | --- |
+   | HTTP Only | On. It is off by default | Without it, the code of a story can read the token of the person who looks at it |
+   | SameSite Attribute | `Lax` or `Strict`. The default is `None` | With `None`, another website can send requests in the name of the person. `Lax` still lets a link in a chat open the board |
+   | Binding Cookie | Off | Access then takes the token only together with this second cookie, and the Mac app gives it the token alone |
 2. Make an R2 bucket without a public address.
 3. Copy `node_modules/@reyzai/soba/wrangler.example.jsonc` to `wrangler.jsonc`, and write your values into it.
    `ACCESS_AUDIENCE` is the audience tag of the Access application.

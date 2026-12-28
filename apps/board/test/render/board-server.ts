@@ -112,6 +112,12 @@ export const server = setupServer(
     };
 
     client.addEventListener('message', ({ data }) => {
+      if (data === 'ping') {
+        client.send('pong');
+
+        return;
+      }
+
       const { data: message } = CLIENT_MESSAGE.safeParse(JSON.parse(z.string().parse(data)));
 
       if (message?.type === 'read-threads') {

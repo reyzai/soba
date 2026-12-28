@@ -111,8 +111,8 @@ interface OpenBoard {
   readonly projects: readonly ListedProject[];
 }
 
-// Without a board in the address, the page has the settings of the first board of the default project. Another board
-// opens at its own address, or nothing when the page is right.
+// The address of the server alone is that of the first board of the default project. Another board opens at its
+// own address, also from the address of its project. Null when the page is right.
 export function findBoardAddress({ boards, openBoard, projects }: OpenBoard): string | null {
   const defaultProject = projects.find(({ isDefault }) => isDefault);
   const pageBoard = defaultProject?.firstBoard ?? toBranchBoard(config.defaultBranch);

@@ -3,8 +3,9 @@
 Both jobs send work to other people. The person asks for them by name. The rules of the project can also tell you to
 share a branch, for example an `AGENTS.md` that says that each new design goes to the board of the team.
 
-Both need a server in `soba.config.json`, and a sign-in. A tool or a command that says "You are not signed in" also
-names the command for it, `cloudflared access login <server>`. It opens a page in the browser, so the person does that part.
+Both need a server in `soba.config.json`, and a sign-in. The two commands on this page open the sign-in in the browser by
+themselves, and wait for it. Tell the person to sign in there. Your tools cannot open it. "You are not signed in" then names
+the command that the person runs, `cloudflared access login <server>`.
 The person needs `cloudflared` 2026.8.0 or later: `brew install cloudflared`. "No sign-in was sent to" means that the address
 is not proven to be the server of the team. Stop then, and show the person the address.
 

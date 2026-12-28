@@ -403,7 +403,14 @@ impl Agents {
     }
 
     async fn list_plugins(&self, agent: PluginAgent) -> io::Result<Vec<ListedPlugin>> {
-        let list = self.list(agent, &["plugin", "list", "--json"]).await?;
+        let arguments: &[&str] = match agent {
+            PluginAgent::ClaudeCode => &["plugin", "list", "--json"],
+            // With its remote plugins, Codex waits up to 30 seconds for its own server. The plugin of this app is never
+            // one of them.
+            PluginAgent::Codex => &["plugin", "list", "--disable", "remote_plugin", "--json"],
+        };
+
+        let list = self.list(agent, arguments).await?;
 
         Ok(agent_lists::read_plugins(agent, &list)?)
     }
@@ -502,7 +509,8 @@ pub mod tests {
     }
 
     /// A stand-in for the program of an agent, with the answers and the errors of the real one. It writes each call
-    /// to `calls`, and keeps the marketplace and the plugin as files beside itself.
+    /// to `calls`, and keeps the marketplace and the plugin as files beside itself. With the file `waits`, the server
+    /// of Codex does not answer.
     const PROGRAM: &str = r#"
         cd "$(dirname "$0")/../$(basename "$0")" || exit 1
         echo "$*" >> calls
@@ -517,7 +525,7 @@ pub mod tests {
         read_version() { sed 's/.*"version":"\([^"]*\)".*/\1/' "$(folder)/.claude-plugin/plugin.json"; }
 
         case "$(basename "$0") $*" in
-            "codex plugin list --json" | "codex plugin marketplace list --json")
+            "codex plugin list "* | "codex plugin marketplace list --json")
                 if [ -f marketplace ] && [ ! -f "$(folder)/.claude-plugin/marketplace.json" ]; then
                     echo "Error: failed to load marketplace(s):" >&2
                     exit 1
@@ -529,7 +537,8 @@ pub mod tests {
                 [ -f plugin ] || { cat others 2>/dev/null || echo "[]"; exit; }
                 printf '[{"id":"soba@soba-app","scope":"user","enabled":%s,"version":"0.0.1","folderVersion":"%s","readFromFolder":"%s","mcpServers":{"soba":%s}}]' \
                     "$(cat plugin)" "$(read_version)" "$(folder)" "$(read_server)" ;;
-            "codex plugin list --json")
+            "codex plugin list "*)
+                [ ! -f waits ] || [ "$*" != "plugin list --json" ] || exec /usr/bin/tail -f /dev/null
                 [ -f plugin ] || { cat others 2>/dev/null || echo '{"installed":[]}'; exit; }
                 echo "{\"installed\":[{\"pluginId\":\"soba@soba-app\",\"enabled\":$(cat plugin),\"version\":\"$(cat version)\",\"source\":{\"path\":\"$(folder)\"}}]}" ;;
             "claude plugin marketplace list --json")
@@ -940,6 +949,16 @@ pub mod tests {
         for agent in BOTH {
             assert_eq!(read_state(&home, agent).await, AgentState::Failing);
         }
+    }
+
+    #[tokio::test]
+    async fn reads_codex_while_its_server_does_not_answer() {
+        let (home, agents) = start_with_programs();
+
+        write_file(&home, "codex/waits", "");
+        agents.install(Agent::Codex).await.expect("installs");
+
+        assert_eq!(read_state(&home, Agent::Codex).await, AgentState::Installed);
     }
 
     #[tokio::test(start_paused = true)]

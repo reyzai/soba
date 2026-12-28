@@ -11,6 +11,7 @@ import path from 'node:path';
 import { defineConfig } from 'vite';
 
 import { listBuiltStorybooks } from './dev/built-storybooks.ts';
+import { NOTICES_HINT } from './dev/notices-hint.ts';
 import { addConfigToPage, requireConfigPlaceholder } from './server/config-page.ts';
 import { readConfigFile } from './share/config-file.ts';
 import { LocalComments } from './share/local-comments.ts';
@@ -90,6 +91,7 @@ export default defineConfig({
     tailwindcss(),
     react({ compiler: { reportDiagnostics: true } }),
     { configureServer: addStories, name: 'serve-stories' },
+    NOTICES_HINT,
     {
       apply: 'serve',
       hotUpdate: restartWithNewConfig,

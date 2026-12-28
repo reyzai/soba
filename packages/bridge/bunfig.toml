@@ -1,2 +1,4 @@
 [test]
+# Vitest runs the other tests in a browser.
+root = "src"
 preload = ["@soba/test-config/register-dom"]

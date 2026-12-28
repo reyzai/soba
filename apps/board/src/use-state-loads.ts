@@ -3,13 +3,18 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import type { LoadResult, StateLoads } from './load-states.ts';
 import type { ScreenState } from './screens.ts';
+import type { ShownPicture } from './use-card-pictures.ts';
 import type { PagesInUse } from './use-pages-in-use.ts';
 
 import { loadStates } from './load-states.ts';
+import { closePage } from './page-messages.ts';
 import { room } from './room.ts';
 
 // The states that ended their load, by name.
 export type LoadResults = ReadonlyMap<string, LoadResult>;
+
+// A picture that is drawn this much larger than it is looks soft.
+const LARGEST_SCALE = 1.5;
 
 // How many times each state lost its page.
 type UnloadCounts = ReadonlyMap<string, number>;
@@ -17,6 +22,8 @@ type UnloadCounts = ReadonlyMap<string, number>;
 interface StateLoadsOptions extends PagesInUse {
   // A new key loads every state again.
   readonly loadKey: string;
+  // By the name of the card.
+  readonly pictures: ReadonlyMap<string, ShownPicture>;
   readonly states: readonly ScreenState[];
   // The card that has to fill the window.
   readonly requestedCard: string | null;
@@ -33,6 +40,20 @@ const NO_LOADS: Loads = { unloadedNames: new Set(), results: new Map() };
 export interface ShownLoads extends Loads {
   readonly readFrameKey: (name: string) => string;
   readonly setFrame: (frameKey: string, frame: HTMLIFrameElement | null) => void;
+  readonly wake: StateLoads['wake'];
+}
+
+// The page can have gone in the meantime.
+function setMayDraw({ results }: Loads, name: string, mayDraw: boolean): Partial<Loads> {
+  const result = results.get(name);
+
+  return result === undefined
+    ? {}
+    : { results: new Map(results).set(name, { ...result, mayDraw }) };
+}
+
+function removeResult({ results }: Loads, name: string): Partial<Loads> {
+  return { results: new Map([...results].filter(([other]) => other !== name)) };
 }
 
 // A new load gives the state a new frame, so the key names both.
@@ -40,23 +61,57 @@ function toFrameKey(loadKey: string, unloadCounts: UnloadCounts, name: string): 
   return `${loadKey}|${name}|${String(unloadCounts.get(name) ?? 0)}`;
 }
 
-// The canvas tells of each movement, of its size and of its nodes.
-function watchCanvas(
+// A picture has one pixel for each pixel of the page. The card has the scale of the zoom, and a page that loads
+// does not.
+function isLargerThanPicture(frame: HTMLIFrameElement | undefined): boolean {
+  const card = frame?.closest<HTMLElement>('[data-card-name]');
+
+  if (!card) {
+    return false;
+  }
+
+  const zoom = card.getBoundingClientRect().width / card.offsetWidth;
+
+  return zoom * devicePixelRatio > LARGEST_SCALE;
+}
+
+// React also lets go of a frame that stays, and takes it again before the microtasks run.
+function closeIfRemoved(frame: HTMLIFrameElement | undefined): void {
+  queueMicrotask(() => {
+    if (frame?.isConnected === false) {
+      closePage(frame);
+    }
+  });
+}
+
+// The canvas tells of each movement, of its size and of its nodes, and the room of the end of the session.
+function watchBoard(
   store: ReturnType<typeof useStoreApi>,
-  { checkSoon, followMovement }: StateLoads,
-): () => void {
-  return store.subscribe(({ transform }, { transform: before }) => {
+  { checkSoon, followMovement, followSession }: StateLoads,
+  signal: AbortSignal,
+): void {
+  const stopFollow = room.subscribe(followSession);
+
+  const stopWatch = store.subscribe(({ transform }, { transform: before }) => {
     if (transform === before) {
       checkSoon();
     } else {
       followMovement();
     }
   });
+
+  // A picked state can already be in view, and then nothing moves.
+  globalThis.addEventListener('hashchange', checkSoon, { signal });
+
+  signal.addEventListener('abort', () => {
+    stopFollow();
+    stopWatch();
+  });
 }
 
 // Loads the frames of the states.
 export function useStateLoads(options: StateLoadsOptions): ShownLoads {
-  const { commentedCard, loadKey, states, requestedCard } = options;
+  const { commentedCard, loadKey, mirroredPages, pictures, states, requestedCard } = options;
   const loader = useRef<StateLoads | null>(null);
   const store = useStoreApi();
   const frames = useRef(new Map<string, HTMLIFrameElement>());
@@ -66,17 +121,14 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
 
   const setFrame = useCallback((frameKey: string, frame: HTMLIFrameElement | null) => {
     if (frame === null) {
+      closeIfRemoved(frames.current.get(frameKey));
       frames.current.delete(frameKey);
     } else {
       frames.current.set(frameKey, frame);
     }
   }, []);
 
-  const readStates = useEffectEvent(() => states);
-  const isInPartnerView = useEffectEvent((name: string) => options.isInPartnerView(name));
-  const isInUse = useEffectEvent((name: string) => options.isInUse(name));
-
-  const readPriorityNames = useEffectEvent(() => options.readPriorityNames());
+  const readOptions = useEffectEvent(() => options);
 
   useEffect(() => {
     const load = new AbortController();
@@ -89,13 +141,18 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
       });
     }
 
-    loader.current = loadStates(readStates(), {
+    loader.current = loadStates(readOptions().states, {
       findFrame: (name) => frames.current.get(toFrameKey(loadKey, latestCounts.current, name)),
       hasSession: () => room.state.connection !== 'signed-out',
       isBoardVisible: () => document.visibilityState === 'visible',
-      isInPartnerView,
-      isInUse,
+      isInPartnerView: (name) => readOptions().isInPartnerView(name),
+      isInUse: (name) => readOptions().isInUse(name),
+      isLargerThanPicture: (name) =>
+        isLargerThanPicture(frames.current.get(toFrameKey(loadKey, latestCounts.current, name))),
       measureCanvas: () => store.getState().domNode?.getBoundingClientRect() ?? new DOMRect(),
+      onDrawChange: (name, mayDraw) => {
+        changeLoads((loads) => setMayDraw(loads, name, mayDraw));
+      },
       onEnd: (name, result) => {
         changeLoads(({ results }) => ({ results: new Map(results).set(name, result) }));
       },
@@ -108,25 +165,19 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
         latestCounts.current = new Map(latestCounts.current).set(name, count + 1);
         setUnloadCounts(latestCounts.current);
 
-        changeLoads(({ results }) => ({
-          results: new Map([...results].filter(([other]) => other !== name)),
-        }));
+        changeLoads((loads) => removeResult(loads, name));
       },
-      readPriorityNames,
+      readPicture: (name) => readOptions().pictures.get(name)?.state ?? 'none',
+      readDrawKey: (name) => readOptions().pictures.get(name)?.drawKey ?? '',
+      readPriorityNames: () => readOptions().readPriorityNames(),
       signal: load.signal,
     });
 
-    const stopWatch = watchCanvas(store, loader.current);
-    const stopFollow = room.subscribe(loader.current.followSession);
-
-    // A picked state can already be in view, and then nothing moves.
-    globalThis.addEventListener('hashchange', loader.current.checkSoon, { signal: load.signal });
+    watchBoard(store, loader.current, load.signal);
 
     return (): void => {
       load.abort();
       loader.current = null;
-      stopFollow();
-      stopWatch();
     };
   }, [loadKey, store]);
 
@@ -135,16 +186,26 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
     loader.current?.changeStates(states);
   }, [states]);
 
-  // The person can need a page that is already in view, and then nothing on the canvas moves.
+  // A page goes once its picture stands in its place, and a card without a picture needs its page. The person can also
+  // need a page that is already in view. Then nothing on the canvas moves.
   useEffect(() => {
-    if (commentedCard !== undefined || requestedCard !== null) {
+    if (
+      [mirroredPages.size, pictures.size].some((count) => count > 0) ||
+      commentedCard !== undefined ||
+      requestedCard !== null
+    ) {
       loader.current?.checkSoon();
     }
-  }, [commentedCard, requestedCard]);
+  }, [commentedCard, mirroredPages, pictures, requestedCard]);
+
+  const wake = useCallback<StateLoads['wake']>((name, reason) => {
+    loader.current?.wake(name, reason);
+  }, []);
 
   return {
     ...(loaded.loadKey === loadKey ? loaded.loads : NO_LOADS),
     readFrameKey: (name) => toFrameKey(loadKey, unloadCounts, name),
     setFrame,
+    wake,
   };
 }

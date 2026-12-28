@@ -9,6 +9,7 @@ import { closeText, markEditorFailed, openText, useTextEditing } from './open-te
 import { PageCover } from './page-cover.tsx';
 import { sendToPage } from './page-messages.ts';
 import { TextOutline } from './text-outline.tsx';
+import { useKeptTextPress } from './use-kept-text-press.ts';
 import { usePageEdits } from './use-page-edits.ts';
 
 function renderNothing(): null {
@@ -40,7 +41,8 @@ interface PageTextsProps {
 }
 
 // The new texts of one page, and in the Text mode the way to change one. The page says only which text stands
-// at a point. The editor opens with a press on the cover, and nothing that a page sends opens it.
+// at a point. The editor opens with a press on the cover, and nothing that a page sends opens it. A press on the
+// picture of a page opens the text as soon as the page is there and says which one it is.
 export function PageTexts(props: PageTextsProps): JSX.Element | null {
   const { card, frame, isOn, isTarget, storyUrl } = props;
   const { view } = useBoard();
@@ -53,9 +55,13 @@ export function PageTexts(props: PageTextsProps): JSX.Element | null {
 
   useEffect(() => {
     if (isOn) {
-      startTransition(async () => loadCatalogs(storyUrl));
+      startTransition(async () => {
+        await loadCatalogs(storyUrl);
+      });
     }
   }, [isOn, storyUrl]);
+
+  const keepPress = useKeptTextPress({ card, frame, isOn, storyUrl });
 
   usePageEdits({ frame, isPreview: isOpenHere, locale: view.locale });
 
@@ -91,12 +97,12 @@ export function PageTexts(props: PageTextsProps): JSX.Element | null {
     return closeText;
   }, [isOpenHere]);
 
+  const shown = isOpenHere ? (found ?? open.found) : found;
+  const message = shown === null ? undefined : catalogs?.[shown.catalog]?.messages[shown.key];
+
   if (!isOn) {
     return null;
   }
-
-  const shown = isOpenHere ? (found ?? open.found) : found;
-  const message = shown === null ? undefined : catalogs?.[shown.catalog]?.messages[shown.key];
 
   return (
     <>
@@ -105,8 +111,10 @@ export function PageTexts(props: PageTextsProps): JSX.Element | null {
         isTarget={isTarget}
         label={`Change a text on ${card}`}
         ref={cover}
-        onPlace={() => {
-          if (found !== null && message !== undefined) {
+        onPlace={(point) => {
+          if (frame === undefined) {
+            keepPress(point);
+          } else if (found !== null && message !== undefined) {
             openText({ card, found });
           }
         }}

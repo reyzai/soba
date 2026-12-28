@@ -1,5 +1,6 @@
 import type { Canvas } from './canvas.ts';
 import type { CardPlaces } from './place-cards.ts';
+import type { PageSizes } from './use-page-sizes.ts';
 import type { View } from './view.ts';
 
 import { findPickedCard } from './canvas.ts';
@@ -11,7 +12,7 @@ import { usePageSizes } from './use-page-sizes.ts';
 
 // The place of each card. The cards move when a page tells its full height, and the picked one stays where the
 // person sees it. In a follow, the card in the middle of the followed person's window stays.
-export function useCardPlaces(canvas: Canvas, view: View): CardPlaces {
+export function useCardPlaces(canvas: Canvas, view: View): CardPlaces & PageSizes {
   const { readPageSize } = usePageSizes(canvas, view.locale);
   const places = placeCards(canvas, view.viewport, readPageSize);
   const isFollowing = useRoom((room) => findLeader(room) !== undefined);
@@ -24,5 +25,5 @@ export function useCardPlaces(canvas: Canvas, view: View): CardPlaces {
     rect: anchorCard === undefined ? undefined : places.cards.get(anchorCard),
   });
 
-  return places;
+  return { ...places, readPageSize };
 }

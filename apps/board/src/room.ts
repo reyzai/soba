@@ -13,7 +13,7 @@ import type { Connection, LiveCursor, RoomState } from './room-state.ts';
 
 import { ExternalStore, useExternalStore } from './external-store.ts';
 import { MirrorEvents } from './mirror-events.ts';
-import { readMirrorFrame, writeMirrorFrame } from './mirror-frame.ts';
+import { readMirrorFrame, toMirrorKey, writeMirrorFrame } from './mirror-frame.ts';
 import { needsSignIn } from './needs-sign-in.ts';
 import { applyServerMessage, findLeaderId, NOBODY } from './room-state.ts';
 import { takeThreadMessage } from './threads.ts';
@@ -239,7 +239,15 @@ class Room {
       const frame = readMirrorFrame(data);
 
       if (frame !== undefined && this.state.followedId !== null) {
+        const key = toMirrorKey(frame);
+
         this.#mirror.add(frame);
+
+        if (!this.state.mirroredPages.has(key)) {
+          const mirroredPages = new Set([...this.state.mirroredPages, key]);
+
+          this.#update({ ...this.state, mirroredPages });
+        }
       }
     } else if (data !== 'pong') {
       const { data: message } = SERVER_MESSAGE.safeParse(JSON.parse(data));
@@ -271,7 +279,9 @@ class Room {
       this.#send({ id: leaderId, type: 'follow' });
     }
 
-    this.#store.update(state);
+    this.#store.update(
+      leaderId === before ? state : { ...state, mirroredPages: NOBODY.mirroredPages },
+    );
   }
 }
 

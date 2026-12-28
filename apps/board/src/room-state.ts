@@ -26,6 +26,8 @@ export interface RoomState {
   readonly followerIds: readonly string[];
   // The participant who asks the others to follow.
   readonly inviterId: string | null;
+  // The pages that the followed person did something in, by their keys.
+  readonly mirroredPages: ReadonlySet<string>;
   readonly myId: string | null;
   // The participant who moved last stands last.
   readonly participants: readonly Participant[];
@@ -41,6 +43,7 @@ export const NOBODY = {
   followedId: null,
   followerIds: [],
   inviterId: null,
+  mirroredPages: new Set(),
   myId: null,
   participants: [],
   textEdits: [],

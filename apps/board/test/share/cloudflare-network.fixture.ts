@@ -7,7 +7,6 @@ import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createServer as createSecureServer } from 'node:https';
-import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { generate } from 'selfsigned';
@@ -61,7 +60,10 @@ export class CloudflareNetwork {
   readonly #certificate: Certificate;
   // The key of the team, with which Access signs.
   readonly #keys: CryptoKeyPair;
+  // Each open socket of the proxy, also below a tunnel.
+  readonly #connections = new Set<Socket>();
   readonly #proxy: Server;
+  // It has no port. The proxy hands it the socket of each tunnel.
   readonly #secureServer: Server;
   #port = 0;
 
@@ -109,39 +111,38 @@ export class CloudflareNetwork {
   }
 
   public async close(): Promise<void> {
-    this.#proxy.closeAllConnections();
-    this.#secureServer.closeAllConnections();
     this.#proxy.close();
-    this.#secureServer.close();
-    await Promise.all([once(this.#proxy, 'close'), once(this.#secureServer, 'close')]);
+
+    // `closeAllConnections` knows no tunnel, and the server waits for each one.
+    for (const connection of this.#connections) {
+      connection.destroy();
+    }
+
+    await once(this.#proxy, 'close');
     await rm(this.#certificate.folder, { recursive: true });
   }
 
   async #listen(): Promise<void> {
-    const securePort = await listenOnFreePort(this.#secureServer);
+    this.#proxy.on('connection', (connection: Socket) => {
+      this.#connections.add(connection);
+      // A program that stops can reset its connection.
+      connection.on('error', () => undefined);
 
-    this.#proxy.on('connect', ({ url = '' }: IncomingMessage, client: Socket) => {
+      connection.on('close', () => {
+        this.#connections.delete(connection);
+      });
+    });
+
+    this.#proxy.on('connect', ({ url = '' }: IncomingMessage, tunnel: Socket) => {
       const [host = ''] = url.split(':');
 
-      if (!this.#hasHost(host)) {
+      if (this.#hasHost(host)) {
+        tunnel.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        this.#secureServer.emit('connection', tunnel);
+      } else {
         this.strangeHosts.add(host);
-        client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
-
-        return;
+        tunnel.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
       }
-
-      const target = connect(securePort, '127.0.0.1', () => {
-        client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-        target.pipe(client).pipe(target);
-      });
-
-      target.on('error', () => {
-        client.destroy();
-      });
-
-      client.on('error', () => {
-        target.destroy();
-      });
     });
 
     this.#port = await listenOnFreePort(this.#proxy);

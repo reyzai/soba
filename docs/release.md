@@ -20,6 +20,14 @@ in the titles of the merged pull requests, and writes `CHANGELOG.md`.
 4. Open the draft from the waiting job `Publish to npm`. Load the disk image for your Mac, and start the app.
 5. Press "Review deployments" in the run, select `release`, and approve. The workflow publishes both packages, then the
    release on GitHub. From then on, each installed app offers the update.
+6. Give the version to [the Homebrew tap](https://github.com/reyzai/homebrew-soba). The second command writes the version and
+   both checksums into the cask, and commits them:
+
+   ```bash
+   brew trust --cask reyzai/soba/soba
+   brew bump-cask-pr --write-only --commit --version <version> reyzai/soba/soba
+   git -C "$(brew --repository reyzai/soba)" push
+   ```
 
 Nothing is public before step 5, except the tag. Approve within 30 days. After that, GitHub ends the run and deletes its
 files.
@@ -146,8 +154,7 @@ done
 After the first release, open the settings of each package on npm, and select "Require two-factor authentication and
 disallow tokens". Then only the workflow and a person with a second factor can publish.
 
-Now make [a normal release](#a-normal-release). After it, change the root README. Take out the note "Soba has no release yet",
-and say how to install the app, `@reyzai/soba` and `@reyzai/soba-bridge`.
+Now make [a normal release](#a-normal-release).
 
 ## A bad release
 

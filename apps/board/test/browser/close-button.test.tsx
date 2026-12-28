@@ -11,7 +11,12 @@ it('keeps the close button clear of the settings that scroll', async () => {
   showDialog('settings');
   await page.getByRole('tab', { name: 'Shortcuts' }).click();
 
-  const pane = page.getByRole('tabpanel').element();
+  // The pane of the tab before stays for a moment, while it fades out.
+  const shortcuts = page.getByRole('tabpanel', { name: 'Shortcuts' });
+
+  await expect.element(shortcuts).toBeVisible();
+
+  const pane = shortcuts.element();
   const closeButton = page.getByRole('button', { name: 'Close' }).element();
 
   pane.scrollTop = pane.scrollHeight;

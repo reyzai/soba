@@ -25,6 +25,12 @@ and puts each story on one board, where your team can press, comment and present
 **[Download Soba for the Mac](https://github.com/reyzai/soba/releases/latest)**. Take the `aarch64` disk image for a Mac with
 Apple silicon, or the `x64` one for a Mac with Intel. Soba needs macOS 14 or later, and updates itself.
 
+Or install it with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask reyzai/soba/soba
+```
+
 Then [connect your own product](#your-own-product), or look at the example first. Dormer is a booking app for night trains, in
 [`examples/night-train`](examples/night-train). It needs [Bun](https://bun.com) 1.5 and [Node](https://nodejs.org) 26:
 

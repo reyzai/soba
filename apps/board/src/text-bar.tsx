@@ -5,11 +5,14 @@ import { Popover, PopoverContent, PopoverTrigger } from '@soba/ui/components/ui/
 import { Spinner } from '@soba/ui/components/ui/spinner';
 import { useState, useTransition } from 'react';
 
+import type { TextEdit } from '#server/text-edit.ts';
+
 import { useBoard } from './board-context.ts';
 import { isFirstBoard } from './boards.ts';
 import { CanvasNote } from './canvas-note.tsx';
 import { capsuleVariants } from './capsule-variants.ts';
 import { useHaveCatalogsFailed } from './catalogs.ts';
+import { findCodeStatus, useAwaitedShare } from './code-status.ts';
 import { isOverPopovers } from './layers.ts';
 import { useHiddenDraftCount, useTextEditing } from './open-text.ts';
 import { useRoom } from './room.ts';
@@ -35,10 +38,26 @@ function describeLoadProblem(haveCatalogsFailed: boolean, hasEditorFailed: boole
     : null;
 }
 
+// What happens to the new texts of a live board. The ones that need a person come first.
+function describeCodeStatus(edits: readonly TextEdit[], awaitedShare: string | null): string {
+  const statuses = edits.map((edit) => findCodeStatus(edit));
+  const leftOutCount = statuses.filter((status) => status === 'left-out').length;
+
+  if (leftOutCount > 0) {
+    return `${leftOutCount} not in the code`;
+  }
+
+  if (statuses.includes('waiting')) {
+    return awaitedShare === null ? 'Saved' : `Waits for ${awaitedShare}`;
+  }
+
+  return 'In the code';
+}
+
 // The new texts of the board, over the toolbar in the Text mode. Only a press here publishes them, and only on
-// the first board: the pull request takes its texts from there.
+// the first board: the pull request takes its texts from there. Those of a live board go into the code of its person.
 export function TextBar(): JSX.Element {
-  const { name: boardName } = useBoard();
+  const { name: boardName, owner } = useBoard();
   const edits = useRoom((state) => state.textEdits);
   const haveCatalogsFailed = useHaveCatalogsFailed();
   const hasEditorFailed = useTextEditing((editing) => editing.hasEditorFailed);
@@ -48,6 +67,7 @@ export function TextBar(): JSX.Element {
   const newEdits = edits.filter(({ publication }) => publication === null);
   const publishedCount = edits.length - newEdits.length;
   const canPublish = boardName !== undefined && isFirstBoard(boardName);
+  const awaitedShare = useAwaitedShare();
 
   const draftCount = useHiddenDraftCount();
 
@@ -56,9 +76,19 @@ export function TextBar(): JSX.Element {
     ...(publishedCount > 0 ? [describeCount(publishedCount, 'published')] : []),
   ];
 
+  const nextStep =
+    owner === null ? 'Publish is on the main board.' : describeCodeStatus(edits, awaitedShare);
+
+  const hasNextStep = !canPublish && counts.length > 0;
+
   // The editor keeps what a person did not save, also once it is closed.
   const unsavedNote = draftCount > 0 ? describeCount(draftCount, 'unsaved') : null;
-  const notes = [...(unsavedNote === null ? [] : [unsavedNote]), ...counts];
+
+  const notes = [
+    ...(unsavedNote === null ? [] : [unsavedNote]),
+    ...counts,
+    ...(hasNextStep ? [nextStep] : []),
+  ];
 
   return (
     <>
@@ -96,8 +126,10 @@ export function TextBar(): JSX.Element {
             </Popover>
           )}
 
-          {!canPublish && counts.length > 0 && (
-            <p className="pr-3 text-xs text-muted-foreground">Publish is on the main board.</p>
+          {hasNextStep && (
+            <p aria-hidden className="pr-3 text-xs text-muted-foreground">
+              {nextStep}
+            </p>
           )}
 
           {canPublish && newEdits.length > 0 && (

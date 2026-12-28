@@ -49,6 +49,7 @@ export const ACCOUNT: Account = {
 
 const WELCOME = {
   id: 'alice',
+  isShareRunning: false,
   participants: [
     {
       color: 'hsl(20 70% 45%)',

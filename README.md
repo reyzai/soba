@@ -90,6 +90,7 @@ Eighty-three seconds about the name, and why a design belongs in the code.
 
 - Press <kbd>T</kbd> and then a text. Write it in each language, and see it on the page at once.
 - Publish the new texts. A developer runs one command, which opens a pull request with them.
+- On the board that somebody shares from their branch, a saved text goes into their message files by itself.
 - It works with the texts that your code marks. [One function](packages/bridge#the-message-of-a-text) does that, with any
   library for translations.
 

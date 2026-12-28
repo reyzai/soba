@@ -1,15 +1,19 @@
-import type { Server } from 'node:http';
+import type { IncomingMessage, Server } from 'node:http';
+import type { Duplex } from 'node:stream';
 import type { TestHarness } from 'wrangler';
 
 import { createServerAdapter } from '@whatwg-node/server';
+import { proxyUpgrade } from 'httpxy';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import path from 'node:path';
+import { callbackify } from 'node:util';
 
 import { createTokenSigner } from '#dev/token-signer.ts';
 import { listenOnFreePort } from '#share/listen-on-free-port.ts';
 
 const KEYS_PATH = '/cdn-cgi/access/certs';
+const SERVER_PATH = '/api/server';
 const FOUND = 302;
 
 // The ID that Access gives the person.
@@ -23,7 +27,7 @@ export const SERVICE_TOKEN = {
 // Answers in place of the Worker, or nothing to let the upload through.
 type UploadHook = (request: Request) => Promise<Response | undefined> | Response | undefined;
 
-type Worker = Pick<TestHarness, 'fetch'>;
+type Worker = Pick<TestHarness, 'fetch' | 'listen'>;
 
 type WorkerResponse = Awaited<ReturnType<Worker['fetch']>>;
 
@@ -59,7 +63,11 @@ export class AccessEdge {
   // The hashes of the uploads that reached the Worker, in order.
   public readonly uploads: string[] = [];
 
+  // The Worker from before a share could hear of the new texts.
+  public isWorkerOlder = false;
+
   readonly #ciToken: string;
+  readonly #openSockets = new Set<Duplex>();
   readonly #publicKeys: string;
   readonly #server: Server;
   readonly #worker: Promise<Worker>;
@@ -105,6 +113,15 @@ export class AccessEdge {
 
     server.on('request', requestListener);
 
+    const forwardUpgrade = callbackify(
+      async (request: IncomingMessage, socket: Duplex, head: Buffer) =>
+        edge.#forwardUpgrade(request, socket, head),
+    );
+
+    server.on('upgrade', (request, socket, head) => {
+      forwardUpgrade(request, socket, head, () => undefined);
+    });
+
     await edge.#worker;
 
     return edge;
@@ -112,6 +129,13 @@ export class AccessEdge {
 
   public onUpload(hook: UploadHook | undefined): void {
     this.#uploadHook = hook;
+  }
+
+  // Breaks each open socket, as a lost network does.
+  public closeSockets(): void {
+    for (const socket of this.#openSockets) {
+      socket.destroy();
+    }
   }
 
   public async readStory(file: string): Promise<string> {
@@ -153,6 +177,7 @@ export class AccessEdge {
   }
 
   public async close(): Promise<void> {
+    this.closeSockets();
     this.#server.closeAllConnections();
     this.#server.close();
     await once(this.#server, 'close');
@@ -163,6 +188,10 @@ export class AccessEdge {
 
     if (pathname === KEYS_PATH) {
       return new Response(this.#publicKeys, { headers: { 'content-type': 'application/json' } });
+    }
+
+    if (this.isWorkerOlder && pathname === SERVER_PATH) {
+      return Response.json({ defaultProject: null, name: 'Acme', version: '0.1.0' });
     }
 
     const token = this.#findToken(request);
@@ -187,6 +216,27 @@ export class AccessEdge {
     this.uploads.push(path.basename(pathname));
 
     return this.#forward(request, token);
+  }
+
+  async #forwardUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
+    if (request.headers['cf-access-token'] !== this.personToken) {
+      socket.destroy();
+
+      return;
+    }
+
+    const worker = await this.#worker;
+    const { url } = await worker.listen();
+
+    this.#openSockets.add(socket);
+
+    socket.on('close', () => {
+      this.#openSockets.delete(socket);
+    });
+
+    await proxyUpgrade(url.href, request, socket, head, {
+      headers: { 'cf-access-jwt-assertion': this.personToken },
+    });
   }
 
   #findToken({ headers }: Request): string | undefined {

@@ -4,6 +4,12 @@ import type { BoardChanges } from './state-changes.ts';
 import type { ProjectBoards } from './use-project-boards.ts';
 import type { View } from './view.ts';
 
+// The person whose live board it is.
+export interface BoardOwner {
+  readonly id: string;
+  readonly name: string;
+}
+
 interface BoardContextValue {
   // Nothing while the comparison is unknown.
   readonly changes: BoardChanges | null;
@@ -13,6 +19,8 @@ interface BoardContextValue {
   readonly hasTexts: boolean;
   // The board of the server. The board of a computer has none.
   readonly name: string | undefined;
+  // Nobody owns the board of a branch.
+  readonly owner: BoardOwner | null;
   // The boards that this browser opened before this visit.
   readonly openedBoards: ReadonlySet<string>;
   // The branches of the open project. Empty with no server.

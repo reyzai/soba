@@ -12,6 +12,11 @@ export type FileChange = Pick<TextEdit, 'file' | 'from' | 'path' | 'placeholders
 
 export type ChangeOutcome = Refusal | 'unchanged' | 'written';
 
+// Why a text is not in the file, or nothing when the file has it.
+export function toRefusal(outcome: ChangeOutcome): Refusal | null {
+  return outcome === 'unchanged' || outcome === 'written' ? null : outcome;
+}
+
 interface MessageFiles {
   // The folders of the repository that hold message files, from its root.
   readonly folders: readonly string[];
@@ -74,8 +79,11 @@ async function writeFileTexts<Change extends FileChange>(
     return [change, outcome] as const;
   });
 
-  // The rest of the file keeps its bytes, so the change shows the new texts alone.
-  await writeFile(file, applyEdits(content, edits));
+  // A write without a change would start the next build of a share. The rest of the file keeps its bytes, so the
+  // change shows the new texts alone.
+  if (edits.length > 0) {
+    await writeFile(file, applyEdits(content, edits));
+  }
 
   return outcomes;
 }

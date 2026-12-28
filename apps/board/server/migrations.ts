@@ -110,6 +110,10 @@ const TEXT_REFUSALS = `
   ALTER TABLE text_edits ADD COLUMN refusal TEXT;
 `;
 
+const TEXTS_IN_CODE = `
+  ALTER TABLE text_edits ADD COLUMN code_text TEXT;
+`;
+
 // In the order in which a board runs them. A board that ran one never runs it again, so a change of
 // the tables is a new entry at the end.
 const MIGRATIONS = [
@@ -123,6 +127,7 @@ const MIGRATIONS = [
   TEXT_EDITS,
   TEXT_PULL_REQUESTS,
   TEXT_REFUSALS,
+  TEXTS_IN_CODE,
 ];
 
 // Each board has a database of its own, so each one brings itself up to date when it starts. The

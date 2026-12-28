@@ -227,6 +227,28 @@ describe('the command leaves the files alone', () => {
   });
 });
 
+describe('a message whose variable has markup', () => {
+  it('keeps new markup out, and lets new words in', async () => {
+    const count = '{n, plural, one {<b>One</b> person} other {# people}}';
+    const messages = `{ "members": "${count} here" }`;
+
+    await workspace.writeFiles({ [EN]: messages });
+
+    const command = await workspace.startSharingMessages(edge.address);
+
+    await command.readLines('Published');
+    await save('members', `${count} here <img src="x" onerror="run()">`);
+
+    expect(await command.readLines('markup')).toContain('Left out');
+    expect(await readMessages()).toBe(messages);
+
+    await save('members', `${count} now`);
+    await command.readLines('New text');
+
+    expect(await readMessages()).toBe(messages.replace('here', 'now'));
+  });
+});
+
 describe('a command that takes no texts', () => {
   it('when the person turned it off', async () => {
     const command = await workspace.startSharingMessages(edge.address, ['--no-texts']);

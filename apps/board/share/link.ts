@@ -8,6 +8,7 @@ import { PROJECT_LIST } from '#server/project.ts';
 import type { Repository } from './repository.ts';
 
 import { openAccessSession } from './access.ts';
+import { COMMANDS } from './commands.ts';
 import { readConfigFile } from './config-file.ts';
 import { requireRepositories } from './project-claim.ts';
 import { parseRepository } from './repository.ts';
@@ -55,7 +56,7 @@ async function findRepository(url: string | undefined): Promise<Repository> {
 async function linkRepository(): Promise<void> {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { server: { type: 'string' } },
+    options: COMMANDS.link.options,
   });
 
   const { config } = await readConfigFile();

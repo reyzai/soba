@@ -63,9 +63,10 @@ add both.
 
 ## For a team
 
-The server is one Cloudflare Worker in your own account, with Cloudflare Access in front of it.
-[`apps/board`](apps/board#a-server-for-a-team) holds what it needs. One server holds
-[several projects](apps/board#several-projects-on-one-server), each with its own boards, languages and sizes.
+The server is one Cloudflare Worker in your own account, with Cloudflare Access in front of it. `soba setup` makes it in
+one run. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) says what it needs, what it costs and how to remove it.
+One server holds [several projects](apps/board#several-projects-on-one-server), each with its own boards, languages and
+sizes.
 
 ## Work on Soba
 

@@ -81,6 +81,7 @@ Eighty-three seconds about the name, and why a design belongs in the code.
 <img src="docs/screenshots/comments.png" alt="The list of the comments beside the page with the night trains, with a comment on a window and the cursor of a teammate" width="100%">
 
 - Press <kbd>C</kbd> and then a place on a page. The pin stays at its element in each size, theme and language.
+- Type `@` to mention a person who opened the project. They see a dot at the comment, and find it under **Mentions**.
 - See the cursor of each person. Press a face to follow that person, or ask the others to follow you.
 - While you follow somebody who works in a page, you see what they type and open there. A password field stays out.
 
@@ -218,7 +219,8 @@ pages draw. [The guide](apps/board#what-it-needs) has each number.
   comments on that board stay in the `.git` folder of your repository, and Git commits none of them.
 - **Your pictures.** The pictures of the pages stay on your computer. No server gets one, and a sign-out deletes them.
 - **Your server.** It is in your own Cloudflare account. It gets the built Storybook, the comments, the new texts and a hash of
-  the address of your repository. It knows each person by the name and the email address of the sign-in.
+  the address of your repository. It knows each person by the name and the email address of the sign-in. For the list
+  of the mentions, it keeps who opened each project until 90 days after the last visit.
 - **Your sign-in.** The Mac app keeps it in the Keychain, and a sign-out deletes it.
 - **Updates.** A release of the Mac app asks GitHub for a newer version once a day. It checks the signature, then
   shows a card in the sidebar. It restarts only when you press **Restart**.

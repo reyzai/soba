@@ -124,6 +124,15 @@ describe('A flow', () => {
     await waitForFullView(INVALID);
   });
 
+  it('names the page of each state, also where the card has no room for it', async () => {
+    location.hash = '#flow=Member+invite';
+    renderBoard({ flows: [FLOW], states: STATES });
+
+    const name = await screen.findByRole('heading', { level: 2, name: 'Full' });
+
+    expect(name.title).toBe(FULL);
+  });
+
   it('names a state that no story has, and shows the others', async () => {
     location.hash = '#flow=Member+invite';
     renderBoard({ flows: [FLOW], states: STATES.filter(({ name }) => name !== 'Invalid') });

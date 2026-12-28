@@ -328,6 +328,8 @@ one person and shows no faces.
   says so.
 - The Comments button (⇧C) opens the list of every comment. A press there goes to its state. A comment whose
   state is gone opens in the list.
+- In a narrow window the list takes room from the sidebar, and in a smaller one the sidebar goes away. It comes
+  back when the list closes. The button of the sidebar brings it back too, and closes the list.
 - The sidebar shows how many open comments each state, page and folder has.
 
 Without the server there is no Comment mode, and a story keeps the C key.
@@ -434,9 +436,10 @@ One server holds the boards of many projects. Each repository names its project 
 | `name` | The name that people see. It can change |
 | `symbol` | The SF Symbol of the project. Without it, or in a browser, the first letter of the name |
 
-The name of the project stands at the top of the sidebar, and its menu opens the others. A server with one project shows
-nothing of this. ⌘K searches the open project, and finds the other projects by name. The browser keeps the size, the
-language, the theme and the last place for each project apart. Every person of the server sees all its projects.
+The name of the project stands at the top of the sidebar, and its menu opens the others. The title of the menu has the
+`name` of the `server`, or its host. A server with one project shows nothing of this. ⌘K searches the open project, and
+finds the other projects by name. The browser keeps the size, the language, the theme and the last place for each project
+apart. Every person of the server sees all its projects.
 
 ### What a project owns
 

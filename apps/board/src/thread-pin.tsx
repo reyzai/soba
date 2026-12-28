@@ -1,7 +1,7 @@
 import type { AnchorPoint } from '@soba/bridge';
 import type { JSX, RefObject } from 'react';
 
-import { Popover, PopoverContent } from '@soba/ui/components/ui/popover';
+import { Popover } from '@soba/ui/components/ui/popover';
 import { useRef } from 'react';
 
 import type { BoardThread } from './board-thread.ts';
@@ -9,6 +9,7 @@ import type { BoardThread } from './board-thread.ts';
 import { AuthorAvatar } from './author-avatar.tsx';
 import { describeReplies, readAuthorName } from './board-thread.ts';
 import { changeOpenPin, closePin, toPinName, useOpenComment } from './open-comment.ts';
+import { PagePopover } from './page-popover.tsx';
 import { PinPlace } from './pin-place.tsx';
 import { PinTrigger } from './pin-trigger.tsx';
 import { ThreadNote } from './thread-note.tsx';
@@ -26,10 +27,11 @@ interface ThreadPinProps {
   // Undefined until the page tells it.
   readonly at: AnchorPoint['at'] | undefined;
   readonly cover: RefObject<HTMLElement | null>;
+  readonly isFullView: boolean;
   readonly thread: BoardThread;
 }
 
-export function ThreadPin({ at, cover, thread }: ThreadPinProps): JSX.Element {
+export function ThreadPin({ at, cover, isFullView, thread }: ThreadPinProps): JSX.Element {
   const { anchor, comments, id, place, point } = thread;
   const name = toPinName(id);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -48,11 +50,11 @@ export function ThreadPin({ at, cover, thread }: ThreadPinProps): JSX.Element {
           {comments[0] && <AuthorAvatar author={comments[0].author} />}
         </PinTrigger>
 
-        <PopoverContent
-          align="start"
-          aria-label="Comment"
+        <PagePopover
+          label="Comment"
           className="w-80 gap-0 p-0"
           initialFocus={field}
+          isFullView={isFullView}
           side="right"
         >
           <ThreadView
@@ -71,7 +73,7 @@ export function ThreadPin({ at, cover, thread }: ThreadPinProps): JSX.Element {
 
             {place?.view && <ViewMismatchNote view={place.view} />}
           </ThreadView>
-        </PopoverContent>
+        </PagePopover>
       </Popover>
     </PinPlace>
   );

@@ -66,7 +66,8 @@ export function ThreadItem({ flow, hasPage, thread }: ThreadItemProps): JSX.Elem
                 )}
               </ItemTitle>
 
-              <ItemDescription className="text-foreground">{first.text}</ItemDescription>
+              {/* The balance of a longer text leaves half of each line empty. */}
+              <ItemDescription className="text-wrap text-foreground">{first.text}</ItemDescription>
 
               <ItemDescription className="line-clamp-1">
                 {place === null ? 'Unknown page' : `${place.screen} / ${place.state}`}

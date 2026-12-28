@@ -61,16 +61,22 @@ export function CommentItem(props: CommentItemProps): JSX.Element {
       <AuthorAvatar author={author} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-6 items-center gap-2">
-          <span className="truncate font-medium">{readAuthorName(author)}</span>
-          {author.kind === 'person' && author.isAgent && <Badge variant="outline">Agent</Badge>}
-          <CommentTime editedAt={editedAt} time={createdAt} />
+        <div className="flex gap-2">
+          {/* The time goes to the next line before it takes room from the name. */}
+          <div className="flex min-h-6 min-w-0 flex-1 flex-wrap items-center gap-x-2">
+            <span className="flex min-w-0 items-center gap-2 font-medium wrap-anywhere">
+              {readAuthorName(author)}
+              {author.kind === 'person' && author.isAgent && <Badge variant="outline">Agent</Badge>}
+            </span>
+
+            <CommentTime editedAt={editedAt} time={createdAt} />
+          </div>
 
           {isMine && (
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label="Edit or delete"
-                className="-mr-1 ml-auto"
+                className="-mr-1"
                 ref={menuButton}
                 render={MENU_BUTTON}
               >

@@ -91,7 +91,11 @@ export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Elem
 
           {/* `clip` leaves nothing to scroll, so a focus in a story never moves the canvas. */}
           <div className="flex min-h-0 flex-1">
-            <main className="min-w-0 flex-1 overflow-clip outline-none" ref={main} tabIndex={-1}>
+            <main
+              className="@container min-w-0 flex-1 overflow-clip outline-none"
+              ref={main}
+              tabIndex={-1}
+            >
               <ReactFlowProvider key={canvas.name}>
                 <StateCanvas canvas={canvas} view={view} />
               </ReactFlowProvider>

@@ -1,6 +1,6 @@
 import type { Catalogs } from '@soba/bridge/message-texts';
 
-import { hasSamePlaceholders } from '@soba/bridge/message-texts';
+import { hasSamePlaceholders, splitText } from '@soba/bridge/message-texts';
 
 import type { Refusal, ReportedText, TextEdit } from '#server/text-edit.ts';
 
@@ -64,7 +64,12 @@ function findRefusal(edit: TextEdit, catalogs: Catalogs): Refusal | null {
     return 'other-variables';
   }
 
-  return MARKUP.test(to) && !MARKUP.test(original.text) ? 'new-markup' : null;
+  // The tags of the original text are placeholders, and those stay the same.
+  const hasNewMarkup = splitText(to, original.placeholders).some(
+    ({ placeholder, text }) => placeholder === null && MARKUP.test(text),
+  );
+
+  return hasNewMarkup ? 'new-markup' : null;
 }
 
 /*

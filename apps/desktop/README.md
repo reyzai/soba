@@ -61,9 +61,9 @@ whole and then puts it in the place of the old one, so a stop in the middle leav
    `src-tauri/src/access_metadata.rs` reads who signs the people in, and `src-tauri/src/new_server.rs` keeps the answer.
 2. The app shows the host of the team, and saves the server only after a press on "Add".
 3. The sign-in starts. After it, the app asks `GET /api/server` for the name of the server. An older server has no such
-   route and still lists its boards at `GET /api/boards`, so it stays under the name of its host, and the app asks for its
-   name again at each open. A new website with neither of them is not Soba, and goes out of the list again. The app never
-   takes out a server that the person had before.
+   route and still lists its boards at `GET /api/boards`, so it stays under the name of its host. A new website with
+   neither of them is not Soba, and goes out of the list again. The app never takes out a server that the person had
+   before.
 
 - An address with a `*` or another sign of a pattern is refused, because a right for it would open to every host that
   fits. The app skips such an address in `servers.json`, and so an entry that it cannot read or that stands twice. It
@@ -74,6 +74,9 @@ whole and then puts it in the place of the old one, so a stop in the middle leav
 - The menu of a row has Rename, Move Up, Move Down and Remove. A drag moves a row too: its place in the list stays empty
   until the drop, and a drag to the edge scrolls a long list. The order is the one of File > Open Server, where
   Command-1 to Command-9 open the first nine. A new name is for this Mac only.
+- The app asks for the name of the team again at each load of a board. A board opens without that answer, and a server that
+  gives none keeps its earlier name. A name that the person gave always wins, and so does "This Mac". An open board that only
+  comes to the front asks nothing.
 - When the same team makes a new application in Access, its audience tag changes. The next sign-in saves the new one. When
   the address belongs to another team, the app stops and asks the person to remove the server and to add it again.
   Without any Access in front of it, the app opens nothing.
@@ -133,10 +136,11 @@ no request.
   left of it when the app ends. The updater plugin checks its signature again at the install. A download stops at 200 MB
   or after 30 minutes.
 
-`GET /api/server` names the `lowestAppVersion` that a server needs. An older app opens no board of it, and asks the
-person to update. So a server can drop an old route once `LOWEST_APP_VERSION` in `apps/board/server/board-app.ts` is
-higher than the last app that used it. Raise it only after that app is out. Until then each change only adds: a
-new field or a new route.
+`GET /api/server` names the `lowestAppVersion` that a server needs. An older app shows no board of it, and asks the
+person to update. The board loads behind the start page before that answer is there. When the answer comes after the board
+shows, the board stays, because it can hold a comment that nobody sent, and the next load asks for the update. So a
+server can drop an old route once `LOWEST_APP_VERSION` in `apps/board/server/board-app.ts` is higher than the last app
+that used it. Raise it only after that app is out. Until then each change only adds: a new field or a new route.
 
 ## Change the name, the icon or the sizes
 

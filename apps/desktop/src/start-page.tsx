@@ -1,5 +1,7 @@
 import type { JSX } from 'react';
 
+import { startTransition } from 'react';
+
 import type { StartState } from './shell.gen.ts';
 
 import { AddServer } from './add-server.tsx';
@@ -136,7 +138,14 @@ export function StartPage({ start }: StartPageProps): JSX.Element {
                 open(view.server, action === 'openFirstBoard' ? 'first' : 'last');
               }
             }}
-            onLeave={showServers}
+            onLeave={() => {
+              showServers();
+
+              // The server can tell its new name, and still not open its board.
+              startTransition(async () => {
+                await readServers();
+              });
+            }}
           />
         )}
       </div>

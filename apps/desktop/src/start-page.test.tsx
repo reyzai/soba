@@ -214,7 +214,11 @@ it('says that the Mac is offline, and opens the board when the connection is bac
 });
 
 it('goes back to the servers from an error', async () => {
-  installShell({ open_board: failOnce({ kind: 'failing', status: 502 }) });
+  installShell({
+    get_start: () => START,
+    open_board: failOnce({ kind: 'failing', status: 502 }),
+  });
+
   render(<StartPage start={{ ...START, address: TEAM.address }} />);
 
   expect(await screen.findByText(/HTTP status 502/u)).toBeDefined();
@@ -222,6 +226,18 @@ it('goes back to the servers from an error', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Show All Servers' }));
 
   expect(screen.getByRole('button', { name: /^This Mac/u })).toBeDefined();
+});
+
+it('lists the new name of a server whose board did not open', async () => {
+  installShell({
+    get_start: () => ({ ...START, servers: [{ ...TEAM, name: 'Acme' }, THIS_MAC] }),
+    open_board: failOnce({ board: 'checkout', kind: 'boardDeleted' }),
+  });
+
+  render(<StartPage start={{ ...START, address: TEAM.address }} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Show All Servers' }));
+
+  expect(await screen.findByRole('button', { name: /^Acme/u })).toBeDefined();
 });
 
 it('adds a server only after the person sees its team, and then signs in', async () => {

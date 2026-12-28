@@ -1,6 +1,7 @@
 {
   "$schema": "../../node_modules/@soba/config/config.schema.json",
   "name": "Shop design",
+  "project": "shop",
   "server": {
     "address": "https://design.example.com",
     "name": "Acme"

@@ -17,5 +17,5 @@ export const BOARD = z
   .string()
   .optional()
   .describe(
-    'The name of a board on the server, such as "branch:main". Without it, the board of the current git branch, or else the one of the default branch.',
+    'The name of a board on the server, such as "branch:main". A board of another project starts with its ID, such as "press-kit:branch:main". Without a name, the board of the current git branch, or else the one of the default branch.',
   );

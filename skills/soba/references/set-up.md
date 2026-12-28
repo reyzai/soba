@@ -57,3 +57,7 @@ Comments, live boards and published texts need one. It is a Worker in the Cloudf
 Cloudflare Access in front of it. It costs a decision and an account, so the person sets it up.
 The section "A server for a team" in the `README.md` of `@reyzai/soba` holds the steps, and `apps/board/PACKAGE.md` in
 the clone is the same file.
+
+One server holds several projects. When the team has a server already, a new repository needs two fields in its
+`soba.config.json`: `server`, with the address, and `project`, a new short ID. Ask the person for the ID, because it never
+changes. "Several projects on one server" in the same `README.md` holds the rules, and the order of the steps for a server that has boards already.

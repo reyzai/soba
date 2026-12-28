@@ -1,3 +1,5 @@
+import type { ListedProject } from '#server/project.ts';
+
 import { config } from './config.ts';
 
 const ADD_EVENT = 'add-symbols';
@@ -18,8 +20,9 @@ export function findPageIcon(title: string): string {
 }
 
 // The Mac app holds only the symbols of the board itself, and draws the others when a board names them.
-export function requestPageIcons(): void {
-  const detail = [...new Set(SYMBOLS_BY_TITLE.values())];
+export function requestIcons(projects: readonly ListedProject[]): void {
+  const projectSymbols = projects.flatMap(({ symbol }) => symbol ?? []);
+  const detail = [...new Set([...projectSymbols, ...SYMBOLS_BY_TITLE.values()])];
 
   globalThis.dispatchEvent(new CustomEvent(ADD_EVENT, { detail }));
 }

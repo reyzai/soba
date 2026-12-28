@@ -35,8 +35,10 @@ For the editor, `$schema` of the file names `config.schema.json` of this package
 writes that file from the schema. It cannot hold one of the checks, so only `parseConfig` finds a name that stands
 twice.
 
+`project` and `symbol` are for the server, which lists the projects. `CLIENT_CONFIG` has neither.
+
 The board puts some values into an address, a symbol or a page. So the schema refuses any other character in the
-code of a language, the prefix of a Storybook, the name of a size and the name of a symbol.
+code of a language, the ID of a project, the prefix of a Storybook, the name of a size and the name of a symbol.
 
 ## Commands
 

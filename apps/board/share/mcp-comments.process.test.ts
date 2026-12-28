@@ -1,7 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { CART_PLACE, LIVE_BOARD, ShopProject, toLink } from '#test/share/shop-project.fixture.ts';
+import { toProjectBoard } from '#server/project-board.ts';
+import {
+  CART_PLACE,
+  LIVE_BOARD,
+  PROJECT,
+  ShopProject,
+  toLink,
+} from '#test/share/shop-project.fixture.ts';
 
 const START_TIMEOUT_MS = 60_000;
 const LONGEST_ANSWER = 25_000;
@@ -94,7 +101,7 @@ describe('A list of comments', () => {
   });
 
   it('has at most 20 threads', async () => {
-    const board = 'branch:many-threads';
+    const board = toProjectBoard(PROJECT, 'branch:many-threads');
 
     await project.publishAsCi(board);
 
@@ -109,7 +116,7 @@ describe('A list of comments', () => {
   });
 
   it('comes in parts of less than 25,000 characters', async () => {
-    const board = 'branch:long-texts';
+    const board = toProjectBoard(PROJECT, 'branch:long-texts');
 
     await project.publishAsCi(board);
 
@@ -125,13 +132,13 @@ describe('A list of comments', () => {
 
   it('comes from the board of the default branch, when the git branch has none', async () => {
     await project.withBranch('feat/alone', async () => {
-      expect(await listComments()).toMatchObject({ board: 'branch:main' });
+      expect(await listComments()).toMatchObject({ board: toProjectBoard(PROJECT, 'branch:main') });
     });
   });
 
   it('comes from the board of the default branch, when a commit is checked out', async () => {
     await project.withDetachedHead(async () => {
-      expect(await listComments()).toMatchObject({ board: 'branch:main' });
+      expect(await listComments()).toMatchObject({ board: toProjectBoard(PROJECT, 'branch:main') });
     });
   });
 
@@ -194,7 +201,7 @@ describe('An answer of the agent', () => {
   });
 
   it('can resolve the thread, which then leaves the open ones', async () => {
-    const board = 'branch:resolve';
+    const board = toProjectBoard(PROJECT, 'branch:resolve');
 
     await project.publishAsCi(board);
 

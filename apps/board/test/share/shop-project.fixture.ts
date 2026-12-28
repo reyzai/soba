@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises';
 import { z } from 'zod';
 
 import { toLiveBoard } from '#server/live-board.ts';
+import { toProjectBoard } from '#server/project-board.ts';
 import { THREAD } from '#server/thread.ts';
 
 import type { AccessEdge } from './access-edge.fixture.ts';
@@ -19,13 +20,16 @@ const EARLIER_BUILD = 'earlier/storybook-static';
 // No program listens here.
 const CLOSED_PORT = 1;
 
-export const LIVE_BOARD = toLiveBoard(PERSON_ID, BRANCH);
+// Not the default project of the server.
+export const PROJECT = 'lamp-shop';
+export const LIVE_BOARD = toProjectBoard(PROJECT, toLiveBoard(PERSON_ID, BRANCH));
 export const START_COMMAND = 'make board';
 
 const CONFIG = {
   commands: { start: START_COMMAND },
   flows: 'shop/flows.json',
   locales: ['en', 'de'],
+  project: PROJECT,
   storybooks: [{ app: 'shop', prefix: 'shop' }],
 };
 
@@ -125,6 +129,7 @@ export class ShopProject {
       'soba.config.json': JSON.stringify({ ...CONFIG, server: { address } }),
     });
 
+    await workspace.runGit('remote', 'add', 'origin', 'https://example.com/acme/lamps.git');
     await workspace.signIn(address, personToken);
     await workspace.build(EARLIER_BUILD, { 'index.json': writeIndex(EARLIER_STORIES) });
 

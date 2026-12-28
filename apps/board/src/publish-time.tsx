@@ -6,6 +6,7 @@ const FORMAT = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 
 // From long to short, in seconds.
 const UNITS = [
+  { seconds: 604_800, unit: 'week' },
   { seconds: 86_400, unit: 'day' },
   { seconds: 3600, unit: 'hour' },
   { seconds: 60, unit: 'minute' },

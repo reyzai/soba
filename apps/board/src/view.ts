@@ -1,13 +1,14 @@
 import { z } from 'zod';
 
+import { findProjectId } from '#server/project-board.ts';
+
 import type { ScreenSize } from './screen-size.ts';
 
+import { readBoardInAddress } from './boards.ts';
 import { config } from './config.ts';
 import { readSavedChoice, saveChoice } from './saved-choice.ts';
 import { describeSize, parseSizeName, toPresetSize } from './screen-size.ts';
 import { THEMES } from './themes.ts';
-
-const STORAGE_KEY = 'soba-view-choices';
 
 // A saved view, a link and the board of another person hold the name of the size.
 const SCREEN_SIZE = z.codec(z.string(), z.custom<ScreenSize>(), {
@@ -62,10 +63,17 @@ export function toView(choices: ViewChoices, systemTheme: View['theme']): View {
   };
 }
 
+// Another project has other languages and sizes.
+function toStorageKey(): string {
+  const projectId = findProjectId(readBoardInAddress() ?? '');
+
+  return projectId === null ? 'soba-view-choices' : `soba-view-choices:${projectId}`;
+}
+
 export function readViewChoices(): ViewChoices {
-  return readSavedChoice(VIEW_CHOICES, STORAGE_KEY) ?? {};
+  return readSavedChoice(VIEW_CHOICES, toStorageKey()) ?? {};
 }
 
 export function saveViewChoices(choices: ViewChoices): void {
-  saveChoice(STORAGE_KEY, JSON.stringify(z.encode(VIEW_CHOICES, choices)));
+  saveChoice(toStorageKey(), JSON.stringify(z.encode(VIEW_CHOICES, choices)));
 }

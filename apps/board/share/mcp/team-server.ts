@@ -7,10 +7,12 @@ import type { PublishedBoard } from '#server/published-board.ts';
 
 import { toBranchBoard } from '#server/branch-board.ts';
 import { toLiveBoard } from '#server/live-board.ts';
+import { toProjectBoard } from '#server/project-board.ts';
 import { PUBLISHED_BOARD } from '#server/published-board.ts';
 import { toVersionPath } from '#server/version-path.ts';
 import { openAccessSession } from '#share/access.ts';
 import { BoardClient } from '#share/board-client.ts';
+import { findBoardProject } from '#share/board-project.ts';
 import { readGitBranch } from '#share/git-branch.ts';
 import { ServerClient } from '#share/server-client.ts';
 import { STORYBOOKS, STORYBOOKS_FILE } from '#share/storybooks-file.ts';
@@ -31,22 +33,28 @@ export interface TeamBoard {
   readonly personId: string | undefined;
 }
 
+interface TeamServerOptions {
+  readonly address: string;
+  readonly config: Config;
+  readonly project: string | null;
+  readonly session: Awaited<ReturnType<typeof openAccessSession>>;
+}
+
 // The server of the settings, with the sign-in of the person.
 export class TeamServer {
   readonly #address: string;
   readonly #config: Config;
   readonly #headers: Headers;
   readonly #personId: string | undefined;
+  // The ID before the names of the boards of the project.
+  readonly #project: string | null;
 
-  private constructor(
-    address: string,
-    config: Config,
-    session: Awaited<ReturnType<typeof openAccessSession>>,
-  ) {
+  private constructor({ address, config, project, session }: TeamServerOptions) {
     this.#address = address;
     this.#config = config;
     this.#headers = session.headers;
     this.#personId = session.personId;
+    this.#project = project;
   }
 
   public static async open(config: Config): Promise<TeamServer> {
@@ -58,7 +66,11 @@ export class TeamServer {
       );
     }
 
-    return new TeamServer(server.address, config, await openAccessSession(server.address));
+    const { address } = server;
+    const session = await openAccessSession(address);
+    const project = await findBoardProject({ address, headers: session.headers }, config.project);
+
+    return new TeamServer({ address, config, project, session });
   }
 
   // The board with this name. Without a name, the one of the git branch, or else the first one.
@@ -106,7 +118,7 @@ export class TeamServer {
   }
 
   get #firstBoard(): string {
-    return toBranchBoard(this.#config.defaultBranch);
+    return toProjectBoard(this.#project, toBranchBoard(this.#config.defaultBranch));
   }
 
   async #listBoards(): Promise<readonly PublishedBoard[]> {
@@ -135,6 +147,8 @@ export class TeamServer {
   #listBranchBoards(branch: string): readonly string[] {
     const liveBoards = this.#personId === undefined ? [] : [toLiveBoard(this.#personId, branch)];
 
-    return [...liveBoards, toBranchBoard(branch)];
+    return [...liveBoards, toBranchBoard(branch)].map((board) =>
+      toProjectBoard(this.#project, board),
+    );
   }
 }

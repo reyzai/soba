@@ -215,22 +215,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn leaves_the_start_page_alone_when_the_server_is_open() {
-        let team = protect("https://design.example.com");
-        let app = TestApp::start(&[&team]);
-
-        app.show_board(&team, team.address.clone());
-
-        open(app.handle(), &write_link(VIEW))
-            .await
-            .expect("opens the link");
-
-        assert_eq!(app.read_start().await, Start::Servers);
-        assert!(app.find_url(&team).is_some());
-    }
-
-    #[tokio::test]
-    async fn shows_the_view_of_a_link_in_the_open_board() {
+    async fn shows_the_view_of_a_link_in_the_open_board_and_no_start_page() {
         let team = protect("https://design.example.com");
         let app = TestApp::start(&[&team]);
 
@@ -252,6 +237,8 @@ mod tests {
         assert_eq!(scripts.len(), 1);
         assert!(script.contains("function openView"), "{script}");
         assert!(script.ends_with(&format!("(\"{VIEW}\");")), "{script}");
+        assert_eq!(app.read_start().await, Start::Servers);
+        assert!(app.find_url(&team).is_some());
     }
 
     #[tokio::test]

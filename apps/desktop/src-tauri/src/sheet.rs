@@ -1,7 +1,6 @@
 //! A question or a message of the app itself, on one of its windows. No page can press its buttons.
 
 use std::cell::Cell;
-use std::ffi::c_void;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -9,15 +8,14 @@ use block2::RcBlock;
 use dispatch2::MainThreadBound;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSApplication, NSButton, NSModalResponse, NSWindow,
-};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSButton, NSModalResponse, NSWindow};
 use objc2_foundation::NSString;
 #[cfg(test)]
 use tauri::Manager;
 use tauri::{Runtime, WebviewWindow, WindowEvent};
 use tokio::sync::oneshot;
 
+use crate::native_window;
 #[cfg(test)]
 use crate::test_app::SheetAnswers;
 
@@ -78,7 +76,7 @@ pub async fn show<R: Runtime>(window: &WebviewWindow<R>, sheet: Sheet) -> Answer
     // AppKit gives the window of a view on the main thread alone. Without the window, the channel closes.
     let shown = window.run_on_main_thread(move || {
         if let Some(main) = MainThreadMarker::new()
-            && let Some(window) = find_window(&parent, main)
+            && let Some(window) = native_window::find(&parent, main)
         {
             let confirm = begin(&window, &sheet, answer);
 
@@ -97,19 +95,6 @@ pub async fn show<R: Runtime>(window: &WebviewWindow<R>, sheet: Sheet) -> Answer
         answer = answered => answer.unwrap_or(Answer::Closed),
         _ = closed => Answer::Closed,
     }
-}
-
-/// The open window of `AppKit`. A window that closed is not in the list.
-fn find_window<R: Runtime>(
-    window: &WebviewWindow<R>,
-    main: MainThreadMarker,
-) -> Option<Retained<NSWindow>> {
-    let address = window.ns_window().ok()?;
-
-    NSApplication::sharedApplication(main)
-        .windows()
-        .iter()
-        .find(|window| Retained::as_ptr(window).cast::<c_void>() == address.cast_const())
 }
 
 /// Puts the sheet on a window, and answers with the button that says yes.

@@ -20,6 +20,7 @@ mod default_browser;
 mod folder;
 mod keychain_item;
 mod last_view;
+mod native_window;
 mod navigation;
 mod new_server;
 mod open_error;

@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use objc2_app_kit::NSWindowAnimationBehavior;
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 use tokio::time::sleep;
 
@@ -12,7 +13,7 @@ use crate::opening::{self, BoardChoice, Opening};
 use crate::server::Server;
 use crate::sheet::{self, Answer, Sheet};
 use crate::start_page::{self, Start};
-use crate::{last_view, window};
+use crate::{last_view, native_window, window};
 
 /// After this time the start page says which server opens. Earlier, it would only flash over the open board.
 const SWITCH_TIME: Duration = Duration::from_secs(5);
@@ -113,6 +114,11 @@ async fn replace_open_board<R: Runtime>(board: &WebviewWindow<R>) -> tauri::Resu
 
     last_view::save_open(app);
 
+    // macOS zooms and fades a window that opens or closes, and the person would see two windows.
+    for window in [board, &open] {
+        native_window::set_animation(window, NSWindowAnimationBehavior::None)?;
+    }
+
     if is_full_screen {
         window::center_on_display_of(board, &open)?;
         board.set_fullscreen(true)?;
@@ -130,7 +136,7 @@ async fn replace_open_board<R: Runtime>(board: &WebviewWindow<R>) -> tauri::Resu
         window::close_other_boards(board);
     }
 
-    Ok(())
+    native_window::set_animation(board, NSWindowAnimationBehavior::Default)
 }
 
 /// Asks on the open board, so the start page goes away first.

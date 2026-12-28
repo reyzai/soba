@@ -6,7 +6,9 @@ import { THREAD } from '#server/thread.ts';
 
 import type { BoardRequest, RequestFailure } from './board-requests.ts';
 
-import { sendBoardRequest } from './board-requests.ts';
+import { NO_ANSWER, sendBoardRequest } from './board-requests.ts';
+import { config } from './config.ts';
+import { LOCAL_BOARD } from './local-board.ts';
 import { room } from './room.ts';
 import { takeThreadAnswer } from './threads.ts';
 
@@ -22,21 +24,31 @@ const ERROR_TEXTS = new Map([
   ['UNKNOWN_THREAD', DELETED],
 ]);
 
+const LOCAL_ERROR_TEXTS = new Map([
+  ...ERROR_TEXTS,
+  [NO_ANSWER, `Soba does not run. Start it with ${config.commands.start}, then try again.`],
+]);
+
 // The deletion of a comment has no thread.
 export type ThreadAnswer = RequestFailure | { readonly thread: Thread | null };
 
 type ThreadChange = ReplyDraft | ThreadDraft | { readonly status: ThreadStatus };
 
+// The path starts at the threads of the board.
 export interface ThreadRequest extends BoardRequest {
   readonly body?: ThreadChange;
 }
 
-// Sends a change of a thread, and keeps the changed thread.
-export async function sendThreadRequest(request: ThreadRequest): Promise<ThreadAnswer> {
+// Sends a change of a thread, and keeps the changed thread. The board of a computer has no name here.
+export async function sendThreadRequest(
+  board: string | undefined,
+  { path, ...request }: ThreadRequest,
+): Promise<ThreadAnswer> {
   const outcome = await sendBoardRequest({
     ...request,
     answer: THREAD_ANSWER,
-    errorTexts: ERROR_TEXTS,
+    errorTexts: board === undefined ? LOCAL_ERROR_TEXTS : ERROR_TEXTS,
+    path: `/api/boards/${encodeURIComponent(board ?? LOCAL_BOARD)}/threads${path}`,
   });
 
   if ('error' in outcome) {

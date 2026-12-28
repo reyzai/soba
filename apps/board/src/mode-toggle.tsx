@@ -51,7 +51,7 @@ interface ModeToggleProps {
 
 // What the pointer does on the canvas.
 export function ModeToggle({ mode, onChange }: ModeToggleProps): JSX.Element {
-  const { hasComments, hasTexts } = useBoard();
+  const { hasTexts } = useBoard();
 
   // A press on the pressed mode leaves no value, so the mode stays.
   function pickMode([pressed]: readonly string[]): void {
@@ -81,12 +81,10 @@ export function ModeToggle({ mode, onChange }: ModeToggleProps): JSX.Element {
         <ToolHint label="Interact: use the pages" shortcut="V" />
       </Tooltip>
 
-      {hasComments && (
-        <Tooltip>
-          <TooltipTrigger render={COMMENT} />
-          <ToolHint label="Comment: press a page" shortcut="C" />
-        </Tooltip>
-      )}
+      <Tooltip>
+        <TooltipTrigger render={COMMENT} />
+        <ToolHint label="Comment: press a page" shortcut="C" />
+      </Tooltip>
 
       {hasTexts && (
         <Tooltip>

@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { access, mkdir, mkdtemp, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import pMap from 'p-map';
@@ -12,6 +12,7 @@ import type { SourceOptions } from './hash-sources.ts';
 import type { Storybook } from './storybook.ts';
 
 import { toAppEnvironment } from './app-environment.ts';
+import { hasFile } from './has-file.ts';
 import { hashSources } from './hash-sources.ts';
 import { runAndPrintFailure } from './run-command.ts';
 
@@ -42,16 +43,6 @@ const UNFINISHED = /^unfinished-(?<processId>\d+)-/u;
 function isRunning(processId: number): boolean {
   try {
     return process.kill(processId, 0);
-  } catch {
-    return false;
-  }
-}
-
-async function hasFile(file: string): Promise<boolean> {
-  try {
-    await access(file);
-
-    return true;
   } catch {
     return false;
   }

@@ -3,14 +3,27 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
-import type { Identity } from '#server/identity.ts';
-import type { AppEnv } from '#server/middleware.ts';
-import type { ThreadError, ThreadFailure, ThreadOutcome } from '#server/thread-store.ts';
-import type { Author } from '#server/thread.ts';
+import type { Requester } from '#server/identity.ts';
+import type { GuardEnv } from '#server/request-guards.ts';
+import type {
+  CommentAddress,
+  DeletionOutcome,
+  ThreadError,
+  ThreadFailure,
+  ThreadOutcome,
+} from '#server/thread-store.ts';
+import type {
+  Author,
+  ReplyDraft,
+  ThreadDraft,
+  ThreadPage,
+  ThreadQuery,
+  ThreadStatus,
+} from '#server/thread.ts';
 
 import { canUseThreads } from '#server/board-permissions.ts';
-import { isFromBrowser, requirePersonInBrowser } from '#server/middleware.ts';
 import { readBody } from '#server/read-body.ts';
+import { isFromBrowser, requirePersonInBrowser } from '#server/request-guards.ts';
 import {
   COMMENT_DRAFT,
   REPLY_DRAFT,
@@ -42,20 +55,40 @@ const ERROR_STATUSES = {
   UNKNOWN_THREAD: NOT_FOUND,
 } as const satisfies Record<ThreadError, number>;
 
-type ThreadContext = Context<AppEnv>;
+type Answer<Value> = Promise<Value> | Value;
+
+// The board that keeps the comments. A board of a server is behind a network, and one on a computer is not.
+export interface ThreadBoard {
+  readonly addReply: (threadId: number, draft: ReplyDraft, author: Author) => Answer<ThreadOutcome>;
+  readonly createThread: (draft: ThreadDraft, author: Author) => Answer<ThreadOutcome>;
+  readonly deleteComment: (address: CommentAddress, personId: string) => Answer<DeletionOutcome>;
+  readonly editComment: (
+    address: CommentAddress,
+    text: string,
+    personId: string,
+  ) => Answer<ThreadOutcome>;
+  readonly listThreads: (query: ThreadQuery) => Answer<ThreadPage>;
+  readonly setThreadStatus: (threadId: number, status: ThreadStatus) => Answer<ThreadOutcome>;
+}
+
+export interface ThreadEnv {
+  readonly Bindings: GuardEnv['Bindings'];
+  readonly Variables: GuardEnv['Variables'] & { board: ThreadBoard; boardName: string };
+}
+
+type ThreadContext = Context<ThreadEnv>;
 
 /*
  * The comments of one board, for its page and for tools. A tool is a coding agent with the token of
  * its person, or CI. It reads, replies and resolves. The rest is for a person at the page.
  */
-export const threadApi = new Hono<AppEnv>();
+export const threadApi = new Hono<ThreadEnv>();
 
-function toAuthor(identity: Identity, isAgent: boolean): Author {
+function toAuthor(identity: Requester, isAgent: boolean): Author {
   if (identity.kind === 'ci') {
     return { kind: 'ci' };
   }
 
-  // Everyone on the board reads the author, and the email address is for the person alone.
   const { id, name, photo } = identity.person;
 
   return { id, isAgent, kind: 'person', name, photo };

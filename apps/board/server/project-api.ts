@@ -8,10 +8,10 @@ import type { AppEnv } from '#server/middleware.ts';
 import type { ProjectError } from '#server/project-store.ts';
 import type { ProjectAvailability, ProjectList } from '#server/project.ts';
 
-import { requirePersonInBrowser, requirePersonWithTool } from '#server/middleware.ts';
 import { ProjectStore } from '#server/project-store.ts';
 import { REPOSITORY } from '#server/project.ts';
 import { readBody } from '#server/read-body.ts';
+import { requirePersonInBrowser, requirePersonWithTool } from '#server/request-guards.ts';
 
 const CREATED = 201;
 const NO_CONTENT = 204;

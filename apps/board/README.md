@@ -76,7 +76,7 @@ Mac app. The browser keeps each setting, and no server gets it.
 | --- | --- |
 | Account | Your name and email address, the end of your sign-in, and which board is open. Nothing here can be edited. |
 | Appearance | The light or dark look, the app color and its tint. **Neutral** brings the greys of macOS back. |
-| Board | The cursors and the comments of the team, a reset of the sidebar and the view, and the licenses of third-party software. |
+| Board | The cursors and the comments of the team, or your comments on the board of your computer, a reset of the sidebar and the view, and the licenses of third-party software. |
 | Shortcuts | Each key of the board. |
 
 The app color goes to the window, the panel and the accent. The screens keep their own colours.
@@ -337,7 +337,15 @@ one person and shows no faces.
   back when the list closes. The button of the sidebar brings it back too, and closes the list.
 - The sidebar shows how many open comments each state, page and folder has.
 
-Without the server there is no Comment mode, and a story keeps the C key.
+The board of your computer has the same comments, for you alone. It has no cursors, no other people and no new texts.
+
+- Nobody signs in there. The author is the `user.name` of Git, or else the name of your user on the computer.
+- The comments are in the git folder of the worktree, in `soba/comments.sqlite`. So no commit has them, a new install leaves
+  them, and each worktree has its own. They go when you remove the worktree.
+- With a server, the board of the team is the place for feedback. The board of your computer is for work that nobody else
+  sees yet, and for a project without a server. No comment moves from one to the other.
+- Every open window shows a change at once. Two boards that run from one worktree have the same comments, and each shows a
+  change of the other after a reload.
 
 ## New texts
 

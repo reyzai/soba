@@ -90,7 +90,6 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
   const { pictureState, setFrame, slideNote } = data;
 
   const board = useBoard();
-  const { hasComments } = board;
   const { name, view } = card;
   const page = { canvas: canvasName, card: name, viewport: board.view.viewport.name };
   const { error = null, pressError = null } = result ?? {};
@@ -117,9 +116,9 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
 
   useEffect(() => {
     if (result !== undefined) {
-      sendMode(result.frame, { hasComments, mode });
+      sendMode(result.frame, mode);
     }
-  }, [hasComments, mode, result]);
+  }, [mode, result]);
 
   return (
     <SizableCard

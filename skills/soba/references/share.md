@@ -1,6 +1,7 @@
 # Share a branch, and take texts into the code
 
-Both jobs send work to other people. The person asks for them by name.
+Both jobs send work to other people. The person asks for them by name. The rules of the project can also tell you to
+share a branch, for example an `AGENTS.md` that says that each new design goes to the board of the team.
 
 Both need a server in `soba.config.json`, and a sign-in. A tool or a command that says "You are not signed in" also
 names the command for it, `cloudflared access login <server>`. It opens a page in the browser, so the person does that part.
@@ -18,7 +19,8 @@ Storybook with the `build` of its settings, and only when its sources changed.
 3. Give the link to the person. Done when you have seen the line "Published" with the link.
 4. The command runs until somebody stops it. Say that it runs, and stop it when the person is done.
 
-The board of a branch is for its person alone to publish to. Everyone on the server can open it and comment on it.
+The board of a branch is for its person alone to publish to. Everyone on the server can open it and comment on it, so it is the
+normal place for the feedback of the team. The comments of the board on this computer stay there.
 
 ### When the server refuses
 

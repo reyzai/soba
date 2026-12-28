@@ -49,7 +49,7 @@ Then tell the person what the board does not have yet: missing states ([states.m
 
 ## A server for a team
 
-Comments, live boards and published texts need one. It is a Worker in the Cloudflare account of the team, with
+The comments of a team, live boards and published texts need one. A person alone comments on the board of their computer. It is a Worker in the Cloudflare account of the team, with
 Cloudflare Access in front of it. `npx @reyzai/soba setup` makes it.
 
 It costs a decision and an account, so the person runs it. Do not run `npx @reyzai/soba setup` or `npx @reyzai/soba deploy` yourself, and never ask

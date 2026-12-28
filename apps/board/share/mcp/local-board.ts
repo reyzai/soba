@@ -6,12 +6,16 @@ import type { ConfigFile } from '#share/config-file.ts';
 import type { StorybookApp } from '#share/storybook-builds.ts';
 import type { Flow } from '#src/flow.ts';
 
+import { BoardClient } from '#share/board-client.ts';
 import { listStorybooks } from '#share/configured-storybooks.ts';
 import { SETTINGS_FOLDER, SETTINGS_FOLDER_PATH } from '#share/settings-folder.ts';
 import { FLOWS } from '#src/flow.ts';
+import { LOCAL_BOARD, LOCAL_PERSON_ID } from '#src/local-board.ts';
 import { toStateHref } from '#src/place-href.ts';
 import { StateNames } from '#src/state-names.ts';
 import { STORY_INDEX } from '#src/story-index.ts';
+
+import type { CommentBoard } from './comment-board.ts';
 
 import { listStoryStates } from './story-states.ts';
 
@@ -85,6 +89,19 @@ export class LocalBoard {
     }
 
     return new LocalBoard(own.address, configFile);
+  }
+
+  public toCommentBoard(): CommentBoard {
+    return {
+      address: `${this.address}/`,
+      client: new BoardClient({
+        address: this.address,
+        board: LOCAL_BOARD,
+        headers: new Headers(),
+      }),
+      name: LOCAL_BOARD,
+      personId: LOCAL_PERSON_ID,
+    };
   }
 
   // A Storybook that is not built hides only its own states.

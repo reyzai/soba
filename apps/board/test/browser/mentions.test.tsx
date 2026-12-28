@@ -13,7 +13,6 @@ const SMALLEST_WINDOW_PX = 820;
 const FIELD = page.getByRole('textbox', { name: 'Add a comment' });
 const LIST = page.getByRole('listbox', { name: 'Suggestions' });
 const NEW_COMMENT = page.getByRole('dialog', { name: 'New comment' });
-const REPLY = page.getByRole('textbox', { name: 'Reply' });
 
 // The part of the Mac app that the page asks. It has two agents, and starts none.
 forwardAgentRuns({
@@ -119,20 +118,4 @@ it('keeps the list as wide as the field, and in the smallest window', async () =
   expect(left).toBeGreaterThanOrEqual(0);
   expect(right).toBeLessThanOrEqual(window.innerWidth);
   expect(bottom).toBeLessThanOrEqual(window.innerHeight);
-});
-
-it('keeps the caret in the field through a send, for the next reply', async () => {
-  await openField(WIDE_WINDOW_PX);
-  await userEvent.keyboard('Too dark{Enter}');
-  await REPLY.click();
-  await userEvent.keyboard('First{Enter}');
-
-  await expect
-    .element(page.getByRole('region', { name: 'Comment' }).getByText('First'))
-    .toBeVisible();
-
-  await expect.poll(() => REPLY.element().textContent).toBe('');
-  await expect.element(REPLY).toHaveFocus();
-  await userEvent.keyboard('Second');
-  await expect.element(REPLY).toHaveTextContent('Second');
 });

@@ -2,13 +2,25 @@ import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
 
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { execPath } from 'node:process';
 import { z } from 'zod';
 
 import type { Workspace } from './share-command.fixture.ts';
 
-const MCP_COMMAND = path.resolve(import.meta.dirname, '../../share/mcp.ts');
+const REPOSITORY = path.resolve(import.meta.dirname, '../../../..');
+const MCP_COMMAND = path.join(REPOSITORY, 'apps/board/share/mcp.ts');
+
+const SERVER = z.object({ args: z.array(z.string()), command: z.string() });
+const SERVERS = z.object({ soba: SERVER });
+const PLUGIN = z.object({ mcpServers: SERVERS });
+
+interface ServerCommand {
+  readonly args: string[];
+  readonly command: string;
+  readonly env: Record<string, string>;
+}
 
 type ToolInput = Readonly<Record<string, z.core.util.JSONType>>;
 
@@ -22,19 +34,38 @@ export class Agent {
 
   // Without a port, the agent looks for the board itself.
   public static async start(workspace: Workspace, port?: number): Promise<Agent> {
+    return Agent.#connect(workspace, {
+      args: [MCP_COMMAND],
+      command: execPath,
+      env:
+        port === undefined
+          ? workspace.environment
+          : { ...workspace.environment, SOBA_PORT: String(port) },
+    });
+  }
+
+  // Starts the server as an agent does that has this repository as a plugin.
+  public static async startPlugin(
+    workspace: Workspace,
+    manifest: string,
+    env: Record<string, string>,
+  ): Promise<Agent> {
+    const plugin = await readFile(path.join(REPOSITORY, manifest), 'utf-8');
+    const { args, command } = PLUGIN.parse(JSON.parse(plugin)).mcpServers.soba;
+
+    return Agent.#connect(workspace, {
+      args: args.map((argument) =>
+        argument.replace(/\$\{(?:CLAUDE_)?PLUGIN_ROOT\}/u, () => REPOSITORY),
+      ),
+      command,
+      env,
+    });
+  }
+
+  static async #connect(workspace: Workspace, command: ServerCommand): Promise<Agent> {
     const client = new Client({ name: 'test-agent', version: '0.0.0' });
 
-    await client.connect(
-      new StdioClientTransport({
-        args: [MCP_COMMAND],
-        command: execPath,
-        cwd: workspace.toPath('.'),
-        env:
-          port === undefined
-            ? workspace.environment
-            : { ...workspace.environment, SOBA_PORT: String(port) },
-      }),
-    );
+    await client.connect(new StdioClientTransport({ ...command, cwd: workspace.toPath('.') }));
 
     return new Agent(client);
   }

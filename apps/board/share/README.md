@@ -140,6 +140,10 @@ it ends with the agent:
 
 In a project with the package, the command is `node_modules/.bin/soba`, and its one argument is `mcp`.
 
+An agent that has the server for each folder also opens projects of other people. There a version manager, or a
+relative folder on the path, can take `node` from the project. So the plugin of the repo starts the server in `/`, and
+`--cwd <folder>` names the project.
+
 | Tool | What it does |
 | --- | --- |
 | `search_board` | Lists the pages, finds states and flows with their story files, or compares the states with the default branch |
@@ -149,7 +153,7 @@ In a project with the package, the command is `node_modules/.bin/soba`, and its 
 | `reply_to_comment` | An answer in a thread, under the name of the person and with the mark of an agent |
 | `resolve_comment` | Resolves a thread |
 
-- It takes `soba.config.json` and the git branch from the folder where the agent starts it.
+- It takes `soba.config.json` and the git branch from the folder of `--cwd`, or from the one where the agent starts it.
 - It reads the states from the board on this computer. It looks at the ports 6013 to 6022 for the one that `bun run start`
   runs with this `soba.config.json`, because each worktree can run its own. The variable `SOBA_PORT` names another port.
 - A Storybook that is not built stands in `missingStorybooks` of an answer. The others still show.

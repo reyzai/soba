@@ -3,8 +3,12 @@
   "mcpServers": {
     "soba": {
       "type": "stdio",
-      "command": "node",
-      "args": ["${PLUGIN_ROOT}/apps/board/share/mcp.ts"]
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "cd / && exec node \"$0\" --cwd \"$OLDPWD\"",
+        "${PLUGIN_ROOT}/apps/board/share/mcp.ts"
+      ]
     }
   }
 }

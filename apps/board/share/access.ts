@@ -35,7 +35,8 @@ export async function openAccessSession(address: string): Promise<AccessSession>
   }
 
   try {
-    const token = await readOutput('cloudflared', ['access', 'token', `-app=${address}`]);
+    // A version manager takes the program from a file in the folder, and an agent opens projects of other people.
+    const token = await readOutput('cloudflared', ['access', 'token', `-app=${address}`], '/');
     // The server checks the token. Here it only says which boards to ask for.
     const { sub: personId } = PERSON_CLAIMS.parse(decodeJwt(token));
 

@@ -6,8 +6,12 @@
   "keywords": ["storybook", "design", "mcp"],
   "mcpServers": {
     "soba": {
-      "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/apps/board/share/mcp.ts"]
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "cd / && exec node \"$0\" --cwd \"$OLDPWD\"",
+        "${CLAUDE_PLUGIN_ROOT}/apps/board/share/mcp.ts"
+      ]
     }
   }
 }

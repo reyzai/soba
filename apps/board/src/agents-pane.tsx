@@ -15,28 +15,23 @@ export function AgentsPane(): JSX.Element {
   return (
     <>
       <p className="px-3 text-sm text-muted-foreground">
-        An agent with Soba can read your boards, take pictures of a page and answer comments.
+        Let your agent read your boards and answer comments.
       </p>
 
       <SettingGroup title="MCP server and skill">
         <AgentRow
           agent="claudeCode"
           name="Claude Code"
-          state={states === null ? 'hidden' : states?.claudeCode}
+          state={states && states.claudeCode}
           onChange={refresh}
         />
 
-        <AgentRow
-          agent="codex"
-          name="Codex"
-          state={states === null ? 'hidden' : states?.codex}
-          onChange={refresh}
-        />
+        <AgentRow agent="codex" name="Codex" state={states && states.codex} onChange={refresh} />
       </SettingGroup>
 
       {states?.hasNode === false && (
         <p className="px-3 text-sm text-muted-foreground">
-          Soba did not find Node.js 26 or newer. The MCP server needs it.
+          Soba needs Node.js 26 or newer, and did not find it.
         </p>
       )}
 

@@ -182,8 +182,8 @@ claude plugin marketplace add <the folder of your clone>
 claude plugin install soba@soba
 ```
 
-The Mac app can install both too, in Claude Code and in Codex. Open **Settings**, then **Agents**, on a board. The app asks you
-before each change. The same pane has the command for another agent.
+The Mac app can install both too, in Claude Code and in Codex. Open **Settings**, then **Agents**, on a board, and press
+**Install**. The same pane has the command for another agent.
 
 - Start the agent in the folder of your product, and leave `soba start` open. The tools read the states from that board.
 - A reply of the agent has your name and the mark **Agent**. Comments need the server, `cloudflared` and your sign-in.

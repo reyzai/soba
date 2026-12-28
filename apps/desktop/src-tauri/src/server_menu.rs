@@ -4,50 +4,32 @@
 use std::sync::{Mutex, MutexGuard, TryLockError};
 
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Runtime, Url};
-use uuid::Uuid;
 
+use crate::board_key::{BoardKey, read_value};
 use crate::page_zoom::PageZoom;
 use crate::{app_menu, window};
 
-/// No app of macOS opens this scheme, and the default browser never gets it.
 const SCHEME: &str = "soba-server-menu";
 
-/// The address of a window that a board opens to ask for the menu. `WebKit` opens a window only after a press of the
-/// person, and counts the press itself, so a call that arrives here had one. A page in a frame can open a window
-/// too, but `WebKit` does not tell who asked. So the address holds a key that only the script in the board knows.
-pub struct MenuAddress(Uuid);
+/// The address of a window that a board opens to ask for the menu, without the place. The script of the page adds it.
+pub fn write_address(key: &BoardKey) -> String {
+    key.write_address(SCHEME)
+}
 
-impl MenuAddress {
-    pub fn new() -> Self {
-        Self(Uuid::new_v4())
+/// The place of the menu in the page, when a window with this URL asks for the menu.
+pub fn read_place(key: &BoardKey, url: &Url) -> Option<LogicalPosition<f64>> {
+    let read_length = |name| {
+        read_value(url, name)?
+            .parse()
+            .ok()
+            .filter(|length: &f64| length.is_finite())
+    };
+
+    if !key.is_in(url, SCHEME) {
+        return None;
     }
 
-    /// The address without the place, which the script of the page adds.
-    pub fn write(&self) -> String {
-        format!("{SCHEME}:?key={}", self.0)
-    }
-
-    /// The place of the menu in the page, when a window with this URL asks for the menu.
-    pub fn read_place(&self, url: &Url) -> Option<LogicalPosition<f64>> {
-        let read = |name: &str| {
-            url.query_pairs()
-                .find(|(key, _)| key == name)
-                .map(|(_, value)| value.into_owned())
-        };
-
-        if url.scheme() != SCHEME || read("key")? != self.0.to_string() {
-            return None;
-        }
-
-        let read_length = |name| {
-            read(name)?
-                .parse()
-                .ok()
-                .filter(|length: &f64| length.is_finite())
-        };
-
-        Some(LogicalPosition::new(read_length("x")?, read_length("y")?))
-    }
+    Some(LogicalPosition::new(read_length("x")?, read_length("y")?))
 }
 
 /// Held while a menu is open.
@@ -118,7 +100,8 @@ fn find_place(
 mod tests {
     use tauri::{LogicalPosition, LogicalSize, Url};
 
-    use super::{MenuAddress, OpenServerMenu, find_place};
+    use super::{OpenServerMenu, find_place, read_place, write_address};
+    use crate::board_key::BoardKey;
 
     fn parse(url: &str) -> Url {
         url.parse().expect("parses the URL")
@@ -126,13 +109,13 @@ mod tests {
 
     #[test]
     fn reads_the_place_from_the_address_of_its_own_board_alone() {
-        let address = MenuAddress::new();
-        let own = address.write();
-        let other = MenuAddress::new().write();
+        let key = BoardKey::new();
+        let own = write_address(&key);
+        let other = write_address(&BoardKey::new());
         let place = Some(LogicalPosition::new(8.0, 104.5));
 
         assert_eq!(
-            address.read_place(&parse(&format!("{own}&x=8&y=104.5"))),
+            read_place(&key, &parse(&format!("{own}&x=8&y=104.5"))),
             place
         );
 
@@ -145,7 +128,7 @@ mod tests {
             format!("{own}&x=inf&y=1"),
             format!("{own}&x=here&y=there"),
         ] {
-            assert_eq!(address.read_place(&parse(&refused)), None, "{refused}");
+            assert_eq!(read_place(&key, &parse(&refused)), None, "{refused}");
         }
     }
 

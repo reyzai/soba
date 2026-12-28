@@ -22,7 +22,7 @@ export function readServerCommand(): string | undefined {
   return document.documentElement.dataset['agentServerCommand'];
 }
 
-// Null when this board may not see the agents yet.
+// Null in an app of an earlier version, until the person let this board see the agents.
 export async function readAgents(): Promise<AgentStates | null> {
   const { promise, resolve } = Promise.withResolvers<AgentStates | null>();
 
@@ -31,7 +31,7 @@ export async function readAgents(): Promise<AgentStates | null> {
   return promise;
 }
 
-// The app asks the person before it changes anything. The answer is `false` only when the agent refused the change.
+// Call it in the press of the person. The app sees that press, and refuses a change without one.
 export async function installPlugin(agent: Agent): Promise<boolean> {
   const { promise, resolve } = Promise.withResolvers<boolean>();
 
@@ -42,6 +42,7 @@ export async function installPlugin(agent: Agent): Promise<boolean> {
   return promise;
 }
 
+// Call it in the press of the person too.
 export async function removePlugin(agent: Agent): Promise<boolean> {
   const { promise, resolve } = Promise.withResolvers<boolean>();
 

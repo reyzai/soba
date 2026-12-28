@@ -5,10 +5,10 @@ mod agent_lists;
 mod agent_plugin;
 mod agent_program;
 mod agent_settings;
-mod agent_sheets;
 mod agents;
 mod app_menu;
 mod appearance;
+mod board_key;
 mod board_menu;
 mod clipboard;
 mod closing;
@@ -27,6 +27,7 @@ mod open_error;
 mod opening;
 mod page_question;
 mod page_zoom;
+mod press;
 mod removal;
 mod renewal_question;
 mod second_copy;
@@ -66,6 +67,7 @@ use crate::new_server::{CheckedServer, NewServer};
 use crate::opening::{BoardReturns, SignInChecks};
 use crate::page_question::PageQuestions;
 use crate::page_zoom::PageZoom;
+use crate::press::LastPress;
 use crate::second_copy::SavedLink;
 use crate::server_list::Servers;
 use crate::server_menu::OpenServerMenu;
@@ -247,6 +249,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         ])
         .manage(CheckedServer::default())
         .manage(CurrentStart::default())
+        .manage(LastPress::default())
         .manage(NewServer::default())
         .manage(SignOuts::default())
         .manage(BoardPages::default())

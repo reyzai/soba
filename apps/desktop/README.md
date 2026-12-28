@@ -274,7 +274,7 @@ checked itself, and a text that nobody sent still brings the warning.
 
 ### The questions of the app
 
-A page can cause a sheet at any time, also while the person types. So no key answers a question at once: Return does
+A page can cause a sheet for a restart or a new sign-in at any time, also while the person types. So no key answers a question at once: Return does
 nothing, Escape cancels, and the button that says yes takes no press in the first second. Tab and Space reach the
 buttons when the keyboard navigation of macOS is on. Between two sheets are 3 seconds, so the person can close a page
 that asks without end. A window that closes takes its question along.
@@ -284,16 +284,28 @@ that asks without end. A window that closes takes its question along.
 "Agents" in the settings of a board installs the plugin of Soba in Claude Code and Codex. The page sends one of three
 events on `window`, and can name only one of the two agents:
 
-- `get-agents` answers with the state of each agent, or with `null` for a board that may not see them.
+- `get-agents` answers with the state of each agent. A call that does not reach the app answers with `null`.
 - `install-plugin` also updates the plugin, and `remove-plugin` removes it. The `detail` has `agent` and `takeAnswer`.
-  The answer is `false` when the agent refused the change, and else `true`, also after "Cancel".
+  The answer is `false` when the agent refused the change, or when the person pressed nothing.
 
-The app asks before each change, in a sheet that lists what the plugin holds. It then runs the program of the agent
-with fixed arguments and without a shell. It looks for the program only in the folders of `agent_program.rs`.
+One press makes the change, with no question of the app. The app runs the program of the agent with fixed arguments and
+without a shell. It looks for the program only in the folders of `agent_program.rs`.
 
-The board of this Mac may see the states at once. The board of a server sees nothing until the person agreed in a sheet
-that names the server. Before that, `install-plugin` only shows this sheet, and the app does not look for the agents: the
-time until the sheet would tell the server about them. The app keeps the answer in `agents.json`.
+A page must not change an agent alone, so the app takes only a real press:
+
+- The script of the app opens a window with an address of its own in the same press, as for the menu of the servers.
+  `WebKit` counts the press and refuses the window without one, so no script can fake it. The app opens no window, and
+  `press.rs` keeps the press for one change and for 5 seconds.
+- The script runs in the main frame alone, and the address holds a key that is new for each window of a board. So a page
+  in a frame can show no press. The right to the change holds only at the origin of a server that the person added.
+- The page names an agent and nothing else. The app installs its own fixed plugin, and removes no other one.
+
+The app cannot see what the press was on. So a hostile server can use a press on something else to install or remove this
+plugin. It gains no code of its own on the Mac, and a new press takes the change back. Each board also reads the states, so
+its server can learn which of the agents this Mac has.
+
+A board of an earlier version works as before, and gets the states at once. An earlier app still shows its sheets. It
+answers `get-agents` with `null` until the person agreed, and a board then offers "Install", which leads to the sheet.
 
 The app keeps no state of an agent, and asks its program each time. A read ends after 10 seconds, and a change after 60,
 with all processes of the program. `codex mcp list` contacts each MCP server of the person, so the app asks for the one
@@ -360,7 +372,7 @@ stays sharp at each zoom of the page:
 `src-tauri/src/window.rs` gives each server ten rights, at its exact origin and in its own window: move the window,
 zoom it, change the look of the app to one of three, get the picture of a symbol, restart the app into the update that
 the app checked, renew the session, sign out, read the state of the agents, and install or remove the plugin in one of
-them. The session is the one of that board alone, and no answer holds a token. A page in a frame has no right.
+them after a press. The session is the one of that board alone, and no answer holds a token. A page in a frame has no right.
 No page can start a download, use the camera, or leave the two origins of its server. A pressed link to another
 site opens in the default browser.
 

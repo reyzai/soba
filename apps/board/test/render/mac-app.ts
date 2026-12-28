@@ -108,7 +108,8 @@ export function watchApp({ hasServerMenu = true }: AppOptions = {}): readonly Ap
   return calls;
 }
 
-// What the app tells about the agents from now on. Null is for a board that may not see them.
+// What the app tells about the agents from now on. Null comes from an app of an earlier version, before the person
+// answered its question.
 export function setAgents(states: AgentStates | null): void {
   agents = states;
 }

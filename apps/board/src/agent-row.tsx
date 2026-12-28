@@ -4,13 +4,10 @@ import type { JSX } from 'react';
 import { Button } from '@soba/ui/components/ui/button';
 import { Field, FieldContent, FieldDescription, FieldTitle } from '@soba/ui/components/ui/field';
 import { Spinner } from '@soba/ui/components/ui/spinner';
-import { useState, useTransition } from 'react';
+import { startTransition, useState } from 'react';
 
 import { installPlugin, removePlugin } from './agents.ts';
 import { capsuleVariants } from './capsule-variants.ts';
-
-// Hidden while this board may not see the agents.
-type RowState = AgentState | 'hidden';
 
 type Change = 'install' | 'remove';
 
@@ -18,8 +15,8 @@ interface AgentRowProps {
   readonly agent: Agent;
   readonly name: string;
   readonly onChange: () => Promise<void>;
-  // Undefined until the app answers.
-  readonly state: RowState | undefined;
+  // Undefined until the app answers. Null in an app of an earlier version, which asks the person before it tells.
+  readonly state: AgentState | null | undefined;
 }
 
 interface RowAction {
@@ -28,56 +25,79 @@ interface RowAction {
   readonly label: string;
 }
 
+const RETRY = 'Try again';
+
 const FAILURES: Readonly<Record<Change, string>> = {
-  install: 'The install failed. Try again.',
-  remove: 'The removal failed. Try again.',
+  install: 'Install failed',
+  remove: 'Removal failed',
 };
 
-const ACTIONS: Readonly<Partial<Record<RowState, RowAction>>> = {
+const INSTALL: RowAction = { change: 'install', label: 'Install' };
+
+const ACTIONS: Readonly<Partial<Record<AgentState, RowAction>>> = {
   disabled: { change: 'remove', label: 'Remove' },
-  failing: { change: null, label: 'Try again' },
-  hidden: { change: 'install', label: 'Show…' },
+  failing: { change: null, label: RETRY },
   installed: { change: 'remove', label: 'Remove' },
-  notInstalled: { change: 'install', label: 'Install' },
+  notInstalled: INSTALL,
   outdated: { change: 'install', label: 'Update' },
-  partlyRemoved: { change: 'remove', label: 'Remove' },
+  partlyRemoved: { change: 'remove', label: RETRY },
 };
 
-const DESCRIPTIONS: Readonly<Record<RowState, string>> = {
-  disabled: 'Installed, but turned off.',
-  failing: 'It did not answer.',
-  hidden: 'Soba asks you first.',
-  installed: 'Installed, ready in each new session.',
-  installedByOther: 'Installed outside of this app.',
-  notFound: 'Not found on this Mac.',
-  notInstalled: 'Not installed.',
-  outdated: 'An update is ready.',
+const DESCRIPTIONS: Readonly<Record<AgentState, string>> = {
+  disabled: 'Turned off',
+  failing: 'No answer',
+  installed: 'Installed',
+  installedByOther: 'Installed outside this app',
+  notFound: 'Not found on this Mac',
+  notInstalled: 'Not installed',
+  outdated: 'Update available',
   partlyRemoved: FAILURES.remove,
 };
+
+function findAction(state: AgentState | null | undefined): RowAction | undefined {
+  if (state === undefined) {
+    return undefined;
+  }
+
+  return state === null ? INSTALL : ACTIONS[state];
+}
+
+function describe(state: AgentState | null | undefined): string {
+  if (state === undefined) {
+    return 'Checking…';
+  }
+
+  return state === null ? 'Not known yet' : DESCRIPTIONS[state];
+}
 
 async function changePlugin(change: Change, agent: Agent): Promise<boolean> {
   return change === 'install' ? installPlugin(agent) : removePlugin(agent);
 }
 
 export function AgentRow({ agent, name, onChange, state }: AgentRowProps): JSX.Element {
-  const [isPending, startChange] = useTransition();
+  // `useTransition` would keep each row waiting until the last agent answered.
+  const [isPending, setIsPending] = useState(false);
   const [failedChange, setFailedChange] = useState<Change | null>(null);
   const [wasPressed, setWasPressed] = useState(false);
-  const action = state === undefined ? undefined : ACTIONS[state];
-  const description = state === undefined ? 'Checking…' : DESCRIPTIONS[state];
+  const action = findAction(state);
 
   // A later answer of the app can show that the change took place after all.
   const hasFailed = failedChange !== null && failedChange === action?.change;
+  // The state is what counts in the row of an installed plugin.
+  const isQuiet = state === 'installed' || state === 'disabled';
+  const label = hasFailed ? RETRY : action?.label;
 
   function runAction({ change }: RowAction): void {
     setFailedChange(null);
+    setIsPending(true);
     setWasPressed(true);
 
-    startChange(async () => {
+    startTransition(async () => {
       const hasWorked = change === null || (await changePlugin(change, agent));
 
       await onChange();
       setFailedChange(hasWorked ? null : change);
+      setIsPending(false);
     });
   }
 
@@ -91,25 +111,25 @@ export function AgentRow({ agent, name, onChange, state }: AgentRowProps): JSX.E
         ) : (
           // A press gets a spoken answer. The other changes of the text have no press.
           <FieldDescription role={wasPressed ? 'status' : undefined}>
-            {description}
+            {describe(state)}
           </FieldDescription>
         )}
       </FieldContent>
 
       {action !== undefined && (
         <Button
-          aria-label={`${action.label} ${name}`}
-          className={capsuleVariants()}
+          aria-label={`${label} ${name}`}
+          className={capsuleVariants({ variant: isQuiet ? 'plain' : 'raised' })}
           disabled={isPending}
           focusableWhenDisabled
           size="sm"
-          variant="outline"
+          variant={isQuiet ? 'ghost' : 'outline'}
           onClick={() => {
             runAction(action);
           }}
         >
           {isPending && <Spinner className="size-3.5" />}
-          {action.label}
+          {label}
         </Button>
       )}
     </Field>

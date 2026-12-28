@@ -186,6 +186,8 @@ relative folder on the path, can take `node` from the project. So the plugin of 
 - Each answer names its board, and a list says how to ask for the other one. Two boards can have a thread with the same ID, so
   an answer and a resolve take the name of the board. Without the name, they go to the only one of the two boards that has the
   thread, and fail when both have one, or when nobody can ask the server.
+- For that, the tools read the database of the local comments, so they also know a thread of a board that does not run. They then
+  ask for the start of that board, and never answer on the one of the team in its place.
 - The sign-in is the one of [the other commands](#sign-in). An error names the command for it. No answer holds a token.
 - No tool takes an address, runs a command that the agent gives, or changes a file of the product.
 - `take_screenshot` opens the installed Google Chrome with no window, for one picture. It shows one screen of the page

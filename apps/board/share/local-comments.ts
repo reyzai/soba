@@ -1,10 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { DatabaseSync } from 'node:sqlite';
 
 import { Hono } from 'hono';
-import { mkdir } from 'node:fs/promises';
 import { userInfo } from 'node:os';
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { pipeline } from 'node:stream';
 
 import type { ServerMessage } from '#server/board-messages.ts';
@@ -16,7 +14,7 @@ import { threadApi } from '#server/thread-api.ts';
 import { COMMENT_EVENT } from '#src/builds-path.ts';
 import { LOCAL_BOARD, LOCAL_PERSON_ID } from '#src/local-board.ts';
 
-import { CACHE_FOLDER } from './cache-folder.ts';
+import { openLocalDatabase } from './local-database.ts';
 import { LocalThreads } from './local-threads.ts';
 import { toFetchRequest, toOrigin } from './node-request.ts';
 import { NodeSql } from './node-sql.ts';
@@ -24,22 +22,7 @@ import { readOutput } from './run-program.ts';
 
 const BAD_REQUEST = 400;
 
-// How long a change waits for another board of the same folder.
-const BUSY_TIMEOUT_MS = 5000;
-
 export const LOCAL_BOARD_PATH = `/api/boards/${LOCAL_BOARD}/`;
-
-/*
- * The database is in the folder that git has for this worktree. So nobody commits it, a clean install leaves
- * it, and each worktree has its own. Two settings files of one worktree have two databases.
- */
-async function findDatabaseFolder(folder: string): Promise<string> {
-  const args = ['rev-parse', '--absolute-git-dir', '--show-prefix'];
-  const output = await readOutput('git', args, folder);
-  const [gitFolder = '', prefix = ''] = output.split('\n');
-
-  return gitFolder === '' ? path.join(folder, CACHE_FOLDER) : path.join(gitFolder, 'soba', prefix);
-}
 
 // Everyone at this computer is its person, so nobody signs in.
 async function readRequester(folder: string): Promise<Requester> {
@@ -80,16 +63,10 @@ export class LocalComments {
 
   // Takes the folder of the settings.
   public static async open(folder: string): Promise<LocalComments> {
-    const [databaseFolder, requester] = await Promise.all([
-      findDatabaseFolder(folder),
+    const [database, requester] = await Promise.all([
+      openLocalDatabase(folder),
       readRequester(folder),
     ]);
-
-    await mkdir(databaseFolder, { recursive: true });
-
-    const database = new DatabaseSync(path.join(databaseFolder, 'comments.sqlite'), {
-      timeout: BUSY_TIMEOUT_MS,
-    });
 
     return new LocalComments(database, requester);
   }

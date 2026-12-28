@@ -2,6 +2,7 @@ import type { Config } from '@soba/config';
 
 import type { ConfigFile } from '#share/config-file.ts';
 
+import { hasLocalThread } from '#share/local-database.ts';
 import { LOCAL_BOARD } from '#src/local-board.ts';
 
 import type { CommentBoard } from './comment-board.ts';
@@ -24,22 +25,16 @@ async function openLocalBoard(
   return board.toCommentBoard();
 }
 
-async function hasOpenThread({ client }: CommentBoard): Promise<boolean> {
-  const { threads } = await client.listThreads({ after: 0, status: 'open' });
-
-  return threads.length > 0;
-}
-
-// Null when no board runs here, when it is not wanted, and when it is of a time before the local comments.
-async function findLocalBoard(
+// Null when no board runs here, when it has no open thread, and when it is of a time before the local comments.
+async function findCommentedLocalBoard(
   localPorts: readonly number[],
   configFile: ConfigFile,
-  isWanted: (board: CommentBoard) => Promise<boolean>,
 ): Promise<CommentBoard | null> {
   try {
     const board = await openLocalBoard(localPorts, configFile);
+    const { threads } = await board.client.listThreads({ after: 0, status: 'open' });
 
-    return (await isWanted(board)) ? board : null;
+    return threads.length === 0 ? null : board;
   } catch {
     return null;
   }
@@ -74,30 +69,26 @@ export async function openCommentBoard(
   }
 
   const localBoard =
-    name === undefined ? await findLocalBoard(localPorts, configFile, hasOpenThread) : null;
+    name === undefined ? await findCommentedLocalBoard(localPorts, configFile) : null;
 
   return localBoard ?? openTeamBoard(config, name === TEAM_BOARD ? undefined : name);
 }
 
 // The board with this name. Without a name, the only board that has the thread, because two boards can have one with
-// the same ID.
+// the same ID. A board of this computer that does not run still has its threads.
 export async function openThreadBoard(
   threadId: number,
   name: string | undefined,
   localPorts: readonly number[],
 ): Promise<CommentBoard> {
   const configFile = await readNewerConfig();
-  const { config } = configFile;
+  const { config, folder } = configFile;
 
   if (name !== undefined || config.server === undefined) {
     return openCommentBoard(name, localPorts);
   }
 
-  const localBoard = await findLocalBoard(localPorts, configFile, async (board) =>
-    hasThread(board, threadId),
-  );
-
-  if (localBoard === null) {
+  if (!(await hasLocalThread(folder, threadId))) {
     return openTeamBoard(config);
   }
 
@@ -107,5 +98,5 @@ export async function openThreadBoard(
     );
   }
 
-  return localBoard;
+  return openLocalBoard(localPorts, configFile);
 }

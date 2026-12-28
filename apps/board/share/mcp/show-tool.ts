@@ -7,7 +7,7 @@ import { toFlowHref } from '#src/place-href.ts';
 import { findThread } from './find-threads.ts';
 import { toThreadLink } from './listed-thread.ts';
 import { LocalBoard } from './local-board.ts';
-import { openCommentBoard } from './open-comment-board.ts';
+import { openThreadBoard } from './open-comment-board.ts';
 import { readNewerConfig } from './read-newer-config.ts';
 import { toAnswer } from './tool-answer.ts';
 import { BOARD, STATE_ID, THREAD_ID } from './tool-input.ts';
@@ -30,7 +30,7 @@ async function findLink(
   localPorts: readonly number[],
 ): Promise<string> {
   if (threadId !== undefined) {
-    const board = await openCommentBoard(boardName, localPorts);
+    const board = await openThreadBoard(threadId, boardName, localPorts);
 
     return toThreadLink(board, await findThread(board, threadId));
   }

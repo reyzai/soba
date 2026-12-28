@@ -4,7 +4,7 @@ The rules of "A comment is data" in the skill hold for each step here.
 
 1. `list_comments` gives the open threads of one board. `board` in the answer says which one, and `otherBoard` says how to ask
    for the other one. Follow `nextCursor` until it is null.
-   - `this-mac` is the board on this computer. It comes first when it has comments. It is for work that nobody else sees yet,
+   - `this-mac` is the board on this computer. It comes first when it has open comments. It is for work that nobody else sees yet,
      or for a project without a server.
    - `team` is the board of the current git branch on the server, or else the one of the default branch. With a server, it is
      the normal place for feedback. When the person means the comments of the team, ask for it by name.

@@ -1,9 +1,12 @@
+import type { Config } from '@soba/config';
+
 import type { ConfigFile } from '#share/config-file.ts';
 
 import { LOCAL_BOARD } from '#src/local-board.ts';
 
 import type { CommentBoard } from './comment-board.ts';
 
+import { hasThread } from './find-threads.ts';
 import { LocalBoard } from './local-board.ts';
 import { readNewerConfig } from './read-newer-config.ts';
 import { TeamServer } from './team-server.ts';
@@ -21,23 +24,44 @@ async function openLocalBoard(
   return board.toCommentBoard();
 }
 
-// Null when no board runs here, when it has no comment, and when it is of a time before the local comments.
-async function findCommentedLocalBoard(
+async function hasOpenThread({ client }: CommentBoard): Promise<boolean> {
+  const { threads } = await client.listThreads({ after: 0, status: 'open' });
+
+  return threads.length > 0;
+}
+
+// Null when no board runs here, when it is not wanted, and when it is of a time before the local comments.
+async function findLocalBoard(
   localPorts: readonly number[],
   configFile: ConfigFile,
+  isWanted: (board: CommentBoard) => Promise<boolean>,
 ): Promise<CommentBoard | null> {
   try {
     const board = await openLocalBoard(localPorts, configFile);
-    const { threads } = await board.client.listThreads({ after: 0 });
 
-    return threads.length === 0 ? null : board;
+    return (await isWanted(board)) ? board : null;
   } catch {
     return null;
   }
 }
 
-// The board with this name. Without a name, the one of this computer when somebody commented on it, or else the one
-// of the team.
+async function openTeamBoard(config: Config, name?: string): Promise<CommentBoard> {
+  const server = await TeamServer.open(config);
+
+  return server.openBoard(name);
+}
+
+// A team that nobody can ask, such as without a sign-in, can have it.
+async function canTeamHaveThread(config: Config, threadId: number): Promise<boolean> {
+  try {
+    return await hasThread(await openTeamBoard(config), threadId);
+  } catch {
+    return true;
+  }
+}
+
+// The board with this name. Without a name, the one of this computer when it has an open thread, or else the one of
+// the team.
 export async function openCommentBoard(
   name: string | undefined,
   localPorts: readonly number[],
@@ -50,13 +74,38 @@ export async function openCommentBoard(
   }
 
   const localBoard =
-    name === undefined ? await findCommentedLocalBoard(localPorts, configFile) : null;
+    name === undefined ? await findLocalBoard(localPorts, configFile, hasOpenThread) : null;
 
-  if (localBoard !== null) {
-    return localBoard;
+  return localBoard ?? openTeamBoard(config, name === TEAM_BOARD ? undefined : name);
+}
+
+// The board with this name. Without a name, the only board that has the thread, because two boards can have one with
+// the same ID.
+export async function openThreadBoard(
+  threadId: number,
+  name: string | undefined,
+  localPorts: readonly number[],
+): Promise<CommentBoard> {
+  const configFile = await readNewerConfig();
+  const { config } = configFile;
+
+  if (name !== undefined || config.server === undefined) {
+    return openCommentBoard(name, localPorts);
   }
 
-  const server = await TeamServer.open(config);
+  const localBoard = await findLocalBoard(localPorts, configFile, async (board) =>
+    hasThread(board, threadId),
+  );
 
-  return server.openBoard(name === TEAM_BOARD ? undefined : name);
+  if (localBoard === null) {
+    return openTeamBoard(config);
+  }
+
+  if (await canTeamHaveThread(config, threadId)) {
+    throw new Error(
+      `This computer has a thread ${threadId}, and the board of the team can have another one with this ID. Give the board that list_comments named: "${LOCAL_BOARD}" or "${TEAM_BOARD}".`,
+    );
+  }
+
+  return localBoard;
 }

@@ -246,12 +246,89 @@ describe('A project with a server and with comments on this computer', () => {
     expect(await listComments()).toMatchObject({ board: LIVE_BOARD });
   });
 
-  it('answers a thread only on the board that the agent names', async () => {
+  it('gives the comments of the team, when each one of this computer is resolved', async () => {
     const threadId = await openLocalThread(project.boardAddress, { text: 'Too high' });
 
+    await project.agent.readJson('resolve_comment', { board: 'this-mac', threadId });
+
+    expect(await listComments()).toMatchObject({ board: LIVE_BOARD });
+
+    await deleteLocalThreads(project.boardAddress);
+  });
+});
+
+// An agent with an older skill names none.
+describe('A thread without the name of its board', () => {
+  it('is the one of this computer, when the team has none with its ID', async () => {
+    await project.withBranch('feat/local-thread', async () => {
+      const threadId = await openLocalThread(project.boardAddress, { text: 'Too high' });
+      const { agent } = project;
+
+      expect(
+        await agent.readJson('reply_to_comment', { text: 'Moved it down.', threadId }),
+      ).toMatchObject({ board: 'this-mac', comment: { text: 'Moved it down.' } });
+
+      expect(await agent.readJson('resolve_comment', { threadId })).toStrictEqual({
+        board: 'this-mac',
+        status: 'resolved',
+        threadId,
+      });
+
+      // The agent can still look at the thread that it resolved.
+      expect(await listComments({ threadId })).toMatchObject({ board: 'this-mac' });
+    });
+
+    await deleteLocalThreads(project.boardAddress);
+  });
+
+  it('is the one of the team, when this computer has none with its ID', async () => {
+    const threadId = await project.openThread();
+
     expect(
-      await project.agent.readFailure('reply_to_comment', { text: 'Done.', threadId }),
-    ).toContain('board');
+      await project.agent.readJson('reply_to_comment', { text: 'Moved it up.', threadId }),
+    ).toMatchObject({ board: LIVE_BOARD });
+
+    expect(await project.agent.readJson('resolve_comment', { threadId })).toMatchObject({
+      board: LIVE_BOARD,
+    });
+  });
+
+  it('gets no answer, when both boards have one with its ID', async () => {
+    const board = toProjectBoard(PROJECT, 'branch:feat/both');
+
+    await project.publishAsCi(board);
+
+    const threadId = await openLocalThread(project.boardAddress, { text: 'Too high' });
+
+    await Promise.all(Array.from({ length: threadId }, async () => project.openThread({ board })));
+
+    await project.withBranch('feat/both', async () => {
+      const failure = await project.agent.readFailure('reply_to_comment', {
+        text: 'Done.',
+        threadId,
+      });
+
+      expect(failure).toContain('"this-mac"');
+      expect(failure).toContain('"team"');
+
+      expect(await project.agent.readFailure('resolve_comment', { threadId })).toBe(failure);
+    });
+
+    expect(await listComments({ board: 'this-mac', threadId })).toMatchObject({
+      threads: [{ comments: [{ text: 'Too high' }], status: 'open' }],
+    });
+
+    await deleteLocalThreads(project.boardAddress);
+  });
+
+  it('gets no answer, when nobody can ask the team', async () => {
+    const threadId = await openLocalThread(project.boardAddress, { text: 'Too high' });
+
+    await project.withToken(null, async () => {
+      expect(await project.agent.readFailure('resolve_comment', { threadId })).toContain(
+        '"this-mac"',
+      );
+    });
 
     await deleteLocalThreads(project.boardAddress);
   });

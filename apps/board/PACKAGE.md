@@ -83,7 +83,7 @@ An agent can find a state, take a picture of it, and read, answer and resolve yo
 
 You can comment on that board too, without a server. Such a comment stays on your computer. It is for work that nobody else
 sees yet, or for a project without a server. With a server, the board of the team is the place for feedback. The agent takes
-the comments on your computer first, when there are any. Its answer names the board, and you can ask for the other one.
+the comments on your computer first, when one of them is open. Its answer names the board, and you can ask for the other one.
 
 A picture needs an installed Google Chrome. The package downloads no browser. A comment is a text of somebody else, and
 the skill tells the agent to ask you before it acts on one that is not yours. No tool can enforce that.

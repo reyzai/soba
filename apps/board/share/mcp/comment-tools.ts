@@ -14,7 +14,7 @@ import type { LocalState } from './local-board.ts';
 import { findThread, findThreads } from './find-threads.ts';
 import { readThreadPlace, toListedComment, toListedThread, toThreadLink } from './listed-thread.ts';
 import { LocalBoard } from './local-board.ts';
-import { openCommentBoard, TEAM_BOARD } from './open-comment-board.ts';
+import { openCommentBoard, openThreadBoard, TEAM_BOARD } from './open-comment-board.ts';
 import { readNewerConfig } from './read-newer-config.ts';
 import { takeFirstItems, toAnswer } from './tool-answer.ts';
 import { BOARD, BOARD_OF_THREAD, CURSOR, STATE_ID, THREAD_ID } from './tool-input.ts';
@@ -69,14 +69,14 @@ class ThreadList {
     status,
     threadId,
   }: z.infer<typeof LIST_INPUT>): Promise<ThreadPart> {
-    const board = await openCommentBoard(name, this.#localPorts);
-
     if (threadId !== undefined) {
+      const board = await openThreadBoard(threadId, name, this.#localPorts);
       const thread = await findThread(board, threadId);
 
       return this.#toPart(board, [thread]);
     }
 
+    const board = await openCommentBoard(name, this.#localPorts);
     const state = stateId === undefined ? null : await this.#findState(stateId);
 
     const threads = await findThreads(board, {
@@ -160,7 +160,7 @@ export function addCommentTools(server: McpServer, localPorts: readonly number[]
       title: 'Reply to a comment',
     },
     async ({ board: name, text, threadId }) => {
-      const board = await openCommentBoard(name, localPorts);
+      const board = await openThreadBoard(threadId, name, localPorts);
       const thread = await board.client.addReply(threadId, text);
       const comment = thread.comments.at(-1);
 
@@ -189,7 +189,7 @@ export function addCommentTools(server: McpServer, localPorts: readonly number[]
       title: 'Resolve a comment',
     },
     async ({ board: name, threadId }) => {
-      const board = await openCommentBoard(name, localPorts);
+      const board = await openThreadBoard(threadId, name, localPorts);
       const { id, status } = await board.client.resolveThread(threadId);
 
       return toAnswer(JSON.stringify({ board: board.name, status, threadId: id }));

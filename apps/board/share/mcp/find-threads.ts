@@ -30,9 +30,18 @@ export async function findThreads(
   return [...found, ...others];
 }
 
-export async function findThread(board: CommentBoard, id: number): Promise<Thread> {
+async function readThread(board: CommentBoard, id: number): Promise<Thread | undefined> {
   const { threads } = await board.client.listThreads({ after: id - 1 });
-  const thread = threads.find((candidate) => candidate.id === id);
+
+  return threads.find((candidate) => candidate.id === id);
+}
+
+export async function hasThread(board: CommentBoard, id: number): Promise<boolean> {
+  return (await readThread(board, id)) !== undefined;
+}
+
+export async function findThread(board: CommentBoard, id: number): Promise<Thread> {
+  const thread = await readThread(board, id);
 
   if (thread === undefined) {
     throw new Error(`The board ${board.name} has no thread ${id}.`);

@@ -179,12 +179,13 @@ relative folder on the path, can take `node` from the project. So the plugin of 
 - It reads the states from the board on this computer. It looks at the ports 6013 to 6022 for the one that `bun run start`
   runs with this `soba.config.json`, because each worktree can run its own. The variable `SOBA_PORT` names another port.
 - A Storybook that is not built stands in `missingStorybooks` of an answer. The others still show.
-- The comments come from the board on this computer, when it runs and has a thread, or when the settings name no server. The
+- The comments come from the board on this computer, when it runs and has an open thread, or when the settings name no server. The
   board `this-mac` asks for it by name, and `team` for the one of the server.
 - On the server they come from the boards of the `project` in the settings, and first from the live board of the person and the
   branch. Without it, they come from the board of the branch in CI, and then from the one of `defaultBranch`.
 - Each answer names its board, and a list says how to ask for the other one. Two boards can have a thread with the same ID, so
-  an answer and a resolve need the name of the board.
+  an answer and a resolve take the name of the board. Without the name, they go to the only one of the two boards that has the
+  thread, and fail when both have one, or when nobody can ask the server.
 - The sign-in is the one of [the other commands](#sign-in). An error names the command for it. No answer holds a token.
 - No tool takes an address, runs a command that the agent gives, or changes a file of the product.
 - `take_screenshot` opens the installed Google Chrome with no window, for one picture. It shows one screen of the page

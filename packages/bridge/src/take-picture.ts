@@ -5,20 +5,26 @@ import type { PagePicture } from './messages.ts';
 import { MAX_PICTURE_BYTES } from './messages.ts';
 import { readPage, waitForRest } from './page-rest.ts';
 
-type DrawnPicture = Omit<PagePicture, 'messages'>;
+type DrawnPicture = Omit<PagePicture, 'messages' | 'points'>;
 type Snapdom = typeof snapdom;
 
 const LONGEST_WAIT_MS = 8000;
 const MOST_DRAWS = 3;
+
+// A skeleton gives way to its content, for example once a file is there. A pulsing dot stays.
+const LOOP_REST_MS = 2000;
 const JPEG_QUALITY = 0.85;
 
 // The library draws these wrong, and it does not say so.
 const HARD_TO_DRAW = [
+  'audio[controls]',
   'input[type="date"]',
   'input[type="datetime-local"]',
   'input[type="month"]',
   'input[type="time"]',
   'input[type="week"]',
+  'meter',
+  'progress',
   'video',
 ].join(',');
 
@@ -117,7 +123,11 @@ async function drawPage(snapdom: Snapdom): Promise<DrawnPicture | null> {
 // An animation can begin while the library reads the page, for example on a busy computer. The picture then shows the
 // middle of it, so the page draws itself again.
 async function drawAtRest(snapdom: Snapdom, drawsLeft: number): Promise<DrawnPicture | null> {
-  if (drawsLeft === 0 || !(await waitForRest(LONGEST_WAIT_MS))) {
+  const isAtRest =
+    drawsLeft > 0 &&
+    (await waitForRest({ longestWaitMs: LONGEST_WAIT_MS, loopRestMs: LOOP_REST_MS }));
+
+  if (!isAtRest) {
     return null;
   }
 
@@ -127,7 +137,7 @@ async function drawAtRest(snapdom: Snapdom, drawsLeft: number): Promise<DrawnPic
   return readPage() === before ? picture : drawAtRest(snapdom, drawsLeft - 1);
 }
 
-// Null also for a page that does not come to rest.
+// Null also for a page that does not come to rest, or that loads.
 export async function takePicture(): Promise<DrawnPicture | null> {
   try {
     // A bundler can add the file of the library to the head of the page. So this comes before the page rests, or the

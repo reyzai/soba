@@ -1,7 +1,6 @@
 import type { CanvasKeyOptions } from './canvas-action.ts';
 import type { MessageEdit } from './marks.ts';
 import type { BoardMessage } from './messages.ts';
-import type { PageAnchors } from './page-anchors.ts';
 import type { PageRecorder } from './page-recorder.ts';
 import type { PageTexts } from './page-texts.ts';
 import type { PictureSource } from './send-picture.ts';
@@ -17,7 +16,6 @@ import { sendPicture } from './send-picture.ts';
 const LONGEST_WAIT_MS = 2000;
 
 interface PageParts extends PictureSource {
-  readonly anchors: PageAnchors;
   readonly changeMode: (options: CanvasKeyOptions) => Promise<void>;
   readonly pictureTasks: TaskQueue;
   readonly recorder: PageRecorder;
@@ -117,9 +115,9 @@ function isPictureMessage(message: BoardMessage): message is PictureMessage {
 function addPictureTask(message: PictureMessage, parts: PageParts): void {
   parts.pictureTasks.add(async () => {
     if (message.type === 'take-picture') {
-      await sendPicture(message.id, parts);
+      await sendPicture(message, parts);
     } else {
-      await waitForRest(LONGEST_WAIT_MS);
+      await waitForRest({ longestWaitMs: LONGEST_WAIT_MS, loopRestMs: 0 });
       parts.sendMessage({ type: 'rest' });
     }
   });

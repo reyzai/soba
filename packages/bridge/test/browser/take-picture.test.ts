@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Point } from '#src/fit-page.ts';
 import type { PagePicture } from '#src/messages.ts';
 
-import { readPage } from '#src/page-rest.ts';
+import { watchRequests } from '#src/open-requests.ts';
+import { readPage, watchChanges } from '#src/page-rest.ts';
 import { takePicture } from '#src/take-picture.ts';
 
 type Color = readonly number[];
@@ -28,6 +29,12 @@ const LONG_WAIT_MS = 20_000;
 const DRAW_MS = 700;
 const DRAW_EVERY_MS = 20;
 const TICK_MS = 100;
+
+// Longer than a page has to rest.
+const ANSWER_MS = 1000;
+
+// A page with a loop stands still for this long.
+const LOOP_REST_MS = 2000;
 
 function showPage(html: string, background = 'white'): void {
   document.documentElement.style.background = background;
@@ -60,6 +67,10 @@ function expectColor(color: Color, wanted: Color): void {
 
   expect(error).toBeLessThanOrEqual(COLOR_ERROR);
 }
+
+beforeAll(() => {
+  watchChanges();
+});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -182,6 +193,90 @@ it('keeps a page without a background transparent', async () => {
   expect(await readColor(picture, IN_BOX)).toStrictEqual(RED);
 });
 
+describe('A page that loads', () => {
+  const pulse = '<style>@keyframes pulse { 50% { opacity: 0.5 } }</style>';
+  const skeleton = `${pulse}${toBox('background: gray; animation: pulse 1s infinite')}`;
+
+  // A mocked answer or a lazy file is on its way, and nothing in the page changes until then.
+  async function showContentLater(): Promise<void> {
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+
+    setTimeout(resolve, ANSWER_MS);
+    await promise;
+
+    showPage(toBox('background: red'));
+  }
+
+  it('shows its content in the picture, and not its skeleton', async () => {
+    showPage(skeleton);
+
+    const [picture] = await Promise.all([takePicture(), showContentLater()]);
+
+    expectColor(await readColor(picture, IN_BOX), RED);
+  });
+
+  it('waits for an open request behind a text that stands still', async () => {
+    watchRequests();
+    showPage(`${toBox('background: blue')}Loading`);
+
+    const request = new XMLHttpRequest();
+
+    request.dispatchEvent(new Event('loadstart'));
+
+    const [picture] = await Promise.all([
+      takePicture(),
+      showContentLater().then(() => request.dispatchEvent(new Event('loadend'))),
+    ]);
+
+    expectColor(await readColor(picture, IN_BOX), RED);
+  });
+
+  // A story can show the state of a page that loads, and many products have a dot that pulses.
+  it.each([
+    ['runs', skeleton],
+    ['is paused by the board', skeleton.replace('infinite', 'infinite paused')],
+  ])(
+    'gives a picture with a loop that %s, once nothing else changes for long',
+    async (_name, html) => {
+      showPage(html);
+
+      const startedAt = performance.now();
+      const picture = await takePicture();
+
+      expect(picture).not.toBeNull();
+      expect(performance.now() - startedAt).toBeGreaterThan(LOOP_REST_MS);
+    },
+  );
+
+  it('counts the time before the request of the board as rest of a loop', async () => {
+    showPage(skeleton);
+
+    const shownAt = performance.now();
+
+    await vi.waitFor(() => {
+      expect(performance.now() - shownAt).toBeGreaterThan(LOOP_REST_MS);
+    }, LOOP_REST_MS * 2);
+
+    const startedAt = performance.now();
+    const picture = await takePicture();
+
+    expect(picture).not.toBeNull();
+    expect(performance.now() - startedAt).toBeLessThan(ANSWER_MS);
+  });
+
+  it('gives none when a part of it says without an end that it is busy', async () => {
+    showPage(`${toBox('background: gray')}<p aria-busy="true">Loading</p>`);
+
+    expect(await takePicture()).toBeNull();
+  });
+
+  it('gives a picture when only a hidden part of it loads', async () => {
+    showPage(`${toBox('background: red')}<div hidden>${skeleton}</div>`);
+
+    expectColor(await readColor(await takePicture(), IN_BOX), RED);
+  });
+});
+
 describe('A page that no picture shows as it is', () => {
   const box = toBox('background: red');
 
@@ -190,6 +285,9 @@ describe('A page that no picture shows as it is', () => {
     ['has a picture that nobody can read', `${box}<img alt="" src="https://pages.invalid/a.png">`],
     ['has a native field of a date', `${box}<input type="date">`],
     ['has a video', `${box}<video controls></video>`],
+    ['has a player of a sound', `${box}<audio controls></audio>`],
+    ['has a native bar', `${box}<progress value="0.5"></progress>`],
+    ['has a native scale', `${box}<meter value="0.5"></meter>`],
     ['has a canvas that gives nothing back', `${box}<canvas width="50" height="50"></canvas>`],
   ])('gives none when it %s', async (_name, html) => {
     showPage(html);

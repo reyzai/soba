@@ -1,7 +1,6 @@
 import type { CanvasKeyOptions } from './canvas-action.ts';
 import type { PageMessage } from './messages.ts';
 
-import { allowFocus } from './allow-focus.ts';
 import { holdFocus } from './hold-focus.ts';
 import { MarkedTexts } from './marked-texts.ts';
 import { hasMarkedMessages } from './marks.ts';
@@ -16,6 +15,7 @@ import { runBoardMessage } from './run-board-message.ts';
 import { sendCanvasInput } from './send-canvas-input.ts';
 import { sendPersonInput } from './send-person-input.ts';
 import { setLoopsRunning } from './set-loops-running.ts';
+import { startPage } from './start-page.ts';
 import { startRecording } from './start-recording.ts';
 import { TaskQueue } from './task-queue.ts';
 import { watchLoops } from './watch-loops.ts';
@@ -136,6 +136,6 @@ const boardOrigin = findBoardOrigin(location.origin);
 
 // A page in a tab of its own has no board.
 if (boardOrigin !== undefined && globalThis.parent !== globalThis.window) {
-  allowFocus();
+  startPage();
   connectToBoard(boardOrigin);
 }

@@ -1,3 +1,5 @@
+import { SOBA_COMMAND } from '@soba/config';
+
 import type { Step } from './step.ts';
 import type { ServerContext } from './team-server.ts';
 
@@ -66,7 +68,7 @@ export async function findWorkerStep(
 
       if (guard === undefined) {
         throw new Error(
-          `No Access application guards ${server.host} and ${server.pagesHost}. Run soba setup.`,
+          `No Access application guards ${server.host} and ${server.pagesHost}. Run ${SOBA_COMMAND} setup.`,
         );
       }
 

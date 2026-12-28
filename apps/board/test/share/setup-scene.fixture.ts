@@ -24,14 +24,17 @@ export const it = test
     return soba;
   })
   .extend('account', () => new CloudflareAccount())
-  .extend('project', async ({ account, soba }, { onCleanup }) => {
+  .extend('network', async ({ account }, { onCleanup }) => {
     const network = await CloudflareNetwork.start(account);
+
+    onCleanup(async () => network.close());
+
+    return network;
+  })
+  .extend('project', async ({ network, soba }, { onCleanup }) => {
     const project = await TeamProject.create(soba, network);
 
-    onCleanup(async () => {
-      await project.remove();
-      await network.close();
-    });
+    onCleanup(async () => project.remove());
 
     return project;
   });

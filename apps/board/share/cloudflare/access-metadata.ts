@@ -1,6 +1,8 @@
 import { createRemoteJWKSet, decodeJwt, jwtVerify } from 'jose';
 import { z } from 'zod';
 
+import { UnavailableError } from '#share/unavailable-error.ts';
+
 // One label, so the keys come from Cloudflare and from no other website.
 const TEAM_DOMAIN = /^[\da-z-]+\.cloudflareaccess\.com$/iu;
 
@@ -17,30 +19,40 @@ const ANSWER_TIME_MS = 10_000;
 const FOUND = 302;
 const SEE_OTHER = 303;
 const TEMPORARY_REDIRECT = 307;
+const TOO_MANY_REQUESTS = 429;
+const INTERNAL_SERVER_ERROR = 500;
 const REDIRECTS = new Set([FOUND, SEE_OTHER, TEMPORARY_REDIRECT]);
 
 // What Access says about the application in front of a host.
-interface HostAccess {
+export interface HostAccess {
   readonly audience: string;
   readonly teamDomain: string;
 }
 
-/*
- * Asks as `cloudflared` does. Access answers this question itself, before a sign-in, and signs the answer with a
- * key of the team.
- */
-export async function readHostAccess(host: string): Promise<HostAccess> {
-  const { headers } = await fetch(`https://${host}/`, {
-    headers: { 'cf-access-metadata-request': 'true' },
-    method: 'HEAD',
-    redirect: 'manual',
-    signal: AbortSignal.timeout(ANSWER_TIME_MS),
-  });
+// Asks as `cloudflared` does. Access answers this question itself, before a sign-in.
+async function fetchMetadata(host: string): Promise<Response> {
+  try {
+    return await fetch(`https://${host}/`, {
+      headers: { 'cf-access-metadata-request': 'true' },
+      method: 'HEAD',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(ANSWER_TIME_MS),
+    });
+  } catch (error) {
+    throw new UnavailableError(`https://${host} gives no answer.`, { cause: error });
+  }
+}
 
+// Access signs its answer with a key of the team, so no host can say that it is another one.
+export async function readHostAccess(host: string): Promise<HostAccess> {
+  const { headers, status } = await fetchMetadata(host);
   const token = headers.get('cf-access-metadata');
 
   if (token === null) {
-    throw new Error(`Cloudflare Access does not guard ${host}.`);
+    // Cloudflare can fail or limit the requests before Access answers.
+    throw status >= INTERNAL_SERVER_ERROR || status === TOO_MANY_REQUESTS
+      ? new UnavailableError(`https://${host} answered ${status}.`)
+      : new Error(`Cloudflare Access does not guard ${host}.`);
   }
 
   const { auth_domain: teamDomain } = CLAIMS.parse(decodeJwt(token));
@@ -55,7 +67,8 @@ export async function readHostAccess(host: string): Promise<HostAccess> {
 
   const { aud: audience, hostname } = CLAIMS.parse(payload);
 
-  if (hostname !== host) {
+  // Access leaves out the port.
+  if (hostname !== new URL(`https://${host}`).hostname) {
     throw new Error(`Cloudflare Access answers for ${hostname} in place of ${host}.`);
   }
 

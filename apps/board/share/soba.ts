@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { SOBA_COMMAND } from '@soba/config';
 import { argv } from 'node:process';
 import { parseArgs } from 'node:util';
 
@@ -48,7 +49,7 @@ async function runArguments([name = '', ...args]: readonly string[]): Promise<vo
   }
 
   if (!isCommandName(name)) {
-    refuse(`Soba has no command "${name}".`, 'soba --help');
+    refuse(`Soba has no command "${name}".`, `${SOBA_COMMAND} --help`);
 
     return;
   }
@@ -62,7 +63,7 @@ async function runArguments([name = '', ...args]: readonly string[]): Promise<vo
   const problem = findProblem(name, args);
 
   if (problem !== undefined) {
-    refuse(problem, `soba ${name} --help`);
+    refuse(problem, `${SOBA_COMMAND} ${name} --help`);
 
     return;
   }

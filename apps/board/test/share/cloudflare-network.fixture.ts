@@ -2,7 +2,6 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Socket } from 'node:net';
 
 import { createServerAdapter } from '@whatwg-node/server';
-import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -15,14 +14,24 @@ import { listenOnFreePort } from '#share/listen-on-free-port.ts';
 
 import type { CloudflareAccount } from './cloudflare-account.fixture.ts';
 
+import { AccessTeam } from './access-team.fixture.ts';
+
 const API_HOST = 'api.cloudflare.com';
 const DNS_NAME = 2;
 const FOUND = 302;
-const KEY_ID = 'team-key';
 const NOT_FOUND = 404;
 const UNAUTHORIZED = 401;
 
-const NAMES = [API_HOST, '*.cloudflareaccess.com', 'design.example.com', '*.design.example.com'];
+const NAMES = [
+  API_HOST,
+  '*.cloudflareaccess.com',
+  'design.example.com',
+  '*.design.example.com',
+  'other.example.org',
+  '*.other.example.org',
+];
+
+type HostAnswer = (request: Request) => Promise<Response> | Response;
 
 interface Certificate {
   readonly cert: string;
@@ -55,19 +64,21 @@ async function createCertificate(): Promise<Certificate> {
 export class CloudflareNetwork {
   // The hosts that a command asked for and that the test does not have.
   public readonly strangeHosts = new Set<string>();
+  // The team of the account.
+  public readonly team: AccessTeam;
 
   readonly #account: CloudflareAccount;
   readonly #certificate: Certificate;
-  // The key of the team, with which Access signs.
-  readonly #keys: CryptoKeyPair;
   // Each open socket of the proxy, also below a tunnel.
   readonly #connections = new Set<Socket>();
+  // The hosts that a test answers itself.
+  readonly #hosts = new Map<string, HostAnswer>();
   readonly #proxy: Server;
   // It has no port. The proxy hands it the socket of each tunnel.
   readonly #secureServer: Server;
   #port = 0;
 
-  private constructor(account: CloudflareAccount, certificate: Certificate, keys: CryptoKeyPair) {
+  private constructor(account: CloudflareAccount, certificate: Certificate, team: AccessTeam) {
     const { cert, key } = certificate;
 
     const { requestListener } = createServerAdapter<{ readonly req: IncomingMessage }>(
@@ -84,16 +95,16 @@ export class CloudflareNetwork {
 
     this.#account = account;
     this.#certificate = certificate;
-    this.#keys = keys;
     this.#proxy = createServer();
     this.#secureServer = createSecureServer({ cert, key }, requestListener);
+    this.team = team;
   }
 
   public static async start(account: CloudflareAccount): Promise<CloudflareNetwork> {
     const network = new CloudflareNetwork(
       account,
       await createCertificate(),
-      await generateKeyPair('RS256', { extractable: true }),
+      await AccessTeam.create(account.teamDomain),
     );
 
     await network.#listen();
@@ -102,12 +113,20 @@ export class CloudflareNetwork {
   }
 
   // The variables that lead a program into this network.
-  public get environment(): NodeJS.ProcessEnv {
+  public get environment(): Record<
+    'HTTPS_PROXY' | 'NODE_EXTRA_CA_CERTS' | 'NODE_USE_ENV_PROXY',
+    string
+  > {
     return {
       HTTPS_PROXY: `http://127.0.0.1:${this.#port}`,
       NODE_EXTRA_CA_CERTS: this.#certificate.file,
       NODE_USE_ENV_PROXY: '1',
     };
+  }
+
+  // Answers each request to the host in place of the account.
+  public serveHost(host: string, answer: HostAnswer): void {
+    this.#hosts.set(host, answer);
   }
 
   public async close(): Promise<void> {
@@ -151,6 +170,7 @@ export class CloudflareNetwork {
   // A hostname without a Worker has no address, so nothing answers there.
   #hasHost(host: string): boolean {
     return (
+      this.#hosts.has(host) ||
       host === API_HOST ||
       host === this.#account.teamDomain ||
       this.#account.domains.some(({ hostname }) => hostname === host)
@@ -159,6 +179,11 @@ export class CloudflareNetwork {
 
   async #answer(request: Request): Promise<Response> {
     const { hostname, pathname } = new URL(request.url);
+    const answer = this.#hosts.get(hostname);
+
+    if (answer !== undefined) {
+      return answer(request);
+    }
 
     if (hostname === API_HOST) {
       return this.#account.answer(request);
@@ -166,9 +191,7 @@ export class CloudflareNetwork {
 
     if (hostname === this.#account.teamDomain) {
       return pathname === '/cdn-cgi/access/certs'
-        ? Response.json({
-            keys: [{ ...(await exportJWK(this.#keys.publicKey)), alg: 'RS256', kid: KEY_ID }],
-          })
+        ? this.team.publishKeys()
         : new Response(null, { status: NOT_FOUND });
     }
 
@@ -190,15 +213,7 @@ export class CloudflareNetwork {
       return new Response(null, { headers: { location }, status: FOUND });
     }
 
-    const token = await new SignJWT({
-      aud: application.aud,
-      auth_domain: teamDomain,
-      hostname,
-      type: 'match',
-    })
-      .setProtectedHeader({ alg: 'RS256', kid: KEY_ID })
-      .setIssuedAt()
-      .sign(this.#keys.privateKey);
+    const token = await this.team.signMetadata(hostname, application.aud);
 
     return new Response(null, {
       headers: { 'cf-access-metadata': token, location },

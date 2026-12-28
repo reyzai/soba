@@ -1,6 +1,6 @@
 import type { Config } from '@soba/config';
 
-import { CONFIG_FILE } from '@soba/config';
+import { CONFIG_FILE, SOBA_COMMAND } from '@soba/config';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -41,7 +41,7 @@ async function refuseServerMadeByHand(context: ServerContext): Promise<void> {
 
   if (deployed?.address === server.address) {
     throw new Error(
-      `${server.address} is a server of Soba already, in the Worker "${worker}". To bring this version to it, run soba deploy.`,
+      `${server.address} is a server of Soba already, in the Worker "${worker}". To bring this version to it, run ${SOBA_COMMAND} deploy.`,
     );
   }
 }

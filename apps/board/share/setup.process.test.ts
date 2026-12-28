@@ -519,6 +519,26 @@ describe.concurrent('the token', () => {
   });
 });
 
+it('follows no redirect of Cloudflare to another host', async ({ network, project }) => {
+  const requests: string[] = [];
+
+  network.serveHost(
+    'api.cloudflare.com',
+    () => new Response(null, { headers: { location: 'https://other.example.org/' }, status: 307 }),
+  );
+
+  network.serveHost('other.example.org', ({ url }) => {
+    requests.push(url);
+
+    return new Response(null, { status: 404 });
+  });
+
+  const { code } = await project.run(SETUP);
+
+  expect(code).toBe(1);
+  expect(requests).toStrictEqual([]);
+});
+
 describe.concurrent('the people', () => {
   it('refuses a mail domain where everybody gets an address', async ({ account, project }) => {
     const args = ['setup', '--server', `https://${HOST}`, '--allow', 'gmail.com', '--yes'];

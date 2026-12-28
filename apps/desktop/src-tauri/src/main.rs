@@ -11,6 +11,7 @@ mod app_menu;
 mod appearance;
 mod board_menu;
 mod clipboard;
+mod closing;
 mod cloudflared;
 mod commands;
 mod credentials;
@@ -272,12 +273,25 @@ fn follow_window<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     let board = window::find_labelled_board(app, window.label());
 
     match event {
-        WindowEvent::CloseRequested { .. } => {
+        // Only the person closes a window this way. The app destroys its windows, and a quit closes none.
+        WindowEvent::CloseRequested { api, .. } => {
             last_view::save_open(app);
 
             if window.label() == window::START_LABEL {
                 app.state::<OngoingNavigation>().start();
                 window::close_loading_boards(app);
+            }
+
+            if let Some((server, _)) = board {
+                let app = app.clone();
+
+                api.prevent_close();
+
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = closing::close(&app, &server).await {
+                        log::error!("The board did not close: {error}");
+                    }
+                });
             }
         }
         WindowEvent::Destroyed => {

@@ -81,6 +81,19 @@ pub fn save_server<R: Runtime>(app: &AppHandle<R>, server: &Url) {
     }
 }
 
+/// The next start of the app then shows the list of the servers.
+pub fn forget_server<R: Runtime>(app: &AppHandle<R>) {
+    let forgotten = app.store(FILE).and_then(|store| {
+        store.delete(LAST_SERVER);
+
+        store.save()
+    });
+
+    if let Err(error) = forgotten {
+        log::warn!("The app did not forget the last server: {error}");
+    }
+}
+
 fn write<R: Runtime>(
     app: &AppHandle<R>,
     server: Option<&Url>,

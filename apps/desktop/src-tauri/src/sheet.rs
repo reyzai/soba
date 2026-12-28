@@ -42,6 +42,14 @@ pub enum Answer {
     Closed,
 }
 
+/// The warning about a text that goes away with its board.
+pub fn write_unsent_text(server: &str, moment: &str) -> String {
+    format!(
+        "You started a comment or another text on the board of {server}, and did not send it. It goes away when \
+        {moment}."
+    )
+}
+
 pub async fn show<R: Runtime>(window: &WebviewWindow<R>, sheet: Sheet) -> Answer {
     // The windows of the tests have no view that can carry a sheet.
     #[cfg(test)]

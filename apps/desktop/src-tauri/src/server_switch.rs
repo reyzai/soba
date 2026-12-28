@@ -147,10 +147,7 @@ async fn may_lose_text<R: Runtime>(
 fn describe_unsent(server: &str) -> Sheet {
     Sheet {
         title: "Switch servers without sending your text?".to_owned(),
-        text: format!(
-            "You started a comment or another text on the board of {server}, and did not send it. It goes away when \
-            the other server opens."
-        ),
+        text: sheet::write_unsent_text(server, "the other server opens"),
         confirm: "Switch",
         cancel: Some("Cancel"),
     }

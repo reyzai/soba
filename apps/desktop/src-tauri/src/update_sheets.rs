@@ -2,7 +2,7 @@
 
 use tauri::PackageInfo;
 
-use crate::sheet::Sheet;
+use crate::sheet::{self, Sheet};
 use crate::updates::UpdateError;
 
 pub fn describe_ready(version: &str, own: &PackageInfo) -> Sheet {
@@ -27,10 +27,7 @@ pub fn describe_unsent(server: &str, own: &PackageInfo) -> Sheet {
 
     Sheet {
         title: "Restart without sending your text?".to_owned(),
-        text: format!(
-            "You started a comment or another text on the board of {server}, and did not send it. It goes away when \
-            {name} restarts."
-        ),
+        text: sheet::write_unsent_text(server, &format!("{name} restarts")),
         confirm: "Restart Now",
         cancel: Some("Cancel"),
     }

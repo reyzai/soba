@@ -13,7 +13,7 @@ fetches the sign-in tool. Run each command from the root of the repo:
 1. `bun install` installs the packages.
 2. `bun run start` starts a board on this Mac, with the shop of `examples/shop`. Keep it running. A hosted board needs no such step.
 3. `bun run --filter @soba/desktop start` starts the app. The first build takes minutes.
-4. Select a server on the start page. The app opens that board again at the next start.
+4. Select a server on the start page. The app opens that board again at the next start, unless you close it.
 
 `bun run --filter @soba/desktop bundle:debug` writes `target/debug/bundle/macos/Soba.app`,
 which starts with a double-click. It has no Developer ID signature, so it is for the Mac that built
@@ -34,18 +34,6 @@ One board is open at a time. Another server takes its place, from the menu of th
 the start page. File > Show All Servers opens the start page again, and the open board stays. A server that is open
 already comes to the front as it is. File > Add Server… opens the start page with an empty form.
 
-A switch looks like one window that changes its content, but the app uses two. `WebKit` binds a web view to its data store
-for good, and each server has a store of its own. So the next board loads in a new hidden window, which takes the frame of
-the open one, shows, and closes the old one. `src-tauri/src/server_switch.rs` does this:
-
-- The open board stays until the next one loaded. When that fails, the start page says why over the open board. It also
-  shows after 5 seconds, and says which server opens.
-- When the open board holds a text that nobody sent, a sheet asks once the next board is ready. "Cancel" keeps the board.
-- In full screen, the next window fills the same display. macOS gives it a Space of its own and slides there. The old
-  window closes after that, because macOS can refuse the slide while another such window closes.
-- Tauri can put many web views into one window, but only with its `unstable` feature. Command-C and Command-V then
-  [do not reach the page](https://github.com/tauri-apps/tao/issues/1405).
-
 - `src-tauri/tauri.conf.json` describes both. `start` has a fixed width, and its height follows the number of
   servers, up to the height of the display. Then the list scrolls. `board` is the template of each board window,
   and not the label of one.
@@ -59,6 +47,26 @@ the open one, shows, and closes the old one. `src-tauri/src/server_switch.rs` do
 - The app saves one place and one size for all boards. When the display is gone or smaller at the next start,
   `src-tauri/src/window_frame.rs` moves the window back into view.
 - A board that opens by itself at the start shows no start page, unless it takes longer than about a second.
+
+A person who closes the board, with the red button or with Command-W, goes back to the start page. The app goes on.
+`src-tauri/src/closing.rs` does this:
+
+- When the board holds a text that nobody sent, a sheet asks first. "Cancel" keeps the board.
+- The next start of the app shows the start page then. After a quit with an open board, it opens that board.
+- Without an open board, the start page is the last window. Its close ends the app.
+- A quit, a restart to update and a switch close no window this way, so they bring no start page.
+
+A switch looks like one window that changes its content, but the app uses two. `WebKit` binds a web view to its data store
+for good, and each server has a store of its own. So the next board loads in a new hidden window, which takes the frame of
+the open one, shows, and closes the old one. `src-tauri/src/server_switch.rs` does this:
+
+- The open board stays until the next one loaded. When that fails, the start page says why over the open board. It also
+  shows after 5 seconds, and says which server opens.
+- When the open board holds a text that nobody sent, a sheet asks once the next board is ready. "Cancel" keeps the board.
+- In full screen, the next window fills the same display. macOS gives it a Space of its own and slides there. The old
+  window closes after that, because macOS can refuse the slide while another such window closes.
+- Tauri can put many web views into one window, but only with its `unstable` feature. Command-C and Command-V then
+  [do not reach the page](https://github.com/tauri-apps/tao/issues/1405).
 
 The log is `~/Library/Logs/ai.reyz.soba/Soba.log`. It names each navigation and link that the app
 refused. The servers, the last board of each one, the appearance and the place of the board window are in

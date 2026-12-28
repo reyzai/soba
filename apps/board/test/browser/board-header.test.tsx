@@ -58,7 +58,8 @@ function isNameClearOfControls(screen: RenderResult): boolean {
 
 it('keeps the name of the page clear of the controls beside the widest sidebar', async () => {
   const wideScreen = await renderBoard(WIDE_WINDOW_PX);
-  const wideControls = measureControls(wideScreen);
+  const lastControl = wideScreen.getByRole('button', { name: 'Comments' }).element();
+  const { right: headerEnd } = lastControl.getBoundingClientRect();
 
   await wideScreen.unmount();
 
@@ -70,9 +71,7 @@ it('keeps the name of the page clear of the controls beside the widest sidebar',
 
   expect(isNameClearOfControls(screen)).toBe(true);
 
-  expect(NARROW_WINDOW_PX - measureControls(screen).right).toBe(
-    WIDE_WINDOW_PX - wideControls.right,
-  );
+  expect(NARROW_WINDOW_PX - measureControls(screen).right).toBe(WIDE_WINDOW_PX - headerEnd);
 });
 
 it('keeps the name and the controls on one line while the panel has room for them', async () => {

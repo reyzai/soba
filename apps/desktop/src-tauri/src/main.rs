@@ -4,6 +4,7 @@ mod access_token;
 mod agent_lists;
 mod agent_plugin;
 mod agent_program;
+mod agent_runs;
 mod agent_settings;
 mod agents;
 mod app_menu;

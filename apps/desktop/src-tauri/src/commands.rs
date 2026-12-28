@@ -345,6 +345,10 @@ mod tests {
         ListedServer, ServerStatus, StartState, add_server, get_start, remove_server, rename_server,
     };
     use crate::access_token::tests::protect;
+    use crate::agent_runs::{
+        AgentAccess, AgentRun, RunAction, RunAgent, RunComment, RunFault, RunProject, RunStatus,
+        RunThread,
+    };
     use crate::agents::{Agent, AgentState, AgentStates};
     use crate::last_view;
     use crate::new_server::{self, AddressCheck};
@@ -370,6 +374,15 @@ mod tests {
             Agent::decl(&config),
             AgentState::decl(&config),
             AgentStates::decl(&config),
+            RunAgent::decl(&config),
+            RunStatus::decl(&config),
+            RunFault::decl(&config),
+            AgentAccess::decl(&config),
+            AgentRun::decl(&config),
+            RunAction::decl(&config),
+            RunProject::decl(&config),
+            RunComment::decl(&config),
+            RunThread::decl(&config),
             ServerStatus::decl(&config),
             AddressCheck::decl(&config),
             BoardChoice::decl(&config),

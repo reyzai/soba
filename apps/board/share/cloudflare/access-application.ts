@@ -108,26 +108,29 @@ function refuseUnsharedPolicy(
   }
 }
 
-/*
- * The last look before a host exists. Without the application, everybody could ask the Worker. An application for a
- * path of a host decides about that path alone.
- */
-export async function checkGuard(context: ServerContext): Promise<void> {
-  const { server } = context;
-  const { host, pagesHost } = server;
-  const applications = await listApplications(context);
+// An application for a path of a host decides about that path alone, so each one counts.
+export async function refuseOpenApplications(context: ServerContext): Promise<void> {
+  const [applications, groups] = await Promise.all([
+    listApplications(context),
+    readAccessGroups(context),
+  ]);
 
-  if (findCovering(applications, server) === undefined) {
+  for (const application of applications.filter((other) => hasServerHost(other, context.server))) {
+    refuseOpenApplication(application, groups);
+  }
+}
+
+// The last look before a host exists. Without the application, everybody could ask the Worker.
+export async function checkGuard(context: ServerContext): Promise<void> {
+  const { host, pagesHost } = context.server;
+
+  if ((await findApplication(context)) === undefined) {
     throw new Error(
       `No Access application guards ${host} and ${pagesHost}, so they stay closed. Run soba setup.`,
     );
   }
 
-  const groups = await readAccessGroups(context);
-
-  for (const application of applications.filter((other) => hasServerHost(other, server))) {
-    refuseOpenApplication(application, groups);
-  }
+  await refuseOpenApplications(context);
 }
 
 async function describeForeignApplication(

@@ -129,6 +129,7 @@ The command says so when one of them is missing, and changes nothing then.
   a route first.
 - One server holds several projects. Add a `project` to `soba.config.json` before you make the server, such as
   `"project": "shop"`. [Several projects on one server](#several-projects-on-one-server) says what it does.
+- `soba deploy` makes the same checks of the account before it changes anything, also of a bucket that somebody made public.
 - The API token stays in the memory of the command. Delete it at Cloudflare when the server is ready.
 
 Publish only stories of people that you trust: the code of a story runs in the browser of each person who opens it.

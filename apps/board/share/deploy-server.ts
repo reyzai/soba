@@ -1,7 +1,6 @@
-import { checkGuard } from './cloudflare/access-application.ts';
+import { checkAccount } from './cloudflare/check-account.ts';
 import { checkServer } from './cloudflare/check-server.ts';
 import { createCloudflareClient } from './cloudflare/client.ts';
-import { checkDefaultProject } from './cloudflare/default-project.ts';
 import { findWorker } from './cloudflare/deployed-worker.ts';
 import { findHostsStep, findHostWorker } from './cloudflare/hosts.ts';
 import { readApiToken } from './cloudflare/read-api-token.ts';
@@ -42,12 +41,9 @@ export async function deployServer({
   );
 
   await retryUnavailable(async () => {
-    // A policy that somebody opened stops the command before it changes anything.
-    await checkGuard(context);
-
     const { bucket = server.name } = (await findWorker(context, worker)) ?? {};
 
-    await checkDefaultProject(context, bucket, project);
+    await checkAccount(context, { bucket, project, worker });
   }, firstRetryMs);
 
   const deployment = await retryUnavailable(

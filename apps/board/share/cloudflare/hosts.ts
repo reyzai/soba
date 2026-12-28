@@ -3,6 +3,7 @@ import type { ServerContext } from './team-server.ts';
 
 import { checkGuard } from './access-application.ts';
 import { callCloudflare } from './call-cloudflare.ts';
+import { refuseWorkerRoutes } from './worker-routes.ts';
 
 const RIGHT = 'Workers Scripts Write';
 
@@ -100,6 +101,7 @@ export async function findHostsStep(
     change: `The ${hosts.length === 1 ? 'hostname' : 'hostnames'} ${hosts.join(' and ')} for the Worker, with a DNS record and a certificate. Everybody can read a hostname in the public certificate logs.`,
     run: async () => {
       await checkGuard(context);
+      await refuseWorkerRoutes(context, worker);
 
       const freeHosts = new Set(await listFreeHosts(context, worker));
 

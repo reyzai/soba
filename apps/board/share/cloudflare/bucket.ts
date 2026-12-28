@@ -15,19 +15,28 @@ async function hasBucket({ client, server }: ServerContext): Promise<boolean> {
 }
 
 // A bucket with an address of its own gives each file to a stranger, past Access.
-async function refusePublicBucket({ client, server }: ServerContext): Promise<void> {
+export async function refusePublicBucket(
+  { client, server }: ServerContext,
+  bucket: string,
+): Promise<void> {
   const params = { account_id: server.accountId };
 
-  const [{ enabled }, { domains }] = await callCloudflare(RIGHT, async () =>
+  const addresses = await findObject('Workers R2 Storage Read', async () =>
     Promise.all([
-      client.r2.buckets.domains.managed.list(server.name, params),
-      client.r2.buckets.domains.custom.list(server.name, params),
+      client.r2.buckets.domains.managed.list(bucket, params),
+      client.r2.buckets.domains.custom.list(bucket, params),
     ]),
   );
 
+  if (addresses === undefined) {
+    return;
+  }
+
+  const [{ enabled }, { domains }] = addresses;
+
   if (enabled || domains.some((domain) => domain.enabled)) {
     throw new Error(
-      `The R2 bucket ${server.name} is public. Turn its public access off in the dashboard, and run the command again.`,
+      `The R2 bucket ${bucket} is public. Turn its public access off in the dashboard, and run the command again.`,
     );
   }
 }
@@ -56,7 +65,6 @@ export async function findBucketStep(context: ServerContext): Promise<Step | und
   const { client, server } = context;
 
   if (await hasBucket(context)) {
-    await refusePublicBucket(context);
     await refuseForeignBucket(context);
 
     return undefined;

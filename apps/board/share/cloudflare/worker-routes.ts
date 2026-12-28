@@ -15,7 +15,10 @@ function matchesHost(pattern: string, host: string): boolean {
  * Cloudflare asks a route before the Worker that has the hostname. So a route of another Worker would get the
  * requests of the server, with the sign-in of each person.
  */
-export async function refuseWorkerRoutes({ client, server }: ServerContext): Promise<void> {
+export async function refuseWorkerRoutes(
+  { client, server }: ServerContext,
+  worker: string,
+): Promise<void> {
   const routes = await callCloudflare('Workers Routes Read', async () =>
     Array.fromAsync(client.workers.routes.list({ zone_id: server.zoneId })),
   );
@@ -31,6 +34,7 @@ export async function refuseWorkerRoutes({ client, server }: ServerContext): Pro
     const route = routes.find(
       ({ pattern, script }) =>
         script !== undefined &&
+        script !== worker &&
         matchesHost(pattern, host) &&
         !(isLeftOut && pattern.startsWith('*')),
     );

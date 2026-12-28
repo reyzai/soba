@@ -52,7 +52,7 @@ function describeRefusal({ errors, status }: Answer, right: Right): string {
   }
 
   if (status === FORBIDDEN) {
-    return `The API token misses a right: "${right}".`;
+    return `The API token misses a right: "${right}". Without the variable CLOUDFLARE_API_TOKEN, this command prints a link to a new token with every right that it needs.`;
   }
 
   return 'Cloudflare refused a request.';

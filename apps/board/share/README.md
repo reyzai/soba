@@ -76,8 +76,9 @@ each kind.
   when the new one would open such an application of somebody else.
 - `cloudflare/access-rules.ts` says which rule of a policy lets a stranger in. Each rule is open that is not in its list of
   closed kinds, so a new kind of Cloudflare stops the command. It reads the rule groups, but not an IP list or an email list.
-- `soba setup` and `soba deploy` both check each application that decides about one of the hostnames: its policies, and its
-  paths without a sign-in. They do so again right before a hostname exists.
+- `cloudflare/check-account.ts` is the one list of what stops `soba setup` and `soba deploy` alike: no `workers.dev`
+  subdomain, a route of another Worker, an application for one of the hostnames that lets strangers in, a public bucket, and
+  the settings of another project. The routes and the applications get a second look right before a hostname exists.
 - Both commands turn `workers.dev` and the preview addresses of the Worker off, also when there is nothing to deploy.
 - `cloudflare/client.ts` leaves out each `null` of an answer. So an update sends no field back that has no value.
 - A program that a command starts comes from the computer, and never from `node_modules/.bin`. It gets no variable that

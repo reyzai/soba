@@ -19,6 +19,8 @@ const POLICY = {
   name: 'Team',
 };
 
+const WORKER = { annotations: {}, hasOwnAddress: false, hasPreviews: false, settings: {} };
+
 // A team made these by hand, so each one has a name of its own.
 function addServerMadeByHand(account: CloudflareAccount): void {
   account.applications.push({
@@ -32,14 +34,11 @@ function addServerMadeByHand(account: CloudflareAccount): void {
   account.buckets.set('pages', { files: ['web/index.html'], isPublic: false, name: 'pages' });
 
   account.scripts.set('boards', {
-    annotations: {},
+    ...WORKER,
     bindings: [
       { name: 'BOARD_ORIGIN', text: ADDRESS, type: 'plain_text' },
       { bucket_name: 'pages', name: 'STORIES', type: 'r2_bucket' },
     ],
-    hasOwnAddress: false,
-    hasPreviews: false,
-    settings: {},
   });
 
   account.attachHost(HOST, 'boards');
@@ -60,6 +59,7 @@ describe('soba deploy', () => {
       'Access: Apps and Policies Read',
       'Access: Organizations, Identity Providers, and Groups Read',
       'Workers R2 Storage Read',
+      'Workers Routes Read',
       'Workers Scripts Write',
       'Zone Read',
     ]);
@@ -117,6 +117,89 @@ describe.concurrent('soba deploy without a new version', () => {
     const { code, output } = await project.run(['deploy']);
 
     expect(output).toContain(`No Access application guards ${HOST}`);
+    expect(code).toBe(1);
+    expect(account.writes).toStrictEqual([]);
+  });
+});
+
+describe.concurrent('soba deploy in an account that changed', () => {
+  const route = { pattern: `${HOST}/*`, script: 'website' };
+
+  it.for([{ hasHosts: true }, { hasHosts: false }])(
+    'stops at a route of another Worker, with %j',
+    async ({ hasHosts }, { account, project }) => {
+      await project.run(SETUP);
+      account.routes.push(route);
+      account.writes.length = 0;
+
+      if (!hasHosts) {
+        account.domains.length = 0;
+        account.dnsRecords.length = 0;
+      }
+
+      const { code, output } = await project.run(['deploy']);
+
+      expect(output).toContain(`gives the requests for ${HOST} to the Worker "website"`);
+      expect(code).toBe(1);
+      expect(account.writes).toStrictEqual([]);
+    },
+  );
+
+  it.for([{ command: 'deploy' }, { command: 'setup --yes' }])(
+    'looks at the routes again before a host exists, with %j',
+    async ({ command }, { account, project }) => {
+      await project.run(SETUP);
+      account.domains.length = 0;
+      account.dnsRecords.length = 0;
+      account.writes.length = 0;
+
+      const { bindings = [] } = account.scripts.get(NAME) ?? {};
+
+      // Without its tag, the Worker gets this version again. Somebody makes the route meanwhile.
+      account.scripts.set(NAME, { ...WORKER, bindings });
+
+      account.onWrite(() => {
+        account.routes.push(route);
+      });
+
+      const { code, output } = await project.run(command.split(' '));
+
+      expect(output).toContain(`gives the requests for ${HOST} to the Worker "website"`);
+      expect(code).toBe(1);
+      expect(account.writes).toContain(`PUT workers/scripts/${NAME}`);
+      expect(account.domains).toStrictEqual([]);
+    },
+  );
+
+  it('goes on with a route of its own Worker', async ({ account, project }) => {
+    await project.run(SETUP);
+    account.routes.push({ ...route, script: NAME });
+
+    const { code } = await project.run(['deploy']);
+
+    expect(code).toBe(0);
+  });
+
+  it('names the right that an older token does not have', async ({ account, project }) => {
+    await project.run(SETUP);
+    account.rights.delete('Workers Routes Read');
+    account.writes.length = 0;
+
+    const { code, output } = await project.run(['deploy']);
+
+    expect(output).toContain('The API token misses a right: "Workers Routes Read"');
+    expect(code).toBe(1);
+    expect(account.writes).toStrictEqual([]);
+  });
+
+  it('stops at a bucket that somebody made public', async ({ account, project }) => {
+    await project.run(SETUP);
+    account.buckets.set(NAME, { files: [], isPublic: true, name: NAME });
+    account.writes.length = 0;
+
+    const { code, output } = await project.run(['deploy']);
+
+    expect(output).toContain(`The R2 bucket ${NAME} is public`);
     expect(code).toBe(1);
     expect(account.writes).toStrictEqual([]);
   });

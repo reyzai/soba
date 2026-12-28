@@ -31,6 +31,7 @@ export const DEPLOY_RIGHTS: readonly Right[] = [
   'Access: Organizations, Identity Providers, and Groups Read',
   'Access: Apps and Policies Read',
   'Workers R2 Storage Read',
+  'Workers Routes Read',
   'Workers Scripts Write',
 ];
 

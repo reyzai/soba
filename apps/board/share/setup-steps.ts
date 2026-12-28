@@ -12,15 +12,13 @@ import type { ServerContext } from './cloudflare/team-server.ts';
 import { findApplicationStep } from './cloudflare/access-application.ts';
 import { findPeoplePolicyStep } from './cloudflare/access-policies.ts';
 import { findBucketStep } from './cloudflare/bucket.ts';
-import { checkDefaultProject } from './cloudflare/default-project.ts';
+import { checkAccount } from './cloudflare/check-account.ts';
 import { findWorker } from './cloudflare/deployed-worker.ts';
 import { findHostsStep, findHostWorker, refuseTakenHosts } from './cloudflare/hosts.ts';
 import { findLoginMethodStep } from './cloudflare/login-method.ts';
 import { addServerAddress, findServerConfigStep } from './cloudflare/server-config.ts';
 import { listServiceTokenSteps } from './cloudflare/service-token.ts';
-import { refuseWorkerRoutes } from './cloudflare/worker-routes.ts';
 import { findWorkerStep } from './cloudflare/worker.ts';
-import { refuseMissingSubdomain } from './cloudflare/workers-dev.ts';
 
 interface SetupTarget {
   readonly config: Config;
@@ -55,11 +53,9 @@ export async function listSetupSteps(
 ): Promise<Step[]> {
   const { address, name } = context.server;
 
-  await refuseMissingSubdomain(context);
   await refuseServerMadeByHand(context);
+  await checkAccount(context, { bucket: name, project: config.project, worker: name });
   await refuseTakenHosts(context, name);
-  await refuseWorkerRoutes(context);
-  await checkDefaultProject(context, name, config.project);
 
   const settings = await readFile(path.join(folder, CONFIG_FILE), 'utf-8');
 

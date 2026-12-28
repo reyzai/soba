@@ -94,6 +94,11 @@ To publish a branch to its live board, and again after each change, with `bun ru
 The command that publishes built stories once is `publish:stories`.
 _Avoid_: sync, stream
 
+**Running share**:
+A share that runs now, and has a socket to the new texts of its live board. It writes each saved text into the message
+files of its branch. It is no participant.
+_Avoid_: watcher, agent
+
 **New state**:
 A state that the baseline does not have, by the ID of its story. The board marks it as New.
 _Avoid_: added, changed
@@ -215,7 +220,8 @@ main board has them.
 _Avoid_: approved text, released text
 
 **Refusal**:
-Why the command left a published text out of the pull request, such as another text in the file.
+Why a command left a new text out of the code, such as another text in the file. The command of the pull request
+refuses published texts, and a running share refuses saved ones.
 _Avoid_: error, rejection
 
 **Card**:

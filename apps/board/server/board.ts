@@ -3,6 +3,7 @@ import type { Catalogs } from '@soba/bridge/message-texts';
 import { CATALOGS, dropPrototype, TEXTS_FILE } from '@soba/bridge/message-texts';
 import { DurableObject } from 'cloudflare:workers';
 
+import type { ServerMessage } from '#server/board-messages.ts';
 import type { Identity } from '#server/identity.ts';
 import type { Publication } from '#server/publication.ts';
 import type { TextEditOutcome } from '#server/text-edit-store.ts';
@@ -28,12 +29,16 @@ import { migrate } from '#server/migrations.ts';
 import { OpenThreadCount } from '#server/open-thread-count.ts';
 import { saveBoardEnd } from '#server/project-store.ts';
 import { Room } from '#server/room.ts';
+import { RunningShares } from '#server/running-shares.ts';
 import { TextEditStore } from '#server/text-edit-store.ts';
 import { ThreadStore } from '#server/thread-store.ts';
 import { VersionStore } from '#server/version-store.ts';
 
 const SWITCHING_PROTOCOLS = 101;
 const UNAUTHORIZED = 401;
+
+// The end of the address where a running share opens its socket. A page opens another one.
+const SHARE_PATH = '/text-edits/socket';
 
 const ROOM_CHECK_MS = 60_000;
 
@@ -53,6 +58,7 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
   readonly #lastUse = new LastUse(this.ctx.storage, this.#name);
   readonly #openThreadCount = new OpenThreadCount(this.ctx.storage, this.env.STORIES, this.#name);
   readonly #room: Room;
+  readonly #shares: RunningShares;
   readonly #textEdits: TextEditStore;
   readonly #threads: ThreadStore;
   readonly #versions: VersionStore;
@@ -65,6 +71,7 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     this.#threads = new ThreadStore(state.storage.sql);
     this.#versions = new VersionStore(state.storage, env.STORIES, this.#name);
     this.#room = new Room(state, this.#threads);
+    this.#shares = new RunningShares(state);
   }
 
   public async createVersion(manifest: Manifest): Promise<CreatedVersion> {
@@ -225,8 +232,8 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     return this.#announceTexts(this.#textEdits.takeReport(report));
   }
 
-  public dropText(id: number): TextEditOutcome {
-    return this.#announceTexts(this.#textEdits.dropEdit(id));
+  public dropText(id: number, person: Editor): TextEditOutcome {
+    return this.#announceTexts(this.#textEdits.dropEdit(id, person));
   }
 
   // The list of projects asks a board from before the counts. An error inside of `blockConcurrencyWhile` resets
@@ -259,12 +266,13 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
 
     this.#lastUse.delete();
     this.#room.close();
+    this.#shares.close();
     // A clean-up that breaks off starts again at this alarm.
     await this.#scheduleAlarm();
     await this.#deleteExpiredVersions();
   }
 
-  // Opens a socket for the person of the token. The Worker passes the request on as it came.
+  // Opens a socket for a page or for a running share. The Worker passes the request on as it came.
   public override async fetch(request: Request): Promise<Response> {
     const identity = await verifyAccessToken(request);
 
@@ -272,7 +280,17 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
       return Response.json({ error: 'UNAUTHENTICATED' }, { status: UNAUTHORIZED });
     }
 
+    if (new URL(request.url).pathname.endsWith(SHARE_PATH)) {
+      const share = this.#shares.join(identity.expiresAt);
+
+      // The share hears of the texts from before, and the pages hear that it runs.
+      this.#announceTexts({ edits: this.#textEdits.listEdits() });
+
+      return new Response(null, { status: SWITCHING_PROTOCOLS, webSocket: share });
+    }
+
     const webSocket = this.#room.join(identity, {
+      isShareRunning: !this.#shares.isEmpty(),
       textEdits: this.#textEdits.listEdits(),
       version: this.#versions.readCurrentVersion() ?? null,
     });
@@ -284,15 +302,19 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
   }
 
   public override webSocketMessage(socket: WebSocket, frame: ArrayBuffer | string): void {
-    this.#room.receive(socket, frame);
+    if (this.#shares.has(socket)) {
+      this.#takeShareReport(frame);
+    } else {
+      this.#room.receive(socket, frame);
+    }
   }
 
   public override webSocketClose(socket: WebSocket): void {
-    this.#room.leave(socket);
+    this.#leave(socket);
   }
 
   public override webSocketError(socket: WebSocket): void {
-    this.#room.leave(socket);
+    this.#leave(socket);
   }
 
   public override async alarm(): Promise<void> {
@@ -307,6 +329,11 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     this.#room.dropExpiredMembers();
     this.#room.dropSilentMembers();
     this.#room.dropExpiredTextLocks();
+
+    if (this.#shares.dropEnded()) {
+      this.#announceTexts({ edits: this.#textEdits.listEdits() });
+    }
+
     this.#threads.deleteExpiredRequests();
     await this.#inUseMark.save(!this.#room.isEmpty());
 
@@ -323,6 +350,23 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     const next = this.#findNextAlarm();
 
     await (next === Infinity ? this.ctx.storage.deleteAlarm() : this.ctx.storage.setAlarm(next));
+  }
+
+  #leave(socket: WebSocket): void {
+    if (this.#shares.has(socket)) {
+      this.#shares.leave(socket);
+      this.#announceTexts({ edits: this.#textEdits.listEdits() });
+    } else {
+      this.#room.leave(socket);
+    }
+  }
+
+  #takeShareReport(frame: ArrayBuffer | string): void {
+    const report = this.#shares.readReport(frame);
+
+    if (report !== undefined) {
+      this.#announceTexts(this.#textEdits.takeShareReport(report));
+    }
   }
 
   async #writeOpenThreadCount(): Promise<void> {
@@ -363,7 +407,16 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
 
   #announceTexts(outcome: TextEditOutcome): TextEditOutcome {
     if ('edits' in outcome) {
-      this.#room.announce({ edits: [...outcome.edits], type: 'text-edits' });
+      this.#shares.dropEnded();
+
+      const message: ServerMessage = {
+        edits: [...outcome.edits],
+        isShareRunning: !this.#shares.isEmpty(),
+        type: 'text-edits',
+      };
+
+      this.#room.announce(message);
+      this.#shares.announce(message);
     }
 
     return outcome;

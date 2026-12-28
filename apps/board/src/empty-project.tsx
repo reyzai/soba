@@ -50,6 +50,7 @@ export function EmptyProject({ endedAt }: EmptyProjectProps): JSX.Element | null
       changes={null}
       haveChangesFailed={false}
       openBoard={openProject.firstBoard}
+      owner={null}
       changeView={changeView}
       resetView={resetView}
       view={view}

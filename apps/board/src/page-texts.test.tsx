@@ -7,8 +7,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { StoryPage } from '#test/render/story-page.ts';
 
+import { config } from '#src/config.ts';
 import { dropTextDrafts } from '#src/open-text.ts';
 import {
+  ALICE,
   BOB,
   grantTextLock,
   openRoom,
@@ -118,6 +120,18 @@ describe('a new text', () => {
         texts: [{ locale: 'tr', path: ['invite'], text: 'Davet et hemen' }],
       },
     ]);
+  });
+
+  it('goes to the server again without a change when the code did not take it', async () => {
+    const drafts = collectTextDrafts();
+    const { full } = await openBoard();
+
+    await sendTextEdits([toTextEdit({ conflict: { text: 'Kişi ekle' } })]);
+    await openEditor(full, INVITE);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitForClosedEditor();
+
+    expect(drafts).toMatchObject([{ texts: [{ locale: 'tr', text: 'Davet gönder' }] }]);
   });
 
   it('leaves the page as it was after Cancel', async () => {
@@ -355,6 +369,75 @@ describe('the list of the new texts', () => {
     await waitFor(() => {
       expect(dropped).toStrictEqual(['1', '2']);
     });
+  });
+});
+
+// Opens the live board of a person in the Text mode.
+async function openLiveBoard({ id, name }: typeof ALICE | typeof BOB): Promise<void> {
+  await openRoom();
+
+  renderBoard({
+    boards: [{ ...toBoard(`live:${id}:0123456789abcdef`), owner: name, ownerId: id }],
+  });
+
+  await loadPages();
+  await user.keyboard('t');
+}
+
+describe('a new text on the live board of a person', () => {
+  it('waits for that person while no share runs', async () => {
+    await openLiveBoard(BOB);
+    await sendTextEdits([toTextEdit()]);
+    await screen.findByText(`Waits for ${BOB.name}`);
+
+    const list = await openTextList('1 new text');
+
+    expect(within(list).getByText(`They wait for ${BOB.name}.`)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+  });
+
+  it('names the command to the person themselves', async () => {
+    await openLiveBoard(ALICE);
+    await sendTextEdits([toTextEdit()]);
+
+    expect(await screen.findByText(`Waits for “${config.commands.publish}”`)).toBeDefined();
+  });
+
+  it('is saved, and then in the code, while the share runs', async () => {
+    await openLiveBoard(BOB);
+    await sendTextEdits([toTextEdit()], { isShareRunning: true });
+    await screen.findByText('Saved');
+    await sendTextEdits([toTextEdit({ codeText: 'Davet gönder' })], { isShareRunning: true });
+    await screen.findByText('In the code');
+
+    const list = await openTextList('1 new text');
+
+    expect(within(list).getByRole('heading', { name: 'In the code' })).toBeDefined();
+  });
+
+  it('is not in the code any more once its author changed it', async () => {
+    await openLiveBoard(BOB);
+    await sendTextEdits([toTextEdit({ codeText: 'Davet et hemen' })]);
+
+    expect(await screen.findByText(`Waits for ${BOB.name}`)).toBeDefined();
+  });
+
+  it('says why it is not in the code', async () => {
+    await openLiveBoard(BOB);
+
+    await sendTextEdits(
+      [
+        toTextEdit({ codeRefusal: 'conflict' }),
+        toTextEdit({ codeText: 'Ayır', id: 2, key: 'seats', to: 'Ayır' }),
+      ],
+      { isShareRunning: true },
+    );
+
+    await screen.findByText('1 not in the code');
+
+    const list = await openTextList('2 new texts');
+
+    expect(within(list).getByText('Not in the code. The file has another text now.')).toBeDefined();
   });
 });
 

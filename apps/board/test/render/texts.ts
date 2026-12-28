@@ -93,6 +93,8 @@ export const PEOPLE: FoundText = {
 export function toTextEdit(edit: Partial<TextEdit> = {}): TextEdit {
   return {
     catalog: CATALOG,
+    codeRefusal: null,
+    codeText: null,
     conflict: null,
     file: 'messages/tr.json',
     from: 'Davet et',
@@ -118,8 +120,11 @@ export const PUBLISHED_BY_BOB = {
 
 export const TEXTS_URL = new URL('texts.json', STORY_URL).href;
 
-export async function sendTextEdits(edits: readonly TextEdit[]): Promise<void> {
-  await sendToBoard({ edits: [...edits], type: 'text-edits' });
+export async function sendTextEdits(
+  edits: readonly TextEdit[],
+  { isShareRunning = false } = {},
+): Promise<void> {
+  await sendToBoard({ edits: [...edits], isShareRunning, type: 'text-edits' });
 }
 
 // Answers the messages of the Storybook, and keeps each text that the board saves.

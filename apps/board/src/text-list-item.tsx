@@ -22,10 +22,13 @@ interface TextListItemProps {
 }
 
 export function TextListItem({ edit, onDrop }: TextListItemProps): JSX.Element {
-  const { conflict, from, id, locale, people, placeholders, publication, savedAt, to } = edit;
+  const { codeRefusal, codeText, conflict, from, id, locale, people } = edit;
+  const { placeholders, publication, savedAt, to } = edit;
   const isHeld = isInPullRequest(edit);
   const language = toLocaleName(locale);
-  const refusal = publication?.refusal ?? null;
+  const refusal = publication?.refusal ?? codeRefusal;
+  // The original text goes back over the one that a share wrote.
+  const replaced = from === to ? (codeText ?? from) : from;
   const { dropText } = useTextActions();
   const [error, setError] = useState<string | null>(null);
   const [isPending, startDrop] = useTransition();
@@ -38,7 +41,7 @@ export function TextListItem({ edit, onDrop }: TextListItemProps): JSX.Element {
         </ins>
 
         <del className="wrap-anywhere text-muted-foreground" lang={locale}>
-          <MessageParts placeholders={placeholders} text={from} />
+          <MessageParts placeholders={placeholders} text={replaced} />
         </del>
 
         <span className="text-xs text-muted-foreground">
@@ -61,7 +64,7 @@ export function TextListItem({ edit, onDrop }: TextListItemProps): JSX.Element {
 
         {conflict === null && refusal !== null && (
           <p className="text-xs text-destructive">
-            {`Left out of the pull request. ${REFUSAL_TEXTS[refusal]}`}
+            {`${publication === null ? 'Not in the code.' : 'Left out of the pull request.'} ${REFUSAL_TEXTS[refusal]}`}
           </p>
         )}
 

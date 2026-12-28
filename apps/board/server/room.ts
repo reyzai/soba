@@ -11,12 +11,16 @@ import type { ThreadStore } from '#server/thread-store.ts';
 
 import { CLIENT_MESSAGE, PARTICIPANT } from '#server/board-messages.ts';
 
-const GOING_AWAY = 1001;
+export const GOING_AWAY = 1001;
 const MESSAGE_TOO_BIG = 1009;
-const UNAUTHORIZED = 3000;
+
+export const UNAUTHORIZED = 3000;
 
 // The private range of close codes, after HTTP 410 Gone.
-const GONE = 4410;
+export const GONE = 4410;
+
+// The board holds other sockets too, such as that of a running share.
+const PAGE = 'page';
 
 const HUE_COUNT = 360;
 
@@ -27,7 +31,7 @@ const MAX_MESSAGE_LENGTH = 8192;
 const MAX_MIRROR_FRAME_BYTES = 4_194_304;
 
 // A page sends a ping every 30 seconds. A browser lets a hidden page run a timer once a minute.
-const SILENCE_LIMIT_MS = 180_000;
+export const SILENCE_LIMIT_MS = 180_000;
 
 // One person cannot fill the screens of the others with invitations. The memory of a board holds this
 // long, because the runtime lets it sleep only after 10 seconds without an event.
@@ -61,6 +65,7 @@ interface Member extends Attachment {
 }
 
 interface BoardState {
+  readonly isShareRunning: boolean;
   readonly textEdits: TextEdit[];
   readonly version: string | null;
 }
@@ -98,7 +103,7 @@ export class Room {
       place: null,
     };
 
-    this.#state.acceptWebSocket(socket);
+    this.#state.acceptWebSocket(socket, [PAGE]);
 
     this.#saveMember({
       expiresAt,
@@ -432,7 +437,7 @@ export class Room {
   }
 
   #listMembers(): Member[] {
-    return this.#state.getWebSockets().flatMap((socket) => {
+    return this.#state.getWebSockets(PAGE).flatMap((socket) => {
       const member = socket.readyState === WebSocket.OPEN ? this.#readMember(socket) : undefined;
 
       return member === undefined ? [] : [member];

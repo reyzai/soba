@@ -12,14 +12,12 @@ import type { SentPlace } from './participant-place.ts';
 import type { Connection, LiveCursor, RoomState } from './room-state.ts';
 
 import { ExternalStore, useExternalStore } from './external-store.ts';
+import { startHeartbeat } from './heartbeat.ts';
 import { MirrorEvents } from './mirror-events.ts';
 import { readMirrorFrame, toMirrorKey, writeMirrorFrame } from './mirror-frame.ts';
 import { needsSignIn } from './needs-sign-in.ts';
 import { applyServerMessage, findLeaderId, NOBODY } from './room-state.ts';
 import { takeThreadMessage } from './threads.ts';
-
-// The server closes a connection that stays silent for three minutes.
-const PING_INTERVAL_MS = 30_000;
 
 // Each wait is longer than the one before. The random part keeps the boards from coming back at once.
 const FIRST_WAIT_MS = 1000;
@@ -46,7 +44,6 @@ function toConnection(closeCode: number): Connection {
 // The people on this board, as the server tells them. With no server it stays empty.
 class Room {
   readonly #mirror = new MirrorEvents();
-  #hasAnswer = true;
   #place = '';
   #socket: ReconnectingWebSocket | undefined;
   readonly #store = new ExternalStore<RoomState>({ ...NOBODY, connection: 'alone' });
@@ -81,7 +78,6 @@ class Room {
     socket.binaryType = 'arraybuffer';
 
     socket.addEventListener('message', ({ data }) => {
-      this.#hasAnswer = true;
       this.#takeMessage(SOCKET_DATA.parse(data));
     });
 
@@ -96,9 +92,7 @@ class Room {
       }
     });
 
-    setInterval(() => {
-      this.#sendPing();
-    }, PING_INTERVAL_MS);
+    startHeartbeat(socket);
 
     this.#socket = socket;
   }
@@ -199,7 +193,9 @@ class Room {
 
   // Forgets the people. The pages keep the new texts until the server tells them again.
   #leave(connection: Connection): void {
-    this.#update({ ...NOBODY, connection, textEdits: this.state.textEdits });
+    const { isShareRunning, textEdits } = this.state;
+
+    this.#update({ ...NOBODY, connection, isShareRunning, textEdits });
   }
 
   #isOpen(): boolean {
@@ -216,21 +212,6 @@ class Room {
   #sendLastPlace(): void {
     if (this.#place !== '') {
       this.#send({ place: this.#place, type: 'look' });
-    }
-  }
-
-  // A network that goes away closes nothing. A ping with no answer shows it.
-  #sendPing(): void {
-    if (!this.#isOpen()) {
-      return;
-    }
-
-    if (this.#hasAnswer) {
-      this.#hasAnswer = false;
-      this.#socket?.send('ping');
-    } else {
-      this.#hasAnswer = true;
-      this.#socket?.reconnect();
     }
   }
 

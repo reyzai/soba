@@ -8,6 +8,7 @@ import type { AppEnv } from '#server/middleware.ts';
 import type { TextEditError, TextEditOutcome } from '#server/text-edit-store.ts';
 import type { Editor } from '#server/text-edit.ts';
 
+import { isOwnLiveBoard } from '#server/live-board.ts';
 import { ProjectStore } from '#server/project-store.ts';
 import { readBody } from '#server/read-body.ts';
 import { requirePersonInBrowser, requirePersonWithTool } from '#server/request-guards.ts';
@@ -24,6 +25,7 @@ const NOT_FOUND = 404;
 const CONFLICT = 409;
 const CONTENT_TOO_LARGE = 413;
 const UNPROCESSABLE_CONTENT = 422;
+const UPGRADE_REQUIRED = 426;
 
 const ERROR_STATUSES = {
   BOARD_FULL: CONFLICT,
@@ -36,7 +38,7 @@ const ERROR_STATUSES = {
 
 /*
  * The new texts of one board. Only a person at the page of the board writes, publishes or drops one. The
- * command that opens the pull request reads them, and reports what it did with each one.
+ * commands that bring them into the code read them, and report what they did with each one.
  */
 export const textEditApi = new Hono<AppEnv>();
 
@@ -60,6 +62,22 @@ textEditApi.use(
 textEditApi.get('/', requirePersonWithTool, async (context) =>
   context.json({ edits: await context.var.board.listTexts() }),
 );
+
+// A running share hears of each new text here, and tells what it did with it. It writes into the files of the owner of the
+// board, so nobody else opens it.
+textEditApi.get('/socket', requirePersonWithTool, async (context) => {
+  const { board, boardName, identity } = context.var;
+
+  if (context.req.header('upgrade') !== 'websocket') {
+    return context.json({ error: 'UPGRADE_REQUIRED' }, UPGRADE_REQUIRED);
+  }
+
+  if (identity.kind === 'ci' || !isOwnLiveBoard(identity.person.id, boardName)) {
+    return context.json({ error: 'FORBIDDEN' }, FORBIDDEN);
+  }
+
+  return board.fetch(context.req.raw);
+});
 
 textEditApi.post('/pull-request', requirePersonWithTool, async (context) => {
   const report = await readBody(context, PULL_REQUEST_REPORT);
@@ -101,7 +119,8 @@ textEditApi.post('/publish', requirePersonInBrowser, async (context) => {
 });
 
 textEditApi.delete('/:edit', requirePersonInBrowser, async (context) => {
+  const { board, person } = context.var;
   const id = Number(context.req.param('edit'));
 
-  return answerOutcome(context, await context.var.board.dropText(id));
+  return answerOutcome(context, await board.dropText(id, toEditor(person)));
 });

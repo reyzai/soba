@@ -16,6 +16,8 @@ the Storybooks of the product. `apps/board/README.md` holds what it does, and `a
 | Start the board with the example shop | `bun run start` |
 | Work on the code of the board, with a fast reload | `bun run dev` |
 | Build the two packages of a release into `dist/` | `bun run pack` |
+| Open the pull request of a release. Only a person does it: [`docs/release.md`](docs/release.md) | `bun run release` |
+| Apply the settings of the repository on GitHub, also only a person | `bun run settings` |
 | Start the board as a team has it, on the real Worker | `bun run start:worker` |
 | Start the Mac app | `bun run --filter @soba/desktop start` |
 
@@ -25,6 +27,10 @@ folder of the package.
 
 `.github/workflows/ci.yml` runs `verify` and `test:browser` on each pull request and on `main`. It runs `verify:rust` and
 builds the Mac app when a file of the app changed. The job `changes` lists those files, so add a new input there.
+`release-build.yml` builds a whole release without a secret when a pull request changes a part of the release.
+
+The title of a pull request becomes a line of the changelog and sets the next version, so write it as a Conventional
+Commit for a reader of the changelog. Do not edit `CHANGELOG.md` or a `version` by hand.
 
 ## Where things go
 
@@ -35,6 +41,7 @@ builds the Mac app when a file of the app changed. The job `changes` lists those
 | `apps/board/share` | The commands of a person and of CI |
 | `apps/board/dev` | The server on one computer, with people to sign in as |
 | `apps/desktop` | The Mac app. `src` is its start page, and `src-tauri` is Rust |
+| `docs` | How a person makes a release, and the settings on GitHub |
 | `examples/shop` | A product with six pages, for the tests, the board on your computer and the pictures |
 | `skills/soba` | The skill that teaches an agent to use Soba. `.claude-plugin`, `plugin.json` and `mcp.json` make the repo a plugin |
 | `packages/bridge` | The messages between the board and a page in its frame. It is a Storybook addon |
@@ -43,8 +50,9 @@ builds the Mac app when a file of the app changed. The job `changes` lists those
 | `packages/ui`, `packages/theme` | The components, and the look that the board and the start page share |
 
 - A package never imports an app. The linter checks it.
-- A file that names a team, a host, a product or a Storybook is `soba.config.json`, a test or the example. The two
-  exceptions name the maker of Soba: `LICENSE` and `apps/desktop/src-tauri/Credits.html`.
+- A file that names a team, a host, a product or a Storybook is `soba.config.json`, a test or the example. The
+  exceptions name the maker of Soba, or where its releases are: `LICENSE`, `apps/desktop/src-tauri/Credits.html`,
+  `apps/desktop/src-tauri/tauri.release.conf.json`, `scripts/pack.ts` and `docs/release.md`.
 - Everything that somebody can choose goes into `soba.config.json`, with a default in `packages/config`.
 
 ## Use what exists

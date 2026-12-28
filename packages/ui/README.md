@@ -14,5 +14,5 @@ import { Button } from '@soba/ui/components/ui/button';
   [Base UI](https://base-ui.com). [`third-party-notices.json`](third-party-notices.json) holds their licenses.
 - `BoardIcon` shows an SF Symbol that the Mac app draws. In a browser its box stays empty.
 - `theme.css` holds the scales and the shared colours. The app gives the colours of its page, its texts and its lines.
-- `react-flow.css` fits React Flow to these colours. Its mark stays on the canvas.
+- `react-flow.css` fits React Flow to these colours. The canvas shows no mark of it, so the settings of the board name it.
 - No component holds a text of its own. A person passes each one in.

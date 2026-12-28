@@ -188,6 +188,21 @@ describe('The settings of the board', () => {
   });
 });
 
+it('names React Flow and leads to the licenses of all parts, and the canvas has no mark of it', async () => {
+  await openBoard();
+
+  expect(screen.queryByRole('link', { name: /React Flow/u })).toBeNull();
+
+  const settings = within(await openSettings('Board'));
+  const project = settings.getByRole('link', { name: 'React Flow' });
+  const licenses = settings.getByRole('link', { name: 'Show all licenses' });
+
+  expect(project.getAttribute('href')).toBe('https://reactflow.dev');
+  // A new page. In the Mac app the default browser shows it, and the board stays.
+  expect(licenses.getAttribute('target')).toBe('_blank');
+  expect(licenses.getAttribute('href')).toBe('/THIRD-PARTY-NOTICES.txt');
+});
+
 it('closes only the upper one of two dialogs with Escape', async () => {
   await openBoard([toThread({ id: 82 })]);
   await user.type(await openThread('Wrong colour'), 'My answer');

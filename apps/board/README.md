@@ -73,7 +73,7 @@ Mac app. The browser keeps each setting, and no server gets it.
 | --- | --- |
 | Account | Your name and email address, the end of your sign-in, and which board is open. Nothing here can be edited. |
 | Appearance | The light or dark look, the app color and its tint. **Neutral** brings the greys of macOS back. |
-| Board | The cursors and the comments of the team, and a reset of the sidebar and the view. |
+| Board | The cursors and the comments of the team, a reset of the sidebar and the view, and the licenses of third-party software. |
 | Shortcuts | Each key of the board. |
 
 The app color goes to the window, the panel and the accent. The screens keep their own colours.

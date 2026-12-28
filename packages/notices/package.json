@@ -7,7 +7,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./metafile": "./src/metafile.ts"
+    "./metafile": "./src/metafile.ts",
+    "./notices-file": "./src/notices-file.ts"
   },
   "scripts": {
     "test": "bun test"

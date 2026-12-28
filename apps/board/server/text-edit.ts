@@ -49,13 +49,20 @@ export const PUBLISH_REQUEST = z.object({ ids: z.array(z.number()).min(1).max(MA
 // A page shows the address as a link, so it can be no script.
 const PULL_REQUEST_URL = z.url({ protocol: /^https$/u }).max(MAX_URL_LENGTH);
 
-// Why the command kept a published text out of its pull request.
-const REFUSAL = z.enum(['conflict', 'other-variables', 'unknown-file', 'unknown-text']);
+// Why a command kept a text out of the message files. Only a running share refuses new markup, because no review
+// comes after it.
+const REFUSAL = z.enum([
+  'conflict',
+  'new-markup',
+  'other-variables',
+  'unknown-file',
+  'unknown-text',
+]);
 
 export type Refusal = z.infer<typeof REFUSAL>;
 
 const REPORTED_TEXT = TEXT_PLACE.extend({
-  // Nothing for a text that is now on the branch of the pull request, or in the code already.
+  // Nothing for a text that is now in the message file.
   refusal: REFUSAL.nullable(),
   text: NEW_TEXT.shape.text,
 });
@@ -70,6 +77,11 @@ export const PULL_REQUEST_REPORT = z.object({
 });
 
 export type PullRequestReport = z.infer<typeof PULL_REQUEST_REPORT>;
+
+// What a running share did with the saved texts of its board.
+export const SHARE_REPORT = PULL_REQUEST_REPORT.pick({ texts: true });
+
+export type ShareReport = z.infer<typeof SHARE_REPORT>;
 
 // The person as they were when they saved.
 export const EDITOR = z.object({
@@ -93,6 +105,11 @@ export const TEXT_PUBLICATION = z.object({
 
 // A new text for one place in a message file, and the text that it replaces.
 export const TEXT_EDIT = TEXT_PLACE.extend({
+  // Why the running share left the saved text out of the code. A new version of the board clears it.
+  codeRefusal: REFUSAL.nullable().default(null),
+  // What the running share wrote into the message file for this place. It can be an earlier text. A server from
+  // before knows no such share.
+  codeText: z.string().nullable().default(null),
   // What the code has now, when that is neither the old nor the new text. A text that is gone is null.
   conflict: z.object({ text: z.string().nullable() }).nullable(),
   file: z.string(),

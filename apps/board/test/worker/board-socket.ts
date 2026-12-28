@@ -19,7 +19,7 @@ const DATA = z.union([z.instanceof(ArrayBuffer), z.string()]);
 export type Frame = ArrayBuffer | ServerMessage | 'pong';
 
 // The frames that one page of the board gets, in their order.
-class BoardSocket {
+export class BoardSocket {
   readonly #closed = Promise.withResolvers<number>();
   readonly #frames: Frame[] = [];
   readonly #readers: ((frame: Frame) => void)[] = [];
@@ -119,7 +119,7 @@ export async function openBoard(claims: JWTPayload, board: string): Promise<Visi
     throw new Error('The first frame is no welcome.');
   }
 
-  const { id, participants, textEdits, textLocks, version } = welcome;
+  const { type: _type, ...state } = welcome;
 
-  return { id, participants, socket, textEdits, textLocks, version };
+  return { ...state, socket };
 }

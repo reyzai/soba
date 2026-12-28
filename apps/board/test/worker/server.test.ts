@@ -10,6 +10,7 @@ it('tells its name, its version, its default project and the oldest app that can
 
   expect(await response.json()).toStrictEqual({
     defaultProject: 'shop',
+    hasTextSocket: true,
     lowestAppVersion: '0.1.0',
     name: 'Acme',
     version: packageJson.version,

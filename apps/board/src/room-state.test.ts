@@ -34,6 +34,7 @@ function toLook(id: string, leaderId: string | null): ServerMessage {
 function toRoom(...messages: readonly ServerMessage[]): RoomState {
   const welcome: ServerMessage = {
     id: 'me',
+    isShareRunning: false,
     participants: [toPerson('me'), toPerson('bob'), toPerson('carol')],
     textEdits: [],
     textLocks: [],

@@ -6,6 +6,7 @@ import { useRef } from 'react';
 
 import type { PublishedBoard } from '#server/published-board.ts';
 
+import type { BoardOwner } from './board-context.ts';
 import type { WatchStories } from './use-stories.ts';
 
 import { BoardDialogs } from './board-dialogs.tsx';
@@ -33,6 +34,15 @@ interface BoardProps {
   readonly watchStories: WatchStories;
 }
 
+function findOwner(
+  boards: readonly PublishedBoard[],
+  openBoard: string | undefined,
+): BoardOwner | null {
+  const { owner = null, ownerId = null } = boards.find(({ name }) => name === openBoard) ?? {};
+
+  return owner === null || ownerId === null ? null : { id: ownerId, name: owner };
+}
+
 export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Element {
   const stories = useStories(watchStories);
   const screens = stories?.screens ?? [];
@@ -55,6 +65,7 @@ export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Elem
       changeView={changeView}
       haveChangesFailed={haveChangesFailed}
       openBoard={openBoard}
+      owner={findOwner(boards, openBoard)}
       resetView={resetView}
       view={view}
     >

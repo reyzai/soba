@@ -14,6 +14,8 @@ export interface NewText {
   readonly key: string;
   // The new text in each language that changes.
   readonly texts: Readonly<Record<string, string>>;
+  // The author, when it is not the person who publishes.
+  readonly token?: string;
 }
 
 function toBoardPath(board: string): string {
@@ -21,13 +23,14 @@ function toBoardPath(board: string): string {
 }
 
 // Saves a message as an open page of the board does. Each message has a page of its own, with the lock.
-async function saveText(
+export async function saveText(
   edge: AccessEdge,
   board: string,
-  { key, texts }: NewText,
+  { key, texts, token = edge.personToken }: NewText,
 ): Promise<number[]> {
   const message = { catalog: 'apps/web', key };
-  const headers = { upgrade: 'websocket' };
+  const signIn = { 'cf-access-jwt-assertion': token };
+  const headers = { ...signIn, upgrade: 'websocket' };
   const { webSocket } = await edge.sendFromPage(`${toBoardPath(board)}/socket`, { headers });
 
   if (!webSocket) {
@@ -55,10 +58,15 @@ async function saveText(
       lockId: await promise,
       texts: Object.entries(texts).map(([locale, text]) => ({ locale, path: [key], text })),
     },
+    headers: signIn,
     method: 'POST',
   });
 
   webSocket.close();
+
+  if (!response.ok) {
+    throw new Error(`The board saved no text: ${response.status}.`);
+  }
 
   return TEXT_LIST.parse(await response.json()).edits.map(({ id }) => id);
 }
@@ -79,6 +87,10 @@ export async function publishTexts(
   if (!response.ok) {
     throw new Error(`The board published no text: ${response.status}.`);
   }
+}
+
+export async function dropText(edge: AccessEdge, board: string, id: number): Promise<void> {
+  await edge.sendFromPage(`${toBoardPath(board)}/text-edits/${id}`, { method: 'DELETE' });
 }
 
 // What the board knows about its new texts.

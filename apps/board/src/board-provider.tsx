@@ -2,6 +2,7 @@ import type { JSX, ReactNode } from 'react';
 
 import type { PublishedBoard } from '#server/published-board.ts';
 
+import type { BoardOwner } from './board-context.ts';
 import type { BoardChanges } from './state-changes.ts';
 import type { View } from './view.ts';
 
@@ -17,12 +18,13 @@ interface BoardProviderProps {
   readonly haveChangesFailed: boolean;
   readonly children: ReactNode;
   readonly openBoard: string | undefined;
+  readonly owner: BoardOwner | null;
   readonly resetView: () => void;
   readonly view: View;
 }
 
 export function BoardProvider(props: BoardProviderProps): JSX.Element {
-  const { boards, changes, changeView, children, haveChangesFailed, openBoard } = props;
+  const { boards, changes, changeView, children, haveChangesFailed, openBoard, owner } = props;
   const { resetView, view } = props;
   const openedBoards = useOpenedBoards(openBoard);
   const projectBoards = useProjectBoards(boards, openBoard);
@@ -36,6 +38,7 @@ export function BoardProvider(props: BoardProviderProps): JSX.Element {
         hasTexts: openBoard !== undefined && config.texts !== undefined,
         name: openBoard,
         openedBoards,
+        owner,
         projectBoards,
         resetView,
         view,

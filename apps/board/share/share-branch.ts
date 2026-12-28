@@ -14,6 +14,7 @@ import { findGitRepository } from './git-repository.ts';
 import { openLiveBoard } from './open-board.ts';
 import { publishStories } from './publish-stories.ts';
 import { retryUnavailable } from './retry-unavailable.ts';
+import { SavedTexts } from './saved-texts.ts';
 import { signIn } from './sign-in.ts';
 import { StorybookBuilds } from './storybook-builds.ts';
 
@@ -23,18 +24,26 @@ interface ShareOptions {
   readonly firstRetryMs: number;
   // How long the files rest before a build.
   readonly restMs: number;
+  // Writes the saved texts of the board into the message files.
+  readonly takesTexts: boolean;
 }
 
 class BranchShare {
   readonly #address: string;
   readonly #builds: StorybookBuilds;
   readonly #firstRetryMs: number;
+  readonly #texts: SavedTexts | undefined;
   #published = '';
 
-  public constructor({ address, firstRetryMs }: ShareOptions, builds: StorybookBuilds) {
+  public constructor(
+    { address, firstRetryMs }: ShareOptions,
+    builds: StorybookBuilds,
+    texts: SavedTexts | undefined,
+  ) {
     this.#address = address;
     this.#builds = builds;
     this.#firstRetryMs = firstRetryMs;
+    this.#texts = texts;
   }
 
   public async publishChanges(): Promise<void> {
@@ -47,6 +56,8 @@ class BranchShare {
     const state = `${branch} ${this.#builds.state} ${settings}`;
 
     if (state === this.#published) {
+      this.#texts?.writeAgain();
+
       return;
     }
 
@@ -54,15 +65,23 @@ class BranchShare {
       throw new Error('The branch changed during the build, so nothing is published.');
     }
 
-    await retryUnavailable(async () => {
+    const board = await retryUnavailable(async () => {
       await signIn(this.#address);
-      await this.#publish(branch, configFile);
+
+      return this.#publish(branch, configFile);
     }, this.#firstRetryMs);
 
     this.#published = state;
+
+    if (configFile.config.texts === undefined) {
+      this.#texts?.close();
+    } else {
+      this.#texts?.follow({ branch, name: board });
+    }
   }
 
-  async #publish(branch: string, { config }: ConfigFile): Promise<void> {
+  // Answers the name of the board.
+  async #publish(branch: string, { config }: ConfigFile): Promise<string> {
     const { name, server } = await openLiveBoard({ address: this.#address, config }, branch);
 
     try {
@@ -72,6 +91,8 @@ class BranchShare {
 
       process.stderr.write(`Published ${branch}, ${uploadedCount} new files: ${link}\n`);
       process.stderr.write('Your next save publishes again. Press Ctrl+C to stop.\n');
+
+      return name;
     } finally {
       server.close();
     }
@@ -87,7 +108,13 @@ export async function startSharing(options: ShareOptions): Promise<void> {
 
   const outputFolder = await mkdtemp(path.join(tmpdir(), 'soba-share-'));
   const builds = new StorybookBuilds({ outputFolder });
-  const share = new BranchShare(options, builds);
+  const { address, firstRetryMs } = options;
+
+  const texts = options.takesTexts
+    ? new SavedTexts({ address, builds, firstRetryMs, repository })
+    : undefined;
+
+  const share = new BranchShare(options, builds, texts);
 
   const [end] = await Promise.allSettled([
     followSources({
@@ -98,6 +125,7 @@ export async function startSharing(options: ShareOptions): Promise<void> {
     }),
   ]);
 
+  texts?.close();
   await rm(outputFolder, { force: true, recursive: true });
 
   if (end.status === 'rejected') {

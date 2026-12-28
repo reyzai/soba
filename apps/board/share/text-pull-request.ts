@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { Refusal, ReportedText, TextEdit } from '#server/text-edit.ts';
+import type { ReportedText, TextEdit } from '#server/text-edit.ts';
 
 import { toProjectBoard } from '#server/project-board.ts';
 import { REFUSAL_TEXTS } from '#src/refusal-texts.ts';
@@ -12,7 +12,8 @@ import { toBoardAddress } from './board-address.ts';
 import { BoardClient } from './board-client.ts';
 import { findBoardProject } from './board-project.ts';
 import { describeTexts } from './describe-texts.ts';
-import { writeTexts } from './message-files.ts';
+import { toRefusal, writeTexts } from './message-files.ts';
+import { printLine } from './print-line.ts';
 import { hasProgram, runProgram } from './run-program.ts';
 import { signIn } from './sign-in.ts';
 import { waitForStop } from './wait-for-stop.ts';
@@ -82,7 +83,7 @@ class TextPullRequest {
     );
 
     if (waiting.length === 0) {
-      this.#print('No published text waits for a pull request.');
+      printLine('No published text waits for a pull request.');
 
       return;
     }
@@ -114,14 +115,14 @@ class TextPullRequest {
     await this.#server.sendReport({ texts: this.#toReport(outcomes), url: url ?? null });
 
     for (const [{ catalog, key, locale }, outcome] of outcomes) {
-      const refusal = this.#toRefusal(outcome);
+      const refusal = toRefusal(outcome);
 
       if (refusal !== null) {
-        this.#print(`Left out ${catalog} ${key} (${locale}). ${REFUSAL_TEXTS[refusal]}`);
+        printLine(`Left out ${catalog} ${key} (${locale}). ${REFUSAL_TEXTS[refusal]}`);
       }
     }
 
-    this.#print(this.#describeResult(written.length, url));
+    printLine(this.#describeResult(written.length, url));
   }
 
   #describeResult(count: number, url: string | undefined): string {
@@ -149,13 +150,9 @@ class TextPullRequest {
       key,
       locale,
       path,
-      refusal: this.#toRefusal(outcome),
+      refusal: toRefusal(outcome),
       text: to,
     }));
-  }
-
-  #toRefusal(outcome: ChangeOutcome): Refusal | null {
-    return outcome === 'unchanged' || outcome === 'written' ? null : outcome;
   }
 
   // Commits and pushes the files with the git, the hooks and the name of the person.
@@ -204,7 +201,7 @@ class TextPullRequest {
       return;
     }
 
-    this.#print('Installing the packages for the git hooks.');
+    printLine('Installing the packages for the git hooks.');
 
     try {
       await this.#run(installer, args, { cwd: root });
@@ -282,11 +279,6 @@ class TextPullRequest {
 
   #toBranchRef(branch: string): string {
     return `refs/heads/${branch}`;
-  }
-
-  // The words come from the board, so no control character in them may reach the terminal.
-  #print(line: string): void {
-    process.stderr.write(`${line.replaceAll(/\p{Cc}+/gu, ' ')}\n`);
   }
 
   async #run(

@@ -1,3 +1,4 @@
+import type { AnchorPoint } from '@soba/bridge';
 import type { Dimensions } from '@xyflow/react';
 
 import { startTransition, useEffect } from 'react';
@@ -10,17 +11,22 @@ import type { Picture } from './pictures.ts';
 import { useBoard } from './board-context.ts';
 import { useExternalStore } from './external-store.ts';
 import { isSameMessage, toPageEdits } from './page-edits.ts';
+import { toPageId, toPictureKey } from './picture-key.ts';
 import { pictures } from './pictures.ts';
 import { useRoom } from './room.ts';
 import { useMyPersonId } from './use-my-person-id.ts';
 
 export interface ShownPicture {
+  // What a right picture shows, with the new texts of the team in the language of the card.
+  readonly drawKey: string;
   // Undefined without a picture. An old one stays until the page has a new one.
   readonly image: Blob | undefined;
-  // What a right picture shows: the page in one version, at one size.
+  // The page in one version, at one size.
   readonly key: string;
   // The same for each version of the page, so a new picture takes the place of the old one.
   readonly pageId: string;
+  // Where the elements of the comments are in it.
+  readonly points: readonly AnchorPoint[] | undefined;
   readonly state: PictureState;
 }
 
@@ -28,37 +34,6 @@ interface CardPicturesOptions {
   readonly build: number;
   readonly cards: readonly CanvasCard[];
   readonly readPageSize: (card: CanvasCard) => Dimensions;
-}
-
-function toSizeName({ height, width }: Dimensions): string {
-  return `${String(width)}x${String(height)}`;
-}
-
-// The address of a page on a server names its version, and a version never changes. The pages of this computer
-// change with each build.
-function toPictureKey(
-  { url }: Pick<CanvasCard, 'url'>,
-  size: Dimensions,
-  localBuild: number | null,
-): string {
-  const build = localBuild === null ? '' : ` build ${String(localBuild)}`;
-
-  return `${url}${build} ${toSizeName(size)}`;
-}
-
-// Side by side, the page of the version before stands beside the one of now.
-function toPageId(
-  { id, isBaseline, view }: CanvasCard,
-  size: Dimensions,
-  board: string | undefined,
-): string {
-  const { locale, theme } = view;
-
-  return JSON.stringify([board, id, theme, locale, toSizeName(size), isBaseline]);
-}
-
-export function hasPictureSize(key: string, page: Dimensions): boolean {
-  return key.endsWith(` ${toSizeName(page)}`);
 }
 
 // The new texts that a page with these messages shows.
@@ -98,25 +73,34 @@ export function useCardPictures(options: CardPicturesOptions): ReadonlyMap<strin
   const localBuild = board === undefined ? build : null;
 
   const locales = new Set(cards.map(({ view }) => view.locale));
-  const edits = new Map([...locales].map((locale) => [locale, toPageEdits(saved, locale)]));
+
+  const edits = new Map(
+    [...locales].map((locale) => {
+      const pageEdits = toPageEdits(saved, locale);
+
+      return [locale, { pageEdits, text: JSON.stringify(pageEdits) }];
+    }),
+  );
 
   const cardPictures = new Map(
     cards.map((card): [string, ShownPicture] => {
-      const size = readPageSize(card);
-      const key = toPictureKey(card, size, localBuild);
-      const pageId = toPageId(card, size, board);
+      const key = toPictureKey(card, readPageSize(card), localBuild);
+      const pageId = toPageId(card, board);
       const picture = known.get(pageId);
+      const shown = picture === 'none' ? undefined : picture;
 
       // A page of the version before shows its own texts.
-      const cardEdits = card.isBaseline ? [] : (edits.get(card.view.locale) ?? []);
+      const cardEdits = card.isBaseline ? undefined : edits.get(card.view.locale);
 
       return [
         card.name,
         {
-          image: picture === undefined || picture === 'none' ? undefined : picture.image,
+          drawKey: `${key} ${cardEdits?.text ?? ''}`,
+          image: shown?.image,
           key,
           pageId,
-          state: findState(picture, key, cardEdits),
+          points: shown?.points,
+          state: findState(picture, key, cardEdits?.pageEdits ?? []),
         },
       ];
     }),

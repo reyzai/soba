@@ -44,12 +44,12 @@ export interface ShownLoads extends Loads {
 }
 
 // The page can have gone in the meantime.
-function allowDraw({ results }: Loads, name: string): Partial<Loads> {
+function setMayDraw({ results }: Loads, name: string, mayDraw: boolean): Partial<Loads> {
   const result = results.get(name);
 
   return result === undefined
     ? {}
-    : { results: new Map(results).set(name, { ...result, mayDraw: true }) };
+    : { results: new Map(results).set(name, { ...result, mayDraw }) };
 }
 
 function removeResult({ results }: Loads, name: string): Partial<Loads> {
@@ -150,8 +150,8 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
       isLargerThanPicture: (name) =>
         isLargerThanPicture(frames.current.get(toFrameKey(loadKey, latestCounts.current, name))),
       measureCanvas: () => store.getState().domNode?.getBoundingClientRect() ?? new DOMRect(),
-      onDraw: (name) => {
-        changeLoads((loads) => allowDraw(loads, name));
+      onDrawChange: (name, mayDraw) => {
+        changeLoads((loads) => setMayDraw(loads, name, mayDraw));
       },
       onEnd: (name, result) => {
         changeLoads(({ results }) => ({ results: new Map(results).set(name, result) }));
@@ -168,6 +168,7 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
         changeLoads((loads) => removeResult(loads, name));
       },
       readPicture: (name) => readOptions().pictures.get(name)?.state ?? 'none',
+      readDrawKey: (name) => readOptions().pictures.get(name)?.drawKey ?? '',
       readPriorityNames: () => readOptions().readPriorityNames(),
       signal: load.signal,
     });
@@ -185,19 +186,17 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
     loader.current?.changeStates(states);
   }, [states]);
 
-  // A page goes once its picture stands in its place, and a card without a picture needs its page.
+  // A page goes once its picture stands in its place, and a card without a picture needs its page. The person can also
+  // need a page that is already in view. Then nothing on the canvas moves.
   useEffect(() => {
-    if (mirroredPages.size > 0 || pictures.size > 0) {
+    if (
+      [mirroredPages.size, pictures.size].some((count) => count > 0) ||
+      commentedCard !== undefined ||
+      requestedCard !== null
+    ) {
       loader.current?.checkSoon();
     }
-  }, [mirroredPages, pictures]);
-
-  // The person can need a page that is already in view, and then nothing on the canvas moves.
-  useEffect(() => {
-    if (commentedCard !== undefined || requestedCard !== null) {
-      loader.current?.checkSoon();
-    }
-  }, [commentedCard, requestedCard]);
+  }, [commentedCard, mirroredPages, pictures, requestedCard]);
 
   const wake = useCallback<StateLoads['wake']>((name, reason) => {
     loader.current?.wake(name, reason);

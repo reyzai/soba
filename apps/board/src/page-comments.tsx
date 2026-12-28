@@ -1,24 +1,23 @@
-import type { NamedAnchor } from '@soba/bridge';
+import type { AnchorPoint, NamedAnchor } from '@soba/bridge';
 import type { JSX } from 'react';
 
 import { useRef } from 'react';
 
-import type { ThreadPlace } from './board-thread.ts';
 import type { CanvasMode } from './use-canvas-mode.ts';
 import type { SideBySide } from './view.ts';
 
 import { useBoard } from './board-context.ts';
-import { isOnPage } from './board-thread.ts';
+import { isOnCard } from './board-thread.ts';
 import { NewPin } from './new-pin.tsx';
 import { NEW_PIN, placeNewPin, toPinName, useOpenComment } from './open-comment.ts';
 import { PageCover } from './page-cover.tsx';
 import { sendToPage } from './page-messages.ts';
 import { useSettings } from './settings.ts';
+import { listThreadAnchors } from './thread-anchors.ts';
 import { ThreadPin } from './thread-pin.tsx';
 import { useThreads } from './threads.ts';
 import { useNewPinElement } from './use-new-pin-element.ts';
 import { usePageAnchors } from './use-page-anchors.ts';
-import { hasSamePart } from './view.ts';
 
 interface PageCommentsProps {
   readonly card: string;
@@ -30,13 +29,16 @@ interface PageCommentsProps {
   readonly isCoverTarget: boolean;
   readonly isFullView: boolean;
   readonly mode: CanvasMode;
+  // Undefined without a picture.
+  readonly picturePoints: readonly AnchorPoint[] | undefined;
   readonly screen: string;
   readonly state: string;
 }
 
 // The comments on one page. While the page has the pointer, only an open thread shows.
 export function PageComments(props: PageCommentsProps): JSX.Element {
-  const { card, frame, isCoverTarget, isFullView, mode, screen, sideBySide, state } = props;
+  const { card, frame, isCoverTarget, isFullView, mode, picturePoints } = props;
+  const { screen, sideBySide, state } = props;
   const { view } = useBoard();
   const areCommentsShown = useSettings((settings) => settings.areCommentsShown);
   const threads = useThreads();
@@ -46,31 +48,20 @@ export function PageComments(props: PageCommentsProps): JSX.Element {
   const isCommenting = mode === 'comment';
   const areAllShown = isCommenting || (areCommentsShown && mode === 'hand' && !isFullView);
 
-  function isHere(place: ThreadPlace | null): boolean {
-    if (!isOnPage(place, props)) {
-      return false;
-    }
-
-    if (sideBySide === null || sideBySide === 'version') {
-      return true;
-    }
-
-    const writtenIn = place?.view ?? null;
-
-    return writtenIn !== null && hasSamePart(writtenIn, view, sideBySide);
-  }
+  const place = { screen, state, view };
 
   const shownThreads = [...threads.values()].filter(
-    ({ id, place, status }) =>
-      isHere(place) && (toPinName(id) === openPinName || (areAllShown && status === 'open')),
+    ({ id, place: writtenOn, status }) =>
+      isOnCard(writtenOn, place, sideBySide) &&
+      (toPinName(id) === openPinName || (areAllShown && status === 'open')),
   );
 
-  const shownNewPin = newPin !== null && isHere(newPin.place) ? newPin : null;
+  const shownNewPin = newPin !== null && isOnCard(newPin.place, place, sideBySide) ? newPin : null;
 
   const anchors: readonly NamedAnchor[] = [
-    ...shownThreads.map(({ anchor, id }) => ({ element: anchor?.element, name: toPinName(id) })),
-    { element: shownNewPin?.element, name: NEW_PIN },
-  ].flatMap(({ element, name }) => (element ? [{ ...element, name }] : []));
+    ...listThreadAnchors(shownThreads),
+    ...(shownNewPin?.element ? [{ ...shownNewPin.element, name: NEW_PIN }] : []),
+  ];
 
   const isOpenHere = shownThreads.some(({ id }) => toPinName(id) === openPinName);
 
@@ -78,6 +69,7 @@ export function PageComments(props: PageCommentsProps): JSX.Element {
     anchors,
     frame,
     openPinName: isOpenHere ? openPinName : null,
+    picturePoints,
   });
 
   useNewPinElement(frame, shownNewPin);

@@ -1,3 +1,5 @@
+import type { Size } from '@soba/bridge';
+
 import { TaskQueue } from '@soba/bridge';
 
 import type { SavedPicture } from './picture-cache.ts';
@@ -12,6 +14,8 @@ const LARGEST_MEMORY_BYTES = 52_428_800;
 export interface Picture extends SavedPicture {
   // The browser has the picture ready, so it can take the place of its page.
   readonly isDrawn: boolean;
+  // The storage of the browser has it, or got it.
+  readonly isStored: boolean;
 }
 
 // By the ID of the page. `none` is a page without a picture, and nobody looked for an unknown page yet.
@@ -63,26 +67,37 @@ class Pictures {
     }
   }
 
+  // It goes to the storage of the browser once the browser has shown it.
   public save(pageId: string, picture: SavedPicture): void {
+    this.#update([[pageId, { ...picture, isDrawn: false, isStored: false }]]);
+  }
+
+  // The page says which size its picture has, and only the browser knows it. A new picture can take the place of this
+  // one in the meantime.
+  public markDrawn(pageId: string, image: Blob, { height, width }: Size): void {
     const cache = this.#cache;
+    const known = this.state.get(pageId);
 
-    this.#update([[pageId, { ...picture, isDrawn: false }]]);
+    if (known === undefined || known === 'none' || known.image !== image) {
+      return;
+    }
 
-    if (cache !== undefined) {
+    const { isDrawn: _isDrawn, isStored, ...picture } = known;
+
+    if (picture.page.height !== height || picture.page.width !== width) {
+      this.drop(pageId);
+
+      return;
+    }
+
+    this.#update([[pageId, { ...picture, isDrawn: true, isStored: true }]]);
+
+    if (cache !== undefined && !isStored) {
       this.#writes.add(async () => cache.save(pageId, picture));
     }
   }
 
-  // A new picture can take the place of this one in the meantime.
-  public markDrawn(pageId: string, image: Blob): void {
-    const picture = this.state.get(pageId);
-
-    if (picture !== undefined && picture !== 'none' && picture.image === image) {
-      this.#update([[pageId, { ...picture, isDrawn: true }]]);
-    }
-  }
-
-  // The browser cannot show the picture.
+  // The browser cannot show the picture, or the page gave none.
   public drop(pageId: string): void {
     this.#update([[pageId, 'none']]);
   }
@@ -112,7 +127,9 @@ class Pictures {
 
     // The page can give a newer picture in the meantime.
     if (!this.state.has(pageId)) {
-      this.#update([[pageId, picture === undefined ? 'none' : { ...picture, isDrawn: false }]]);
+      this.#update([
+        [pageId, picture === undefined ? 'none' : { ...picture, isDrawn: false, isStored: true }],
+      ]);
     }
   }
 

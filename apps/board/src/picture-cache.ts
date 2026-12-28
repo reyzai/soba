@@ -1,3 +1,4 @@
+import { ANCHOR_POINT, PAGE_SIZE } from '@soba/bridge';
 import { MESSAGE_ADDRESS } from '@soba/bridge/message-texts';
 import { z } from 'zod';
 
@@ -18,6 +19,9 @@ const DETAILS = z.object({
   // The page in one version, at one size.
   key: z.string(),
   messages: z.array(MESSAGE_ADDRESS),
+  page: PAGE_SIZE,
+  // Where the elements of the comments are in the picture.
+  points: z.array(ANCHOR_POINT),
 });
 
 export interface SavedPicture extends z.infer<typeof DETAILS> {
@@ -46,9 +50,13 @@ async function listEntries(cache: Cache): Promise<readonly SavedEntry[]> {
   }));
 }
 
+function countBytes(entries: readonly SavedEntry[]): number {
+  return entries.reduce((sum, { byteCount }) => sum + byteCount, 0);
+}
+
 async function makeRoom(cache: Cache, largestBytes: number): Promise<void> {
   const entries = await listEntries(cache);
-  let byteCount = entries.reduce((sum, entry) => sum + entry.byteCount, 0);
+  let byteCount = countBytes(entries);
 
   // The oldest picture goes first.
   const byAge = entries.toSorted((one, other) => one.savedAt - other.savedAt);
@@ -115,7 +123,13 @@ export class PictureCache {
       headers: { [BYTES_HEADER]: String(image.size), [SAVED_AT_HEADER]: String(Date.now()) },
     });
 
-    await cache.put(request, new Response(form));
+    try {
+      await cache.put(request, new Response(form));
+    } catch {
+      // The disk is full. A second refusal goes to the caller.
+      await makeRoom(cache, countBytes(await listEntries(cache)) / 2);
+      await cache.put(request, new Response(form));
+    }
 
     await makeRoom(cache, this.#largestBytes);
   }

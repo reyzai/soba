@@ -1,10 +1,11 @@
+import type { AnchorPoint } from '@soba/bridge';
 import type { Node, NodeProps } from '@xyflow/react';
 import type { JSX } from 'react';
 
 import { Frame, FramePanel } from '@soba/ui/components/ui/frame';
 import { Spinner } from '@soba/ui/components/ui/spinner';
 import { cn } from '@soba/ui/lib/utils';
-import { memo, useEffect } from 'react';
+import { memo, useEffect, useState } from 'react';
 
 import type { CardHeaderProps } from './card-header.tsx';
 import type { LoadResult, PictureState, StateLoads } from './load-states.ts';
@@ -49,6 +50,7 @@ interface StateNodeData extends Record<string, unknown>, Omit<CardHeaderProps, '
   readonly pictureImage: Blob | undefined;
   readonly pictureKey: string;
   readonly picturePageId: string;
+  readonly picturePoints: readonly AnchorPoint[] | undefined;
   readonly pictureState: PictureState;
   // Undefined while the page is not here.
   readonly result: LoadResult | undefined;
@@ -58,6 +60,10 @@ interface StateNodeData extends Record<string, unknown>, Omit<CardHeaderProps, '
 }
 
 export type StateFlowNode = Node<StateNodeData, 'state'>;
+
+function hasRightPicture({ pictureImage, pictureState }: StateNodeData): boolean {
+  return pictureImage !== undefined && pictureState !== 'old';
+}
 
 function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
   const {
@@ -77,8 +83,8 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
 
   const { isInPresentation, onSideBySide, onFullView, onPresentationChange, result } = data;
 
-  const { onWake, pictureImage, pictureKey, picturePageId, pictureState, setFrame, slideNote } =
-    data;
+  const { onWake, pictureImage, pictureKey, picturePageId, picturePoints } = data;
+  const { pictureState, setFrame, slideNote } = data;
 
   const board = useBoard();
   const { hasComments } = board;
@@ -88,6 +94,9 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
   const isLive = result !== undefined;
   const isOld = pictureState === 'old';
   const isWaiting = !isLive && !isUnloaded;
+  // The frame whose page a press on the picture woke. The page has a new frame after each unload.
+  const [pressedFrameKey, setPressedFrameKey] = useState<string | null>(null);
+  const isPageNeeded = pressedFrameKey === frameKey || !hasRightPicture(data);
   const isMirror = usePageMirror(page, result?.frame);
   const mirrorBadge = isMirror && <MirrorBadge />;
 
@@ -98,6 +107,7 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
       isCoverTarget={isCoverTarget}
       isFullView={isFullView}
       mode={mode}
+      picturePoints={picturePoints}
       sideBySide={sideBySide}
     />
   );
@@ -112,7 +122,7 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
     <SizableCard
       card={card}
       hasHandles={isResizable && !isFullView && !['comment', 'text'].includes(mode)}
-      isBusy={isWaiting && (isOld || pictureImage === undefined)}
+      isBusy={isWaiting && isPageNeeded}
     >
       {isInFlow && <StepHandles card={name} />}
 
@@ -193,7 +203,10 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
             isFullView={isFullView}
             isInteractive={mode === 'interact'}
             isUnloaded={isUnloaded}
-            onWake={onWake}
+            onPress={() => {
+              setPressedFrameKey(frameKey);
+              onWake(name, 'press');
+            }}
             picture={{
               image: pictureImage,
               key: pictureKey,
@@ -201,6 +214,7 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
               state: pictureState,
             }}
             result={result}
+            sideBySide={sideBySide}
           />
 
           {error !== null && <StoryError error={error} />}

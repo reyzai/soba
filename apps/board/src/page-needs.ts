@@ -37,16 +37,23 @@ export interface PageNeeds {
   readonly wanted: readonly RankedState[];
 }
 
-// A person who typed in a page, or opened a menu there, can move away or comment on it. So the page that they used
-// last always stays as they left it.
+// A person who typed in a page, or opened a dialog there, can move away or comment on it. So the page that they used
+// last always stays as they left it. The one that they woke last always comes, or its press would be lost. Then the
+// page that they used longest ago goes.
 function listStayingNames(
   states: readonly ScreenState[],
   { isInUse, isLongAway, readPriorityNames, woken }: PageNeedsOptions,
 ): readonly string[] {
   const priorityNames = new Set(isLongAway ? [] : readPriorityNames());
 
+  function isLastWoken(name: string): boolean {
+    return woken.last === name && (!isLongAway || woken.isTouched(name));
+  }
+
   return states.flatMap(({ name }) =>
-    priorityNames.has(name) || isInUse(name) || woken.lastTouched === name ? [name] : [],
+    priorityNames.has(name) || isInUse(name) || woken.lastTouched === name || isLastWoken(name)
+      ? [name]
+      : [],
   );
 }
 

@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { CDPSession } from '@vitest/browser-playwright';
+
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { cdp } from 'vitest/browser';
 
 import type { SavedPicture } from '#src/picture-cache.ts';
 
@@ -7,14 +10,18 @@ import { deletePictureCaches, PictureCache } from '#src/picture-cache.ts';
 const FULL = 'full';
 const PICTURE_BYTES = 1000;
 const ROOM_FOR_TWO = 2500;
+const LARGE_BYTES = 1_000_000;
+const ROOM_FOR_TWO_LARGE = 2_500_000;
 const MESSAGE = { catalog: 'apps/web', key: 'cancel' };
 
-function toPicture(key = 'version 1'): SavedPicture {
+function toPicture(key = 'version 1', byteCount = PICTURE_BYTES): SavedPicture {
   return {
     editsText: '[]',
-    image: new Blob([new Uint8Array(PICTURE_BYTES)], { type: 'image/jpeg' }),
+    image: new Blob([new Uint8Array(byteCount)], { type: 'image/jpeg' }),
     key,
     messages: [MESSAGE],
+    page: { height: 1000, width: 1440 },
+    points: [],
   };
 }
 
@@ -73,6 +80,30 @@ it('drops the picture that it got longest ago first', async () => {
 
   expect(await hasPicture(cache, 'full')).toBe(true);
   expect(await hasPicture(cache, 'empty')).toBe(false);
+  expect(await hasPicture(cache, 'loading')).toBe(true);
+});
+
+// Without a size, the origin gets the room that the browser wants.
+async function setDiskRoom(room: { readonly quotaSize?: number }): Promise<void> {
+  const session: CDPSession = cdp();
+
+  await session.send('Storage.overrideQuotaForOrigin', { origin: location.origin, ...room });
+}
+
+it('makes room on a full disk, and keeps the new picture', async () => {
+  const cache = new PictureCache('ada');
+
+  onTestFinished(async () => setDiskRoom({}));
+  vi.setSystemTime(0);
+  await cache.save('full', toPicture('version 1', LARGE_BYTES));
+  vi.setSystemTime(1);
+  await cache.save('empty', toPicture('version 1', LARGE_BYTES));
+
+  await setDiskRoom({ quotaSize: ROOM_FOR_TWO_LARGE });
+  vi.setSystemTime(2);
+  await cache.save('loading', toPicture('version 1', LARGE_BYTES));
+
+  expect(await hasPicture(cache, 'full')).toBe(false);
   expect(await hasPicture(cache, 'loading')).toBe(true);
 });
 

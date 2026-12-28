@@ -126,7 +126,7 @@ function loadStory(
     isInUse: () => false,
     isLargerThanPicture: () => false,
     measureCanvas: () => new DOMRect(0, 0, innerWidth, innerHeight),
-    onDraw: () => undefined,
+    onDrawChange: () => undefined,
     onEnd: (_name, { error, pressError }) => {
       errors.push(error);
       pressErrors.push(pressError);
@@ -135,6 +135,7 @@ function loadStory(
     onUnload: () => {
       frame.removeAttribute('src');
     },
+    readDrawKey: () => '',
     readPicture: () => picture,
     readPriorityNames: () => priorityNames,
     signal: untilTestEnd.signal,
@@ -172,6 +173,10 @@ class Canvas {
   readonly #picturedNames: Set<string>;
   // The zoom at which a page is larger than its picture.
   public isZoomedIn = false;
+  // How many times each page drew itself.
+  public readonly drawCounts = new Map<string, number>();
+  // What the right pictures show.
+  public drawKey = '';
   // The pointer is on this page.
   public pointedName = '';
   public slowName: string;
@@ -209,9 +214,12 @@ class Canvas {
         isInUse: (name) => namesInUse.includes(name),
         isLargerThanPicture: () => this.isZoomedIn,
         measureCanvas: () => new DOMRect(0, 0, this.#width, PAGE_SIZE),
-        onDraw: (name) => {
-          this.#drawingNames.add(name);
-          this.largestDrawCount = Math.max(this.largestDrawCount, this.#drawingNames.size);
+        onDrawChange: (name, mayDraw) => {
+          if (mayDraw) {
+            this.#drawingNames.add(name);
+            this.drawCounts.set(name, (this.drawCounts.get(name) ?? 0) + 1);
+            this.largestDrawCount = Math.max(this.largestDrawCount, this.#drawingNames.size);
+          }
         },
         onEnd: () => undefined,
         onUnloadedChange: (names) => {
@@ -220,6 +228,7 @@ class Canvas {
         onUnload: (name) => {
           this.#mount(name);
         },
+        readDrawKey: () => this.drawKey,
         readPicture: (name) => {
           const missing = namesWithOldPicture.includes(name) ? 'old' : 'none';
 
@@ -241,6 +250,15 @@ class Canvas {
     if (frame !== undefined) {
       sendFromPage(frame, { type: 'worker-lost' });
     }
+  }
+
+  // The keyboard goes to a page, and nobody pressed in it.
+  public focus(name: string): void {
+    const page = document.createElement('div');
+
+    page.append(this.#frames.get(name) ?? '');
+    document.body.append(page);
+    page.querySelector('iframe')?.focus();
   }
 
   public move(pages: number): void {
@@ -832,6 +850,7 @@ describe('A full board', () => {
 
 const LIVE_LIMIT = 3;
 const LOADS_AT_ONCE = 3;
+const DRAWS_FOR_ONE_PICTURE = 2;
 const [FIRST = '', SECOND = '', THIRD = '', FOURTH = '', FIFTH = ''] = NAMES;
 
 describe('A canvas whose pages give a picture', () => {
@@ -942,12 +961,35 @@ describe('A page that can give its picture', () => {
     expect(canvas.largestCount).toBe(0);
   });
 
-  it('keeps a page that no picture shows as it is', () => {
+  it('keeps a page that no picture shows as it is, and asks it twice for each right picture', () => {
     const canvas = new Canvas({ namesWithoutPicture: [SECOND] });
 
     canvas.wait(LONG_COVER_MS);
 
+    const firstCount = canvas.drawCounts.get(SECOND);
+
+    canvas.drawKey = 'A new text';
+    canvas.move(0);
+    canvas.wait(LONG_COVER_MS);
+
     expect(canvas.loadedNames).toStrictEqual([SECOND]);
+    expect(firstCount).toBe(DRAWS_FOR_ONE_PICTURE);
+    expect(canvas.drawCounts.get(SECOND)).toBe(DRAWS_FOR_ONE_PICTURE * 2);
+  });
+
+  it('keeps the page with the focus, and goes once another element has it', () => {
+    const canvas = new Canvas({ namesWithoutPicture: [], width: PAGE_SIZE });
+
+    canvas.moveCanvas(LONG_THOUGHT_MS);
+    canvas.focus(FIRST);
+    canvas.wait(LONG_COVER_MS);
+
+    expect(canvas.loadedNames).toStrictEqual([FIRST]);
+
+    openCommentField();
+    canvas.wait(LONG_THOUGHT_MS);
+
+    expect(canvas.loadedNames).toStrictEqual([]);
   });
 });
 
@@ -1004,7 +1046,25 @@ describe('A page beside its picture', () => {
     expect(canvas.loadedNames).toStrictEqual([FIRST, THIRD, FOURTH]);
   });
 
-  it('keeps the page that the person used last, whatever they point at', () => {
+  it.each(['point', 'press'] as const)(
+    'comes for a %s also after three used pages, and the one used longest ago goes',
+    (reason) => {
+      const canvas = new Canvas({ namesWithPicture: NAMES, namesWithoutPicture: [] });
+
+      for (const name of [FIRST, SECOND, THIRD]) {
+        canvas.wake(name, 'press');
+        canvas.wait(LONG_THOUGHT_MS);
+        canvas.use(name);
+      }
+
+      canvas.wake(FOURTH, reason);
+      canvas.wait(LONG_THOUGHT_MS);
+
+      expect(canvas.loadedNames).toStrictEqual([SECOND, THIRD, FOURTH]);
+    },
+  );
+
+  it('keeps the page that the person used last and the one that they woke last, beside each page in use', () => {
     const canvas = new Canvas({
       namesInUse: [SECOND, THIRD, FOURTH],
       namesWithPicture: NAMES,
@@ -1014,16 +1074,13 @@ describe('A page beside its picture', () => {
     canvas.wake(FIRST);
     canvas.wait(LONG_THOUGHT_MS);
 
-    expect(canvas.loadedNames).toStrictEqual([SECOND, THIRD, FOURTH]);
+    expect(canvas.loadedNames).toStrictEqual([FIRST, SECOND, THIRD, FOURTH]);
 
-    canvas.pick(FIRST);
-    canvas.wait(LONG_THOUGHT_MS);
     canvas.use(FIRST);
-    canvas.pick('');
     canvas.wake(FIFTH);
     canvas.wait(LONG_THOUGHT_MS);
 
-    expect(canvas.loadedNames).toStrictEqual([FIRST, SECOND, THIRD, FOURTH]);
+    expect(canvas.loadedNames).toStrictEqual([FIRST, SECOND, THIRD, FOURTH, FIFTH]);
   });
 });
 

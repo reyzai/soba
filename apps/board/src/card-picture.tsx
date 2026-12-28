@@ -63,8 +63,8 @@ export function CardPicture(props: CardPictureProps): JSX.Element {
         onError={() => {
           pictures.drop(pageId);
         }}
-        onLoad={() => {
-          pictures.markDrawn(pageId, image);
+        onLoad={({ currentTarget: { naturalHeight: height, naturalWidth: width } }) => {
+          pictures.markDrawn(pageId, image, { height, width });
         }}
         ref={picture}
       />

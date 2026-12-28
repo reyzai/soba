@@ -11,17 +11,23 @@ type AnchorPoints = ReadonlyMap<string, AnchorPoint['at']>;
 
 const NO_POINTS: AnchorPoints = new Map();
 
+function toPoints(points: readonly AnchorPoint[]): AnchorPoints {
+  return new Map(points.map(({ at, name }) => [name, at]));
+}
+
 interface PageAnchorsOptions {
   readonly anchors: readonly NamedAnchor[];
   // Undefined while the page loads.
   readonly frame: HTMLIFrameElement | undefined;
   // The pin that is open on this page.
   readonly openPinName: PinName | null;
+  // Where the elements are in the picture of the page. Undefined without a picture.
+  readonly picturePoints: readonly AnchorPoint[] | undefined;
 }
 
 // Asks a page where the elements of its comments are, and hears of it again each time one moves.
 export function usePageAnchors(options: PageAnchorsOptions): AnchorPoints {
-  const { anchors, frame, openPinName } = options;
+  const { anchors, frame, openPinName, picturePoints } = options;
   const [told, setTold] = useState({ frame, points: NO_POINTS });
   const lastQuestion = useRef<{ frame?: HTMLIFrameElement; text?: string }>({});
 
@@ -36,7 +42,7 @@ export function usePageAnchors(options: PageAnchorsOptions): AnchorPoints {
       'page-message',
       ({ message }) => {
         if (message.type === 'anchor-points') {
-          setTold({ frame, points: new Map(message.points.map(({ at, name }) => [name, at])) });
+          setTold({ frame, points: toPoints(message.points) });
         }
       },
       { signal: untilEnd.signal },
@@ -68,7 +74,7 @@ export function usePageAnchors(options: PageAnchorsOptions): AnchorPoints {
     }
   }, [frame, openPinName]);
 
-  // A new build or another view gives the state a new page. The picture of a page has the pins where the page had
-  // them.
-  return told.frame === frame || frame === undefined ? told.points : NO_POINTS;
+  // The page can go scrolled or with another size, and its picture stays as it was. So the points of the page are only
+  // for the page.
+  return frame !== undefined && told.frame === frame ? told.points : toPoints(picturePoints ?? []);
 }

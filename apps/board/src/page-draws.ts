@@ -4,6 +4,8 @@ import { closeLoadingLayer, openLoadingLayer } from './loading-layer.ts';
 
 const LONGEST_DRAW_MS = 15_000;
 
+type DrawOptions = Pick<LoadOptions, 'measureCanvas' | 'onDrawChange'>;
+
 interface PageDraw {
   readonly name: string;
   readonly page: HTMLElement | null;
@@ -14,10 +16,10 @@ interface PageDraw {
 // layer until it answers.
 export class PageDraws {
   readonly #draws = new Map<string, PageDraw>();
-  readonly #measureCanvas: LoadOptions['measureCanvas'];
+  readonly #options: DrawOptions;
 
-  public constructor(measureCanvas: LoadOptions['measureCanvas']) {
-    this.#measureCanvas = measureCanvas;
+  public constructor(options: DrawOptions) {
+    this.#options = options;
   }
 
   public get count(): number {
@@ -34,6 +36,8 @@ export class PageDraws {
     if (!this.#isInView(page)) {
       openLoadingLayer(page);
     }
+
+    this.#options.onDrawChange(name, true);
   }
 
   public check(): void {
@@ -52,6 +56,7 @@ export class PageDraws {
     if (draw !== undefined) {
       this.#draws.delete(draw.name);
       closeLoadingLayer(draw.page);
+      this.#options.onDrawChange(draw.name, false);
     }
   }
 
@@ -64,7 +69,7 @@ export class PageDraws {
   // The page itself is in the loading layer, so its card says where it stands.
   #isInView(page: HTMLElement | null): boolean {
     const card = page?.closest('[data-card-name]')?.getBoundingClientRect();
-    const canvas = this.#measureCanvas();
+    const canvas = this.#options.measureCanvas();
 
     return (
       card === undefined ||

@@ -4,8 +4,9 @@ import { Skeleton } from '@soba/ui/components/ui/skeleton';
 import { cn } from '@soba/ui/lib/utils';
 
 import type { CanvasCard } from './canvas.ts';
-import type { LoadResult, StateLoads } from './load-states.ts';
+import type { LoadResult } from './load-states.ts';
 import type { ShownPicture } from './use-card-pictures.ts';
+import type { SideBySide } from './view.ts';
 
 import { CardPicture } from './card-picture.tsx';
 import { useKeptPress } from './use-kept-press.ts';
@@ -18,23 +19,22 @@ interface PagePlaceholderProps {
   readonly isInteractive: boolean;
   // The board holds only so many pages, so this one waits for its turn.
   readonly isUnloaded: boolean;
-  readonly onWake: StateLoads['wake'];
-  readonly picture: ShownPicture;
+  // The person pressed the picture, so the page has to load.
+  readonly onPress: () => void;
+  readonly picture: Pick<ShownPicture, 'image' | 'key' | 'pageId' | 'state'>;
   // Undefined while the page is not here.
   readonly result: LoadResult | undefined;
+  readonly sideBySide: SideBySide | null;
 }
 
 // What a card shows while it has no page: the picture of the page, or a skeleton until there is one.
 export function PagePlaceholder(props: PagePlaceholderProps): JSX.Element | null {
-  const { card, isFullView, isInteractive, isUnloaded, onWake, picture, result } = props;
+  const { card, isFullView, isInteractive, isUnloaded, picture, result, sideBySide } = props;
   const { image, pageId } = picture;
   const { name } = card;
+  const pressPicture = useKeptPress(result, props.onPress);
 
-  usePictureRequest({ card, isFullView, picture, result });
-
-  const pressPicture = useKeptPress(result, () => {
-    onWake(name, 'press');
-  });
+  usePictureRequest({ card, isFullView, picture, result, sideBySide });
 
   // No new page comes that would take the place of an old picture.
   if (image !== undefined && !isUnloaded) {

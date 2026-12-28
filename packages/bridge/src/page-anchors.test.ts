@@ -103,6 +103,25 @@ it.each([
   expect(sent.at(-1)).toStrictEqual({ isSeen: true, point: { x: POINT.x, y: POINT.y + SCROLL } });
 });
 
+it('finds the elements of other anchors once, for a picture', () => {
+  showPage('<main><button>Save</button></main>');
+  placeElement('button');
+
+  const anchor = readAnchor();
+
+  const points = anchors.findPoints([
+    { ...anchor, name: NAME },
+    { ...anchor, name: 'gone', selector: 'aside' },
+  ]);
+
+  expect(points).toStrictEqual([
+    { at: { isSeen: true, point: POINT }, name: NAME },
+    { at: null, name: 'gone' },
+  ]);
+
+  expect(sent).toStrictEqual([]);
+});
+
 it('sends nothing after a change that moves no element', async () => {
   showPage('<main><button>Save</button><p>Old</p></main>');
   placeElement('button');

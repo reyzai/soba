@@ -75,6 +75,7 @@ export function useStateNodes(options: StateNodesOptions): StateFlowNode[] {
         pictureImage: picture?.image,
         pictureKey: picture?.key ?? '',
         picturePageId: picture?.pageId ?? '',
+        picturePoints: picture?.points,
         pictureState: picture?.state ?? 'none',
         result: results.get(name),
         setFrame,

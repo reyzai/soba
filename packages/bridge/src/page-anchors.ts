@@ -85,6 +85,11 @@ export class PageAnchors {
     element?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
+  // Where the elements are now.
+  public findPoints(anchors: readonly NamedAnchor[]): AnchorPoint[] {
+    return anchors.map((anchor) => ({ at: this.#readPoint(anchor), name: anchor.name }));
+  }
+
   // After a change of the page, the selector can find another element in the place of a deleted one.
   #findAnchored({ row, selector, tag }: Anchor): Element | null {
     const element = findElement(selector);
@@ -173,11 +178,7 @@ export class PageAnchors {
   }
 
   #send(): void {
-    const points = this.#anchors.map((anchor) => ({
-      at: this.#readPoint(anchor),
-      name: anchor.name,
-    }));
-
+    const points = this.findPoints(this.#anchors);
     const text = JSON.stringify(points);
 
     if (text !== this.#sent) {

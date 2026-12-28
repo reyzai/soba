@@ -1,28 +1,43 @@
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 
 import type { CanvasCard } from './canvas.ts';
 import type { LoadResult } from './load-states.ts';
 import type { ShownPicture } from './use-card-pictures.ts';
+import type { SideBySide } from './view.ts';
 
+import { isOnCard } from './board-thread.ts';
 import { useTextEditing } from './open-text.ts';
 import { toPageEdits } from './page-edits.ts';
 import { sendToPage } from './page-messages.ts';
+import { hasPictureSize } from './picture-key.ts';
 import { pictures } from './pictures.ts';
 import { useRoom } from './room.ts';
-import { hasPictureSize, toEditsText } from './use-card-pictures.ts';
+import { listThreadAnchors } from './thread-anchors.ts';
+import { readThreads } from './threads.ts';
+import { toEditsText } from './use-card-pictures.ts';
 
 interface PictureRequest {
   readonly card: CanvasCard;
   readonly isFullView: boolean;
-  readonly picture: ShownPicture;
+  readonly picture: Pick<ShownPicture, 'key' | 'pageId' | 'state'>;
   // Undefined while the page loads.
   readonly result: LoadResult | undefined;
+  readonly sideBySide: SideBySide | null;
 }
 
-// Asks a loaded page for a picture of itself when the board has none that is right. The page answers once it
-// rests. An answer about another size or other texts is no use, and the board asks again.
+let requestCount = 0;
+
+// The same page can still answer an earlier request, with the texts of that time.
+function toRequestId(key: string): string {
+  requestCount += 1;
+
+  return `${String(requestCount)} ${key}`;
+}
+
+// Asks a page for a picture of itself while it has its turn, and the board has none that is right. The page answers
+// once it rests. An answer about another size or other texts is no use.
 export function usePictureRequest(request: PictureRequest): void {
-  const { card, isFullView, picture, result } = request;
+  const { card, isFullView, picture, result, sideBySide } = request;
   const { isBaseline, name, view } = card;
   const { key, pageId, state } = picture;
   const { locale } = view;
@@ -32,51 +47,63 @@ export function usePictureRequest(request: PictureRequest): void {
   const frame = result?.mayDraw === true ? result.frame : undefined;
   const isWanted = ['none', 'old'].includes(state) && !isFullView && !isWriting;
 
+  // Each comment, because the picture also stays while the board shows others than now.
+  const listAnchors = useEffectEvent(() =>
+    listThreadAnchors(
+      [...readThreads().values()].filter(({ place }) => isOnCard(place, card, sideBySide)),
+    ),
+  );
+
+  // What the picture would show now, with the new texts of the team.
+  const readContent = useEffectEvent(() => {
+    const edits = isBaseline ? [] : toPageEdits(saved, locale);
+
+    return { edits, key, text: `${key} ${JSON.stringify(edits)}` };
+  });
+
   useEffect(() => {
     if (frame === undefined || !isWanted) {
       return undefined;
     }
 
-    const edits = isBaseline ? [] : toPageEdits(saved, locale);
+    const asked = readContent();
+    const id = toRequestId(asked.key);
     const untilEnd = new AbortController();
-    let hasSecondChance = true;
 
     frame.addEventListener(
       'page-message',
       ({ message }) => {
-        if (message.type !== 'picture' || message.id !== key) {
+        if (message.type !== 'picture' || message.id !== id) {
           return;
         }
 
         const { picture: answer } = message;
+        const { edits, key: wantedKey, text } = readContent();
 
-        // A page can rest too late on a busy computer. After that, an old picture would never get a new one.
-        if (answer === null && hasSecondChance) {
-          hasSecondChance = false;
-          sendToPage(frame, { id: key, type: 'take-picture' });
-        } else if (answer === null) {
+        // A text or the size can change while the page draws, and the page then gets another turn. The full view gives
+        // it another size for a while.
+        if (answer === null) {
           pictures.drop(pageId);
-        }
-
-        // The full view gives the page another size for a while.
-        if (answer !== null && hasPictureSize(key, answer.page)) {
-          const { bytes, messages, type } = answer;
+        } else if (text === asked.text && hasPictureSize(wantedKey, answer.page)) {
+          const { bytes, messages, page, points, type } = answer;
 
           pictures.save(pageId, {
             editsText: toEditsText(messages, edits),
             image: new Blob([bytes], { type }),
-            key,
+            key: wantedKey,
             messages,
+            page,
+            points,
           });
         }
       },
       { signal: untilEnd.signal },
     );
 
-    sendToPage(frame, { id: key, type: 'take-picture' });
+    sendToPage(frame, { anchors: [...listAnchors()], id, type: 'take-picture' });
 
     return (): void => {
       untilEnd.abort();
     };
-  }, [frame, isBaseline, isWanted, key, locale, pageId, saved]);
+  }, [frame, isWanted, pageId]);
 }

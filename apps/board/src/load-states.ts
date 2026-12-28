@@ -14,6 +14,10 @@ import { WokenPages } from './woken-pages.ts';
 // loads beside the others.
 const LOADS_AT_ONCE = 3;
 
+// A page can rest too late on a busy computer, so it gets one more turn. After that it stays, because no picture
+// shows it.
+const MOST_DRAWS = 2;
+
 const LONGEST_LOAD_MS = 20_000;
 const CHECK_EVERY_MS = 60;
 const PAUSE_MS = 1000;
@@ -24,6 +28,11 @@ const LONG_ABSENCE_MS = 60_000;
 
 // The canvas rests this long before a page gives its place to another one.
 const REST_MS = 300;
+
+interface DrawCount {
+  readonly count: number;
+  readonly drawKey: string;
+}
 
 interface RunningLoad {
   // What the page told at the end of its story, while the picture still stands in its place.
@@ -43,7 +52,7 @@ export interface LoadResult {
   // The error of the story. A story that shows its state has none.
   readonly error: string | null;
   readonly frame: HTMLIFrameElement;
-  // The turn of the page came, so the board can ask it for a picture.
+  // The page has its turn, so the board can ask it for a picture.
   readonly mayDraw: boolean;
   // Why a press failed, also in a second load. The page then shows a state before the one of the story.
   readonly pressError: string | null;
@@ -76,8 +85,8 @@ export interface LoadOptions {
   readonly isLargerThanPicture: (name: string) => boolean;
   // The canvas on the screen.
   readonly measureCanvas: () => DOMRect;
-  // The page can draw its picture now.
-  readonly onDraw: (name: string) => void;
+  // The turn of the page to draw its picture begins or ends.
+  readonly onDrawChange: (name: string, mayDraw: boolean) => void;
   readonly onEnd: (name: string, result: LoadResult) => void;
   // The states in view that get no page, because the board is full.
   readonly onUnloadedChange: (names: ReadonlySet<string>) => void;
@@ -86,6 +95,8 @@ export interface LoadOptions {
   // The states that the person picked or comments on now. They load before the others.
   readonly readPriorityNames: () => readonly string[];
   readonly readPicture: (name: string) => PictureState;
+  // What the right picture of the state shows. After a change of it, the page can draw itself again.
+  readonly readDrawKey: (name: string) => string;
   readonly signal: AbortSignal;
 }
 
@@ -120,8 +131,10 @@ class StateLoader implements StateLoads {
   #absenceTimer: ReturnType<typeof setTimeout> | undefined;
   // A page of this canvas gave a picture, so the others in view get theirs too.
   #canTakePictures = false;
-  // The loaded states whose page can draw itself, and had no turn yet.
+  // The loaded states whose page can draw itself. The one that had no turn for the longest time stands first.
   readonly #drawableNames = new Set<string>();
+  // How many turns each page had for one picture.
+  readonly #drawCounts = new Map<string, DrawCount>();
   readonly #draws: PageDraws;
   // The loaded states whose page ended at the time limit.
   readonly #lateNames = new Set<string>();
@@ -148,7 +161,7 @@ class StateLoader implements StateLoads {
   readonly #woken = new WokenPages();
 
   public constructor(states: readonly ScreenState[], options: LoadOptions) {
-    this.#draws = new PageDraws(options.measureCanvas);
+    this.#draws = new PageDraws(options);
     this.#hadSession = options.hasSession();
     this.#options = options;
     this.#states = states;
@@ -181,10 +194,11 @@ class StateLoader implements StateLoads {
   };
 
   public readonly wake = (name: string, reason: WakeReason): void => {
-    this.#woken.wake(name);
-
     if (reason === 'press') {
       this.#pressedName = name;
+      this.#woken.touch(name);
+    } else {
+      this.#woken.wake(name);
     }
 
     this.checkSoon();
@@ -248,6 +262,9 @@ class StateLoader implements StateLoads {
       },
       { signal },
     );
+
+    // A page stays while it has the focus, and can go after that.
+    globalThis.addEventListener('focus', this.checkSoon, { capture: true, signal });
 
     globalThis.addEventListener(
       'keydown',
@@ -383,9 +400,28 @@ class StateLoader implements StateLoads {
       this.#woken.wake(name);
     }
 
+    this.#drawCounts.set(name, {
+      count: this.#countDraws(name) + 1,
+      drawKey: this.#options.readDrawKey(name),
+    });
+
     this.#drawableNames.delete(name);
+    this.#drawableNames.add(name);
     this.#draws.start(name, frame?.parentElement ?? null);
-    this.#options.onDraw(name);
+  }
+
+  #countDraws(name: string): number {
+    const draws = this.#drawCounts.get(name);
+
+    return draws?.drawKey === this.#options.readDrawKey(name) ? draws.count : 0;
+  }
+
+  #canDraw(name: string): boolean {
+    return (
+      this.#drawableNames.has(name) &&
+      this.#needsPicture(name) &&
+      this.#countDraws(name) < MOST_DRAWS
+    );
   }
 
   // A page that somebody works with no longer shows its story.
@@ -393,11 +429,16 @@ class StateLoader implements StateLoads {
     return isFullView()
       ? undefined
       : [...this.#drawableNames].find(
-          (name) =>
-            this.#needsPicture(name) &&
-            !this.#options.isInUse(name) &&
-            !this.#woken.isTouched(name),
+          (name) => this.#canDraw(name) && !this.#isInUse(name) && !this.#woken.isTouched(name),
         );
+  }
+
+  // The page with the focus has the keys of the person.
+  #isInUse(name: string): boolean {
+    const hasFocus =
+      this.#loaded.has(name) && this.#options.findFrame(name) === document.activeElement;
+
+    return hasFocus || this.#options.isInUse(name);
   }
 
   #needsPicture(name: string): boolean {
@@ -445,9 +486,11 @@ class StateLoader implements StateLoads {
 
   #touch(frame: HTMLIFrameElement): void {
     const name = this.#findName(frame);
+    const { last, lastTouched } = this.#woken;
 
-    if (name !== undefined) {
+    if (name !== undefined && !(last === name && lastTouched === name)) {
       this.#woken.touch(name);
+      this.checkSoon();
     }
   }
 
@@ -471,7 +514,7 @@ class StateLoader implements StateLoads {
       (name) =>
         !liveNames.has(name) &&
         !this.#draws.has(name) &&
-        (!this.#needsPicture(name) || (this.#isLongAway && this.#drawableNames.has(name))),
+        (!this.#needsPicture(name) || (this.#isLongAway && this.#canDraw(name))),
     );
   }
 
@@ -524,6 +567,7 @@ class StateLoader implements StateLoads {
     return findPageNeeds(this.#states, {
       ...this.#options,
       hasPage: (state) => this.#hasPage(state),
+      isInUse: (name) => this.#isInUse(name),
       isLongAway: this.#isLongAway && !isFullView(),
       woken: this.#woken,
     });
@@ -651,6 +695,7 @@ class StateLoader implements StateLoads {
 
     if (name !== undefined && (this.#loaded.delete(name) || load !== undefined)) {
       this.#drawableNames.delete(name);
+      this.#drawCounts.delete(name);
       this.#lateNames.delete(name);
       this.#woken.drop(name);
       this.#options.onUnload(name);
@@ -769,7 +814,6 @@ class StateLoader implements StateLoads {
 
     if (this.#pressedName === state.name) {
       this.#pressedName = null;
-      this.#woken.touch(state.name);
     } else {
       this.#returnFocus(frame);
     }

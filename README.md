@@ -145,6 +145,8 @@ settings to the server. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) s
 - `npx @reyzai/soba share` publishes your git branch, and again after each change. Your team opens it without the repo.
 - `share` and the comments of an agent sign you in with `cloudflared` 2026.8.0 or later. Install it with
   `brew install cloudflared`.
+- **Copy Invitation Link** in the File menu gives you the address for a teammate. It holds no secret: the sign-in still decides
+  who gets in.
 - The board marks each state that is new against `main`, and shows a page before and after your change side by side.
 - One server holds [several projects](apps/board/PACKAGE.md#several-projects-on-one-server), each with its own boards, languages
   and sizes.
@@ -165,6 +167,10 @@ Claude Code, install both from your clone, after `bun install`:
 claude plugin marketplace add <the folder of your clone>
 claude plugin install soba@soba
 ```
+
+The Mac app can install both too, in Claude Code and in Codex. Open **Settings**, then **Agents**, on a board. The app asks you
+before each change. It needs the npm package, so it works from the first release on. The same pane has the
+command for another agent.
 
 - Start the agent in the folder of your product, and leave `soba start` open. The tools read the states from that board.
 - A reply of the agent has your name and the mark **Agent**. Comments need the server, `cloudflared` and your sign-in.
@@ -196,6 +202,8 @@ pages draw. [The guide](apps/board#what-it-needs) has each number.
 - **Your server.** It is in your own Cloudflare account. It gets the built Storybook, the comments, the new texts and a hash of
   the address of your repository. It knows each person by the name and the email address of the sign-in.
 - **Your sign-in.** The Mac app keeps it in the Keychain, and a sign-out deletes it.
+- **Updates.** A release of the Mac app asks GitHub for a newer version once a day. It checks the signature, then
+  shows a card in the sidebar. It restarts only when you press **Restart**.
 
 [`SECURITY.md`](SECURITY.md) says how to report a vulnerability.
 

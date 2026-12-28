@@ -271,16 +271,18 @@ all processes of the window together.
 
 | Case | Memory |
 | --- | --- |
-| Ten live pages, before the board had pictures | 2.7 to 3.0 GB, with a peak of 3.9 to 4.7 GB |
-| The first visit, while the pages load and draw | a peak of 3.5 to 4.2 GB, for about 15 seconds |
+| Ten live pages, before the board had pictures | 2.6 to 4.1 GB, with a peak of 3.6 to 4.7 GB |
+| The first visit, while the pages load and draw | a peak of 3.5 to 4.2 GB, for 15 to 18 seconds |
 | Pictures only, right after the first visit | 0.5 to 1.7 GB |
 | A new build, while the pages load again | a peak of 3.5 GB |
 | The first visit to 39 cards, all in view | a peak of 6 GB, for about one minute |
 | Pictures only, in the next visit | 0.4 GB |
 | One live page, two, and three | 0.9 to 1.1 GB, 1.4 GB, and 1.6 GB |
 
-At the first visit the first pages of ten show after 2 seconds, and the last one after 8. The last picture is there
-after 15 seconds. The next visit takes 0.3 seconds. More loads at the same time are not faster, because all pages share
+At the first visit the first pages of ten show after 2 seconds, and the last one after 7 to 10, as before the board had
+pictures. The last picture is there after 15 to 18 seconds. The first visit takes 32 seconds of processor time, and 25
+without the pictures. The next visit shows all cards after 0.3 seconds, and takes 1 second of processor time in place of
+19. These times are from a busy Mac. More loads at the same time are not faster, because all pages share
 one thread in WebKit. One page draws its picture in 0.2 to 0.4 seconds, after 0.3 seconds of rest.
 
 A known limit: WebKit does not give the memory of a page back when the page goes. Of ten pages that the board had

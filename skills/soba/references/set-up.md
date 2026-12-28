@@ -8,11 +8,7 @@ builds the Storybook, how it mocks the network, and how it holds its texts. Use 
 ## The packages
 
 A project needs two packages: `@reyzai/soba` with the command `soba`, and `@reyzai/soba-bridge`. When it has them, go on.
-When it does not, ask the registry with `npm view @reyzai/soba version`:
-
-- It answers a version: install both packages with the package manager of the project.
-- It answers 404: no registry has them yet. In a clone of the Soba repository, `bun run pack` builds both as tarballs.
-  Say this first, and ask how to go on.
+When it does not, install both as development dependencies, with the package manager of the project.
 
 A Storybook inside the clone, such as `examples/night-train`, has `@soba/bridge` in place of the second one, and needs neither
 package.

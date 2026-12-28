@@ -89,6 +89,21 @@ it('builds the Storybooks, and serves the board and their pages on two hostnames
   expect(boardOfPages.statusCode).toBe(NOT_FOUND);
 });
 
+it.each([
+  ['turns off the telemetry of Storybook', {}, 'disabled: 1'],
+  [
+    'leaves the telemetry of Storybook to a person who set it',
+    { STORYBOOK_DISABLE_TELEMETRY: '0' },
+    'disabled: 0',
+  ],
+])('%s', async (_title, variables, page) => {
+  await workspace.savePage('web', 'telemetry');
+
+  const command = await workspace.startBoard(['web'], variables);
+
+  await waitForPage(await readPort(command), page);
+});
+
 it('answers no page of another name that leads to this computer', async () => {
   const command = await workspace.startBoard(['web']);
   const port = await readPort(command);

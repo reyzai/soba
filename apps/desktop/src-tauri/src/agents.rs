@@ -359,7 +359,6 @@ pub mod tests {
 
     use super::{Agent, AgentState, Agents};
     use crate::agent_program::Programs;
-    use crate::folder;
 
     const BOTH: [Agent; 2] = [Agent::ClaudeCode, Agent::Codex];
 

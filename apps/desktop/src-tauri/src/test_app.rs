@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_builder};
 use tauri::utils::config::AppDirectoriesOverride;
-use tauri::{App, AppHandle, Context, Manager, Url};
+use tauri::{App, AppHandle, Context, Manager, Url, WebviewWindow};
 use tempfile::TempDir;
 use tokio::time::timeout;
 
@@ -20,7 +20,7 @@ use crate::navigation::BoardPages;
 use crate::server::Server;
 use crate::sheet::{Answer, Sheet};
 use crate::start_page::{CurrentStart, Start};
-use crate::{add_commands, finish_load, prepare, read_context, updates, window};
+use crate::{add_commands, commit_load, finish_load, prepare, read_context, updates, window};
 
 pub struct TestApp {
     app: App<MockRuntime>,
@@ -264,6 +264,24 @@ impl TestApp {
         let url = board.url().expect("reads the URL");
 
         finish_load(board.as_ref(), &url);
+    }
+
+    /// Shows another page in place of a board, as a link to the parent of its frame does.
+    pub fn leave_board(&self, server: &Server, page: &str) {
+        let board = self.navigate(server, page);
+        let url = board.url().expect("reads the URL");
+
+        commit_load(board.as_ref(), &url);
+    }
+
+    /// Shows a page in the window of a server, and does not tell the app. The page can be a path of the server.
+    pub fn navigate(&self, server: &Server, page: &str) -> WebviewWindow<MockRuntime> {
+        let board = window::find_board(self.handle(), server).expect("finds the board");
+        let url = server.address.join(page).expect("parses the URL");
+
+        board.navigate(url).expect("loads the page");
+
+        board
     }
 
     /// The person starts a comment on the board of a server.

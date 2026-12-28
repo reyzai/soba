@@ -326,6 +326,23 @@ A page can open a link or a window only after a press of the person, and `WebKit
 itself. The rules that hold against hostile code are in `navigation.rs` and `window.rs`. The page
 script `apply-frame-rules.js` is a second line, because a page can fake each part of it.
 
+### The window stays with the board
+
+A window shows a board and nothing else. A product page in its place would have no button and no key back. `WebKit`
+loads one there for a link to the parent, for a script with `top.location` and for a link that drops onto the window.
+Storybook writes `<base target="_parent">` into its pages, so each link of a story without a target is such a link.
+
+1. The board gives its frames a `sandbox` without `allow-top-navigation`. A server from before that has none.
+2. `apply-frame-rules.js` stops the press and the drop. A press on such a link does nothing, and the story stays. A
+   drop into a text field and into a drop zone of a story works as before.
+3. Tauri asks about a navigation without the frame of it, so `decide_policy` cannot refuse the page of the window alone.
+   But it tells which page the window loads. When that is not the address of a board, `leave_page` in `opening.rs` goes
+   back to the last view that the app saved. The second time in ten seconds closes the board and shows the list of the
+   servers, so no story makes a loop.
+
+**Reload** and a server in the list or in File > Open Server do not trust the page that is there. When it is not a
+board, they load the board again.
+
 ## Sign-in
 
 Cloudflare Access protects a hosted server. The app runs `cloudflared access login`, which signs in

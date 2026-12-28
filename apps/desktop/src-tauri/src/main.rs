@@ -59,7 +59,7 @@ use crate::agents::Agents;
 use crate::credentials::SignOuts;
 use crate::navigation::{BoardPages, OngoingNavigation};
 use crate::new_server::{CheckedServer, NewServer};
-use crate::opening::SignInChecks;
+use crate::opening::{BoardReturns, SignInChecks};
 use crate::page_question::PageQuestions;
 use crate::page_zoom::PageZoom;
 use crate::second_copy::SavedLink;
@@ -239,6 +239,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .manage(NewServer::default())
         .manage(SignOuts::default())
         .manage(BoardPages::default())
+        .manage(BoardReturns::default())
         .manage(OngoingNavigation::default())
         .manage(PageQuestions::default())
         .manage(PageZoom::default())
@@ -311,17 +312,35 @@ fn is_empty_page(url: &Url) -> bool {
     url.scheme() == "about"
 }
 
+/// The web view tells this only of the page of the window, and not of one in a frame.
 fn commit_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
-    if !is_empty_page(url) {
-        webview.state::<BoardPages>().commit(webview.label());
+    let app = webview.app_handle();
+    let pages = app.state::<BoardPages>();
+
+    let Some((server, board)) = window::find_labelled_board(app, webview.label()) else {
+        return;
+    };
+
+    if server.is_board(url) {
+        pages.commit(webview.label());
+
+        return;
+    }
+
+    if !pages.is_committed(webview.label()) && is_empty_page(url) {
+        return;
+    }
+
+    if let Err(error) = opening::leave_page(app, &server, &board) {
+        log::error!("The window did not go back to its board: {error}");
     }
 }
 
 fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
     let app = webview.app_handle();
 
-    let Some((_, board)) =
-        window::find_labelled_board(app, webview.label()).filter(|_| !is_empty_page(url))
+    let Some((_, board)) = window::find_labelled_board(app, webview.label())
+        .filter(|(server, _)| server.is_board(url))
     else {
         return;
     };

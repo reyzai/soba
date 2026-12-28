@@ -26,6 +26,9 @@ The states of a page stand on a canvas, as in Figma:
 - After a press in the page, Escape goes to the page first. The full view stays when the page used the key, for
   example to close its own menu. A menu that the browser itself closes counts as not used. The button in the
   header always goes back.
+- A press on a link of a story never takes the board away. Storybook sends each link without a target to the parent,
+  and the frame has a `sandbox` that refuses it. The Mac app and Chrome then do nothing, and Safari opens the story in
+  a new tab. A link that the app of the story handles itself, as a router does, works as always.
 - Escape does one step at a time: it closes a menu or a dialog, then an open comment, then ends the Comment or
   the Text mode, then the full view.
   An older Safari or Firefox keeps Escape for itself. The first press there also ends the full screen of

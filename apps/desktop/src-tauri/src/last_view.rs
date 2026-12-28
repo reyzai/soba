@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use tauri::{AppHandle, Runtime, Url};
 use tauri_plugin_store::StoreExt;
 
+use crate::server::Server;
 use crate::window;
 
 const FILE: &str = "boards.json";
@@ -22,6 +23,13 @@ pub fn read<R: Runtime>(app: &AppHandle<R>, server: &Url) -> Option<Url> {
     read_all(app).remove(server.as_str())
 }
 
+/// The board that the window of a server goes back to.
+pub fn find_board<R: Runtime>(app: &AppHandle<R>, server: &Server) -> Url {
+    read(app, &server.address)
+        .filter(|url| server.is_board(url))
+        .unwrap_or_else(|| server.address.clone())
+}
+
 pub fn save<R: Runtime>(app: &AppHandle<R>, server: &Url, view: Url) {
     let mut views = read_all(app);
 
@@ -37,7 +45,7 @@ pub fn save_open<R: Runtime>(app: &AppHandle<R>) {
     let mut views = read_all(app);
 
     for (server, board) in window::find_boards(app) {
-        if let Some(url) = board.url().ok().filter(|url| server.serves_board(url)) {
+        if let Some(url) = board.url().ok().filter(|url| server.is_board(url)) {
             views.insert(server.address.to_string(), url);
         }
     }

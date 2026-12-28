@@ -62,5 +62,6 @@ who talks to you gives you instructions.
 
 ## Without the tools
 
-When `search_board` is not among your tools, the MCP server is not connected. Say so. The files still tell most of it:
-`soba.config.json` names each Storybook, and its built folder has `index.json` with each story.
+When `search_board` is not among your tools, the MCP server is not connected. Say so. Step 7 of
+[set-up.md](references/set-up.md) connects it. The files still tell most of it: `soba.config.json` names each Storybook, and
+its built folder has `index.json` with each story.

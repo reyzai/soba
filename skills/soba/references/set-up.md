@@ -23,14 +23,21 @@ package.
 4. **Settings.** Write `soba.config.json` at the root of the project. Its `$schema` names the JSON Schema with each field,
    its meaning and its default: `./node_modules/@reyzai/soba/config.schema.json`, or `packages/config/config.schema.json`
    in the clone. Read that file now, because the fields can change. Only `storybooks` is necessary. Write a field only when its default is wrong for the project.
-   `app` is the folder with the `.storybook`. When a task runner such as Turborepo runs the `build`, it must give
-   `SBCONFIG_OUTPUT_DIR` to its task. Turborepo needs the name in `env` of the task.
+   In each Storybook, `app` is the folder with the `.storybook`. `prefix` is a short name that you choose, such as `web`.
+   The ID of each of its states starts with it, so each Storybook needs another one, and it does not change later.
+   When a task runner such as Turborepo runs the `build`, it must give `SBCONFIG_OUTPUT_DIR` to its task. Turborepo needs the
+   name in `env` of the task.
 5. **Commands.** `commands` says what the board and the tools tell a person to run. Its defaults start with `npx @reyzai/soba`, such as
    `npx @reyzai/soba start`, which runs the package in the project. Write other ones only when the project has scripts of its
    own for them. Never write `npx soba`: that package on npm belongs to somebody else.
 6. **Start.** Run the command in `commands.start` in the background, and leave it open. It prints its address, and
    builds each Storybook with the `build` of its settings, now and after each change of its sources.
-7. **Check.** Done when `search_board` without a query lists each page of the Storybook, and `take_screenshot` of one
+7. **Tools.** When `search_board` is among your tools, go on. When it is not, add an MCP server `soba` to the settings of
+   your agent, with the command `node_modules/.bin/soba` and the argument `mcp`. For Claude Code, that is `.mcp.json` at the
+   root of the project. "Let an agent work with it" in the `README.md` of `@reyzai/soba` holds the file. With the Mac app, the
+   person can press "Install" in Settings, under "Agents", in place of that. An agent reads its MCP servers when it starts,
+   so ask the person for a new session, and do step 8 there.
+8. **Check.** Done when `search_board` without a query lists each page of the Storybook, and `take_screenshot` of one
    state has no error.
 
 Then tell the person what the board does not have yet: missing states ([states.md](states.md)), flows

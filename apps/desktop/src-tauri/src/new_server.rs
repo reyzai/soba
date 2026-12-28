@@ -152,7 +152,7 @@ pub async fn confirm<R: Runtime>(app: &AppHandle<R>, server: &Server) -> Result<
 }
 
 /// Asks a server for the name that its team gave it, and saves the name.
-pub async fn update_name<R: Runtime>(
+async fn update_name<R: Runtime>(
     app: &AppHandle<R>,
     server: &Server,
     token: Option<&AccessToken>,
@@ -161,6 +161,13 @@ pub async fn update_name<R: Runtime>(
         .await
         .inspect_err(|error| log::warn!("The server gave no name: {error:?}"))?;
 
+    save_name(app, server, name);
+
+    Ok(())
+}
+
+/// Saves the name that the team gave to a server.
+pub fn save_name<R: Runtime>(app: &AppHandle<R>, server: &Server, name: String) {
     let saved = app.state::<Servers>().change(app, |servers| {
         servers.edit(server.id, |server| server.team_name = Some(name));
     });
@@ -168,8 +175,6 @@ pub async fn update_name<R: Runtime>(
     if let Err(error) = saved {
         log::error!("The app did not save the name of the server: {error}");
     }
-
-    Ok(())
 }
 
 #[cfg(test)]

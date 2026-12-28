@@ -29,7 +29,7 @@ describe.concurrent('the help', () => {
   it.for(COMMANDS)('describes soba %s, and starts nothing', async (command, { project }) => {
     const { code, output } = await project.run([command, '--help']);
 
-    expect(output).toContain(`\n\nsoba ${command}`);
+    expect(output).toContain(`\n\nnpx @reyzai/soba ${command}`);
     expect(output).toContain('--help');
     expect(code).toBe(0);
   });
@@ -47,7 +47,9 @@ describe.concurrent('a wrong word', () => {
   it.for(COMMANDS)('stops soba %s at an unknown option', async (command, { project }) => {
     const { code, output } = await project.run([command, '--sever=https://design.example.com']);
 
-    expect(output).toBe(`Unknown option '--sever'\nTo see the help, run: soba ${command} --help\n`);
+    expect(output).toBe(
+      `Unknown option '--sever'\nTo see the help, run: npx @reyzai/soba ${command} --help\n`,
+    );
 
     expect(code).toBe(1);
   });
@@ -62,7 +64,10 @@ describe.concurrent('a wrong word', () => {
   it('stops at an unknown command', async ({ project }) => {
     const { code, output } = await project.run(['deplay']);
 
-    expect(output).toBe('Soba has no command "deplay".\nTo see the help, run: soba --help\n');
+    expect(output).toBe(
+      'Soba has no command "deplay".\nTo see the help, run: npx @reyzai/soba --help\n',
+    );
+
     expect(code).toBe(1);
   });
 });

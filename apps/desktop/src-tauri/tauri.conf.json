@@ -57,7 +57,11 @@
     "active": true,
     "category": "DeveloperTool",
     "targets": ["app"],
-    "icon": ["../src/assets/icon-light.png", "icons/AppIcon.icns", "icons/Assets.car"],
+    "icon": [
+      "../../../packages/theme/app-icon/light.png",
+      "icons/AppIcon.icns",
+      "icons/Assets.car"
+    ],
     "macOS": {
       "minimumSystemVersion": "14.0",
       "signingIdentity": "-"

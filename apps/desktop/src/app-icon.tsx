@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 
-import darkIcon from './assets/icon-dark.png';
-import lightIcon from './assets/icon-light.png';
+import darkIcon from '@soba/theme/app-icon/dark.png';
+import lightIcon from '@soba/theme/app-icon/light.png';
 
 export function AppIcon(): JSX.Element {
   return (

@@ -51,6 +51,10 @@ const MAX_FILE_BYTES = 26_214_400;
 // R2 ends the message of an error with its code. This one is BadDigest.
 const BAD_DIGEST = '(10037)';
 
+// The oldest Mac app that can show the board. Each older one asks for an update. Raise it with a change of the
+// events or the attributes between the page and the app that an older app does not know.
+const LOWEST_APP_VERSION = '0.1.0';
+
 export const boardApp = new Hono<AppEnv>();
 
 boardApp.use(
@@ -89,7 +93,7 @@ boardApp.get('/api/account', (context) => {
 });
 
 // The Mac app asks it after the sign-in, and takes a server without this answer for another website. So
-// each server keeps both fields. A command asks it for the default project, whose boards have no ID in their
+// each server keeps the name. A command asks it for the default project, whose boards have no ID in their
 // names. A server from before the projects has no such field.
 boardApp.get('/api/server', async (context) => {
   const [{ name, server }, defaultProject] = await Promise.all([
@@ -99,6 +103,7 @@ boardApp.get('/api/server', async (context) => {
 
   return context.json({
     defaultProject,
+    lowestAppVersion: LOWEST_APP_VERSION,
     name: server?.name ?? name,
     version: packageJson.version,
   });

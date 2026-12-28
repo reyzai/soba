@@ -1,7 +1,16 @@
-import type { ProxyServer } from 'httpxy';
-import type { ClientRequest, IncomingHttpHeaders } from 'node:http';
+import type {
+  ClientRequest,
+  IncomingHttpHeaders,
+  IncomingMessage,
+  ServerResponse,
+} from 'node:http';
 
 import { createProxyServer } from 'httpxy';
+import { createServer } from 'node:http';
+import { Socket } from 'node:net';
+import { callbackify } from 'node:util';
+
+import { listenOnPort } from '#share/listen-on-free-port.ts';
 
 import { PEOPLE } from './people.ts';
 
@@ -11,10 +20,17 @@ function findPersonId({ host = '' }: IncomingHttpHeaders): string | undefined {
 }
 
 interface SignInProxyOptions {
+  // The system picks a free one in place of 0.
   readonly port: number;
   // The token of each person, by their ID.
   readonly tokens: ReadonlyMap<string, string>;
-  readonly workerAddress: string;
+}
+
+export interface SignInProxy {
+  readonly address: string;
+  readonly close: () => void;
+  // The Worker starts with the address of the proxy, so it comes after the proxy.
+  readonly setWorkerAddress: (workerAddress: string) => void;
 }
 
 /*
@@ -24,12 +40,8 @@ interface SignInProxyOptions {
  *
  * It listens on the loopback interface alone, so no other computer reaches the signed-in people.
  */
-export async function startSignInProxy({
-  port,
-  tokens,
-  workerAddress,
-}: SignInProxyOptions): Promise<ProxyServer> {
-  const proxy = createProxyServer({ target: workerAddress, ws: true });
+export async function startSignInProxy({ port, tokens }: SignInProxyOptions): Promise<SignInProxy> {
+  const proxy = createProxyServer();
 
   // A request to another hostname goes on as it is, so a tool brings a token of its own.
   function signIn(toWorker: ClientRequest, { headers }: { headers: IncomingHttpHeaders }): void {
@@ -64,18 +76,45 @@ export async function startSignInProxy({
     }
   });
 
-  // The Worker is away while it starts again. The client then connects again.
+  // The Worker is away while it starts. The client then connects again.
   proxy.on('error', (_error, _request, response) => {
     response?.destroy();
   });
 
-  const listening = Promise.withResolvers<undefined>();
+  const forward = callbackify(async (request: IncomingMessage, response: ServerResponse) =>
+    proxy.web(request, response),
+  );
 
-  proxy.listen(port, '127.0.0.1', () => {
-    listening.resolve(undefined);
+  const forwardUpgrade = callbackify(
+    async (request: IncomingMessage, socket: Socket, head: Buffer) =>
+      proxy.ws(request, socket, {}, head),
+  );
+
+  const server = createServer((request, response) => {
+    if (proxy.options.target === undefined) {
+      response.destroy();
+    } else {
+      forward(request, response, () => undefined);
+    }
   });
 
-  await listening.promise;
+  server.on('upgrade', (request, socket, head) => {
+    // Node types the socket as any stream. That of a server on a port is a `Socket`.
+    if (proxy.options.target !== undefined && socket instanceof Socket) {
+      forwardUpgrade(request, socket, head, () => undefined);
+    } else {
+      socket.destroy();
+    }
+  });
 
-  return proxy;
+  return {
+    address: `http://localhost:${await listenOnPort(server, port)}`,
+    close: () => {
+      server.close();
+      server.closeAllConnections();
+    },
+    setWorkerAddress: (workerAddress) => {
+      proxy.options.target = workerAddress;
+    },
+  };
 }

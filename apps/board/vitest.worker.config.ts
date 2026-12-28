@@ -1,4 +1,5 @@
 import { cloudflareTest } from '@cloudflare/vitest-plugin';
+import { REPORTERS } from '@soba/test-config';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -12,6 +13,7 @@ export default defineConfig({
   test: {
     include: ['test/worker/**/*.test.ts'],
     name: 'worker',
+    reporters: REPORTERS,
     setupFiles: ['./test/worker/setup.ts'],
   },
 });

@@ -10,7 +10,7 @@ use crate::keychain_item::KeychainItem;
 use crate::navigation::{BoardPages, OngoingNavigation};
 use crate::open_error::OpenError;
 use crate::server::Server;
-use crate::server_check::check;
+use crate::server_check::{ServerInfo, check, read_info};
 use crate::start_page::{self, Start};
 use crate::{last_view, new_server, window};
 
@@ -59,6 +59,36 @@ pub async fn check_with_token<R: Runtime>(
     Ok((boards, saved))
 }
 
+/// What a server needs before its board can load, and what it tells about itself.
+struct ReadyServer {
+    boards: Option<Vec<String>>,
+    saved: Option<SessionToken>,
+    info: Option<ServerInfo>,
+}
+
+/// Asks a server for its boards, with the token of the last sign-in, and whether this app can show them.
+async fn check_before_load<R: Runtime>(
+    app: &AppHandle<R>,
+    server: &Server,
+) -> Result<ReadyServer, OpenError> {
+    let saved = credentials::read(app, server).await?;
+    let token = saved.as_ref().map(|saved| &saved.token);
+    let (boards, info) = tokio::join!(check(server, token), read_info(server, token));
+
+    if let Some(version) = info
+        .as_ref()
+        .and_then(|info| info.find_newer_app(&app.package_info().version))
+    {
+        return Err(OpenError::AppTooOld { version });
+    }
+
+    Ok(ReadyServer {
+        boards: boards?,
+        saved,
+        info,
+    })
+}
+
 /// Loads a board of the server behind the start page, or says why it cannot. A board that is open already
 /// comes to the front as it is.
 pub async fn open<R: Runtime>(
@@ -73,7 +103,11 @@ pub async fn open<R: Runtime>(
         return Ok(());
     }
 
-    let (boards, saved) = check_with_token(app, server).await?;
+    let ReadyServer {
+        boards,
+        saved,
+        info,
+    } = check_before_load(app, server).await?;
 
     let last = last_view::read(app, &server.address)
         .filter(|url| board == BoardChoice::Last && server.serves_board(url));
@@ -105,11 +139,8 @@ pub async fn open<R: Runtime>(
         .map_err(|error| report_failed_load(&error))?;
 
     // After its first sign-in, the server could not answer, or it was from before the name.
-    if server.team_name.is_none() {
-        let token = saved.as_ref().map(|saved| &saved.token);
-
-        // A server with no name opens too.
-        let _ = new_server::update_name(app, server, token).await;
+    if let Some(info) = info.filter(|_| server.team_name.is_none()) {
+        new_server::save_name(app, server, info.name);
     }
 
     Ok(())
@@ -138,12 +169,11 @@ pub async fn reload<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::R
     let ongoing = app.state::<OngoingNavigation>();
     let navigation = ongoing.id();
 
-    let checked = check_with_token(app, server)
-        .await
-        .and_then(|(boards, saved)| {
-            find_deleted(&url, boards)
-                .map_or(Ok(saved), |board| Err(OpenError::BoardDeleted { board }))
-        });
+    let checked = check_before_load(app, server).await.and_then(|ready| {
+        find_deleted(&url, ready.boards).map_or(Ok(ready.saved), |board| {
+            Err(OpenError::BoardDeleted { board })
+        })
+    });
 
     let saved = match checked {
         Ok(saved) => saved,
@@ -262,6 +292,18 @@ mod tests {
         StandIn::start(|_| write_answer("200 OK", TWO_BOARDS)).await
     }
 
+    /// Serves two boards, and what the server says about itself.
+    async fn serve_info(info: String) -> StandIn {
+        StandIn::start(move |request| {
+            if request.starts_with("GET /api/server ") {
+                write_answer("200 OK", &info)
+            } else {
+                write_answer("200 OK", TWO_BOARDS)
+            }
+        })
+        .await
+    }
+
     fn name_board(stand_in: &StandIn, board: &str) -> Url {
         let mut url = stand_in.server().address;
 
@@ -292,15 +334,7 @@ mod tests {
 
     #[tokio::test]
     async fn asks_a_server_with_no_name_again_at_an_open() {
-        let stand_in = StandIn::start(|request| {
-            if request.starts_with("GET /api/server ") {
-                write_answer("200 OK", r#"{"name":"Acme"}"#)
-            } else {
-                write_answer("200 OK", TWO_BOARDS)
-            }
-        })
-        .await;
-
+        let stand_in = serve_info(r#"{"name":"Acme"}"#.to_owned()).await;
         let server = stand_in.server();
         let app = TestApp::start(&[&server]);
 
@@ -313,12 +347,31 @@ mod tests {
             .expect("finds the server");
 
         assert_eq!(named.team_name.as_deref(), Some("Acme"));
+    }
 
-        let app = TestApp::start(&[&named]);
-        let requests = stand_in.requests().len();
+    #[tokio::test]
+    async fn asks_for_an_update_when_the_server_needs_a_newer_app() {
+        for (lowest, answer) in [
+            ("0.0.1", Ok(())),
+            (
+                "99.1.0",
+                Err(OpenError::AppTooOld {
+                    version: "99.1.0".to_owned(),
+                }),
+            ),
+            ("not a version", Ok(())),
+        ] {
+            let info = format!(r#"{{"name":"Acme","lowestAppVersion":"{lowest}"}}"#);
+            let stand_in = serve_info(info).await;
+            let server = stand_in.server();
+            let app = TestApp::start(&[&server]);
 
-        assert_eq!(open(app.handle(), &named, BoardChoice::Last).await, Ok(()));
-        assert_eq!(stand_in.requests().len(), requests + 1);
+            assert_eq!(
+                open(app.handle(), &server, BoardChoice::Last).await,
+                answer,
+                "{lowest}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -516,6 +569,27 @@ mod tests {
                 stand_in.server().address,
                 OpenError::BoardDeleted {
                     board: "checkout".to_owned()
+                }
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn asks_for_an_update_at_a_reload_too() {
+        let info = r#"{"name":"Acme","lowestAppVersion":"99.1.0"}"#;
+        let stand_in = serve_info(info.to_owned()).await;
+        let server = stand_in.server();
+        let app = TestApp::start(&[&server]);
+
+        app.open_board(&server, server.address.clone());
+        reload(app.handle(), &server).await.expect("reloads");
+
+        assert_eq!(
+            app.read_start().await,
+            Start::Error(
+                server.address,
+                OpenError::AppTooOld {
+                    version: "99.1.0".to_owned()
                 }
             )
         );

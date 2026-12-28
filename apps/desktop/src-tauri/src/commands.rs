@@ -1,5 +1,5 @@
-//! The commands of the pages. A board can call `draw_symbol`, `renew_session`, `set_appearance` and `sign_out`,
-//! and the start page the others.
+//! The commands of the pages. A board can call `draw_symbol`, `renew_session`, `restart_to_update`, `set_appearance`
+//! and `sign_out`, and the start page the others.
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindow};
@@ -13,7 +13,10 @@ use crate::server::Server;
 use crate::server_list::{ServerList, Servers};
 use crate::sign_in::{self, RunningSignIn};
 use crate::start_page::{CurrentStart, ROW_HEIGHT, Start};
-use crate::{access_metadata, app_menu, removal, renewal_question, session, symbols, window};
+use crate::{
+    access_metadata, app_menu, clipboard, last_view, removal, renewal_question, session, symbols,
+    updates, window,
+};
 
 /// A server in the list of the start page.
 #[derive(Serialize)]
@@ -41,6 +44,9 @@ pub struct StartState {
     #[cfg_attr(test, ts(type = "string | null"))]
     address: Option<Url>,
     error: Option<OpenError>,
+    /// The address of a new server, from a link. The page asks it only after a press.
+    #[cfg_attr(test, ts(type = "string | null"))]
+    invitation: Option<Url>,
 }
 
 #[derive(Serialize)]
@@ -64,9 +70,10 @@ impl From<OpenError> for ServerStatus {
             OpenError::NotProtected => Self::NotProtected,
             OpenError::SignInFailed | OpenError::SignedOut => Self::SignedOut,
             OpenError::TeamChanged { .. } => Self::TeamChanged,
-            OpenError::BoardDeleted { .. } | OpenError::NotSoba | OpenError::Unreachable => {
-                Self::Unreachable
-            }
+            OpenError::AppTooOld { .. }
+            | OpenError::BoardDeleted { .. }
+            | OpenError::NotSoba
+            | OpenError::Unreachable => Self::Unreachable,
         }
     }
 }
@@ -84,10 +91,11 @@ impl From<Server> for ListedServer {
 
 #[tauri::command]
 pub async fn get_start<R: Runtime>(app: AppHandle<R>) -> StartState {
-    let (address, error) = match app.state::<CurrentStart>().read().await {
-        Start::Servers => (None, None),
-        Start::Server(address) => (Some(address), None),
-        Start::Error(address, error) => (Some(address), Some(error)),
+    let (address, error, invitation) = match app.state::<CurrentStart>().read().await {
+        Start::Servers => (None, None, None),
+        Start::Server(address) => (Some(address), None, None),
+        Start::Error(address, error) => (Some(address), Some(error), None),
+        Start::Invitation(view) => (None, None, Some(view)),
     };
 
     StartState {
@@ -101,6 +109,7 @@ pub async fn get_start<R: Runtime>(app: AppHandle<R>) -> StartState {
             .collect(),
         address,
         error,
+        invitation,
     }
 }
 
@@ -149,12 +158,23 @@ pub async fn check_address<R: Runtime>(app: AppHandle<R>, address: String) -> Ad
     new_server::check(&app, &address, access_metadata::read).await
 }
 
-/// Adds the server that the last check found, or answers with `false` when the app cannot save it.
+/// Adds the server that the last check found, or answers with `false` when the app cannot save it. The server of an
+/// invitation opens at the view of its link.
 #[tauri::command]
 pub async fn add_server<R: Runtime>(app: AppHandle<R>, address: Url) -> bool {
-    new_server::add(&app, &address)
-        .inspect_err(|error| log::error!("The app did not add the server: {error}"))
-        .is_ok()
+    if let Err(error) = new_server::add(&app, &address) {
+        log::error!("The app did not add the server: {error}");
+
+        return false;
+    }
+
+    if let Start::Invitation(view) = app.state::<CurrentStart>().read().await
+        && view.origin() == address.origin()
+    {
+        last_view::save(&app, &address, view);
+    }
+
+    true
 }
 
 /// Gives a server another name, or answers with `false` when the app cannot save it.
@@ -187,6 +207,18 @@ fn change_server<R: Runtime>(
     servers.find(address).map_or(Ok(()), |server| {
         servers.change(app, |servers| change(servers, server.id))
     })
+}
+
+/// Puts the web address of a server on the clipboard. It holds no secret, and gives no right.
+#[tauri::command]
+pub async fn copy_invitation_link<R: Runtime>(app: AppHandle<R>, address: Url) {
+    let Some(server) = app.state::<Servers>().find(&address) else {
+        return;
+    };
+
+    if let Err(error) = clipboard::copy(&server.address) {
+        log::error!("The app did not copy the invitation link: {error}");
+    }
 }
 
 /// Removes a server from this Mac, or answers with `false` when it is still in the list. The board of this Mac stays,
@@ -231,6 +263,12 @@ pub async fn renew_session<R: Runtime>(window: WebviewWindow<R>) -> Option<OpenE
     session::renew(&window, &server, question).await.err()
 }
 
+/// Restarts the app into the update that it checked itself, or answers with `false` when the app goes on.
+#[tauri::command]
+pub async fn restart_to_update<R: Runtime>(window: WebviewWindow<R>) -> bool {
+    updates::restart(&window).await
+}
+
 /// Ends the session on the server of this board, or answers with `false` when it goes on.
 #[tauri::command]
 pub async fn sign_out<R: Runtime>(window: WebviewWindow<R>) -> bool {
@@ -267,20 +305,27 @@ pub async fn set_appearance<R: Runtime>(app: AppHandle<R>, appearance: Appearanc
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::future::ready;
     use std::path::Path;
 
     use serde_json::json;
-    use tauri::Manager;
     use tauri::async_runtime::block_on;
+    use tauri::{Manager, Url};
     use ts_rs::TS;
 
-    use super::{ListedServer, ServerStatus, StartState, remove_server, rename_server};
-    use crate::new_server::AddressCheck;
+    use super::{ListedServer, ServerStatus, StartState, add_server, remove_server, rename_server};
+    use crate::access_token::tests::protect;
+    use crate::last_view;
+    use crate::new_server::{self, AddressCheck};
     use crate::open_error::OpenError;
     use crate::opening::BoardChoice;
     use crate::server_list::Servers;
     use crate::stand_in::StandIn;
+    use crate::start_page::{self, Start};
     use crate::test_app::{TestApp, read_team_section};
+
+    const TEAM: &str = "https://design.example.com/";
+    const OTHER_TEAM: &str = "https://boards.example.com/";
 
     /// `UPDATE_SHELL_TYPES=1` writes the file again.
     #[test]
@@ -338,6 +383,34 @@ mod tests {
 
         assert!(rename());
         assert!(remove());
+    }
+
+    #[tokio::test]
+    async fn opens_a_new_server_at_the_view_of_its_invitation() {
+        let app = TestApp::start(&[]);
+        let access = protect(TEAM).access().expect("has an application").clone();
+        let view: Url = format!("{TEAM}?board=cards#screen=Cart")
+            .parse()
+            .expect("parses the view");
+
+        start_page::show(app.handle(), Start::Invitation(view.clone()))
+            .await
+            .expect("shows the invitation");
+
+        for address in [OTHER_TEAM, TEAM] {
+            new_server::check(app.handle(), address, |_| ready(Ok(access.clone()))).await;
+
+            let address = address.parse().expect("parses the address");
+
+            assert!(add_server(app.handle().clone(), address).await);
+        }
+
+        let read_view = |address: &str| {
+            last_view::read(app.handle(), &address.parse().expect("parses the address"))
+        };
+
+        assert_eq!(read_view(TEAM), Some(view));
+        assert_eq!(read_view(OTHER_TEAM), None);
     }
 
     #[tokio::test]

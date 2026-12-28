@@ -15,6 +15,7 @@ type ToolInput = Readonly<Record<string, z.core.util.JSONType>>;
 // A coding agent that a person started in a workspace. It is a real client of the protocol.
 export class Agent {
   readonly #client: Client;
+  #log = '';
 
   private constructor(client: Client) {
     this.#client = client;
@@ -24,19 +25,31 @@ export class Agent {
   public static async start(workspace: Workspace, port?: number): Promise<Agent> {
     const client = new Client({ name: 'test-agent', version: '0.0.0' });
 
-    await client.connect(
-      new StdioClientTransport({
-        args: [MCP_COMMAND],
-        command: execPath,
-        cwd: workspace.toPath('.'),
-        env:
-          port === undefined
-            ? workspace.environment
-            : { ...workspace.environment, SOBA_PORT: String(port) },
-      }),
-    );
+    const agent = new Agent(client);
 
-    return new Agent(client);
+    const transport = new StdioClientTransport({
+      args: [MCP_COMMAND],
+      command: execPath,
+      cwd: workspace.toPath('.'),
+      env:
+        port === undefined
+          ? workspace.environment
+          : { ...workspace.environment, SOBA_PORT: String(port) },
+      stderr: 'pipe',
+    });
+
+    transport.stderr?.on('data', (chunk) => {
+      agent.#log += String(chunk);
+    });
+
+    await client.connect(transport);
+
+    return agent;
+  }
+
+  // What the server wrote for the person, beside its answers.
+  public get log(): string {
+    return this.#log;
   }
 
   public get instructions(): string | undefined {

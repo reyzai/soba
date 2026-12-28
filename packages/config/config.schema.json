@@ -6,23 +6,28 @@
     "$schema": {
       "type": "string"
     },
+    "appDownloadUrl": {
+      "description": "Where people get the Mac app. With it, a browser that opens a board of the server shows a page with this link, and no board. The board on a computer stays in the browser.",
+      "type": "string",
+      "format": "uri"
+    },
     "commands": {
       "description": "What the board tells a person to run, at the root of the repository.",
       "default": {},
       "type": "object",
       "properties": {
         "publish": {
-          "default": "soba share",
+          "default": "npx @reyzai/soba share",
           "type": "string",
           "minLength": 1
         },
         "start": {
-          "default": "soba start",
+          "default": "npx @reyzai/soba start",
           "type": "string",
           "minLength": 1
         },
         "texts": {
-          "default": "soba texts",
+          "default": "npx @reyzai/soba texts",
           "type": "string",
           "minLength": 1
         }

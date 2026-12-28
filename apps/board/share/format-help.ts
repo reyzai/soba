@@ -1,3 +1,5 @@
+import { SOBA_COMMAND } from '@soba/config';
+
 import type { Command, CommandName } from './commands.ts';
 
 import { COMMANDS } from './commands.ts';
@@ -19,9 +21,9 @@ export function formatOverview(): string {
 
   return [
     'Soba shows every state of every page of a product on one shared board.',
-    'soba <command> [options]',
+    `${SOBA_COMMAND} <command> [options]`,
     formatRows(rows),
-    'soba <command> --help shows the options of a command.',
+    `${SOBA_COMMAND} <command> --help shows the options of a command.`,
   ].join('\n\n');
 }
 
@@ -33,7 +35,7 @@ export function formatCommandHelp(name: CommandName): string {
       [value === undefined ? `--${option}` : `--${option} ${value}`, description] as const,
   );
 
-  const usage = ['soba', name, rows.length === 0 ? '' : '[options]', positionals ?? ''];
+  const usage = [SOBA_COMMAND, name, rows.length === 0 ? '' : '[options]', positionals ?? ''];
 
   return [
     `${summary}.`,

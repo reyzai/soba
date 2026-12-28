@@ -5,6 +5,8 @@ import tailwindcss from '@tailwindcss/vite';
 import viteReact from '@vitejs/plugin-react';
 import { playwright } from '@vitest/browser-playwright';
 
+import { REPORTERS } from './hanging-test-reporter.ts';
+
 const REDUCED_MOTION_GLOB = 'test/browser/**/*.reduced-motion.test.tsx';
 
 /*
@@ -39,6 +41,7 @@ export function createBrowserConfig(setupFiles: readonly string[]): ViteUserConf
 
       include: ['test/browser/**/*.test.{ts,tsx}'],
       name: 'browser',
+      reporters: REPORTERS,
       setupFiles: [...setupFiles],
     },
   };

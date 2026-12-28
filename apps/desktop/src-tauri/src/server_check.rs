@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use reqwest::redirect::Policy;
 use reqwest::{Client, Request, Response, StatusCode};
+use semver::Version;
 use serde::Deserialize;
 use tauri::Url;
 
@@ -21,9 +22,22 @@ pub enum NameError {
     Unknown,
 }
 
+/// What a server tells about itself.
 #[derive(Deserialize)]
-struct ServerInfo {
-    name: String,
+#[serde(rename_all = "camelCase")]
+pub struct ServerInfo {
+    pub name: String,
+    /// The oldest app that can show its boards. A server from before this field has none.
+    lowest_app_version: Option<String>,
+}
+
+impl ServerInfo {
+    /// The version that the server needs, when this app is older.
+    pub fn find_newer_app(&self, own: &Version) -> Option<String> {
+        let lowest: Version = self.lowest_app_version.as_deref()?.parse().ok()?;
+
+        (lowest > *own).then(|| lowest.to_string())
+    }
 }
 
 #[derive(Deserialize)]
@@ -81,8 +95,8 @@ pub async fn read_name(server: &Server, token: Option<&AccessToken>) -> Result<S
     if answer.status().is_success() {
         let body = read_body(answer).await.map_err(|_| NameError::Unknown)?;
 
-        if let Some(name) = body.and_then(|body| read_info(&body)) {
-            return Ok(name);
+        if let Some(info) = body.and_then(|body| parse_info(&body)) {
+            return Ok(info.name);
         }
     } else if answer.status() != StatusCode::NOT_FOUND {
         return Err(NameError::Unknown);
@@ -94,10 +108,20 @@ pub async fn read_name(server: &Server, token: Option<&AccessToken>) -> Result<S
     }
 }
 
-fn read_info(body: &[u8]) -> Option<String> {
-    let ServerInfo { name } = serde_json::from_slice(body).ok()?;
+/// Asks the server what it tells about itself. One from before this answer gives nothing.
+pub async fn read_info(server: &Server, token: Option<&AccessToken>) -> Option<ServerInfo> {
+    let token = token.and_then(|token| token.expose(server));
+    let answer = send(server, "api/server", token).await?;
+    let body = read_body(answer).await.ok()??;
 
-    server::read_name(&name)
+    parse_info(&body)
+}
+
+fn parse_info(body: &[u8]) -> Option<ServerInfo> {
+    let info: ServerInfo = serde_json::from_slice(body).ok()?;
+    let name = server::read_name(&info.name)?;
+
+    Some(ServerInfo { name, ..info })
 }
 
 /// Sends a request, or gives nothing when no answer comes back.

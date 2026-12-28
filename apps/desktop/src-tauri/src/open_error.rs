@@ -5,6 +5,10 @@ use serde::Serialize;
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum OpenError {
+    /// The server needs a newer app.
+    AppTooOld {
+        version: String,
+    },
     /// The server knows who the person is, and lets the person in no further.
     AccountRefused,
     BoardDeleted {

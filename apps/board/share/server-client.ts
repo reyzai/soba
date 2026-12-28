@@ -1,3 +1,4 @@
+import { SOBA_COMMAND } from '@soba/config';
 import pRetry, { AbortError } from 'p-retry';
 import { z } from 'zod';
 
@@ -14,7 +15,7 @@ const FAILURE = z.object({ error: z.string() });
 const REFUSAL_TEXTS: ReadonlyMap<string, string> = new Map([
   [
     'OTHER_REPOSITORY',
-    'Another repository publishes this project. Set another `project` in soba.config.json. When it is the same repository at a new address, link it: soba link',
+    `Another repository publishes this project. Set another "project" in soba.config.json. When it is the same repository at a new address, link it: ${SOBA_COMMAND} link`,
   ],
   [
     'NO_DEFAULT_PROJECT',

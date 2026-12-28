@@ -6,6 +6,7 @@ import { describeTitleBar } from '@soba/desktop/scripts/describe-title-bar';
 import { forwardAgents } from '@soba/desktop/scripts/forward-agents';
 import { forwardAppearance } from '@soba/desktop/scripts/forward-appearance';
 import { forwardRestart } from '@soba/desktop/scripts/forward-restart';
+import { forwardServerMenu } from '@soba/desktop/scripts/forward-server-menu';
 import { forwardSession } from '@soba/desktop/scripts/forward-session';
 import { writeReadyVersion } from '@soba/desktop/scripts/write-ready-version';
 import { act } from '@testing-library/react';
@@ -15,7 +16,8 @@ type AppCall =
   | { readonly appearance: unknown; readonly command: 'set_appearance' }
   | { readonly agent: unknown; readonly command: 'install_plugin' | 'remove_plugin' }
   | { readonly command: 'draw_symbol'; readonly name: string }
-  | { readonly command: 'renew_session' | 'restart_to_update' | 'sign_out' };
+  | { readonly command: 'renew_session' | 'restart_to_update' | 'sign_out' }
+  | { readonly command: 'show_server_menu'; readonly place: unknown };
 
 // How the app ends a call.
 interface AppAnswer<Answer> {
@@ -52,6 +54,10 @@ forwardRestart((onAnswer, onFail) => {
   restart = { onAnswer, onFail };
 });
 
+forwardServerMenu((place) => {
+  calls.push({ command: 'show_server_menu', place });
+});
+
 forwardAppearance((appearance) => {
   calls.push({ appearance, command: 'set_appearance' });
 });
@@ -74,18 +80,28 @@ addSymbols(':root{}', (name) => {
   calls.push({ command: 'draw_symbol', name });
 });
 
+interface AppOptions {
+  // An app of an earlier version draws no menu of the servers.
+  readonly hasServerMenu?: boolean;
+}
+
 // Runs the board in a window of the Mac app until the end of the test. It keeps the calls of the board.
-export function watchApp(): readonly AppCall[] {
+export function watchApp({ hasServerMenu = true }: AppOptions = {}): readonly AppCall[] {
   const { dataset } = document.documentElement;
 
   calls = [];
   describeTitleBar();
   dataset['agentServerCommand'] = SERVER_COMMAND;
 
+  if (hasServerMenu) {
+    dataset['serverMenu'] = '';
+  }
+
   onTestFinished(() => {
     delete dataset['agentServerCommand'];
     delete dataset['appAppearance'];
     delete dataset['desktopApp'];
+    delete dataset['serverMenu'];
     writeReadyVersion(null);
   });
 

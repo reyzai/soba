@@ -11,6 +11,7 @@ mod app_menu;
 mod appearance;
 mod board_menu;
 mod clipboard;
+mod closing;
 mod cloudflared;
 mod commands;
 mod credentials;
@@ -32,6 +33,8 @@ mod server;
 mod server_check;
 mod server_file;
 mod server_list;
+mod server_menu;
+mod server_switch;
 mod session;
 mod sheet;
 mod sign_in;
@@ -64,6 +67,7 @@ use crate::page_question::PageQuestions;
 use crate::page_zoom::PageZoom;
 use crate::second_copy::SavedLink;
 use crate::server_list::Servers;
+use crate::server_menu::OpenServerMenu;
 use crate::sign_in::RunningSignIn;
 use crate::start_page::CurrentStart;
 use crate::updates::Updates;
@@ -80,6 +84,7 @@ fn main() -> tauri::Result<()> {
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
                 .with_denylist(&[window::START_LABEL])
+                .map_label(window::name_frame)
                 .build(),
         )
         .plugin(window::set_up_new_windows())
@@ -241,6 +246,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .manage(BoardPages::default())
         .manage(BoardReturns::default())
         .manage(OngoingNavigation::default())
+        .manage(OpenServerMenu::default())
         .manage(PageQuestions::default())
         .manage(PageZoom::default())
         .manage(RunningSignIn::default())
@@ -267,12 +273,25 @@ fn follow_window<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     let board = window::find_labelled_board(app, window.label());
 
     match event {
-        WindowEvent::CloseRequested { .. } => {
+        // Only the person closes a window this way. The app destroys its windows, and a quit closes none.
+        WindowEvent::CloseRequested { api, .. } => {
             last_view::save_open(app);
 
             if window.label() == window::START_LABEL {
                 app.state::<OngoingNavigation>().start();
                 window::close_loading_boards(app);
+            }
+
+            if let Some((server, _)) = board {
+                let app = app.clone();
+
+                api.prevent_close();
+
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = closing::close(&app, &server).await {
+                        log::error!("The board did not close: {error}");
+                    }
+                });
             }
         }
         WindowEvent::Destroyed => {
@@ -353,8 +372,9 @@ fn finish_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
         window::update_ready_version(&board, Some(&version));
     }
 
-    if let Err(error) = window::show_loaded_board(&board) {
-        log::error!("The board did not show: {error}");
+    // An open board loads again under the start page too, and that page stays then.
+    if app.state::<BoardPages>().finish(webview.label()) {
+        server_switch::finish(&board);
     }
 }
 

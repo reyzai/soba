@@ -17,6 +17,7 @@ import type { WatchStories } from './use-stories.ts';
 
 import { findOpenBoard } from './boards.ts';
 import { requestIcons } from './find-page-icon.ts';
+import { LocalPage } from './local-page.tsx';
 import { showDialog } from './open-dialog.ts';
 import { findBoardAddress, findOpenProject } from './projects.ts';
 import { ServerPage } from './server-page.tsx';
@@ -25,6 +26,12 @@ const NOW = new Date('2026-12-28T12:00:00.000Z');
 const PUBLISHED_AT = '2026-12-28T11:55:00.000Z';
 const PRESS_BOARD = 'press-kit:branch:main';
 const MENU = 'Projects';
+
+// The app draws its menu clear of the button.
+const MENU_GAP_PX = 4;
+
+// A row ends this far from the edge of its menu.
+const ROW_INSET_PX = 8;
 
 const CONFLICT = 409;
 const NO_CONTENT = 204;
@@ -126,17 +133,10 @@ afterEach(() => {
 });
 
 describe('The menu of the projects', () => {
-  it('is hidden with one project', async () => {
-    await openPage([SHOP]);
-
-    expect(await screen.findByRole('heading', { name: 'Members' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Shop' })).toBeNull();
-  });
-
   it('shows the open project first, and then the others from A to Z', async () => {
     await openPage([ADMIN, PRESS, SHOP]);
 
-    const menu = await openMenu('Shop');
+    const menu = await openMenu('Shop, Acme');
 
     expect(within(menu).getByText('Projects on Acme')).toBeTruthy();
 
@@ -155,7 +155,7 @@ describe('The menu of the projects', () => {
 
     await openPage([ADMIN, ENDED, SHOP]);
 
-    const [shop, admin, press] = readOptions(await openMenu('Shop'));
+    const [shop, admin, press] = readOptions(await openMenu('Shop, Acme'));
 
     expect(shop).not.toContain('New');
     expect(admin).not.toContain('New');
@@ -164,10 +164,10 @@ describe('The menu of the projects', () => {
 
   it('reads the projects of now when it opens', async () => {
     await openPage([ADMIN, SHOP]);
-    await screen.findByRole('button', { name: 'Shop' });
+    await screen.findByRole('button', { name: 'Shop, Acme' });
     serveProjects([ADMIN, PRESS, SHOP], [toBoard(BOARD)]);
 
-    const menu = await openMenu('Shop');
+    const menu = await openMenu('Shop, Acme');
 
     expect(await within(menu).findByRole('option', { name: /Press kit/u })).toBeTruthy();
   });
@@ -182,7 +182,7 @@ describe('The menu of the projects', () => {
 
     await openPage([...others, SHOP]);
 
-    const menu = await openMenu('Shop');
+    const menu = await openMenu('Shop, Acme');
 
     expect(within(menu).queryByPlaceholderText('Find a project') !== null).toBe(hasSearch);
   });
@@ -200,7 +200,7 @@ describe('The menu of the projects', () => {
   ])('opens a project with the keys, $title', async ({ others }) => {
     await openPage([...others, SHOP]);
 
-    const trigger = await screen.findByRole('button', { name: 'Shop' });
+    const trigger = await screen.findByRole('button', { name: 'Shop, Acme' });
 
     trigger.focus();
     await user.keyboard('{Enter}');
@@ -223,7 +223,7 @@ describe('The menu of the projects', () => {
 
     await openPage([real, copy, SHOP]);
 
-    const menu = await openMenu('Shop');
+    const menu = await openMenu('Shop, Acme');
     const [name] = within(menu).getAllByText('שלום');
 
     expect(readOptions(menu)).toStrictEqual([
@@ -244,10 +244,112 @@ describe('The menu of the projects', () => {
   });
 });
 
+describe('The switch of the servers', () => {
+  it('tells the project and its server above the search, and opens the menu of the app under it', async () => {
+    const calls = watchApp();
+
+    await openPage([SHOP]);
+
+    const button = await screen.findByRole('button', { name: 'Shop, Acme' });
+
+    expect(button.getAttribute('aria-haspopup')).toBe('menu');
+
+    const { bottom, left } = button.getBoundingClientRect();
+
+    await user.click(button);
+
+    expect(calls).toStrictEqual([
+      { command: 'show_server_menu', place: { x: left, y: bottom + MENU_GAP_PX } },
+    ]);
+  });
+
+  it.each(['{Enter}', ' '])('opens the menu with the key "%s"', async (key) => {
+    const calls = watchApp();
+
+    await openPage([SHOP]);
+
+    const button = await screen.findByRole('button', { name: 'Shop, Acme' });
+
+    button.focus();
+    await user.keyboard(key);
+
+    expect(calls).toContainEqual(expect.objectContaining({ command: 'show_server_menu' }));
+  });
+
+  it('is the last row of the menu of several projects, and opens the menu of the app beside it', async () => {
+    const calls = watchApp();
+
+    await openPage([ADMIN, SHOP]);
+
+    const menu = await openMenu('Shop, Acme');
+
+    const row = within(menu).getByRole('button', { name: 'Servers' });
+    const { right, top } = row.getBoundingClientRect();
+
+    await user.click(row);
+
+    expect(calls).toStrictEqual([
+      { command: 'show_server_menu', place: { x: right + ROW_INSET_PX, y: top } },
+    ]);
+  });
+
+  it('stands in the path while the sidebar is away', async () => {
+    watchApp();
+    await openPage([SHOP]);
+
+    await user.click(await screen.findByRole('button', { name: 'Show or hide the sidebar' }));
+
+    const path = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
+
+    expect(path.getByRole('button', { name: 'Shop, Acme' })).toBeTruthy();
+  });
+
+  it.each([
+    { hasApp: false, title: 'a browser' },
+    { hasApp: true, title: 'an app without the menu' },
+  ])('is no button in $title', async ({ hasApp }) => {
+    if (hasApp) {
+      watchApp({ hasServerMenu: false });
+    }
+
+    await openPage([SHOP]);
+
+    const sidebar = within(await screen.findByRole('navigation', { name: 'Screens' }));
+
+    expect(sidebar.getByText('Shop')).toBeTruthy();
+    expect(sidebar.getByText('Acme')).toBeTruthy();
+    expect(sidebar.queryByRole('button', { name: /Acme/u })).toBeNull();
+
+    document.body.replaceChildren();
+    await openPage([ADMIN, SHOP]);
+
+    const menu = await openMenu('Shop, Acme');
+
+    expect(within(menu).queryByRole('button', { name: 'Servers' })).toBeNull();
+  });
+
+  it('says that the board of this Mac has no server and no sign-in', async () => {
+    const calls = watchApp();
+
+    render(<LocalPage watchStories={watchStories} />);
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: /^Shop design, This (?:Mac|computer), No sign-in$/u,
+      }),
+    );
+
+    expect(calls).toContainEqual(expect.objectContaining({ command: 'show_server_menu' }));
+  });
+});
+
 describe('Another project', () => {
   it('opens at its first board', async () => {
     await openPage([PRESS, SHOP]);
-    await user.click(within(await openMenu('Shop')).getByRole('option', { name: /Press kit/u }));
+
+    await user.click(
+      within(await openMenu('Shop, Acme')).getByRole('option', { name: /Press kit/u }),
+    );
 
     expect(openAddress).toHaveBeenCalledWith('/?board=press-kit%3Abranch%3Amain');
   });
@@ -265,7 +367,10 @@ describe('Another project', () => {
     document.body.replaceChildren();
     history.replaceState(null, '', '/');
     await openPage([PRESS, SHOP]);
-    await user.click(within(await openMenu('Shop')).getByRole('option', { name: /Press kit/u }));
+
+    await user.click(
+      within(await openMenu('Shop, Acme')).getByRole('option', { name: /Press kit/u }),
+    );
 
     expect(left).toContain(place);
     expect(openAddress).toHaveBeenCalledWith(`/?board=press-kit%3Abranch%3Amain${left}`);
@@ -275,7 +380,10 @@ describe('Another project', () => {
     const live = 'press-kit:live:person-bob:0123456789abcdef';
 
     await openPage([PRESS, SHOP], [toBoard(BOARD), toBoard(live)]);
-    await user.click(within(await openMenu('Shop')).getByRole('option', { name: /Press kit/u }));
+
+    await user.click(
+      within(await openMenu('Shop, Acme')).getByRole('option', { name: /Press kit/u }),
+    );
 
     expect(openAddress).toHaveBeenCalledWith(`/?${new URLSearchParams({ board: live })}`);
   });
@@ -409,7 +517,7 @@ describe('An empty project that is open while its menu reads the projects of now
       ),
     );
 
-    await openMenu('Press kit');
+    await openMenu('Press kit, Acme');
 
     await waitFor(() => {
       expect(openAddress).toHaveBeenCalledWith(address);
@@ -423,10 +531,10 @@ describe('An empty project that is open while its menu reads the projects of now
 describe('The open board of a project that somebody removed', () => {
   it('keeps the way to the other projects', async () => {
     await openPage([ADMIN, PRESS, SHOP]);
-    await screen.findByRole('button', { name: 'Shop' });
+    await screen.findByRole('button', { name: 'Shop, Acme' });
     serveProjects([ADMIN, PRESS], [toBoard(PRESS_BOARD)]);
 
-    const menu = await openMenu('Shop');
+    const menu = await openMenu('Shop, Acme');
 
     await waitFor(() => {
       expect(within(menu).getAllByRole('option')).toHaveLength([ADMIN, PRESS, SHOP].length);

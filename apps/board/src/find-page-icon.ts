@@ -20,7 +20,7 @@ export function findPageIcon(title: string): string {
 }
 
 // The Mac app holds only the symbols of the board itself, and draws the others when a board names them.
-export function requestIcons(projects: readonly ListedProject[]): void {
+export function requestIcons(projects: readonly Pick<ListedProject, 'symbol'>[]): void {
   const projectSymbols = projects.flatMap(({ symbol }) => symbol ?? []);
   const detail = [...new Set([...projectSymbols, ...SYMBOLS_BY_TITLE.values()])];
 

@@ -56,6 +56,12 @@ it('reads its own result again, so the server can give it to the board', () => {
   expect(parseConfig(JSON.stringify(config))).toStrictEqual(config);
 });
 
+it('names a project without a name by its ID', () => {
+  expect(parse({ project: 'shop' }).name).toBe('shop');
+  expect(parse({ name: 'Web Shop', project: 'shop' }).name).toBe('Web Shop');
+  expect(parse({}).name).toBe('Soba');
+});
+
 it('takes the ID and the symbol of a project', () => {
   const { project, symbol } = parse({ project: 'press-kit-2', symbol: 'cart.fill' });
 
@@ -69,6 +75,12 @@ it('takes only the address of one host for a server', () => {
   expect(
     [...allowed, ...refused].filter((address) => SERVER_ADDRESS.safeParse(address).success),
   ).toStrictEqual(allowed);
+});
+
+it('gives the client what names the project of a board with no server', () => {
+  const settings = parse({ project: 'shop', symbol: 'cart' });
+
+  expect(CLIENT_CONFIG.parse(settings)).toMatchObject({ project: 'shop', symbol: 'cart' });
 });
 
 it('gives the client no server, no folder and no command of the build', () => {

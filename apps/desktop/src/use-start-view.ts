@@ -21,6 +21,8 @@ type StartView =
     }
   | { readonly kind: 'servers' };
 
+export const EMPTY_FORM: StartView = { host: '', kind: 'adding', source: 'person' };
+
 interface StartViewState {
   /** Answers with `false` when the app cannot save the server. */
   readonly add: (address: string) => Promise<boolean>;
@@ -37,7 +39,11 @@ function readFailed(server: Server, error: OpenError): StartView {
     : { error, kind: 'failed', server };
 }
 
-function readView({ address, error, invitation, servers }: StartState): StartView {
+function readView({ address, error, invitation, isAdding, servers }: StartState): StartView {
+  if (isAdding) {
+    return EMPTY_FORM;
+  }
+
   if (invitation !== null) {
     return { host: new URL(invitation).host, kind: 'adding', source: 'invitation' };
   }

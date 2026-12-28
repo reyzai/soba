@@ -172,7 +172,10 @@ export const CONFIG = z.strictObject({
     .check(refuseRepeats((locale) => locale))
     .default(['en'])
     .meta({ description: 'The language codes of the pages. The first one is the first choice.' }),
-  name: TEXT.default('Soba').meta({ description: 'The name in the title of the window.' }),
+  name: TEXT.optional().meta({
+    description:
+      'The name of the project, and the title of the window. Without it, the ID of the `project`, or else "Soba".',
+  }),
   pageIcons: z.record(z.string(), SYMBOL).default({}).meta({
     description:
       'The SF Symbol of a page, by the title of its stories, such as "Shop / Cart": "cart".',
@@ -207,16 +210,19 @@ export const CONFIG = z.strictObject({
     .meta({ description: 'The sizes of a screen. The first one is the first choice.' }),
 });
 
-export type Config = z.infer<typeof CONFIG>;
+type Settings = z.infer<typeof CONFIG>;
+
+export type Config = Settings & { name: string };
 
 const {
   appDownloadUrl,
   commands,
   defaultBranch,
   locales,
-  name,
   pageIcons,
+  project,
   properNames,
+  symbol,
   viewports,
 } = CONFIG.shape;
 
@@ -227,10 +233,13 @@ export const CLIENT_CONFIG = z.object({
   commands,
   defaultBranch,
   locales,
-  name,
+  name: TEXT,
   pageIcons,
+  // A server lists its projects itself. The board of a computer has this one alone.
+  project,
   properNames,
   storybooks: z.array(STORYBOOK.pick({ prefix: true }).strip()),
+  symbol,
   // Empty, and only there when people may change the texts.
   texts: z.object({}).optional(),
   viewports,
@@ -287,7 +296,10 @@ export function parseConfig(text: string, warn?: (warning: string) => void): Con
   const config = CONFIG.safeParse(settings);
 
   if (config.success) {
-    return config.data;
+    const { data } = config;
+
+    // The list of the projects on a server tells them apart by this name.
+    return { ...data, name: data.name ?? data.project ?? 'Soba' };
   }
 
   const unknown = config.error.issues.filter((issue) => isUnknownSetting(issue));

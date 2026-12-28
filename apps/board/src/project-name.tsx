@@ -6,7 +6,7 @@ import type { Project } from './projects-context.ts';
 
 interface ProjectNameProps {
   readonly className?: string;
-  readonly project: Project;
+  readonly project: Pick<Project, 'hasNamesake' | 'id' | 'name'>;
 }
 
 // A name in a script from right to left turns no text beside it.

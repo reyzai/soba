@@ -62,8 +62,7 @@
       "minItems": 1
     },
     "name": {
-      "default": "Soba",
-      "description": "The name in the title of the window.",
+      "description": "The name of the project, and the title of the window. Without it, the ID of the `project`, or else \"Soba\".",
       "type": "string",
       "minLength": 1
     },

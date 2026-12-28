@@ -47,22 +47,6 @@ pub fn center(size: PhysicalSize<u32>, display: Frame) -> PhysicalPosition<i32> 
     )
 }
 
-/// The first place that no other window has, one step further each time.
-pub fn find_free_place(
-    place: PhysicalPosition<i32>,
-    step: PhysicalPosition<i32>,
-    taken: &[PhysicalPosition<i32>],
-) -> PhysicalPosition<i32> {
-    let mut free = place;
-
-    while taken.contains(&free) {
-        free.x += step.x;
-        free.y += step.y;
-    }
-
-    free
-}
-
 fn measure_shared_area(frame: Frame, display: Frame) -> u64 {
     let width = measure_shared_length(
         (frame.position.x, frame.size.width),
@@ -99,7 +83,7 @@ const fn find_end((start, length): Side) -> i32 {
 mod tests {
     use tauri::{PhysicalPosition, PhysicalSize};
 
-    use super::{Frame, center, find_free_place, fit};
+    use super::{Frame, center, fit};
 
     type Numbers = (i32, i32, u32, u32);
 
@@ -164,16 +148,5 @@ mod tests {
 
             assert_eq!((position.x, position.y), place);
         }
-    }
-
-    #[test]
-    fn puts_a_new_window_beside_the_ones_that_it_would_cover() {
-        let step = PhysicalPosition::new(56, 56);
-        let [first, second, third] =
-            [(100, 100), (156, 156), (212, 212)].map(PhysicalPosition::from);
-
-        assert_eq!(find_free_place(first, step, &[]), first);
-        assert_eq!(find_free_place(first, step, &[third]), first);
-        assert_eq!(find_free_place(first, step, &[second, first]), third);
     }
 }

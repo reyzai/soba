@@ -3,6 +3,8 @@ import type { RenderResult } from 'vitest-browser-react';
 import { expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 
+import type { OpenProject } from '#src/open-project.ts';
+
 import {
   measurePanelStart,
   SIDEBAR_WIDTH_PX,
@@ -20,6 +22,16 @@ const MIDDLE_WINDOW_PX = 1100;
 const DRAGGED_BY_PX = 140;
 
 const FIRST_ONE_LINE_PANEL_PX = 768;
+
+const LONG_NAMES: OpenProject = {
+  project: {
+    hasNamesake: false,
+    id: 'storefront',
+    name: 'The storefront of the winter collection',
+    symbol: null,
+  },
+  serverName: 'design-systems.northern-region.example.com',
+};
 
 const FIRST_ONE_LINE_WINDOW_PX = FIRST_ONE_LINE_PANEL_PX + SIDEBAR_WIDTH_PX + WINDOW_MARGIN_PX;
 
@@ -90,3 +102,31 @@ it('keeps the name of the page clear of the controls during a drag', async () =>
 
   await releaseEdge();
 });
+
+it('cuts the long names of a project and its server in the sidebar', async () => {
+  const screen = await renderBoard(NARROW_WINDOW_PX, { openProject: LONG_NAMES });
+  const label = screen.getByTitle(/on design-systems/u);
+
+  await expect.element(label).toBeVisible();
+
+  const { right } = label.element().getBoundingClientRect();
+
+  expect(right).toBeLessThan(measurePanelStart());
+  expect(label.element().scrollWidth).toBe(label.element().clientWidth);
+});
+
+it.for([NARROW_WINDOW_PX, MIDDLE_WINDOW_PX, WIDE_WINDOW_PX])(
+  'keeps the long names of a project and its server clear of the controls at %i px',
+  async (width) => {
+    const screen = await renderBoard(width, { openProject: LONG_NAMES });
+
+    await screen.getByRole('button', { name: 'Show or hide the sidebar' }).click();
+    await expect.poll(measurePanelStart).toBe(WINDOW_MARGIN_PX);
+
+    const path = screen.getByRole('navigation', { name: 'Breadcrumb' });
+
+    await expect.element(path.getByTitle(/on design-systems/u)).toBeVisible();
+
+    expect(isNameClearOfControls(screen)).toBe(true);
+  },
+);

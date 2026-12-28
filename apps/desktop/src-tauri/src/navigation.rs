@@ -40,6 +40,8 @@ enum BoardPage {
     Loading,
     /// The page is there, and the window still hidden. `WebKit` calls that a committed navigation.
     Committed,
+    /// The page is ready, and the hidden window waits for the place of the open board.
+    Finished,
     Shown,
 }
 
@@ -56,6 +58,22 @@ impl BoardPages {
         if let Some(page @ BoardPage::Loading) = self.lock().get_mut(label) {
             *page = BoardPage::Committed;
         }
+    }
+
+    /// Notes the end of a load. Only the first one of a hidden window answers with `true`.
+    pub fn finish(&self, label: &str) -> bool {
+        let mut pages = self.lock();
+
+        let is_first = matches!(
+            pages.get(label),
+            Some(BoardPage::Loading | BoardPage::Committed)
+        );
+
+        if is_first {
+            pages.insert(label.to_owned(), BoardPage::Finished);
+        }
+
+        is_first
     }
 
     pub fn show(&self, label: &str) {
@@ -77,6 +95,15 @@ impl BoardPages {
         self.lock()
             .get(label)
             .is_some_and(|page| *page != BoardPage::Loading)
+    }
+
+    /// Whether the hidden window waits for the place of the open board.
+    pub fn is_waiting(&self, label: &str) -> bool {
+        self.lock().get(label) == Some(&BoardPage::Finished)
+    }
+
+    pub fn has_finished(&self, label: &str) -> bool {
+        self.is_waiting(label) || self.is_shown(label)
     }
 
     pub fn is_shown(&self, label: &str) -> bool {

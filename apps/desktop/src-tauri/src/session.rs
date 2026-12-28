@@ -122,15 +122,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn goes_on_at_another_server() {
-        let (app, [server, other], items) = start_at_two_servers().await;
+    async fn stays_signed_in_on_another_server() {
+        let (app, [server, _], items) = start_at_two_servers().await;
 
-        app.show_board(&other, other.address.clone());
         app.show_board(&server, server.address.clone());
         end(app.handle(), &server).await.expect("signs out");
 
         assert_eq!(app.find_url(&server), None);
-        assert_eq!(app.find_url(&other), Some(other.address.clone()));
         assert!(items[1].0.read().await.is_some());
     }
 

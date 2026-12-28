@@ -13,7 +13,7 @@ fetches the sign-in tool. Run each command from the root of the repo:
 1. `bun install` installs the packages.
 2. `bun run start` starts a board on this Mac, with the shop of `examples/shop`. Keep it running. A hosted board needs no such step.
 3. `bun run --filter @soba/desktop start` starts the app. The first build takes minutes.
-4. Select a server on the start page. The app opens that board again at the next start.
+4. Select a server on the start page. The app opens that board again at the next start, unless you close it.
 
 `bun run --filter @soba/desktop bundle:debug` writes `target/debug/bundle/macos/Soba.app`,
 which starts with a double-click. It has no Developer ID signature, so it is for the Mac that built
@@ -30,24 +30,46 @@ public key of the updates. The checks and the tests of the crate run without the
 The start page has a small window of its own, as the welcome window of Xcode has. A board loads in a hidden
 window behind it. When it loaded, the two windows change places, so no empty page shows between them.
 
-Each server has one window. File > Show All Servers opens the start page again, and the open boards stay. So a
-person can use two teams side by side. A server that is open already comes to the front as it is.
+One board is open at a time. Another server takes its place, from the menu of the servers, from File > Open Server or from
+the start page. File > Show All Servers opens the start page again, and the open board stays. A server that is open
+already comes to the front as it is. File > Add Server… opens the start page with an empty form.
 
 - `src-tauri/tauri.conf.json` describes both. `start` has a fixed width, and its height follows the number of
   servers, up to the height of the display. Then the list scrolls. `board` is the template of each board window,
   and not the label of one.
 - The label of a board window is `board-<id>`. The ID is random, and `servers.json` keeps it for the next start.
   A server that a person removes and adds again gets a new ID, so no right and no web data of the old one reaches it.
-- The menu bar belongs to the window with the focus. The zoom belongs to its window, and the appearance to the app.
+- The menu bar belongs to the window with the focus. The zoom belongs to the board of a server, and the appearance to the
+  app.
 - With two displays of different scales, a window can open at a wrong place. That is
   [an open bug of the window library](https://github.com/tauri-apps/tao/issues/816), and the app does not work
   around it.
-- The app saves the place and the size of each board window only. When the display is gone or smaller at the
-  next start, `src-tauri/src/window_frame.rs` moves the window back into view.
+- The app saves one place and one size for all boards. When the display is gone or smaller at the next start,
+  `src-tauri/src/window_frame.rs` moves the window back into view.
 - A board that opens by itself at the start shows no start page, unless it takes longer than about a second.
 
+A person who closes the board, with the red button or with Command-W, goes back to the start page. The app goes on.
+`src-tauri/src/closing.rs` does this:
+
+- When the board holds a text that nobody sent, a sheet asks first. "Cancel" keeps the board.
+- The next start of the app shows the start page then. After a quit with an open board, it opens that board.
+- Without an open board, the start page is the last window. Its close ends the app.
+- A quit, a restart to update and a switch close no window this way, so they bring no start page.
+
+A switch looks like one window that changes its content, but the app uses two. `WebKit` binds a web view to its data store
+for good, and each server has a store of its own. So the next board loads in a new hidden window, which takes the frame of
+the open one, shows, and closes the old one. `src-tauri/src/server_switch.rs` does this:
+
+- The open board stays until the next one loaded. When that fails, the start page says why over the open board. It also
+  shows after 5 seconds, and says which server opens.
+- When the open board holds a text that nobody sent, a sheet asks once the next board is ready. "Cancel" keeps the board.
+- In full screen, the next window fills the same display. macOS gives it a Space of its own and slides there. The old
+  window closes after that, because macOS can refuse the slide while another such window closes.
+- Tauri can put many web views into one window, but only with its `unstable` feature. Command-C and Command-V then
+  [do not reach the page](https://github.com/tauri-apps/tao/issues/1405).
+
 The log is `~/Library/Logs/ai.reyz.soba/Soba.log`. It names each navigation and link that the app
-refused. The servers, the last board of each one, the appearance and the places of the board windows are in
+refused. The servers, the last board of each one, the appearance and the place of the board window are in
 `~/Library/Application Support/ai.reyz.soba`.
 
 ## The servers
@@ -114,12 +136,12 @@ holds it, on top of `tauri-plugin-updater`, and `update_schedule.rs` the times. 
 section `plugins.updater` of the config, and only a release has it. Every other build has no menu item for it and sends
 no request.
 
-- The app loads the new version by itself and checks its signature. It shows no sheet then. Each open board shows a card
+- The app loads the new version by itself and checks its signature. It shows no sheet then. The open board shows a card
   over the foot of its sidebar: "Soba 0.2.0 is ready", with "What’s New" and "Restart". The card stays until the restart.
   While the sidebar is closed, the button that opens it has a blue dot.
 - The item in the app menu reads "Restart to Update…" meanwhile. So the person also finds the update on the start page, and
   on the board of an older server, which does not know the card.
-- After a press on "Restart", the app asks each open board whether it holds a text that nobody sent. When one does, a
+- After a press on "Restart", the app asks the open board whether it holds a text that nobody sent. When it does, a
   sheet warns first. A board that gives no answer in a second counts as one that does.
 - The app then reads the manifest once more. It drops the file when the release does not offer it any more, and
   installs nothing without a network. A newer release takes the place of the one that waits.
@@ -190,6 +212,7 @@ The app adds these to `<html>` before the page's own code runs. A browser has no
 | `data-app-appearance`                  | The look that the person chose: `system`, `light` or `dark`.  |
 | `data-ready-version`                   | The version that a restart installs, while an update waits.   |
 | `--symbol-chevron-right` and others    | An SF Symbol.                                                 |
+| `data-server-menu`                     | The app shows the menu of the servers. Only a board gets it, and then has the buttons for it. |
 | `data-agent-server-command`            | The command that starts the MCP server. Only a board gets it, and then shows the agents in its settings. |
 
 The start page and the boards get them, but `data-ready-version` goes to the boards alone, after each load. A product page gets no symbol and no size, in a frame or alone in
@@ -202,6 +225,22 @@ frame can call it.
 
 The window, its material and the menus follow the choice, and a page reads it with `prefers-color-scheme`. A frame has the `color-scheme` of its own
 `<iframe>` element, so the theme of a story and the look of the app do not touch each other.
+
+### The menu of the servers
+
+A board asks for the menu with the event `show-server-menu` on `window`, and the place in its `detail`: `x` and `y` in CSS
+pixels. `src-tauri/src/server_menu.rs` shows a native menu there, with the servers in the order of File > Open Server, a
+check mark at the server of the window, "Add Server…" and "Show All Servers".
+
+- The page gets no answer. So it learns no name and no address of another server, no name that the person gave, and not
+  what the person chose.
+- The menu opens only after a press of the person. `forward-server-menu.js` opens a window with an address of the app, and
+  `WebKit` lets a page open a window only then. The app reads the place from the address and opens no window. The same rule
+  guards each link, so no flag of the page counts.
+- The address holds a key that is new for each window of a board. A page in a frame gets no key, so it cannot ask for the
+  menu.
+- One menu is open at a time. The app keeps its place inside the window, whatever the page names.
+- An older app sets no `data-server-menu`, and the board then shows no button for the menu. An older board never asks.
 
 ### The session
 
@@ -322,6 +361,9 @@ the app checked, renew the session, sign out, read the state of the agents, and 
 them. The session is the one of that board alone, and no answer holds a token. A page in a frame has no right.
 No page can start a download, use the camera, or leave the two origins of its server. A pressed link to another
 site opens in the default browser.
+
+A board can also ask for the menu of the servers, after a press of the person. It is no right of Tauri, because Tauri
+does not know about the press. "The menu of the servers" describes it.
 
 Two servers share nothing. Each window has a data store of its own, so the cookies, the storage and the service
 workers of one server never reach the other.

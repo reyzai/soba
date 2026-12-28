@@ -40,7 +40,7 @@ function toHue(id: string): number {
 const TILE_CHROMA = 0.15;
 
 interface ProjectTileProps {
-  readonly project: ListedProject;
+  readonly project: Pick<ListedProject, 'id' | 'name' | 'symbol'>;
   readonly size?: 'default' | 'sm';
 }
 

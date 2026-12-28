@@ -30,6 +30,7 @@ const START: StartState = {
   appName: 'Soba',
   error: null,
   invitation: null,
+  isAdding: false,
   rowHeight: 60,
   servers: [TEAM, THIS_MAC],
 };
@@ -355,6 +356,19 @@ it('fills in the address of an invitation, and asks the server only after a pres
 
   expect(await screen.findByText(/acme\.cloudflareaccess\.com/u)).toBeDefined();
   expect(listCalls(invocations, 'add_server')).toStrictEqual([]);
+});
+
+it('starts with the empty form of a new server, and goes back to the list', async () => {
+  installShell();
+  render(<StartPage start={{ ...START, isAdding: true }} />);
+
+  expect(screen.getByRole('heading', { name: 'Add Server' })).toBeDefined();
+  expect(screen.getByRole('textbox')).toHaveProperty('value', '');
+  expect(document.activeElement).toBe(screen.getByRole('textbox'));
+
+  await userEvent.keyboard('{Escape}');
+
+  expect(screen.getByRole('button', { name: /^Team/u })).toBeDefined();
 });
 
 it('copies the link that invites others to a server', async () => {

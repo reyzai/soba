@@ -13,6 +13,7 @@ declare global {
     'remove-plugin': CustomEvent<AgentRequest>;
     'renew-session': CustomEvent<(answer: OpenError | null) => void>;
     'restart-to-update': CustomEvent<(isRestarting: boolean) => void>;
+    'show-server-menu': CustomEvent<{ readonly x: number; readonly y: number }>;
     'sign-out': CustomEvent<(hasEnded: boolean) => void>;
   }
 }

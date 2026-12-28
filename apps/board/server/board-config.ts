@@ -1,6 +1,6 @@
 import type { ClientConfig } from '@soba/config';
 
-import { CLIENT_CONFIG, CONFIG_FILE } from '@soba/config';
+import { CLIENT_CONFIG, CONFIG_FILE, PROJECT_ID } from '@soba/config';
 
 import { BOARD_NAME } from '#server/board-name.ts';
 import { readConfig } from '#server/deployed-config.ts';
@@ -34,12 +34,17 @@ async function readPublishedConfig(env: Env, boardName: string): Promise<ClientC
  * server in place of a file that is missing, wrong or too large.
  */
 export async function readBoardConfig(env: Env, address: URL): Promise<ClientConfig> {
+  const projects = new ProjectStore(env);
   const requested = BOARD_NAME.safeParse(toBoardName(address.searchParams.get('board') ?? ''));
-  const board = requested.data ?? env.BASELINE_BOARD;
+  const { data: projectId } = PROJECT_ID.safeParse(address.searchParams.get('project'));
+
+  const board =
+    requested.data ??
+    (projectId === undefined ? env.BASELINE_BOARD : await projects.findFirstBoard(projectId));
 
   const [published, project] = await Promise.all([
     readPublishedConfig(env, board),
-    new ProjectStore(env).readSettings(board),
+    projects.readSettings(board),
   ]);
 
   return { ...(published ?? CLIENT_CONFIG.parse(await readConfig(env))), ...project };

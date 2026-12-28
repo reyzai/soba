@@ -1,4 +1,5 @@
 import { BRANCH_PREFIX, toBranchBoard } from '#server/branch-board.ts';
+import { dropProjectId, findProjectId, toProjectBoard } from '#server/project-board.ts';
 
 /*
  * A browser registers no service worker under a path that holds an encoded slash, and the mocked
@@ -11,7 +12,13 @@ export function toVersionPath(boardName: string, versionId: string): string {
 
 // Takes the decoded name in a path.
 export function toBoardName(pathName: string): string {
-  return pathName.startsWith(BRANCH_PREFIX)
-    ? toBranchBoard(pathName.slice(BRANCH_PREFIX.length).replaceAll(':', '/'))
-    : pathName;
+  const nameInProject = dropProjectId(pathName);
+
+  if (!nameInProject.startsWith(BRANCH_PREFIX)) {
+    return pathName;
+  }
+
+  const branch = nameInProject.slice(BRANCH_PREFIX.length).replaceAll(':', '/');
+
+  return toProjectBoard(findProjectId(pathName), toBranchBoard(branch));
 }

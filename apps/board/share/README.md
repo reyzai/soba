@@ -3,7 +3,7 @@
 > They upload built Storybooks to a board, take the new texts of a board into the code, and give an agent its tools.
 
 Node runs it as TypeScript. In the package `@reyzai/soba` they are built, and `soba.ts` starts each one: `soba start`,
-`soba share`, `soba publish`, `soba texts`, `soba check-flows` and `soba mcp`.
+`soba share`, `soba publish`, `soba delete`, `soba texts`, `soba link`, `soba check-flows` and `soba mcp`.
 
 ## The board on this computer
 
@@ -48,6 +48,20 @@ shows why the command left it out. A text ends on the board when a new version h
 corrected it, the new version has a text that nobody published on the board. Both then stay on the list until
 a person drops the one of the board.
 
+## Link a moved repository
+
+`soba link` runs `link.ts`. A project takes a publish of its own repository alone. After a move to another
+address, a person runs the command once in the moved repository. It names the repository, the project and the server, and
+changes nothing before a `y`. `soba link <address>` links another address of the repository, such as the one that CI cloned
+from. The command never prints a user or a password of an address. CI cannot run it, or the CI of any repository could link itself.
+[Which repository publishes a project](../README.md#which-repository-publishes-a-project) holds the rules.
+
+## Delete the board of a branch
+
+`soba delete --board branch:<git branch>` runs `delete.ts`, for CI after a branch is merged or closed. It needs `git` on
+the path, and a clone whose `soba.config.json` names the project.
+[Delete the board of a branch](../README.md#delete-the-board-of-a-branch) holds the rules.
+
 ## Tools for an agent
 
 `mcp.ts` is an [MCP](https://modelcontextprotocol.io) server over the standard input and output. An agent starts it, and
@@ -76,7 +90,7 @@ In a project with the package, the command is `node_modules/.bin/soba`, and its 
 - It reads the states from the board on this computer. It looks at the ports 6013 to 6022 for the one that `bun run start`
   runs with this `soba.config.json`, because each worktree can run its own. The variable `SOBA_PORT` names another port.
 - A Storybook that is not built stands in `missingStorybooks` of an answer. The others still show.
-- The comments come from the live board of the person and the branch. Without it, they come from the board of the
+- The comments come from the boards of the `project` in the settings, and first from the live board of the person and the branch. Without it, they come from the board of the
   branch in CI, and then from the one of `defaultBranch`. Each answer names its board.
 - The sign-in is the one of [the other commands](#sign-in). An error names the command for it. No answer holds a token.
 - No tool takes an address, runs a command that the agent gives, or changes a file of the product.
@@ -94,11 +108,15 @@ bun run --filter @soba/board publish:stories --server https://<host> [--board <n
 | Input | What it holds |
 | --- | --- |
 | `--server` | The address of the board, without `pages.`. It starts with `https://`, except for a server on this computer |
-| `--board` | `branch:<git branch>`, for CI. Without it, a person publishes to their live board of the git branch of the folder. The name of their live board of another branch is refused |
+| `--board` | `branch:<git branch>`, for CI. The command adds the `project` of `soba.config.json`. Without it, a person publishes to their live board of the git branch of the folder. The name of their live board of another branch is refused |
 | `--watch` | Publishes now, and again after each build |
 | `<prefix>=<folder>` | A built Storybook, and the first part of its path on the board. A folder is relative to `apps/board` |
 
 For CI, the client also sends the commit that is checked out in the folder. The board shows it in the settings.
+
+The command reads the nearest `soba.config.json`, when there is one. It sends the project and the hashes of the Git remotes. The part
+of the settings that the board shows goes into the version, as the file `soba.config.json`. Without the file, the version goes to the
+default project of the server.
 
 A run that publishes nothing ends with the exit code 1 and one line that tells why.
 

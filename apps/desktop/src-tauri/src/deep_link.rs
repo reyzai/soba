@@ -127,6 +127,11 @@ mod tests {
             ("soba://design.example.com/", "https://design.example.com/"),
             ("soba://design.example.com", "https://design.example.com/"),
             ("SOBA://Design.Example.COM/", "https://design.example.com/"),
+            // A board of one of the projects of a server.
+            (
+                "soba://design.example.com/?board=press-kit%3Abranch%3Amain#screen=Cart",
+                "https://design.example.com/?board=press-kit%3Abranch%3Amain#screen=Cart",
+            ),
             // The form shows this spelling, so a letter that looks like another one stands out.
             (
                 "soba://d\u{e9}sign.example.com/",

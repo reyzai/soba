@@ -117,7 +117,7 @@ mix. The folder of `bun run share` is a temporary one, and goes with the command
 When the server gives no answer, the command tries again for about 2.5 minutes. After that, your next save
 tries again.
 
-The board switch stands in the header, before the name of the page. It lists `main` first, and then the live boards from new to old. Each one shows its person,
+The board switch stands in the header, before the name of the page. It lists the boards of the open project: `main` first, and then the live boards from new to old. Each one shows its person,
 its branch and the time of its last publish. **In use** marks a board that somebody has open, up to a minute
 late.
 
@@ -330,6 +330,8 @@ not to a tab, so the person is in the hostname.
 
 - It publishes the built stories to `branch:main`, and as Alice to her live board of the branch
   `feat/new-charts`, and again after each build. A change of the client or of the Worker is there after a reload of the page.
+- It publishes a second project, `press-kit`, with the settings in
+  [`examples/press-kit`](../../examples/press-kit/soba.config.json).
 - The boards and their comments stay in `apps/board/.wrangler/state`. Remove the folder to start empty.
 - A second one needs another port: `bun run start:worker -- --port 6021`.
 
@@ -348,6 +350,7 @@ audience.
    the code of a story can read the token of the person who looks at it.
 4. Write the audience tag, the team domain, the hostname of the board, the R2 bucket and the board of
    the main branch in the config of the deployment.
+5. Name your `project` in the `soba.config.json` of the deployment.
 
 It has these limits:
 
@@ -370,13 +373,103 @@ It has these limits:
 ## From the browser into the Mac app
 
 With `appDownloadUrl` in `soba.config.json`, a browser that opens a board of a server shows a small page: the name of the
-team, "Open in Soba" and "Get Soba". "Open in Soba" opens the same view in the app. `src/start.ts` loads that page or the
+project, "Open in Soba" and "Get Soba". "Open in Soba" opens the same view in the app. `src/start.ts` loads that page or the
 board, so the small page loads no code of the board and asks for no data. Access asks for the sign-in before both.
 
 - It is off without the address. Then a browser shows the board, as before.
+- The address is the one in the config of the deployment, for every project. The one that a project publishes changes
+  nothing, so no publisher can send people to another download.
 - The board on a computer has no TLS and always stays in the browser.
 - The switch is for the way into the app, and guards nothing. A person who signed in could always read the data at the
   addresses of the server. The page also holds the settings of the board, such as the languages and the sizes.
+
+## Several projects on one server
+
+One server holds the boards of many projects. Each repository names its project in its `soba.config.json`:
+
+| Setting | What it is |
+| --- | --- |
+| `project` | The fixed ID, such as `press-kit`. Another ID is another project |
+| `name` | The name that people see. It can change |
+| `symbol` | The SF Symbol of the project. Without it, or in a browser, the first letter of the name |
+
+The name of the project stands at the top of the sidebar, and its menu opens the others. A server with one project shows
+nothing of this. ⌘K searches the open project, and finds the other projects by name. The browser keeps the size, the
+language, the theme and the last place for each project apart. Every person of the server sees all its projects.
+
+### What a project owns
+
+- Its boards. Their names start with the ID, such as `press-kit:branch:main`, and so do their files in R2.
+- Its baseline: the board of its own `defaultBranch`.
+- Its languages, sizes and page icons. Each version holds the ones that it was published with. When a version has none, or
+  wrong ones, the board shows the ones of the server.
+- Its name, symbol, default branch and the commands that the board tells people to run. Only a publish of the default
+  branch changes them. Before its first publish, a new project has the commands and the default branch of the server. CI
+  sets both with its first publish to the board of `defaultBranch`. A person cannot set them, because a person publishes
+  only their own live board.
+
+### The default project
+
+Boards from before the projects have names without an ID, such as `branch:main`. A Durable Object cannot get another name, so
+they keep it. They belong to the **default project**: the `project` in the `soba.config.json` of the deployment. The
+first publish that names a project fixes it, as `default-project` in R2.
+
+### Which repository publishes a project
+
+The first publish of an ID binds the project to its repository. A publish of another repository is refused, because it would
+replace the pages of the first one.
+
+- The address of a repository is the host and the path of its Git remote, `origin` first. HTTPS and SSH give the same one.
+- The user, the password, the port and `.git` do not count, and neither do capital letters. So a self-hosted Git server with
+  a port gives the same address over HTTPS and SSH. Two repositories that differ only in the port or in a capital letter are taken for one.
+- The server gets a SHA-256 of the address. That keeps the address out of its storage and its logs. It is no secret:
+  anybody can compute the hash of a public address.
+- Every remote of the clone counts. So a person who has the first repository as `upstream` can publish from a fork. The CI
+  of the fork has its own address alone, and is refused.
+- Without a remote, the first commit of the history stands for the repository. A shallow clone does not have that commit, so
+  it is refused, with the text how to add a remote.
+- When a repository moved, a person runs `soba link` in it once. It names the repository, the project and the server, and asks first. A service token cannot link.
+- Some hosts have two addresses for one repository, such as `ssh.github.com`, a host alias of SSH, Azure DevOps and Bitbucket
+  Server. Link the one that is missing, with `soba link <address>`. For CI that is the output of `git remote get-url origin` there.
+
+### Delete the board of a branch
+
+`soba delete --board branch:<git branch>` deletes a board with every version and comment, for CI after the branch is merged
+or closed. It sends the project and the repository, as a publish does. The server refuses another project, and a
+repository that is not the one of the project.
+
+An older CI sends `DELETE /api/boards/branch:<git branch>` alone. The server takes that for the default project, and only
+while it has no other project. From the second project on it answers `PROJECT_REQUIRED`, because each repository
+has a `branch:main` and the request does not say whose it means.
+
+### Change the default branch
+
+The board takes the new default branch only from the old one, so no other branch can take the project over.
+
+1. Change `defaultBranch` in `soba.config.json`.
+2. Publish once to the board of the **old** branch, in CI: `soba publish --board branch:master <prefix>=<folder>`.
+3. Rename the branch. From now on CI publishes to `branch:main`.
+
+When the old branch is gone already, step 2 still works from the new one. The same steps correct a default branch that is
+wrong. `firstBoard` in `https://<your server>/api/projects` names the board of the stored one, for step 2. For the default project, change
+`BASELINE_BOARD` and `defaultBranch` in the config of the deployment instead, and deploy the server.
+
+### The end of a project
+
+A project stays when its last board is gone. Its page then says so, with the command for a new board and **Remove
+project…**. Any person can remove it, for everybody. The server refuses when somebody published a board meanwhile. A
+removed ID is free again, also for another repository.
+
+### An existing server
+
+[The guide of the package](PACKAGE.md#a-server-that-has-boards-already) holds the order of the steps and the way back.
+
+| | Server from before the projects | Server with projects |
+| --- | --- | --- |
+| Command from before the projects | As before | Publishes to the default project |
+| New command, without `project` | As before | Publishes to the default project |
+| New command, with the default `project` | Refused: deploy the newest server | Publishes to the same boards as before |
+| New command, with another `project` | Refused: deploy the newest server | Makes or updates that project |
 
 ## In the Mac app
 
@@ -476,7 +569,7 @@ Each other field has a default or turns a part of Soba on:
 | `texts` | The `messageFolders` that may get new texts, and how to open the pull request | No Text mode |
 | `flows` | The file with the flows, for `verify:flows` | The check of the flows finds nothing to check |
 | `locales` | The language codes of the pages. The first one opens first | `en` alone, and no language menu |
-| `appDownloadUrl` | Where people get the Mac app. A browser then shows the way into the app, and no board | A browser shows the board |
+| `appDownloadUrl` | Where people get the Mac app. A browser then shows the way into the app, and no board. The one of the deployment counts for every project | A browser shows the board |
 | `viewports` | The sizes of a screen. The first one opens first | Desktop, Tablet and Phone |
 | `pageIcons` | The SF Symbol of a page, by the title of its stories | A window for each page |
 | `properNames` | The words that keep their capitals in the names of the pages | Only the first letter is a capital |

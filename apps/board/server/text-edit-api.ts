@@ -9,6 +9,7 @@ import type { TextEditError, TextEditOutcome } from '#server/text-edit-store.ts'
 import type { Editor } from '#server/text-edit.ts';
 
 import { requirePersonInBrowser, requirePersonWithTool } from '#server/middleware.ts';
+import { ProjectStore } from '#server/project-store.ts';
 import { readBody } from '#server/read-body.ts';
 import {
   MAX_TEXT_BODY_BYTES,
@@ -82,11 +83,11 @@ textEditApi.post('/', requirePersonInBrowser, async (context) => {
   return answerOutcome(context, await board.saveTexts(draft, toEditor(person)));
 });
 
-// The pull request takes its texts from the main board alone, so a text of another board would wait for ever.
+// The pull request takes its texts from the board of the default branch alone, so a text of another board would wait for ever.
 textEditApi.post('/publish', requirePersonInBrowser, async (context) => {
   const { board, boardName, person } = context.var;
 
-  if (boardName !== context.env.BASELINE_BOARD) {
+  if (boardName !== (await new ProjectStore(context.env).findBaselineBoard(boardName))) {
     return context.json({ error: 'FORBIDDEN' }, FORBIDDEN);
   }
 

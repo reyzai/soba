@@ -2,20 +2,16 @@ import type { JSX, RefObject } from 'react';
 
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@soba/ui/components/ui/alert-dialog';
-import { Spinner } from '@soba/ui/components/ui/spinner';
 import { useRef, useState, useTransition } from 'react';
 
 import type { CommentAddress } from './use-thread-actions.ts';
 
-import { capsuleVariants } from './capsule-variants.ts';
+import { DestructiveFooter } from './destructive-footer.tsx';
 import { useThreadActions } from './use-thread-actions.ts';
 
 interface DeleteCommentDialogProps {
@@ -77,20 +73,11 @@ export function DeleteCommentDialog(props: DeleteCommentDialogProps): JSX.Elemen
           </p>
         </AlertDialogHeader>
 
-        <AlertDialogFooter>
-          <AlertDialogCancel className={capsuleVariants()}>Cancel</AlertDialogCancel>
-
-          <AlertDialogAction
-            className={capsuleVariants({ variant: 'filled' })}
-            disabled={isPending}
-            focusableWhenDisabled
-            onClick={confirmDeletion}
-            variant="destructive"
-          >
-            {isPending && <Spinner aria-hidden />}
-            Delete comment
-          </AlertDialogAction>
-        </AlertDialogFooter>
+        <DestructiveFooter
+          action="Delete comment"
+          isPending={isPending}
+          onConfirm={confirmDeletion}
+        />
       </AlertDialogContent>
     </AlertDialog>
   );

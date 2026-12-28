@@ -1,6 +1,8 @@
 {
   "$schema": "../../node_modules/@soba/config/config.schema.json",
+  "appDownloadUrl": "https://example.com/soba",
   "name": "Shop design",
+  "project": "shop",
   "server": {
     "address": "https://design.example.com",
     "name": "Acme"

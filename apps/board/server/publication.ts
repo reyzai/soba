@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
+import { PROJECT_CLAIM } from '#server/project.ts';
+
 const LONGEST_TITLE = 255;
 
-export const PUBLICATION = z.object({
+export const PUBLICATION = PROJECT_CLAIM.extend({
   // The git commit that the stories were built from. The live board of a person shows saves that no
   // commit holds yet, so it has none.
   commit: z
@@ -13,4 +15,4 @@ export const PUBLICATION = z.object({
   title: z.string().max(LONGEST_TITLE).optional(),
 });
 
-export type Publication = z.infer<typeof PUBLICATION>;
+export type Publication = Pick<z.infer<typeof PUBLICATION>, 'commit' | 'title'>;

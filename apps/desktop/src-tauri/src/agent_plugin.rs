@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use include_dir::{Dir, include_dir};
 use serde_json::{Value, json};
 
+use crate::folder;
+
 /// The name keeps the plugin of the app apart from the one of the repository. An agent that knows another
 /// marketplace of this name keeps that one.
 pub const MARKETPLACE: &str = "soba-app";
@@ -46,20 +48,13 @@ pub fn write(folder: &Path, version: &str) -> io::Result<()> {
     plugin["mcpServers"] = json!({ PLUGIN: { "command": command, "args": arguments } });
     marketplace["name"] = MARKETPLACE.into();
 
-    delete(&next)?;
+    folder::delete(&next)?;
     fs::create_dir_all(&manifests)?;
     fs::create_dir_all(&skill)?;
     fs::write(manifests.join("plugin.json"), plugin.to_string())?;
     fs::write(manifests.join("marketplace.json"), marketplace.to_string())?;
     SKILL.extract(&skill)?;
-    delete(folder)?;
+    folder::delete(folder)?;
 
     fs::rename(next, folder)
-}
-
-pub fn delete(folder: &Path) -> io::Result<()> {
-    match fs::remove_dir_all(folder) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }

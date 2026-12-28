@@ -13,6 +13,7 @@ use tokio::time::timeout;
 use crate::agent_lists::{self, ListedPlugin, Marketplace};
 use crate::agent_plugin::{self, MARKETPLACE, PLUGIN, PLUGIN_ID};
 use crate::agent_program::Programs;
+use crate::folder;
 
 /// An agent answers in about half a second. One that hangs must not hold the settings.
 const READ_LIMIT: Duration = Duration::from_secs(10);
@@ -226,7 +227,7 @@ impl Agents {
                 .is_ok_and(|marketplace| marketplace.is_none());
 
         if is_unused {
-            agent_plugin::delete(&self.plugin)?;
+            folder::delete(&self.plugin)?;
         }
 
         drop(last);
@@ -358,6 +359,7 @@ pub mod tests {
 
     use super::{Agent, AgentState, Agents};
     use crate::agent_program::Programs;
+    use crate::folder;
 
     const BOTH: [Agent; 2] = [Agent::ClaudeCode, Agent::Codex];
 

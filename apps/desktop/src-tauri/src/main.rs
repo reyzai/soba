@@ -16,6 +16,7 @@ mod commands;
 mod credentials;
 mod deep_link;
 mod default_browser;
+mod folder;
 mod keychain_item;
 mod last_view;
 mod navigation;

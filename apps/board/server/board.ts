@@ -24,6 +24,7 @@ import { verifyAccessToken } from '#server/identity.ts';
 import { InUseMark } from '#server/in-use-mark.ts';
 import { LastUse } from '#server/last-use.ts';
 import { migrate } from '#server/migrations.ts';
+import { deleteNewStates } from '#server/new-states.ts';
 import { OpenThreadCount } from '#server/open-thread-count.ts';
 import { saveBoardEnd } from '#server/project-store.ts';
 import { Room } from '#server/room.ts';
@@ -250,6 +251,7 @@ export class Board extends DurableObject<Env> {
       }
 
       await this.#openThreadCount.delete();
+      await deleteNewStates(this.env.STORIES, this.#name);
       this.#versions.expireVersions();
       this.#textEdits.deleteEdits();
       this.#threads.deleteThreads();

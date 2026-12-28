@@ -1,6 +1,7 @@
 import { createContext, use } from 'react';
 
 import type { BoardChanges } from './state-changes.ts';
+import type { ProjectBoards } from './use-project-boards.ts';
 import type { View } from './view.ts';
 
 interface BoardContextValue {
@@ -14,6 +15,10 @@ interface BoardContextValue {
   readonly hasTexts: boolean;
   // The board of the server. A board with no server has none.
   readonly name: string | undefined;
+  // The boards that this browser opened before this visit.
+  readonly openedBoards: ReadonlySet<string>;
+  // The branches of the open project. Empty with no server.
+  readonly projectBoards: ProjectBoards;
   // Forgets what the person chose, and shows the view of a first visit.
   readonly resetView: () => void;
   readonly view: View;

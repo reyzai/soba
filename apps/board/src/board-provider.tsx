@@ -1,12 +1,17 @@
 import type { JSX, ReactNode } from 'react';
 
+import type { PublishedBoard } from '#server/published-board.ts';
+
 import type { BoardChanges } from './state-changes.ts';
 import type { View } from './view.ts';
 
 import { BoardContext } from './board-context.ts';
+import { useOpenedBoards } from './board-visits.ts';
 import { config } from './config.ts';
+import { useProjectBoards } from './use-project-boards.ts';
 
 interface BoardProviderProps {
+  readonly boards: readonly PublishedBoard[];
   readonly changes: BoardChanges | null;
   readonly changeView: (change: Partial<View>) => void;
   readonly haveChangesFailed: boolean;
@@ -17,8 +22,10 @@ interface BoardProviderProps {
 }
 
 export function BoardProvider(props: BoardProviderProps): JSX.Element {
-  const { changes, changeView, children, haveChangesFailed, openBoard } = props;
+  const { boards, changes, changeView, children, haveChangesFailed, openBoard } = props;
   const { resetView, view } = props;
+  const openedBoards = useOpenedBoards(openBoard);
+  const projectBoards = useProjectBoards(boards, openBoard);
 
   return (
     <BoardContext
@@ -29,6 +36,8 @@ export function BoardProvider(props: BoardProviderProps): JSX.Element {
         hasComments: openBoard !== undefined,
         hasTexts: openBoard !== undefined && config.texts !== undefined,
         name: openBoard,
+        openedBoards,
+        projectBoards,
         resetView,
         view,
       }}

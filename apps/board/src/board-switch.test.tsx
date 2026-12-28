@@ -52,7 +52,7 @@ it('lists main, then the live boards from new to old, with who works on what', a
   // The board knows only two boards from the time that it opened.
   renderBoard({ boards: [toBoard(BOARD), toBoard('branch:feat/old-menu')] });
 
-  await user.click(await screen.findByRole('combobox', { name: 'Board' }));
+  await user.click(await screen.findByRole('button', { name: 'Branch: main' }));
 
   const carols = await screen.findByRole('option', { name: /Carol Clark/u });
   const options = within(screen.getByRole('listbox')).getAllByRole('option');
@@ -63,7 +63,7 @@ it('lists main, then the live boards from new to old, with who works on what', a
     expect.stringContaining('feat/new-menu'),
   ]);
 
-  expect(carols.textContent).toContain('5 minutes ago');
+  expect(carols.textContent).toContain('5m ago');
   expect(within(carols).getByText('In use')).toBeTruthy();
   expect(screen.getAllByText('In use')).toHaveLength(1);
 });
@@ -79,8 +79,8 @@ it('shows whose board is open, also when the git branch of the person is main', 
   await openRoom();
   renderBoard({ boards: [board, toBoard(BOARD)] });
 
-  const boardSwitch = await screen.findByRole('combobox', { name: 'Board' });
+  const boardSwitch = await screen.findByRole('button', { name: 'Branch: main' });
 
-  expect(boardSwitch.textContent).toContain('Bob Brown');
-  expect(boardSwitch.textContent).toContain('main');
+  expect(boardSwitch.title).toBe('main\nBob Brown');
+  expect(within(boardSwitch).getByText('Bob Brown')).toBeTruthy();
 });

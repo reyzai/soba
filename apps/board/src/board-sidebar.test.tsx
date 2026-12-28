@@ -176,10 +176,10 @@ it('offers the other boards only when there are any', async () => {
   renderBoard();
   await findSidebar();
 
-  expect(screen.queryByRole('combobox', { name: 'Board' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Branch:/u })).toBeNull();
 
   cleanup();
   renderBoard({ boards: [toBoard('branch:main'), toBoard('branch:other')] });
 
-  expect(await screen.findByRole('combobox', { name: 'Board' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Branch: main' })).toBeTruthy();
 });

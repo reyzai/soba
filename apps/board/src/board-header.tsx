@@ -11,8 +11,6 @@ import {
 import { cn } from '@soba/ui/lib/utils';
 import { Fragment } from 'react';
 
-import type { PublishedBoard } from '#server/published-board.ts';
-
 import type { Screen } from './screens.ts';
 import type { SideBySide } from './view.ts';
 
@@ -27,7 +25,6 @@ import { SidebarToggle } from './sidebar-toggle.tsx';
 import { ViewControls } from './view-controls.tsx';
 
 interface BoardHeaderProps {
-  readonly boards: readonly PublishedBoard[];
   // Set while one state stands side by side.
   readonly sideBySide: SideBySide | null;
   readonly path: Screen['path'];
@@ -37,8 +34,8 @@ interface BoardHeaderProps {
 }
 
 export function BoardHeader(props: BoardHeaderProps): JSX.Element {
-  const { boards, sideBySide, path, state, stateHref } = props;
-  const { name: board } = useBoard();
+  const { sideBySide, path, state, stateHref } = props;
+  const { name: board, projectBoards } = useBoard();
   const isSideBySide = sideBySide !== null && state !== null;
 
   return (
@@ -60,13 +57,13 @@ export function BoardHeader(props: BoardHeaderProps): JSX.Element {
         {isSideBySide && stateHref !== null && <SideBySideExit href={stateHref} />}
 
         <Breadcrumb aria-label="Breadcrumb" className="min-w-0">
-          <BreadcrumbList className="font-medium @3xl/header:flex-nowrap">
+          <BreadcrumbList className="gap-1.5 font-medium @3xl/header:flex-nowrap">
             <ProjectPathItem />
 
-            {board !== undefined && boards.length > 1 && (
+            {board !== undefined && projectBoards.boards.length > 1 && (
               <>
                 <BreadcrumbItem className="min-w-0">
-                  <BoardSwitch boards={boards} openBoard={board} />
+                  <BoardSwitch openBoard={board} />
                 </BreadcrumbItem>
 
                 <BreadcrumbSeparator>/</BreadcrumbSeparator>

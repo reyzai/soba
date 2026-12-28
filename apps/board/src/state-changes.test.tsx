@@ -1,6 +1,6 @@
 import type { JsonBodyType } from 'msw';
 
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { delay, http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
@@ -46,13 +46,19 @@ interface ComparedBoard {
   readonly baselineFlows?: JsonBodyType;
   readonly baselineStates: readonly string[];
   readonly flows?: readonly Flow[];
+  readonly isFirstVisit?: boolean;
   readonly states: readonly string[];
   readonly version?: BoardVersion;
 }
 
+// The first visit of a branch shows the new and the removed states alone.
+function saveEarlierVisit(board: string): void {
+  localStorage.setItem('soba-opened-boards', JSON.stringify([board]));
+}
+
 async function openCompared(board: ComparedBoard): Promise<RenderedBoard> {
   const { baseline = BASELINE, baselineFlows, baselineStates, version = BRANCH } = board;
-  const { flows = [], states } = board;
+  const { flows = [], isFirstVisit = false, states } = board;
 
   server.use(
     answerBaseline(version, baseline),
@@ -63,6 +69,10 @@ async function openCompared(board: ComparedBoard): Promise<RenderedBoard> {
       title: TITLE,
     }),
   );
+
+  if (!isFirstVisit) {
+    saveEarlierVisit(version.board);
+  }
 
   await openRoom();
 
@@ -101,6 +111,7 @@ function listTreeRows(): readonly (string | null)[] {
 
   return within(tree)
     .getAllByRole('link')
+    .filter((link) => link.closest('[aria-label="Branches"]') === null)
     .map((link) => link.textContent);
 }
 
@@ -147,6 +158,26 @@ describe('The board of a branch', () => {
 
     expect(screen.getByRole('button', { name: 'New and removed 2', pressed: false })).toBeTruthy();
     expect(listTreeRows()).toStrictEqual(['Members3 states', 'Full', 'Empty', 'InvitedNew']);
+  });
+
+  it('shows the new and the removed states alone on the first visit', async () => {
+    const compared = { baselineStates: ['Full', 'Trial'], states: ['Full', 'Invited'] };
+
+    await openCompared({ ...compared, isFirstVisit: true });
+
+    expect(await screen.findByText('New and removed only')).toBeTruthy();
+    expect(listTreeRows()).toStrictEqual(['Members2 states', 'InvitedNew', 'TrialRemoved']);
+
+    cleanup();
+
+    renderBoard({
+      boards: [toBoard(BRANCH.board)],
+      states: toStates(compared.states),
+      version: BRANCH,
+    });
+
+    expect(await screen.findByRole('button', { name: 'New and removed 2' })).toBeTruthy();
+    expect(listTreeRows()).toStrictEqual(['Members2 states', 'Full', 'InvitedNew']);
   });
 
   it('counts the open comments of a state that is gone', async () => {
@@ -329,6 +360,7 @@ describe('A state of a branch beside its page on main', () => {
       ...answerStories({ ...BASELINE, states: ['Trial'], title: TITLE }),
     );
 
+    saveEarlierVisit(BRANCH.board);
     await openRoom();
     renderBoard({ boards: [toBoard(BRANCH.board)], screens: [other], version: BRANCH });
     await filterChanges();

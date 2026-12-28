@@ -547,10 +547,13 @@ them, so nothing changes there.
   [`@soba/theme`](../../packages/theme) holds that look, also for the start page of the app.
   `capsuleVariants` holds the shape and the states of the buttons.
 - The app gives each SF Symbol as a mask in `--symbol-<name>` on `<html>`, with a dash for each dot.
-  `BoardIcon` shows it. Where the variable is absent, as in a browser, its box stays empty. The symbols
-  never enter this repo, because their licence allows them only on the systems of Apple.
-- A new symbol of the board itself also goes into the list of the app, in `symbols.rs`. An app that is older
-  than the board leaves its box empty.
+  `BoardIcon` shows it. The symbols never enter this repo, because their licence allows them only on the
+  systems of Apple.
+- `src/browser-icons.css` sets the same variables to the icons of `src/icons`, for a browser. They are
+  copies from [Lucide](https://lucide.dev) 1.96.0. The symbols of the app win
+  over them.
+- A new symbol of the board itself also goes into the list of the app, in `symbols.rs`, and its Lucide icon into
+  `browser-icons.css`. An app that is older than the board shows the Lucide icon.
 - The icons of the pages stand in `pageIcons` in `soba.config.json`, as the title of a page and the name of
   any SF Symbol. The board asks the app for them when it starts, so the app needs no change. A page without
   a name, or with one that macOS does not have or that Apple restricts to one product, shows a window.

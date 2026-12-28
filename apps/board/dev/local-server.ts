@@ -10,6 +10,7 @@ const AUDIENCE = 'local-audience';
 
 interface LocalServerOptions {
   readonly client: string;
+  // The system picks a free one in place of 0.
   readonly port: number;
   readonly store: string;
 }
@@ -30,45 +31,52 @@ export async function startLocalServer({
   port,
   store,
 }: LocalServerOptions): Promise<LocalServer> {
-  const address = `http://localhost:${port}`;
+  // What runs already ends when a later step fails. Wrangler would go on without this process.
+  await using started = new AsyncDisposableStack();
   const signer = await createTokenSigner(AUDIENCE);
-  const keyServer = await startKeyServer(signer.publicKeys);
+
+  const keyServer = started.adopt(await startKeyServer(signer.publicKeys), ({ close }) => {
+    close();
+  });
 
   async function signToken(claims: JWTPayload): Promise<string> {
     return signer.signToken(keyServer.address, claims);
   }
 
-  const [worker, tokens] = await Promise.all([
-    startLocalWorker({
+  const tokens = await Promise.all(
+    PEOPLE.map(
+      async ({ email, id, name }) =>
+        [id, await signToken({ custom: { name }, email, sub: id })] as const,
+    ),
+  );
+
+  const proxy = started.adopt(
+    await startSignInProxy({ port, tokens: new Map(tokens) }),
+    ({ close }) => {
+      close();
+    },
+  );
+
+  const worker = started.adopt(
+    await startLocalWorker({
       client,
       store,
       vars: {
         ACCESS_AUDIENCE: AUDIENCE,
         ACCESS_TEAM_DOMAIN: keyServer.address,
-        BOARD_ORIGIN: address,
+        BOARD_ORIGIN: proxy.address,
       },
     }),
-    Promise.all(
-      PEOPLE.map(
-        async ({ email, id, name }) =>
-          [id, await signToken({ custom: { name }, email, sub: id })] as const,
-      ),
-    ),
-  ]);
+    async ({ close }) => close(),
+  );
 
-  const proxy = await startSignInProxy({
-    port,
-    tokens: new Map(tokens),
-    workerAddress: worker.address,
-  });
+  proxy.setWorkerAddress(worker.address);
+
+  const running = started.move();
 
   return {
-    address,
-    close: async () => {
-      proxy.close();
-      keyServer.close();
-      await worker.close();
-    },
+    address: proxy.address,
+    close: async () => running.disposeAsync(),
     signToken,
   };
 }

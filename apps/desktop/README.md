@@ -293,16 +293,17 @@ without a shell. It looks for the program only in the folders of `agent_program.
 
 A page must not change an agent alone, so the app takes only a real press:
 
-- The script of the app opens a window with an address of its own in the same press, as for the menu of the servers.
-  `WebKit` counts the press and refuses the window without one, so no script can fake it. The app opens no window, and
-  `press.rs` keeps the press for one change and for 5 seconds.
-- The script runs in the main frame alone, and the address holds a key that is new for each window of a board. So a page
-  in a frame can show no press. The right to the change holds only at the origin of a server that the person added.
+- macOS itself tells when the last click or key was, and `press.rs` asks it. The board needs the focus, the press must be
+  less than 2 seconds old, and it counts for one change alone. No script can make such a press.
+- `WebKit` is no witness for it. It takes each script that the app runs in a board for a press, and the page can react
+  inside of that script.
+- A press on an item of the menu bar counts for no board.
+- The right to the change holds only at the origin of a server that the person added, and in the main frame.
 - The page names an agent and nothing else. The app installs its own fixed plugin, and removes no other one.
 
-The app cannot see what the press was on. So a hostile server can use a press on something else to install or remove this
-plugin. It gains no code of its own on the Mac, and a new press takes the change back. Each board also reads the states, so
-its server can learn which of the agents this Mac has.
+The app cannot see what the press was on. So a hostile server can wait for any click or key in its board, and use it to
+install or remove this plugin. It gains no code of its own on the Mac, and a new press takes the change back. Each board
+also reads the states, so its server can learn which of the agents this Mac has.
 
 A board of an earlier version works as before, and gets the states at once. An earlier app still shows its sheets. It
 answers `get-agents` with `null` until the person agreed, and a board then offers "Install", which leads to the sheet.

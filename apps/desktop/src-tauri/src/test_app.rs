@@ -5,7 +5,7 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_builder};
@@ -62,9 +62,32 @@ impl UnsentText {
     }
 }
 
+/// The label of the board that the person pressed last, and the time.
+#[derive(Default)]
+pub struct PressedBoard(Mutex<Option<(String, Instant)>>);
+
+impl PressedBoard {
+    pub fn press(&self, label: &str) {
+        self.0
+            .lock()
+            .expect("keeps the press")
+            .replace((label.to_owned(), Instant::now()));
+    }
+
+    pub fn measure(&self, label: &str) -> Option<Duration> {
+        self.0
+            .lock()
+            .expect("reads the press")
+            .as_ref()
+            .filter(|(pressed, _)| pressed == label)
+            .map(|(_, time)| time.elapsed())
+    }
+}
+
 fn build(context: Context<MockRuntime>, folder: &Path) -> App<MockRuntime> {
     let app = add_commands(mock_builder())
         .manage(BoardScripts::default())
+        .manage(PressedBoard::default())
         .manage(UnsentText::default())
         .plugin(tauri_plugin_store::Builder::new().build())
         .build(context)

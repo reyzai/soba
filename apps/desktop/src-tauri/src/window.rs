@@ -18,16 +18,15 @@ use tokio::time::timeout;
 use uuid::Uuid;
 
 use crate::appearance::Appearance;
-use crate::board_key::BoardKey;
 use crate::navigation::{BoardPages, NavigationPolicy, decide_policy, is_start_page};
 use crate::page_zoom::PageZoom;
-use crate::press::{self, LastPress};
 use crate::server::Server;
 use crate::server_list::Servers;
+use crate::server_menu::{self, MenuAddress};
 #[cfg(test)]
 use crate::test_app::{BoardScripts, UnsentText};
 use crate::window_frame::{Frame, center, fit};
-use crate::{agent_plugin, default_browser, last_view, opening, server_menu, start_page, symbols};
+use crate::{agent_plugin, default_browser, last_view, opening, start_page, symbols};
 
 /// The small window of the start page.
 pub const START_LABEL: &str = "start";
@@ -424,8 +423,8 @@ fn build<R: Runtime>(
     let navigating = app.clone();
     let own_server = server.cloned();
     let label = config.label.clone();
-    let key = BoardKey::new();
-    let script = write_page_script(server, &app.package_info().version, &key);
+    let menu_address = MenuAddress::new();
+    let script = write_page_script(server, &app.package_info().version, &menu_address);
     let asking = app.clone();
     let title = server.map_or_else(|| app.package_info().name.clone(), Server::name);
 
@@ -440,9 +439,7 @@ fn build<R: Runtime>(
         ))
         .on_navigation(move |url| follow(&navigating, own_server.as_ref(), url))
         .on_new_window(move |url, _| {
-            if press::is_press(&key, &url) {
-                asking.state::<LastPress>().save(&label);
-            } else if let Some(place) = server_menu::read_place(&key, &url) {
+            if let Some(place) = menu_address.read_place(&url) {
                 server_menu::show(&asking, &label, place);
             } else {
                 default_browser::open(&url);
@@ -491,7 +488,11 @@ fn require_press_for_new_windows(webview: &Webview) -> tauri::Result<()> {
 }
 
 /// Writes the script that the start page and the boards run before their own code.
-fn write_page_script(server: Option<&Server>, version: &Version, key: &BoardKey) -> String {
+fn write_page_script(
+    server: Option<&Server>,
+    version: &Version,
+    menu_address: &MenuAddress,
+) -> String {
     let pages = server
         .and_then(Server::pages_address)
         .map(|pages| pages.origin().ascii_serialization());
@@ -499,31 +500,21 @@ fn write_page_script(server: Option<&Server>, version: &Version, key: &BoardKey)
     // The start page has no settings, and lists the servers itself. A board shows the agents in its settings only with
     // the command, and offers the menu of the servers only with its mark.
     let board = server.map_or_else(String::new, |_| {
-        // The page has not run yet, so `open` is the function of the web view itself, here and for the menu. It shows
-        // the press of the person to `press.rs`, before the app gets the change.
         let script = write_call(
             include_str!("../scripts/forward-agents.js"),
-            &format!(
-                "(onAnswer, onFail) => __TAURI_INTERNALS__.invoke('get_agents').then(onAnswer, onFail), \
-                (open => (agent, onAnswer, onFail) => {{ \
-                    open({press}); \
-                    __TAURI_INTERNALS__.invoke('install_plugin', {{ agent }}).then(onAnswer, onFail); \
-                }})(globalThis.open.bind(globalThis)), \
-                (open => (agent, onAnswer, onFail) => {{ \
-                    open({press}); \
-                    __TAURI_INTERNALS__.invoke('remove_plugin', {{ agent }}).then(onAnswer, onFail); \
-                }})(globalThis.open.bind(globalThis))",
-                press = Value::from(press::write_address(key))
-            ),
+            "(onAnswer, onFail) => __TAURI_INTERNALS__.invoke('get_agents').then(onAnswer, onFail), \
+            (agent, onAnswer, onFail) => __TAURI_INTERNALS__.invoke('install_plugin', { agent }).then(onAnswer, onFail), \
+            (agent, onAnswer, onFail) => __TAURI_INTERNALS__.invoke('remove_plugin', { agent }).then(onAnswer, onFail)",
         );
 
         let command = Value::from(agent_plugin::format_server_command(version));
 
+        // The page has not run yet, so this is the function of the web view itself.
         let menu = write_call(
             include_str!("../scripts/forward-server-menu.js"),
             &format!(
                 "(open => ({{ x, y }}) => open(`${{{}}}&x=${{x}}&y=${{y}}`))(globalThis.open.bind(globalThis))",
-                Value::from(server_menu::write_address(key))
+                Value::from(menu_address.write())
             ),
         );
 
@@ -717,8 +708,7 @@ mod tests {
         write_page_script,
     };
     use crate::access_token::tests::protect;
-    use crate::board_key::BoardKey;
-    use crate::{press, server_menu};
+    use crate::server_menu::MenuAddress;
 
     #[test]
     fn gives_each_server_a_data_store_of_its_own() {
@@ -744,29 +734,28 @@ mod tests {
     #[test]
     fn gives_a_board_the_server_command_of_its_own_version() {
         let server = protect("https://design.example.com");
-        let script = write_page_script(Some(&server), &Version::new(1, 2, 3), &BoardKey::new());
+        let script = write_page_script(Some(&server), &Version::new(1, 2, 3), &MenuAddress::new());
 
         assert!(script.contains("exec npx -y @reyzai/soba@1.2.3 mcp"));
     }
 
     #[test]
-    fn gives_the_key_of_its_window_to_a_board_alone() {
+    fn gives_the_key_of_the_server_menu_to_a_board_alone() {
         let server = protect("https://design.example.com");
         let version = Version::new(1, 0, 0);
-        let key = BoardKey::new();
+        let address = MenuAddress::new();
 
-        for address in [press::write_address(&key), server_menu::write_address(&key)] {
-            let has_key = |server| write_page_script(server, &version, &key).contains(&address);
+        let has_key =
+            |server| write_page_script(server, &version, &address).contains(&address.write());
 
-            assert!(has_key(Some(&server)));
-            assert!(!has_key(None));
-        }
+        assert!(has_key(Some(&server)));
+        assert!(!has_key(None));
     }
 
     #[test]
     fn calls_only_the_commands_that_a_board_may_call() {
         let server = protect("https://design.example.com");
-        let script = write_page_script(Some(&server), &Version::new(1, 0, 0), &BoardKey::new());
+        let script = write_page_script(Some(&server), &Version::new(1, 0, 0), &MenuAddress::new());
 
         let mut calls: Vec<String> = script
             .split("invoke('")

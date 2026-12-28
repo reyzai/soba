@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use super::{
     AgentRuns, Conversation, Mention, RunFault, RunProject, RunStatus, RunThread, SavedRun, Start,
-    WaitingAnswer, finish, save, update,
+    WaitingAnswer, finish, save, update, warn,
 };
 use crate::agent_access::{self, ProjectKey};
 use crate::agent_run::claude_code::{self, OpenSession};
@@ -229,6 +229,7 @@ impl<R: Runtime> Desk<R> {
         }
 
         let refs = self.checkout.read_refs().await?;
+        let repositories = self.checkout.read_nested_repositories().await?;
 
         self.run
             .update(|saved| saved.set_status(RunStatus::Working));
@@ -244,6 +245,16 @@ impl<R: Runtime> Desk<R> {
                     let _ = stopped.await;
                 })
                 .await;
+
+            // The agent is gone, so it changes nothing after this. The person can have stopped it.
+            match desk.checkout.read_nested_repositories().await {
+                Ok(now) => {
+                    if let Some(folder) = now.find_change(&repositories) {
+                        warn(&desk.run.app, &desk.run.start, &folder);
+                    }
+                }
+                Err(error) => log::error!("The app did not look for repositories: {error}"),
+            }
 
             drop(turn);
 

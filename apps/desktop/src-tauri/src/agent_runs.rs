@@ -57,6 +57,9 @@ pub enum RunStatus {
     Interrupted,
     /// It ended and answered, but it needed something that is off. `missing` names it.
     Limited,
+    /// It ended, and a Git repository inside of the folder is new or has other settings now. An editor opens such a
+    /// repository by itself, and its settings can start a program outside of the limits. `folder` names it.
+    NestedRepository,
     /// Another run works in the same folder.
     Queued,
     Starting,
@@ -116,6 +119,8 @@ pub struct AgentRun {
     pub fault: Option<RunFault>,
     pub branch: Option<String>,
     pub missing: Option<AgentAccess>,
+    /// In the checkout, such as "packages/new". Only this person sees it, so a page sends it nowhere.
+    pub folder: Option<String>,
     /// The time as ISO 8601.
     pub until: Option<String>,
 }
@@ -232,6 +237,7 @@ impl SavedRun {
                 fault: None,
                 branch: None,
                 missing: None,
+                folder: None,
                 until: None,
             },
             server,
@@ -258,6 +264,7 @@ impl SavedRun {
         });
 
         self.attempt = Some(Arc::clone(&attempt));
+        self.run.folder = None;
         self.set_status(RunStatus::Starting);
 
         Start {
@@ -287,10 +294,16 @@ impl SavedRun {
         }
     }
 
-    /// A new status leaves nothing of the last one.
+    /// A new status leaves nothing of the last one, but a repository that the person must look at.
     fn set_status(&mut self, status: RunStatus) {
+        let is_warning = self.run.folder.is_some() && !status.is_active();
+
         self.run = AgentRun {
-            status,
+            status: if is_warning {
+                RunStatus::NestedRepository
+            } else {
+                status
+            },
             step: None,
             fault: None,
             branch: None,
@@ -670,16 +683,45 @@ fn update<R: Runtime>(app: &AppHandle<R>, start: &Start, change: impl FnOnce(&mu
     drop(state);
 }
 
-/// Takes a run that ended well out of the list.
+/// Warns of a repository inside of the folder, also when the person stopped the run before.
+fn warn<R: Runtime>(app: &AppHandle<R>, start: &Start, folder: &Path) {
+    let runs = app.state::<AgentRuns>();
+    let mut state = runs.lock();
+
+    let Some(saved) = state.runs.iter_mut().find(|saved| saved.run.id == start.id) else {
+        return;
+    };
+
+    saved.run.folder = Some(folder.to_string_lossy().into_owned());
+
+    if !saved.run.status.is_active() {
+        saved.set_status(RunStatus::NestedRepository);
+    }
+
+    let server = saved.server;
+
+    publish(app, &state, server);
+    drop(state);
+}
+
+/// Takes a run that ended well out of the list, unless the person must look at a repository.
 fn finish<R: Runtime>(app: &AppHandle<R>, start: &Start) {
     let runs = app.state::<AgentRuns>();
     let mut state = runs.lock();
 
-    let Some(server) = state.find(start).map(|saved| saved.server) else {
+    let Some(saved) = state.find(start) else {
         return;
     };
 
-    state.runs.retain(|saved| saved.run.id != start.id);
+    let server = saved.server;
+
+    if saved.run.folder.is_some() {
+        saved.answer = None;
+        saved.set_status(RunStatus::NestedRepository);
+    } else {
+        state.runs.retain(|saved| saved.run.id != start.id);
+    }
+
     publish(app, &state, server);
     drop(state);
 }
@@ -733,6 +775,7 @@ mod tests {
         AgentAccess, AgentRun, AgentRuns, RunAction, RunComment, RunFault, RunProject, RunStatus,
         RunThread, change, claim, forget, start, stop_all,
     };
+    use crate::access_token::tests::protect;
     use crate::agent_access::{self, ProjectKey};
     use crate::agent_run::tests::{CLAUDE_LINES, CODEX_LINES, write_agent};
     use crate::agents::Agent;
@@ -754,6 +797,7 @@ mod tests {
         home: PathBuf,
         project: TempDir,
         server: Server,
+        other: Server,
         stand_in: StandIn,
         is_failing: Arc<AtomicBool>,
     }
@@ -772,7 +816,8 @@ mod tests {
         .await;
 
         let server = stand_in.server();
-        let app = TestApp::start(&[&server]);
+        let other = protect("https://design.example.com");
+        let app = TestApp::start(&[&server, &other]);
         let project = make_project();
         let sheets = SheetAnswers::new(answers);
 
@@ -787,6 +832,7 @@ mod tests {
             home: app.folder().to_owned(),
             project,
             server,
+            other,
             stand_in,
             is_failing,
         };
@@ -866,7 +912,7 @@ mod tests {
 
         /// Mentions an agent that works until the file `go` is there.
         async fn start_work(&self) {
-            write_slow_agent(&self.home, "claude", CLAUDE_LINES);
+            write_slow_agent(&self.home, "claude");
             self.mention(&[Agent::ClaudeCode]).await;
             self.wait_for(&[RunStatus::Working]).await;
         }
@@ -920,20 +966,32 @@ mod tests {
         }
     }
 
-    /// A program that works until a file is there.
-    fn write_slow_agent(home: &Path, name: &str, lines: &str) {
+    /// A program that does something before it writes its lines.
+    fn write_busy_agent(home: &Path, name: &str, commands: &str) {
+        let lines = if name == "codex" {
+            CODEX_LINES
+        } else {
+            CLAUDE_LINES
+        };
+
         write_agent(home, name, lines);
 
         let program = home.join("bin").join(name);
         let body = fs::read_to_string(&program)
             .expect("reads the program")
-            .replace(
-                "cat <<'END'",
-                "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"one\"}'\n\
-                while [ ! -f go ]; do sleep 0.01; done\ncat <<'END'",
-            );
+            .replace("cat <<'END'", &format!("{commands}\ncat <<'END'"));
 
         fs::write(program, body).expect("writes the program");
+    }
+
+    /// A program that works until a file is there.
+    fn write_slow_agent(home: &Path, name: &str) {
+        write_busy_agent(
+            home,
+            name,
+            "echo '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"one\"}'\n\
+            while [ ! -f go ]; do sleep 0.01; done",
+        );
     }
 
     #[tokio::test]
@@ -1041,8 +1099,8 @@ mod tests {
     async fn lets_one_agent_at_a_time_work_in_a_folder() {
         let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
 
-        write_slow_agent(&desk.home, "claude", CLAUDE_LINES);
-        write_slow_agent(&desk.home, "codex", CODEX_LINES);
+        write_slow_agent(&desk.home, "claude");
+        write_slow_agent(&desk.home, "codex");
         desk.mention(&[Agent::ClaudeCode, Agent::Codex]).await;
 
         end_soon(async {
@@ -1187,6 +1245,61 @@ mod tests {
         desk.wait_for(&[RunStatus::BranchMoved]).await;
 
         assert_eq!(desk.comments().len(), 1);
+    }
+
+    /// Another board can neither use a claim nor change a run, also when it knows the ID.
+    #[tokio::test]
+    async fn keeps_the_runs_of_a_server_from_the_board_of_another_one() {
+        let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
+        let other = window::open_board(&desk.app, &desk.other).expect("opens the board");
+        let claim = desk.claim(&[Agent::ClaudeCode]).await;
+
+        assert!(!start(&other, claim, write_thread(BOARD)));
+
+        desk.start_work().await;
+
+        let run = desk.list()[0].id;
+
+        assert!(!change(&other, run, RunAction::Stop).await);
+        assert_eq!(desk.list()[0].status, RunStatus::Working);
+    }
+
+    /// Whether the agent answers, fails or stops, the person must know before an editor opens the folder.
+    #[tokio::test]
+    async fn warns_of_a_repository_that_the_agent_left_in_the_project() {
+        let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
+
+        for (name, ending) in [("one", ""), ("two", "exit 1")] {
+            let commands = format!("/usr/bin/git init --quiet packages/{name}\n{ending}");
+
+            write_busy_agent(&desk.home, "claude", &commands);
+            desk.mention(&[Agent::ClaudeCode]).await;
+
+            let runs = desk.wait_for(&[RunStatus::NestedRepository]).await;
+
+            assert_eq!(runs[0].folder, Some(format!("packages/{name}")));
+        }
+
+        assert_eq!(desk.comments().len(), 1);
+
+        // The next run leaves nothing new.
+        desk.press_and_change(RunAction::Stop).await;
+        write_agent(&desk.home, "claude", CLAUDE_LINES);
+        desk.finish(&[Agent::ClaudeCode]).await;
+    }
+
+    #[tokio::test]
+    async fn warns_of_a_repository_also_after_a_stop() {
+        let (_app, desk) = open_desk(&[Answer::Confirmed]).await;
+
+        desk.start_work().await;
+        git(&desk.checkout(), &["init", "--quiet", "new"]);
+
+        assert!(desk.change(RunAction::Stop).await);
+
+        let runs = desk.wait_for(&[RunStatus::NestedRepository]).await;
+
+        assert_eq!(runs[0].folder.as_deref(), Some("new"));
     }
 
     #[tokio::test]

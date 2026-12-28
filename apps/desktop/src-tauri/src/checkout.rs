@@ -1,8 +1,9 @@
 //! The checkout that has the branch of a board. The app compares the name of the board with the branches of the
 //! person's own folders, so a server cannot choose a folder.
 
-use std::collections::BTreeSet;
-use std::io;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File, Metadata};
+use std::io::{self, Read};
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -10,9 +11,12 @@ use std::process::Stdio;
 use sha2::{Digest, Sha256};
 use tauri::Url;
 use tokio::process::Command;
+use tokio::task::spawn_blocking;
 
 const GIT: &str = "/usr/bin/git";
 const SSH: &str = "/usr/bin/ssh";
+/// The settings and the hooks of a repository are far smaller.
+const FILE_LIMIT: u64 = 1024 * 1024;
 const BRANCH: &str = "branch";
 const LIVE: &str = "live";
 
@@ -30,6 +34,70 @@ pub struct Checkout {
 /// does the person in another folder.
 #[derive(PartialEq, Eq)]
 pub struct Refs(Vec<String>);
+
+/// The Git repositories inside of a folder, each with the files of it that can start a program.
+#[derive(Default)]
+pub struct NestedRepositories(BTreeMap<PathBuf, Vec<RepositoryFile>>);
+
+#[derive(PartialEq, Eq)]
+struct RepositoryFile {
+    path: PathBuf,
+    size: u64,
+    /// `FILE_LIMIT` bytes at most.
+    start: Vec<u8>,
+}
+
+impl NestedRepositories {
+    /// The first repository that was not there before, or that has other files now.
+    pub fn find_change(&self, before: &Self) -> Option<PathBuf> {
+        self.0
+            .iter()
+            .find(|&(folder, files)| before.0.get(folder) != Some(files))
+            .map(|(folder, _)| folder.clone())
+    }
+
+    fn read(top: &Path) -> Self {
+        let mut places = Vec::new();
+        let mut folders = vec![top.to_owned()];
+
+        while let Some(folder) = folders.pop() {
+            let Ok(entries) = fs::read_dir(&folder) else {
+                // A folder can hide its list, and still open what is in it.
+                places.push(folder);
+
+                continue;
+            };
+
+            for entry in entries.flatten() {
+                let Ok(kind) = entry.file_type() else {
+                    continue;
+                };
+
+                if entry.file_name().eq_ignore_ascii_case(".git") {
+                    places.push(folder.clone());
+                } else if kind.is_dir() {
+                    folders.push(entry.path());
+                } else if kind.is_symlink() {
+                    // It can lead to a repository elsewhere. The search does not go on there.
+                    places.push(entry.path());
+                }
+            }
+        }
+
+        let repositories = places
+            .into_iter()
+            // The one of the checkout itself is closed for the agent.
+            .filter(|place| place != top)
+            .filter_map(|place| {
+                let files = read_repository(&place.join(".git"))?;
+
+                Some((place.strip_prefix(top).ok()?.to_owned(), files))
+            })
+            .collect();
+
+        Self(repositories)
+    }
+}
 
 impl Checkout {
     /// Finds the checkout that a folder is in.
@@ -92,6 +160,19 @@ impl Checkout {
         }
 
         Ok(hosts)
+    }
+
+    /// Reads the repositories inside of the checkout. The sandbox of an agent holds only the one of the checkout itself.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the search stops before its end.
+    pub async fn read_nested_repositories(&self) -> io::Result<NestedRepositories> {
+        let folder = self.folder.clone();
+
+        spawn_blocking(move || NestedRepositories::read(&folder))
+            .await
+            .map_err(io::Error::other)
     }
 
     /// # Errors
@@ -243,9 +324,55 @@ fn hash_branch(person: &str, branch: &str) -> String {
     format!("{start:016x}")
 }
 
+/// The files of a repository that can start a program: its settings, the hooks, and the file that leads to another folder.
+fn read_repository(git: &Path) -> Option<Vec<RepositoryFile>> {
+    if !fs::metadata(git).ok()?.is_dir() {
+        return Some(vec![read_file(git.to_owned())]);
+    }
+
+    let mut hooks: Vec<_> = fs::read_dir(git.join("hooks"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+
+    hooks.sort();
+
+    Some(
+        ["commondir", "config", "config.worktree"]
+            .map(|name| git.join(name))
+            .into_iter()
+            .chain(hooks)
+            .map(read_file)
+            .collect(),
+    )
+}
+
+fn read_file(path: PathBuf) -> RepositoryFile {
+    let mut start = Vec::new();
+
+    // A read of a pipe has no end.
+    let size = fs::metadata(&path)
+        .ok()
+        .filter(Metadata::is_file)
+        .map_or(0, |file| file.len());
+
+    if size > 0
+        && let Ok(file) = File::open(&path)
+        && let Err(error) = file.take(FILE_LIMIT).read_to_end(&mut start)
+    {
+        log::warn!("The app did not read a file of a repository: {error}");
+    }
+
+    RepositoryFile { path, size, start }
+}
+
 #[cfg(test)]
 pub mod tests {
-    use std::path::Path;
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::path::{Path, PathBuf};
     use std::process::Command;
 
     use tempfile::TempDir;
@@ -289,6 +416,74 @@ pub mod tests {
         );
 
         root
+    }
+
+    /// The folder of the first difference after a change in a project with one repository inside.
+    async fn find_change(change: impl FnOnce(&Path)) -> Option<PathBuf> {
+        let root = make_project();
+        let folder = root.path().join("project");
+
+        git(&folder, &["init", "--quiet", "vendor/old"]);
+
+        let checkout = Checkout::open(&folder).await.expect("opens the folder");
+        let before = checkout.read_nested_repositories().await.expect("reads");
+
+        change(&checkout.folder);
+
+        checkout
+            .read_nested_repositories()
+            .await
+            .expect("reads")
+            .find_change(&before)
+    }
+
+    #[tokio::test]
+    async fn finds_a_new_repository_and_new_settings_of_one_that_was_there() {
+        let is_quiet = find_change(|folder| {
+            fs::write(folder.join("word.txt"), "Post").expect("writes");
+            git(
+                &folder.join("vendor/old"),
+                &["commit", "--quiet", "--allow-empty", "-m", "next"],
+            );
+        });
+
+        assert_eq!(is_quiet.await, None);
+
+        let is_new = find_change(|folder| git(folder, &["init", "--quiet", "packages/new"]));
+
+        assert_eq!(is_new.await, Some(PathBuf::from("packages/new")));
+
+        let has_settings = find_change(|folder| {
+            git(
+                &folder.join("vendor/old"),
+                &["config", "core.fsmonitor", "./run"],
+            );
+        });
+
+        assert_eq!(has_settings.await, Some(PathBuf::from("vendor/old")));
+
+        let has_hook = find_change(|folder| {
+            fs::write(folder.join("vendor/old/.git/hooks/pre-commit"), "").expect("writes");
+        });
+
+        assert_eq!(has_hook.await, Some(PathBuf::from("vendor/old")));
+
+        let leads_out = find_change(|folder| {
+            let elsewhere = folder.parent().expect("has a parent");
+
+            git(elsewhere, &["init", "--quiet", "elsewhere"]);
+            symlink(elsewhere.join("elsewhere"), folder.join("link")).expect("makes a link");
+        });
+
+        assert_eq!(leads_out.await, Some(PathBuf::from("link")));
+
+        let hides_its_list = find_change(|folder| {
+            git(folder, &["init", "--quiet", "hidden"]);
+            fs::set_permissions(folder.join("hidden"), Permissions::from_mode(0o300))
+                .expect("hides the list");
+        });
+
+        assert_eq!(hides_its_list.await, Some(PathBuf::from("hidden")));
     }
 
     async fn find(board: &str) -> Option<String> {

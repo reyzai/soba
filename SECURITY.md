@@ -35,6 +35,8 @@ Only the newest release gets fixes. The Mac app offers its update by itself.
   MCP servers off is a vulnerability. These are none:
   - The agent reads each file that the person can read.
   - An MCP server that the person turned on works outside of these limits, and so does a hook in the settings of the agent.
+  - The agent can leave a Git repository inside of the folder, which an editor opens by itself. The app warns of it after the run. A
+    run that leaves one with no warning is a vulnerability.
   - With Internet on, a command can send text of the project out. The limits know a host by its name, so its bare IP address can
     stay open.
 - The comments of other people reach the agent as a file of data. An agent can still follow a text in it, so the limits above must

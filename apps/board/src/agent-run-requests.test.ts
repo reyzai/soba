@@ -28,6 +28,7 @@ const RUN: AgentRun = {
   board: 'branch:main',
   branch: null,
   fault: null,
+  folder: null,
   id: 'run-1',
   missing: null,
   status: 'working',

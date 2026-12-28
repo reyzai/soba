@@ -395,6 +395,11 @@ update.
 - An MCP server that the person turned on, and a hook in the settings of the agent, work outside of these limits.
 - After the run, the app compares `HEAD`, the branches and the tags with the ones from before. A difference is a warning in the
   thread. It also shows when the person commits in another folder of the same repository at that time.
+- The app also compares each Git repository inside of the folder: its settings, its hooks and the link to it. An agent can make a
+  repository in the temporary folder and move it into the project. An editor opens such a repository by itself, and its settings can
+  start a program outside of the limits. A new or a changed one is a warning that names the folder, also when the run fails or the
+  person stops it. No write rule can close this: Codex has none for a pattern, and one for Claude Code would also break each test
+  that makes a repository. An editor that has the folder open can be faster than the warning.
 
 **The conversation.** A second mention in a thread goes on with the conversation of the first. Else Claude Code makes a copy of the
 newest session that is open in exactly this folder. The app waits while one is busy. After **Start Now**, a busy one gives no copy. Udon

@@ -106,6 +106,20 @@ it.each([
   });
 });
 
+it('lets go of a page that a new build removes, and keeps the channel of the new one', async () => {
+  const { full, publish } = await openBoard();
+
+  await publish();
+
+  const next = await loadPage('Full');
+
+  await waitFor(() => {
+    expect(full.isClosed()).toBe(true);
+  });
+
+  expect(next.isClosed()).toBe(false);
+});
+
 describe('A page out of view of a full board', () => {
   it('stays while its thread is open', async () => {
     await openRoom([toThread({ id: 51, state: USED })]);

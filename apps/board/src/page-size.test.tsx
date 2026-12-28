@@ -195,7 +195,14 @@ describe('The full height', () => {
 
     await full.send({ hiddenHeight: 0, page: desktop, type: 'page-height' });
     await user.click(screen.getByRole('button', { name: PHONE.label }));
-    await full.send({ error: null, hasMarks: false, pressError: null, type: 'load-end' });
+
+    await full.send({
+      canTakePicture: false,
+      error: null,
+      hasMarks: false,
+      pressError: null,
+      type: 'load-end',
+    });
 
     // The page tells its height at the new width a moment later.
     expect(readCardSizes('height')[0]).toBeLessThan(LONG_PAGE_HEIGHT);

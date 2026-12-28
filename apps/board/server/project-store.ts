@@ -243,7 +243,7 @@ export class ProjectStore {
 
     return {
       projects,
-      serverName: config.server?.name ?? config.name,
+      serverName: config.server?.name ?? new URL(this.#env.BOARD_ORIGIN).host,
       uncountedBoards: boards.filter(({ name }) => !openThreadCounts.has(name)),
     };
   }

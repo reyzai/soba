@@ -5,7 +5,7 @@ import { hasSamePlaceholders } from '@soba/bridge/message-texts';
 
 import type { TextEdit, TextPlace } from '#server/text-edit.ts';
 
-type PageEdits = Extract<BoardMessage, { type: 'edits' }>['edits'];
+export type PageEdits = Extract<BoardMessage, { type: 'edits' }>['edits'];
 
 // A new text for one place in a message file. The server has it, or this person writes it now.
 export type TextChange = Pick<TextEdit, keyof TextPlace | 'from' | 'placeholders' | 'to'>;

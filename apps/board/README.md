@@ -85,7 +85,8 @@ does not know has no row:
 - Only a board that CI published has a commit. Your live board shows saves that no commit holds yet.
 - Only the Mac app has a version.
 
-The Account pane and the menu under your face have **Sign out**. In a browser, a sign-out of Cloudflare Access
+The Account pane and the menu under your face have **Sign out**. It also deletes the pictures of the pages from the
+browser. In a browser, a sign-out of Cloudflare Access
 ends the session of every application of the team. In the Mac app it ends the session of the app alone, and the
 browser stays signed in.
 
@@ -219,28 +220,84 @@ Press the play button in the toolbar. The states of the page then fill the windo
 
 ## Memory
 
-Each page is a whole app, and ten large pages take about 4 GB in WebKit. So the board holds at most ten
-pages, also when more are in view:
+Each page is a whole app, and one large page takes about 220 MB in WebKit. So the board keeps few pages. At the first
+visit the pages show live, as soon as they can. While you rest for a second, one page after the other gives a picture of
+itself, and the picture takes its place on the card.
 
-- These pages come first, in this order:
-  1. the page in the full view, the picked state, and the page with the open comment
-  2. the page that you used last, a page with a comment or a reply that is not sent, a page that fills the
-     window of a person who follows you or whom you follow, and the state before and after the one in full
-     screen
-  3. the pages in view, from the middle of the canvas outwards
-- The nearest pages out of view load too, while there is room.
-- A line on the canvas says how many pages in view are empty. They load when you zoom in on them or move to
-  them.
-- A page that comes into view of a full board takes the place of the one that is needed least. This
-  happens only once the canvas rests, and only for a page that is clearly nearer. A small movement
-  changes nothing.
-- Behind other windows and in a tab in the background, no page starts to load, because the browser slows
-  the stories there. A story that fails in that time loads again once the board shows.
-- A page that lost its place stands at its first state when it loads again. The presses of a person in it
-  are gone.
-- A page that is not loaded shows a skeleton with its name.
-- Once every page that has to load is there, the board looks at the pages again only when the canvas
-  moves or changes. The stories themselves can still work, such as an animation in one.
+- In the Interact mode a card is as good as live. The page loads when the pointer rests on its card, and it
+  takes the press that woke it. Until the page is there, the picture stays.
+- Three pages at most stay beside the pictures, in this order. Only the first group can be larger:
+  1. the page in the full view, the picked state, the page with the open comment, the page with the focus, the page
+     that you used last, the one that you pressed or pointed at last, a page with a comment or a text that is not
+     saved, and a page that a follow needs
+  2. the pages that you used, and those that you pointed at. The one that nobody used goes first, and then the one
+     that you used longest ago
+  3. the pages in view, when the zoom makes them clearly larger than their pictures. A picture has one pixel for
+     each pixel of the page
+- Three pages load at the same time, from the middle of the canvas outwards, and one more when a person waits for it.
+  No page draws its picture while another one loads, while you move the canvas or type, or in the full view.
+- Ten pages at most show live before the first one draws. After that, a canvas with more cards loads three pages, and
+  the next ones wait until those gave their pictures.
+- A page goes only while no other page loads or draws. The service worker of a new page can ask another page for its
+  mocked answers, and a page that is gone never answers.
+- A page that nobody can draw right stays live, such as one with a video, or a story whose mocked answer never comes. The
+  [bridge](../../packages/bridge#the-channel) says which. The board asks each page two times at most. The board
+  then holds ten pages at most, and a line on the canvas says how many pages in view are empty.
+- A picture is right for one version, size, language and theme, and for the new texts of the team. When a text
+  changes, only the pages with that text load again.
+- After a new build, all pages load again. An app puts its shared code in files that most stories load, so a change
+  of one component gives nearly every page new files. Each card keeps its old picture until its new page rests, and
+  turns a small wheel beside its name.
+- A picture also holds where the elements of the comments are in it, so each pin stands at its element without the
+  page. At the full height, it holds the height of the page.
+- A page that you pressed, typed or scrolled in counts as used, also with an open dialog. It goes only when another page
+  needs its place, and the one that you used longest ago goes first. It then stands at its first state when it loads
+  again, and what you did in it is gone. The card does not say so.
+- Behind other windows and in a tab in the background, no page starts to load, because the browser slows the stories
+  there. The pictures show there too. After a minute, only the pages that a person changed or uses stay. A page that
+  gave no picture yet goes too, and loads again when the board shows.
+
+### Where the pictures are
+
+The window keeps up to 50 MB of them. With a server, the browser also keeps up to 200 MB for the next visit, in the
+Cache API of the board's own address. A page has one picture for each size, language and theme, so the picture of a new
+version takes the place of the old one. Above the limit, the oldest picture goes first. No server gets a picture.
+
+A picture shows a page of your product, so it is private to one person. Each person has a cache of their own. A
+sign-in of another person deletes the one before, and **Sign out** deletes all of them. A session that only runs out
+deletes nothing. The projects of a server share the 200 MB of a person, and no project shows a picture of another one.
+When somebody removes a board, its pictures stay until the limit or the sign-out. The files of the pages are in the browser's own HTTP cache as before, and a sign-out leaves them
+there.
+
+A board without a server keeps the pictures in the window alone, because its pages change with each build.
+
+### What it needs
+
+These are the numbers of a product with large pages: ten cards of 1440 x 1000 on a Retina screen, in WebKit, with
+all processes of the window together.
+
+| Case | Memory |
+| --- | --- |
+| Ten live pages, before the board had pictures | 2.6 to 4.1 GB, with a peak of 3.6 to 4.7 GB |
+| The first visit, while the pages load and draw | a peak of 3.5 to 5.7 GB, for 15 to 18 seconds |
+| Pictures only, right after the first visit | 0.5 to 2.0 GB |
+| Nine pictures and one story that loads without an end, right after the first visit | 1.5 to 3.3 GB |
+| A new build, while the pages load again | a peak of 3.5 GB |
+| The first visit to 39 cards, all in view | a peak of 6 GB, for about one minute |
+| Pictures only, in the next visit | 0.4 GB |
+| Nine pictures and one story that loads without an end, in the next visit | 1.0 GB |
+| One live page, two, and three | 0.9 to 1.1 GB, 1.4 GB, and 1.6 GB |
+
+At the first visit the first pages of ten show after 2 seconds, and the last one after 7 to 10, as before the board had
+pictures. The last picture is there after 15 to 18 seconds. The first visit takes 32 seconds of processor time, and 25
+without the pictures. The next visit shows all cards after 0.3 seconds, and takes 1 second of processor time in place of
+19. These times are from a busy Mac. More loads at the same time are not faster, because all pages share
+one thread in WebKit. One page draws its picture in 0.2 to 0.4 seconds, after 0.3 seconds of rest.
+
+A known limit: WebKit does not give the memory of a page back when the page goes. Of ten pages that the board had
+removed, some were still there after 30 seconds, and their memory went only with the next clean-up of WebKit. So the
+memory after a first visit, or after many changes of the screen, can be 1 GB higher than the pages in use need. It does
+not grow without an end: a walk through ten pages stayed between 1.0 and 1.3 GB.
 
 ## Working together
 
@@ -271,6 +328,8 @@ one person and shows no faces.
   says so.
 - The Comments button (⇧C) opens the list of every comment. A press there goes to its state. A comment whose
   state is gone opens in the list.
+- In a narrow window the list takes room from the sidebar, and in a smaller one the sidebar goes away. It comes
+  back when the list closes. The button of the sidebar brings it back too, and closes the list.
 - The sidebar shows how many open comments each state, page and folder has.
 
 Without the server there is no Comment mode, and a story keeps the C key.
@@ -377,9 +436,10 @@ One server holds the boards of many projects. Each repository names its project 
 | `name` | The name that people see. It can change |
 | `symbol` | The SF Symbol of the project. Without it, or in a browser, the first letter of the name |
 
-The name of the project stands at the top of the sidebar, and its menu opens the others. A server with one project shows
-nothing of this. ⌘K searches the open project, and finds the other projects by name. The browser keeps the size, the
-language, the theme and the last place for each project apart. Every person of the server sees all its projects.
+The name of the project stands at the top of the sidebar, and its menu opens the others. The title of the menu has the
+`name` of the `server`, or its host. A server with one project shows nothing of this. ⌘K searches the open project, and
+finds the other projects by name. The browser keeps the size, the language, the theme and the last place for each project
+apart. Every person of the server sees all its projects.
 
 ### What a project owns
 

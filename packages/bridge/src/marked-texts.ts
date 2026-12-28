@@ -1,4 +1,5 @@
 import type { MarkedPiece, MessageEdit, ShownMessage } from './marks.ts';
+import type { MessageAddress } from './message-texts.ts';
 
 import { hasMarks, readMarks } from './marks.ts';
 
@@ -84,6 +85,22 @@ export class MarkedTexts {
     return labels.flatMap(({ pieces }) => this.#listMessages(pieces));
   }
 
+  // The messages of all texts and labels of the page, each one once.
+  public listAddresses(): readonly MessageAddress[] {
+    const addresses = new Map<string, MessageAddress>();
+
+    for (const node of this.#page === undefined ? [] : this.#walk(this.#page.documentElement)) {
+      const messages =
+        node instanceof Element ? this.findLabels(node) : this.#listMessages(this.readPieces(node));
+
+      for (const { catalog, key } of messages) {
+        addresses.set(JSON.stringify([catalog, key]), { catalog, key });
+      }
+    }
+
+    return [...addresses.values()];
+  }
+
   #listMessages(pieces: readonly MarkedPiece[]): ShownMessage[] {
     return pieces.flatMap(({ message }) => message ?? []);
   }
@@ -141,12 +158,14 @@ export class MarkedTexts {
     }
   }
 
+  // Two records can tell of one change, such as a new element that gets a label at once. The second one finds the
+  // text without its mark, and the message stays.
   #readText(node: Node): void {
     const text = node.nodeValue ?? '';
 
     if (hasMarks(text)) {
       this.#writeText(node, text);
-    } else {
+    } else if (text !== this.#writePieces(this.readPieces(node))) {
       this.#texts.delete(node);
     }
   }
@@ -168,7 +187,7 @@ export class MarkedTexts {
 
     if (hasMarks(text)) {
       this.#writeLabel(element, name, { marked: text, shown: text });
-    } else {
+    } else if (text !== this.#writePieces(this.#labels.get(element)?.get(name)?.pieces ?? [])) {
       this.#labels.get(element)?.delete(name);
     }
 

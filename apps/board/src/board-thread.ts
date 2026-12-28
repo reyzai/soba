@@ -7,8 +7,10 @@ import type { Author, Thread } from '#server/thread.ts';
 
 import { MAX_ANCHOR_LENGTH } from '#server/thread.ts';
 
+import type { SideBySide, View } from './view.ts';
+
 import { readJson } from './read-json.ts';
-import { VIEW } from './view.ts';
+import { hasSamePart, VIEW } from './view.ts';
 
 const THREAD_PLACE = z.object({
   screen: z.string(),
@@ -28,6 +30,25 @@ export function writeThreadPlace({ view, ...page }: ThreadPlace): string {
 // Whether a comment is on the page of this state.
 export function isOnPage(place: ThreadPlace | null, { screen, state }: PageName): boolean {
   return place?.screen === screen && place.state === state;
+}
+
+// Side by side, a comment is only on the page with its own theme, language or size.
+export function isOnCard(
+  place: ThreadPlace | null,
+  card: PageName & { readonly view: View },
+  sideBySide: SideBySide | null,
+): boolean {
+  if (!isOnPage(place, card)) {
+    return false;
+  }
+
+  if (sideBySide === null || sideBySide === 'version') {
+    return true;
+  }
+
+  const writtenIn = place?.view ?? null;
+
+  return writtenIn !== null && hasSamePart(writtenIn, card.view, sideBySide);
 }
 
 const THREAD_ANCHOR = z.object({

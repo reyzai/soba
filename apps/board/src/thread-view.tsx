@@ -50,7 +50,7 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
   }
 
   return (
-    <section aria-label="Comment" className="flex flex-col text-sm">
+    <section aria-label="Comment" className="flex min-h-0 flex-col text-sm">
       <header className="flex items-center gap-1 border-b py-2 pr-2 pl-4">
         <h2 className="flex-1 font-medium">{isResolved ? 'Resolved' : 'Comment'}</h2>
 
@@ -82,14 +82,17 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
         </Button>
       </header>
 
-      <div className="flex flex-col gap-4 p-4">
+      <div className="flex min-h-0 flex-col gap-4 p-4">
         <p className="text-xs text-destructive empty:hidden" role="alert">
           {error}
         </p>
 
         {children}
 
-        <ol className="relative -mr-4 flex max-h-80 flex-col gap-4 overflow-y-auto pr-4" ref={list}>
+        <ol
+          className="relative -mr-4 flex max-h-80 min-h-0 flex-col gap-4 overflow-y-auto pr-4 *:shrink-0"
+          ref={list}
+        >
           {comments.map((comment, index) => (
             <CommentItem
               comment={comment}

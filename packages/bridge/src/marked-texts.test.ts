@@ -264,3 +264,27 @@ it('shows a new text around a tag', () => {
 it('gives the same text for the same message, so a story finds it', () => {
   expect(writeHeading('Acme')).toBe(writeHeading('Acme'));
 });
+
+it('keeps the message of a label that an element gets right after it is added', async () => {
+  texts.watch(document);
+
+  const button = addButton('Cancel');
+
+  button.title = cancel();
+  await waitForObserver();
+
+  expect(texts.findLabels(button).map(({ key }) => key)).toStrictEqual(['cancel']);
+});
+
+it('lists each message of the page once, also those of its labels', async () => {
+  texts.watch(document);
+  addButton(cancel());
+  addButton(cancel()).setAttribute('aria-label', writeHeading('Acme'));
+  addButton('Not a message');
+  await waitForObserver();
+
+  expect(texts.listAddresses()).toStrictEqual([
+    SOURCE,
+    { catalog: 'packages/panels', key: 'heading' },
+  ]);
+});

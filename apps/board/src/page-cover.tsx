@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CoverMark } from './cover-mark.tsx';
 import { hasOpenPopover } from './open-popover.ts';
 import { pageCoverVariants } from './page-cover-variants.ts';
+import { readScale, toPagePoint } from './page-point.ts';
 
 // One press of an arrow key moves the mark this far on the screen. With Shift it moves further.
 const STEP = 10;
@@ -30,19 +31,6 @@ interface PageCoverProps {
   // Undefined on the canvas, where the wheel moves the canvas.
   readonly onScroll: ((by: Point, point: Point) => void) | undefined;
   readonly ref: RefObject<HTMLButtonElement | null>;
-}
-
-// A page on the canvas has the scale of the zoom.
-function readScale(cover: HTMLElement): number {
-  return cover.getBoundingClientRect().width / cover.clientWidth;
-}
-
-// The point in the pixels of the page.
-function toPagePoint({ clientX, clientY, currentTarget }: MouseEvent<HTMLElement>): Point {
-  const { left, top } = currentTarget.getBoundingClientRect();
-  const scale = readScale(currentTarget);
-
-  return { x: (clientX - left) / scale, y: (clientY - top) / scale };
 }
 
 function clampCoordinate(value: number, length: number): number {

@@ -8,7 +8,14 @@ import { cn } from '#lib/utils';
 type PopoverContentProps = PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
-    'align' | 'alignOffset' | 'anchor' | 'side' | 'sideOffset'
+    | 'align'
+    | 'alignOffset'
+    | 'anchor'
+    | 'collisionBoundary'
+    | 'collisionPadding'
+    | 'side'
+    | 'sideOffset'
+    | 'sticky'
   >;
 
 // The arrow of a start or end aligned popover stays this far from the corner: the popover's padding.
@@ -40,8 +47,11 @@ export function PopoverContent({
   alignOffset = 0,
   anchor,
   className,
+  collisionBoundary,
+  collisionPadding,
   side = 'bottom',
   sideOffset = 4,
+  sticky,
   ...props
 }: PopoverContentProps): ReactElement {
   return (
@@ -52,8 +62,11 @@ export function PopoverContent({
         anchor={anchor}
         arrowPadding={ARROW_PADDING_PX}
         className="isolate z-50"
+        collisionBoundary={collisionBoundary}
+        collisionPadding={collisionPadding}
         side={side}
         sideOffset={sideOffset}
+        sticky={sticky}
       >
         <PopoverPrimitive.Popup
           data-slot="popover-content"

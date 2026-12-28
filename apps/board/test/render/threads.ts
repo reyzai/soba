@@ -8,11 +8,21 @@ const CREATED_AT = '2026-12-27T01:00:00.000Z';
 interface CommentOptions {
   readonly author?: Author;
   readonly id: number;
+  readonly mentions?: Comment['mentions'];
   readonly text?: string;
 }
 
-export function toComment({ author = BOB, id, text = 'Wrong colour' }: CommentOptions): Comment {
-  return { author, createdAt: CREATED_AT, editedAt: null, id, text };
+export function toComment(options: CommentOptions): Comment {
+  const { author = BOB, id, mentions, text = 'Wrong colour' } = options;
+
+  return {
+    author,
+    createdAt: CREATED_AT,
+    editedAt: null,
+    id,
+    ...(mentions !== undefined && { mentions }),
+    text,
+  };
 }
 
 interface ThreadOptions {

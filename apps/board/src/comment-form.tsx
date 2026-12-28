@@ -12,7 +12,7 @@ import type { ThreadAnswer } from './thread-requests.ts';
 import { capsuleVariants } from './capsule-variants.ts';
 import { CommentField } from './comment-field.tsx';
 import { changeDraft, dropDraft, saveDraft, useDraft } from './drafts.ts';
-import { NO_TEXT, removeOuterSpace } from './mention.ts';
+import { findTextProblem, NO_TEXT, removeOuterSpace } from './mention.ts';
 
 const NOBODY: readonly string[] = [];
 
@@ -44,13 +44,14 @@ export function CommentForm(props: CommentFormProps): JSX.Element {
 
   // The answer can come after the form closed and opened again.
   const isSending = draft?.isSending === true;
-  const error = draft?.error ?? null;
   const comment: CommentText = draft ?? firstText;
+  const problem = findTextProblem(comment);
+  const error = problem ?? draft?.error ?? null;
 
   function send(event: SubmitEvent): void {
     event.preventDefault();
 
-    if (isSending || comment.text.trim() === '') {
+    if (isSending || problem !== null || comment.text.trim() === '') {
       return;
     }
 

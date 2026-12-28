@@ -53,11 +53,15 @@ export function CommentField(props: CommentFieldProps): JSX.Element {
           aria-describedby={describedBy}
           aria-invalid={isInvalid}
           aria-labelledby={labelledBy}
+          aria-multiline
           aria-placeholder={placeholder}
+          ariaAutoComplete="list"
           className="max-h-40 min-h-9 overflow-y-auto p-2 text-sm wrap-anywhere whitespace-pre-wrap outline-none"
           data-slot="input-group-control"
           placeholder={hint}
           ref={field}
+          // The field keeps the focus while its text goes to the server.
+          tabIndex={0}
         />
       </div>
 

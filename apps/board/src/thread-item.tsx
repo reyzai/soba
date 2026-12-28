@@ -14,12 +14,11 @@ import type { Comment } from '#server/thread.ts';
 
 import type { BoardThread } from './board-thread.ts';
 
-import { findRunAtWork, useThreadRuns } from './agent-runs.ts';
+import { findMarkedRun, useThreadRuns } from './agent-runs.ts';
 import { AuthorAvatar } from './author-avatar.tsx';
-import { describeReplies, readAuthorName } from './board-thread.ts';
+import { describeReplies, describeUnread, readAuthorName } from './board-thread.ts';
 import { CommentText } from './comment-text.tsx';
 import { CommentTime } from './comment-time.tsx';
-import { describeRun } from './describe-run.ts';
 import { openPin, toPinName, useOpenComment } from './open-comment.ts';
 import { toPlaceHref, visitPlace } from './place.ts';
 import { RunIcon } from './run-icon.tsx';
@@ -44,9 +43,9 @@ export function ThreadItem({ flow, hasPage, shownComment, thread }: ThreadItemPr
   const isOpen = useOpenComment((comment) => comment.openPinName === name);
 
   const myId = useMyPersonId();
-  const live = findRunAtWork(useThreadRuns(thread));
-  const work = live === undefined ? null : describeRun(live, myId);
+  const { icon: runIcon, title: runTitle } = findMarkedRun(useThreadRuns(thread)) ?? {};
   const isUnread = useUnreadThreadIds().has(id);
+  const mark = describeUnread(thread, myId);
 
   // The button holds the row's content, because its own content wins over the item's.
   const button = useMemo(
@@ -81,7 +80,7 @@ export function ThreadItem({ flow, hasPage, shownComment, thread }: ThreadItemPr
 
                 {isUnread && (
                   <span className="ml-auto flex size-2 shrink-0 rounded-full bg-primary">
-                    <span className="sr-only">Mentions you</span>
+                    <span className="sr-only">{mark}</span>
                   </span>
                 )}
               </ItemTitle>
@@ -95,10 +94,10 @@ export function ThreadItem({ flow, hasPage, shownComment, thread }: ThreadItemPr
                 {place === null ? 'Unknown page' : `${place.screen} / ${place.state}`}
               </ItemDescription>
 
-              {live !== undefined && (
+              {runIcon !== undefined && (
                 <ItemDescription className="flex items-center gap-1.5">
-                  <RunIcon className="size-3" status={live.status} />
-                  <span className="min-w-0 truncate">{work}</span>
+                  <RunIcon className="size-3" icon={runIcon} />
+                  <span className="min-w-0 truncate">{runTitle}</span>
                 </ItemDescription>
               )}
 
@@ -108,7 +107,19 @@ export function ThreadItem({ flow, hasPage, shownComment, thread }: ThreadItemPr
         )}
       </button>
     ),
-    [flow, hasPage, isUnread, live, name, place, replyCount, shownComment, status, work],
+    [
+      flow,
+      hasPage,
+      isUnread,
+      mark,
+      name,
+      place,
+      replyCount,
+      runIcon,
+      runTitle,
+      shownComment,
+      status,
+    ],
   );
 
   return (

@@ -16,7 +16,14 @@ export function MentionRow({ option: { choice } }: MentionRowProps): JSX.Element
     return (
       <>
         <AgentIcon />
-        {choice.name}
+
+        <span className="flex min-w-0 flex-col">
+          {choice.name}
+
+          {choice.isTooOld && (
+            <span className="text-xs text-muted-foreground">Update {choice.name} first</span>
+          )}
+        </span>
       </>
     );
   }
@@ -33,7 +40,7 @@ export function MentionRow({ option: { choice } }: MentionRowProps): JSX.Element
     );
   }
 
-  const { email, id, name, photo } = choice.member;
+  const { email, id, name, photo } = choice.person;
 
   return (
     <>

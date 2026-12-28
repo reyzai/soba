@@ -8,29 +8,53 @@ import type { MentionOption, MentionOptions } from './mention-options.ts';
 
 import { MentionMiss } from './mention-miss.tsx';
 import { MentionRow } from './mention-row.tsx';
+import { PEOPLE_FAILED, PEOPLE_LOADING } from './people-texts.ts';
+import { useProjectPeople } from './project-people.ts';
 
 interface MentionListProps extends MentionOptions {
   readonly field: RefObject<HTMLElement | null>;
-  readonly onHover: (index: number) => void;
+  // Whether the project can have other people at all.
+  readonly hasPeople: boolean;
+  // A change of a comment that is there already.
+  readonly isEdit: boolean;
+  readonly onHover: (key: string) => void;
   readonly onPick: (option: MentionOption) => void;
   readonly query: string;
-  readonly selectedIndex: number | null;
+  readonly selectedKey: string | undefined;
 }
 
 // The people and the agents under the field. It is as wide as the field, and stays where it is while the person types.
 export function MentionList(props: MentionListProps): JSX.Element {
-  const { field, hiddenPeopleCount, onHover, onPick, options, query, selectedIndex } = props;
+  const { field, hasPeople, hiddenPeopleCount, isEdit, onHover, onPick } = props;
+  const { options, query, selectedKey } = props;
+  const { people, status } = useProjectPeople();
   const list = useRef<HTMLDivElement>(null);
   const peopleCount = options.filter(({ choice }) => choice.kind === 'person').length;
-  const hasPeople = peopleCount > 0 || (options.length > 0 && query === '');
+  const isMiss = options.length === 0 && query !== '';
+  const hasPeopleGroup = peopleCount > 0 || (hasPeople && query === '');
 
   // The focus stays in the field, so a screen reader finds the row through it.
   useEffect(() => {
-    const row = list.current?.querySelector('[role=option][aria-selected=true]');
+    const { current: element } = field;
+    // The list marks the row a moment later than this, so the key finds it.
+    const row = list.current?.querySelector(`[data-value="${CSS.escape(selectedKey ?? '')}"]`);
 
-    field.current?.setAttribute('aria-activedescendant', row?.id ?? '');
-    field.current?.setAttribute('aria-controls', list.current?.id ?? '');
+    element?.setAttribute('aria-activedescendant', row?.id ?? '');
+    element?.setAttribute('aria-controls', list.current?.id ?? '');
+
+    return (): void => {
+      element?.removeAttribute('aria-activedescendant');
+      element?.removeAttribute('aria-controls');
+    };
   });
+
+  function describeNobody(): string {
+    if (people !== null) {
+      return 'Nobody else opened this project yet.';
+    }
+
+    return status === 'failed' ? PEOPLE_FAILED : PEOPLE_LOADING;
+  }
 
   const rows = options.map((option) => (
     <CommandItem
@@ -61,21 +85,16 @@ export function MentionList(props: MentionListProps): JSX.Element {
         <Command
           label="People and agents"
           shouldFilter={false}
-          value={options[selectedIndex ?? 0]?.key ?? ''}
-          onValueChange={(key) => {
-            onHover(options.findIndex((option) => option.key === key));
-          }}
+          value={selectedKey ?? ''}
+          onValueChange={onHover}
         >
           <CommandList className="max-h-88" ref={list}>
-            {options.length === 0 && <MentionMiss query={query} />}
+            {isMiss && <MentionMiss isEdit={isEdit} query={query} />}
 
-            {hasPeople && (
+            {hasPeopleGroup && (
               <CommandGroup heading="People">
                 {rows.slice(0, peopleCount)}
-
-                {peopleCount === 0 && (
-                  <p className="px-2 py-1 text-sm">Nobody else opened this project yet.</p>
-                )}
+                {peopleCount === 0 && <p className="px-2 py-1 text-sm">{describeNobody()}</p>}
 
                 {hiddenPeopleCount > 0 && (
                   <p className="px-2 py-1 text-xs text-muted-foreground">

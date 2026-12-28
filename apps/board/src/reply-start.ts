@@ -1,8 +1,8 @@
-import type { AgentRun } from './agent-runs.ts';
 import type { BoardThread } from './board-thread.ts';
 import type { CommentText } from './mention.ts';
 
-import { NO_TEXT } from './mention.ts';
+import { canRunAgents } from './agent-run-requests.ts';
+import { NO_TEXT, toMentionText } from './mention.ts';
 
 interface ReplyStart {
   readonly firstText: CommentText;
@@ -15,21 +15,27 @@ const EMPTY: ReplyStart = { firstText: NO_TEXT, placeholder: undefined };
 // answer the empty field says how to go on.
 export function findReplyStart(
   { comments }: BoardThread,
-  runs: readonly AgentRun[],
+  isAsked: boolean,
   myId: string | undefined,
 ): ReplyStart {
   const author = comments.at(-1)?.author;
 
-  if (author?.kind !== 'person' || author.id !== myId || author.agentName === undefined) {
+  if (
+    !canRunAgents() ||
+    author?.kind !== 'person' ||
+    author.id !== myId ||
+    author.agentName === undefined
+  ) {
     return EMPTY;
   }
 
   const name = author.agentName;
+  const mention = toMentionText({ name });
 
-  return runs.some(({ status }) => status === 'asking')
+  return isAsked
     ? {
-        firstText: { mentions: [{ kind: 'agent', name, start: 0 }], text: `@${name} ` },
+        firstText: { mentions: [{ kind: 'agent', name, start: 0 }], text: `${mention} ` },
         placeholder: undefined,
       }
-    : { firstText: NO_TEXT, placeholder: `Type @${name} to go on with it` };
+    : { firstText: NO_TEXT, placeholder: `Type ${mention} to go on with it` };
 }

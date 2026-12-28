@@ -6,10 +6,9 @@ import { useRef } from 'react';
 
 import type { BoardThread } from './board-thread.ts';
 
-import { findRunAtWork, useThreadRuns } from './agent-runs.ts';
+import { findMarkedRun, useThreadRuns } from './agent-runs.ts';
 import { AuthorAvatar } from './author-avatar.tsx';
-import { describeReplies, readAuthorName } from './board-thread.ts';
-import { describeRun } from './describe-run.ts';
+import { describeReplies, describeUnread, readAuthorName } from './board-thread.ts';
 import { changeOpenPin, closePin, toPinName, useOpenComment } from './open-comment.ts';
 import { PagePopover } from './page-popover.tsx';
 import { PinPlace } from './pin-place.tsx';
@@ -43,13 +42,13 @@ export function ThreadPin({ at, cover, isFullView, thread }: ThreadPinProps): JS
   const isOpen = useOpenComment(({ openPinName }) => openPinName === name);
   const isUnread = useUnreadThreadIds().has(id);
   const myId = useMyPersonId();
-  const live = findRunAtWork(useThreadRuns(thread));
+  const run = findMarkedRun(useThreadRuns(thread));
 
   const label = [
     describeThread(thread),
-    ...(live === undefined ? [] : [describeRun(live, myId)]),
-    ...(isUnread ? ['Mentions you'] : []),
-  ].join(' ');
+    ...(run === undefined ? [] : [run.title]),
+    ...(isUnread ? [describeUnread(thread, myId)] : []),
+  ].join('. ');
 
   const isGone = at === null && anchor?.element !== null;
 
@@ -64,9 +63,9 @@ export function ThreadPin({ at, cover, isFullView, thread }: ThreadPinProps): JS
         <PinTrigger label={label}>
           {comments[0] && <AuthorAvatar author={comments[0].author} />}
 
-          {live !== undefined && (
+          {run !== undefined && (
             <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-popover text-foreground shadow-sm ring-1 ring-foreground/15">
-              <RunIcon className="size-3" status={live.status} />
+              <RunIcon className="size-3" icon={run.icon} />
             </span>
           )}
 

@@ -8,7 +8,7 @@ import {
   readFullViewCard,
   setBrowserScreen,
 } from '#test/render/browser-screen.ts';
-import { user } from '#test/render/commands.ts';
+import { openCommentList, user } from '#test/render/commands.ts';
 import {
   loadInOrder,
   loadPages,
@@ -65,9 +65,8 @@ async function pressComment(state: string): Promise<void> {
   await openRoom([toThread({ id: 90, state })]);
   renderBoard({ flows: [FLOW], states: STATES });
   await findHeading(FLOW.name);
-  await user.click(screen.getByRole('button', { name: /^Comments/u }));
 
-  const list = within(await screen.findByRole('complementary', { name: 'Comments' }));
+  const list = within(await openCommentList());
 
   await user.click(list.getByRole('button', { name: /Wrong colour/u }));
 }

@@ -17,7 +17,7 @@ export const THREAD_STATUS = z.enum(['open', 'resolved']);
 
 export type ThreadStatus = z.infer<typeof THREAD_STATUS>;
 
-const MAX_MENTIONS = 20;
+export const MAX_MENTIONS = 20;
 
 export const COMMENT_DRAFT = z.object({
   mentions: z.array(MENTION).max(MAX_MENTIONS).readonly().optional(),

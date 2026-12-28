@@ -1,12 +1,19 @@
+import { startTransition } from 'react';
+
 import type { ReplyDraft, ThreadStatus } from '#server/thread.ts';
 
+import type { AgentClaim } from './claim-agents.ts';
 import type { CommentText } from './mention.ts';
 import type { PinDraft } from './open-comment.ts';
 import type { ThreadAnswer, ThreadRequest } from './thread-requests.ts';
 
 import { useBoard } from './board-context.ts';
 import { writeThreadAnchor, writeThreadPlace } from './board-thread.ts';
+import { claimMentionedAgents, startMentionedAgents } from './claim-agents.ts';
+import { NO_TEXT } from './mention.ts';
+import { toRunThread } from './run-thread.ts';
 import { sendThreadRequest } from './thread-requests.ts';
+import { useRunProject } from './use-run-project.ts';
 
 export interface CommentAddress {
   readonly commentId: number;
@@ -25,16 +32,35 @@ interface ThreadActions {
 
 export function useThreadActions(): ThreadActions {
   const { name: board } = useBoard();
+  const project = useRunProject();
 
   async function send(request: ThreadRequest): Promise<ThreadAnswer> {
     return sendThreadRequest(board, request);
   }
 
+  // The agents wait for the comment, and nobody waits for the agents.
+  async function sendComment(
+    { mentions = NO_TEXT.mentions, text }: ReplyDraft,
+    request: ThreadRequest,
+  ): Promise<ThreadAnswer> {
+    const claiming: AgentClaim = claimMentionedAgents({ mentions, text });
+    const answer = await send(request);
+
+    if (claiming !== null && 'thread' in answer && answer.thread !== null) {
+      const sentId = answer.thread.comments.findLast((comment) => comment.text === text)?.id ?? 0;
+      const thread = toRunThread(answer.thread, { board, project, sentId });
+
+      startTransition(async () => startMentionedAgents(claiming, thread, sentId));
+    }
+
+    return answer;
+  }
+
   return {
     addReply: async (threadId, reply) =>
-      send({ body: reply, method: 'POST', path: `/${threadId}/comments` }),
+      sendComment(reply, { body: reply, method: 'POST', path: `/${threadId}/comments` }),
     createThread: async ({ element, page, place, point }, comment) =>
-      send({
+      sendComment(comment, {
         body: {
           ...comment,
           anchor: writeThreadAnchor(element ?? null, page),

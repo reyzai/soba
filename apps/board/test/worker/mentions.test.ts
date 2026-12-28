@@ -6,11 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ServerMessage } from '#server/board-messages.ts';
 import type { Mention } from '#server/mention.ts';
-import type { ProjectPerson } from '#server/project-people.ts';
+import type { ProjectPerson } from '#server/people-list.ts';
 import type { CommentDraft, Thread } from '#server/thread.ts';
 
+import { PEOPLE_LIST } from '#server/people-list.ts';
 import { findProjectId } from '#server/project-board.ts';
-import { PEOPLE_LIST } from '#server/project-people.ts';
 import { PROJECT_LIST } from '#server/project.ts';
 
 import type { Visit } from './board-socket.ts';
@@ -96,6 +96,16 @@ async function visitBoard(claims: JWTPayload, board: string): Promise<Visit> {
   });
 
   return visit;
+}
+
+async function openForBoth(board: string): Promise<{ alice: Visit; bob: Visit }> {
+  const bob = await openBoard(BOB, board);
+  const alice = await openBoard(ALICE, board);
+
+  // The room tells Bob that Alice is there.
+  await bob.socket.read();
+
+  return { alice, bob };
 }
 
 async function readChange({
@@ -467,11 +477,9 @@ describe('the agent of a person', () => {
 
   it('shows the others where it works, for as long as the page of the person is there', async () => {
     const board = 'branch:agent-runs';
-    const bob = await openBoard(BOB, board);
-    const alice = await openBoard(ALICE, board);
+    const { alice, bob } = await openForBoth(board);
     const runs = [{ agentName: 'Claude Code', status: 'works', threadId: 3 } as const];
 
-    await bob.socket.read();
     alice.socket.send({ runs, type: 'agent-runs' });
 
     expect(await bob.socket.read()).toStrictEqual({ id: alice.id, runs, type: 'agent-runs' });
@@ -490,8 +498,7 @@ describe('the agent of a person', () => {
 
   it('has room for eight runs beside the longest place', async () => {
     const board = 'branch:many-agent-runs';
-    const bob = await openBoard(BOB, board);
-    const alice = await openBoard(ALICE, board);
+    const { alice, bob } = await openForBoth(board);
 
     const runs = Array.from({ length: MAX_RUNS }, (_run, index) => ({
       agentName: 'x'.repeat(MAX_AGENT_NAME_LENGTH),
@@ -499,7 +506,6 @@ describe('the agent of a person', () => {
       threadId: Number.MAX_SAFE_INTEGER - index,
     }));
 
-    await bob.socket.read();
     alice.socket.send({ place: 'x'.repeat(MAX_PLACE_LENGTH), type: 'look' });
     await bob.socket.read();
     alice.socket.send({ runs, type: 'agent-runs' });
@@ -509,11 +515,9 @@ describe('the agent of a person', () => {
 
   it('gives away nothing else about its work', async () => {
     const board = 'branch:agent-run-secrets';
-    const bob = await openBoard(BOB, board);
-    const alice = await openBoard(ALICE, board);
+    const { alice, bob } = await openForBoth(board);
     const run = { agentName: 'Codex', status: 'waits', step: 'Reads /secret', threadId: 3 };
 
-    await bob.socket.read();
     alice.socket.sendFrame(JSON.stringify({ runs: [run], type: 'agent-runs' }));
 
     expect(JSON.stringify(await bob.socket.read())).not.toContain('secret');

@@ -2,18 +2,17 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import {
   $getRoot,
   $getSelection,
-  COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_LOW,
   FOCUS_COMMAND,
   HISTORY_MERGE_TAG,
-  KEY_ENTER_COMMAND,
 } from 'lexical';
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect } from 'react';
 
 import type { CommentText } from './mention.ts';
 
 import { readComment, writeComment } from './comment-content.ts';
 import { isSameText } from './mention.ts';
+import { useEditorForm } from './use-editor-form.ts';
 
 export interface CommentSyncProps {
   readonly isReadOnly: boolean;
@@ -25,28 +24,6 @@ export interface CommentSyncProps {
 // The editor holds its own text. This part tells the form of each change, and gives the editor a kept draft.
 export function CommentSync({ isReadOnly, onChange, onSubmit, value }: CommentSyncProps): null {
   const [editor] = useLexicalComposerContext();
-
-  const readChange = useEffectEvent((): void => {
-    const comment = editor.read(readComment);
-
-    if (!isSameText(comment, value)) {
-      onChange(comment);
-    }
-  });
-
-  const submit = useEffectEvent((event: KeyboardEvent | null): boolean => {
-    if (event === null || event.shiftKey || editor.isComposing()) {
-      return false;
-    }
-
-    event.preventDefault();
-
-    if (!isReadOnly) {
-      onSubmit();
-    }
-
-    return true;
-  });
 
   useEffect(() => {
     if (!isSameText(editor.read(readComment), value)) {
@@ -65,13 +42,17 @@ export function CommentSync({ isReadOnly, onChange, onSubmit, value }: CommentSy
     }
   }, [editor, value]);
 
-  // After the first text is in, so it does not count as a change of the person.
-  useEffect(() => editor.registerTextContentListener(readChange), [editor]);
+  useEditorForm({
+    isReadOnly,
+    onChange: () => {
+      const comment = editor.read(readComment);
 
-  useEffect(
-    () => editor.registerCommand(KEY_ENTER_COMMAND, submit, COMMAND_PRIORITY_HIGH),
-    [editor],
-  );
+      if (!isSameText(comment, value)) {
+        onChange(comment);
+      }
+    },
+    onSubmit,
+  });
 
   // A kept draft goes on at its end.
   useEffect(

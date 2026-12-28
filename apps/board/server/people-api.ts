@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 
 import type { AppEnv } from '#server/middleware.ts';
-import type { PeopleList } from '#server/project-people.ts';
+import type { PeopleList } from '#server/people-list.ts';
 
 import { deletePeople, listPeople } from '#server/project-people.ts';
 import { requirePersonInBrowser } from '#server/request-guards.ts';

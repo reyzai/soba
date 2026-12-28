@@ -4,11 +4,13 @@ import { act, waitFor } from '@testing-library/react';
 import { HttpResponse, ws } from 'msw';
 import { http } from 'msw/http';
 import { setupServer } from 'msw/node';
-import { expect } from 'vitest';
+import { expect, onTestFinished } from 'vitest';
 import { z } from 'zod';
 
 import type { Account } from '#server/account.ts';
+import type { SharedAgentRun } from '#server/agent-run.ts';
 import type { ClientMessage, ServerMessage } from '#server/board-messages.ts';
+import type { ProjectPerson } from '#server/people-list.ts';
 import type { TextLock } from '#server/text-edit.ts';
 import type { Author, Thread } from '#server/thread.ts';
 import type { MirrorFrame } from '#src/mirror-frame.ts';
@@ -80,6 +82,8 @@ let close: ((code?: number) => void) | null = null;
 let serverThreads: readonly Thread[] = [];
 let sentPlace: string | null = null;
 let sentCursors: readonly SentCursor[] = [];
+let sentRuns: readonly SharedAgentRun[] = [];
+let people: readonly ProjectPerson[] = [];
 let textLock: TextLock | null = null;
 let lockCount = 0;
 
@@ -114,6 +118,10 @@ export const server = setupServer(
         send?.({ next: null, threads: [...serverThreads], type: 'threads' });
       }
 
+      if (message?.type === 'agent-runs') {
+        sentRuns = message.runs;
+      }
+
       if (message?.type === 'cursor') {
         sentCursors = [...sentCursors, message.cursor];
       }
@@ -140,6 +148,11 @@ export const server = setupServer(
     send(WELCOME);
   }),
   http.get(STORY_URL, () => HttpResponse.html('')),
+  http.get('/api/boards/:board/people', () => HttpResponse.json({ people })),
+  http.post(
+    '/api/boards/:board/threads/:thread/read',
+    () => new HttpResponse(null, { status: 204 }),
+  ),
   http.get('/api/account', () => HttpResponse.json(ACCOUNT)),
   // The room asks before each new try whether the session goes on.
   http.get('/api/boards', () => HttpResponse.json({ boards: [] })),
@@ -155,6 +168,20 @@ export function readSentPlace(): string | null {
 // The cursors of this person that the others heard since the room opened.
 export function listSentCursors(): readonly SentCursor[] {
   return sentCursors;
+}
+
+// The runs that the others see at the place of this person.
+export function listSentRuns(): readonly SharedAgentRun[] {
+  return sentRuns;
+}
+
+// The people of the project, until the end of the test.
+export function setPeople(newPeople: readonly ProjectPerson[]): void {
+  people = newPeople;
+
+  onTestFinished(() => {
+    people = [];
+  });
 }
 
 // The board hears the message within the act.

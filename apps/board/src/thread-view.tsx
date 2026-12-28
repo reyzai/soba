@@ -8,7 +8,7 @@ import { startTransition, useEffect, useEffectEvent, useRef, useState, useTransi
 import type { BoardThread } from './board-thread.ts';
 
 import { AgentRunNote } from './agent-run-note.tsx';
-import { useThreadRuns } from './agent-runs.ts';
+import { hasQuestion, useThreadRuns } from './agent-runs.ts';
 import { capsuleVariants } from './capsule-variants.ts';
 import { CommentForm } from './comment-form.tsx';
 import { CommentItem } from './comment-item.tsx';
@@ -37,7 +37,7 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startChange] = useTransition();
   const runs = useThreadRuns(thread);
-  const start = findReplyStart(thread, runs, useMyPersonId());
+  const start = findReplyStart(thread, hasQuestion(runs), useMyPersonId());
   const isResolved = status === 'resolved';
 
   const participantIds = comments.flatMap(({ author }) =>

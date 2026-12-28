@@ -1,6 +1,8 @@
 import type { Mention } from '#server/mention.ts';
 import type { Comment } from '#server/thread.ts';
 
+import { MAX_MENTIONS, MAX_TEXT_LENGTH } from '#server/thread.ts';
+
 // What a person writes: the text, and where it names somebody.
 export interface CommentText {
   readonly mentions: readonly Mention[];
@@ -56,6 +58,24 @@ export function splitMentions({ mentions, text }: CommentText): readonly Comment
   );
 }
 
-export function hasMentionOf({ mentions = [] }: Comment, personId: string | undefined): boolean {
-  return mentions.some((mention) => mention.kind === 'person' && mention.id === personId);
+// Whether a comment names the person, or is an answer of an agent that they mentioned.
+export function isForPerson(
+  { author, mentions = [] }: Comment,
+  personId: string | undefined,
+): boolean {
+  return (
+    mentions.some((mention) => mention.kind === 'person' && mention.id === personId) ||
+    (author.kind === 'person' && author.id === personId && author.agentName !== undefined)
+  );
+}
+
+// What the text of a comment needs before the server takes it.
+export function findTextProblem({ mentions, text }: CommentText): string | null {
+  if (text.trim().length > MAX_TEXT_LENGTH) {
+    return `A comment has room for ${MAX_TEXT_LENGTH.toLocaleString()} characters. Shorten this one.`;
+  }
+
+  return mentions.length > MAX_MENTIONS
+    ? `A comment can mention ${MAX_MENTIONS} times. Remove a name.`
+    : null;
 }

@@ -1,14 +1,18 @@
 import type { JSX, ReactNode } from 'react';
 
+import { startTransition, useEffect } from 'react';
+
 import type { PublishedBoard } from '#server/published-board.ts';
 
 import type { BoardOwner } from './board-context.ts';
 import type { BoardChanges } from './state-changes.ts';
 import type { View } from './view.ts';
 
+import { useAppRuns } from './agent-runs.ts';
 import { BoardContext } from './board-context.ts';
 import { useOpenedBoards } from './board-visits.ts';
 import { config } from './config.ts';
+import { loadPeople } from './project-people.ts';
 import { useProjectBoards } from './use-project-boards.ts';
 
 interface BoardProviderProps {
@@ -28,6 +32,15 @@ export function BoardProvider(props: BoardProviderProps): JSX.Element {
   const { resetView, view } = props;
   const openedBoards = useOpenedBoards(openBoard);
   const projectBoards = useProjectBoards(boards, openBoard);
+
+  useAppRuns(openBoard);
+
+  // The comments show who of the people does not come here any more.
+  useEffect(() => {
+    if (openBoard !== undefined) {
+      startTransition(async () => loadPeople(openBoard));
+    }
+  }, [openBoard]);
 
   return (
     <BoardContext

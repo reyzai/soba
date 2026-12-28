@@ -24,7 +24,7 @@ import type { Screen } from './screens.ts';
 import { useBoard } from './board-context.ts';
 import { isOnPage } from './board-thread.ts';
 import { capsuleVariants } from './capsule-variants.ts';
-import { hasMentionOf } from './mention.ts';
+import { isForPerson } from './mention.ts';
 import { closePin, toPinName, useOpenComment } from './open-comment.ts';
 import { toTitle } from './place.ts';
 import { ThreadItem } from './thread-item.tsx';
@@ -45,7 +45,7 @@ type Filter = (typeof FILTERS)[number]['value'];
 const EMPTY_TEXTS = {
   all: { text: 'Press C, then press a page to write the first one.', title: 'No comments yet' },
   mentions: {
-    text: 'A comment shows here when somebody mentions you in it.',
+    text: 'A comment shows here when somebody mentions you, or when your agent answers.',
     title: 'No mentions',
   },
   open: { text: 'Every comment on this board is resolved.', title: 'No open comments' },
@@ -104,7 +104,7 @@ export function CommentList({ canvas, onClose, screens }: CommentListProps): JSX
     ({ comments, status }) =>
       filter === 'all' ||
       status === filter ||
-      (filter === 'mentions' && comments.some((comment) => hasMentionOf(comment, myId))),
+      (filter === 'mentions' && comments.some((comment) => isForPerson(comment, myId))),
   );
 
   const { text, title } = EMPTY_TEXTS[threads.size === 0 ? 'all' : filter];
@@ -195,7 +195,7 @@ export function CommentList({ canvas, onClose, screens }: CommentListProps): JSX
               key={thread.id}
               shownComment={
                 filter === 'mentions'
-                  ? thread.comments.findLast((comment) => hasMentionOf(comment, myId))
+                  ? thread.comments.findLast((comment) => isForPerson(comment, myId))
                   : thread.comments[0]
               }
               thread={thread}

@@ -1,58 +1,33 @@
-import type { MenuTextMatch } from '@lexical/react/LexicalTypeaheadMenuPlugin';
-import type { TextNode } from 'lexical';
 import type { JSX, RefObject } from 'react';
 
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
-import { LexicalTypeaheadMenuPlugin } from '@lexical/react/LexicalTypeaheadMenuPlugin';
-import {
-  $createTextNode,
-  COMMAND_PRIORITY_CRITICAL,
-  KEY_ENTER_COMMAND,
-  KEY_ESCAPE_COMMAND,
-} from 'lexical';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 
 import type { Mention } from '#server/mention.ts';
 
 import type { MentionOption } from './mention-options.ts';
 
-import { createListRenderer } from './mention-menu.tsx';
-import { createMention } from './mention-node.ts';
-import { findMentionOptions } from './mention-options.ts';
+import { useBoard } from './board-context.ts';
+import { MentionList } from './mention-list.tsx';
+import { findMentionOptions, isAgentName } from './mention-options.ts';
 import { showSettingsPane } from './open-dialog.ts';
-import { useTeam } from './team.ts';
+import { useProjectPeople } from './project-people.ts';
+import { useRunAgents } from './run-agents.ts';
+import { readTypedMention, replaceTypedMention } from './typed-mention.ts';
+import { useListKeys } from './use-list-keys.ts';
+import { useMentionLoads } from './use-mention-loads.ts';
 import { useMyPersonId } from './use-my-person-id.ts';
 
-// An address such as "ada@lumen.example" is no mention.
-const MENTION_START = /(?:^|[\s(])(?<written>@(?<query>(?:[^\s@][^@]{0,59})?))$/u;
-
+// Null for a row that leads to the settings of the agents.
 function toMention({ choice }: MentionOption): Mention | null {
-  if (choice.kind === 'setup') {
-    return null;
-  }
-
   // `readComment` finds the start.
-  return choice.kind === 'agent'
-    ? { kind: 'agent', name: choice.name, start: 0 }
-    : { id: choice.member.id, kind: 'person', name: choice.member.name, start: 0 };
-}
-
-function pick(option: MentionOption, typed: TextNode | null, close: () => void): void {
-  const mention = toMention(option);
-
-  if (mention === null) {
-    typed?.remove();
-    showSettingsPane('agents');
-  } else {
-    const node = createMention(mention);
-    const space = $createTextNode(' ');
-
-    typed?.replace(node);
-    node.insertAfter(space);
-    space.select();
+  if (choice.kind === 'person') {
+    return { id: choice.person.id, kind: 'person', name: choice.person.name, start: 0 };
   }
 
-  close();
+  return choice.kind === 'setup' || choice.isTooOld
+    ? null
+    : { kind: 'agent', name: choice.name, start: 0 };
 }
 
 interface MentionPickerProps {
@@ -61,73 +36,99 @@ interface MentionPickerProps {
   readonly participantIds: readonly string[];
 }
 
-// Opens the list of the people and the agents after an "@". It takes the keys before the field does.
-export function MentionPicker(props: MentionPickerProps): JSX.Element {
+// Opens the list of the people and the agents after an "@". Lexical has a plugin for such a list, but it opens it in a
+// transition of React. React holds a transition while the board still loads something in an async one.
+export function MentionPicker(props: MentionPickerProps): JSX.Element | null {
   const { field, isEdit, participantIds } = props;
   const [editor] = useLexicalComposerContext();
-  const agents = useTeam((team) => team.agents);
-  const members = useTeam((team) => team.members);
+  const { name: board } = useBoard();
+  const agents = useRunAgents();
+  const { people } = useProjectPeople();
   const myId = useMyPersonId();
-  const [isOpen, setIsOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  // From the "@" to the caret. Null while the caret is after other words, and after the list closed.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [pickedKey, setPickedKey] = useState<string | null>(null);
+  const query = typed?.slice(1) ?? '';
 
-  function find(text: string): ReturnType<typeof findMentionOptions> {
-    return findMentionOptions({ agents, members }, { isEdit, myId, participantIds, query: text });
-  }
+  const { hiddenPeopleCount, options } = findMentionOptions(
+    {
+      agents: isEdit ? null : agents,
+      people: (board === undefined ? null : people) ?? [],
+    },
+    { myId, participantIds, query },
+  );
 
-  const { hiddenPeopleCount, options } = find(query);
+  // A name has spaces, but words that go on after an "@" and find nobody are no name. On the board of a computer nobody
+  // else is there, so only the name of an agent opens the list.
+  const isOpen =
+    typed !== null &&
+    (options.length > 0 || (!/\s/u.test(query) && (board !== undefined || isAgentName(query))));
 
-  // A name has spaces. Words that go on after an "@" and find nobody are no name.
-  function matchMention(text: string): MenuTextMatch | null {
-    const { query: name = '', written } = MENTION_START.exec(text)?.groups ?? {};
+  const selectedIndex = Math.max(
+    0,
+    options.findIndex(({ key }) => key === pickedKey),
+  );
 
-    if (written === undefined || (/\s/u.test(name) && find(name).options.length === 0)) {
-      return null;
+  function changeTyped(written: string | null): void {
+    setTyped(written);
+
+    if (written === null) {
+      setPickedKey(null);
     }
-
-    return {
-      leadOffset: text.length - written.length,
-      matchingString: name,
-      replaceableString: written,
-    };
   }
 
-  // Without a match, an Enter closes the list. The next one sends the comment.
-  useEffect(
-    () =>
-      isOpen && options.length === 0
-        ? editor.registerCommand(
-            KEY_ENTER_COMMAND,
-            (event) => {
-              event?.preventDefault();
+  function pick(option: MentionOption): void {
+    const mention = toMention(option);
 
-              return editor.dispatchCommand(
-                KEY_ESCAPE_COMMAND,
-                event ?? new KeyboardEvent('keydown'),
-              );
-            },
-            COMMAND_PRIORITY_CRITICAL,
-          )
-        : undefined,
-    [editor, isOpen, options.length],
-  );
+    changeTyped(null);
 
-  return (
-    <LexicalTypeaheadMenuPlugin
-      commandPriority={COMMAND_PRIORITY_CRITICAL}
-      options={[...options]}
-      triggerFn={matchMention}
-      menuRenderFn={createListRenderer({ field, hiddenPeopleCount, options, query })}
-      onClose={() => {
-        setIsOpen(false);
-      }}
-      onOpen={() => {
-        setIsOpen(true);
-      }}
-      onQueryChange={(typed) => {
-        setQuery(typed ?? '');
-      }}
-      onSelectOption={pick}
+    editor.update(() => {
+      replaceTypedMention(mention);
+    });
+
+    if (mention === null) {
+      showSettingsPane('agents');
+    }
+  }
+
+  useMentionLoads(isOpen, board);
+
+  useListKeys({
+    isOpen,
+    onClose: () => {
+      changeTyped(null);
+    },
+    onMove: (step) => {
+      setPickedKey(options.at((selectedIndex + step) % options.length)?.key ?? null);
+    },
+    onPick: () => {
+      const option = options[selectedIndex];
+
+      if (option !== undefined) {
+        pick(option);
+      }
+
+      return option !== undefined;
+    },
+  });
+
+  const readChange = useEffectEvent(() => {
+    changeTyped(editor.isEditable() ? editor.read(readTypedMention) : null);
+  });
+
+  useEffect(() => editor.registerUpdateListener(readChange), [editor]);
+
+  return isOpen ? (
+    <MentionList
+      field={field}
+      hasPeople={board !== undefined}
+      hiddenPeopleCount={hiddenPeopleCount}
+      isEdit={isEdit}
+      options={options}
+      query={query}
+      selectedKey={options[selectedIndex]?.key}
+      onHover={setPickedKey}
+      onPick={pick}
     />
-  );
+  ) : null;
 }

@@ -43,9 +43,7 @@ describe('A session that ended, in the Mac app', () => {
   it('starts again without a reload, and keeps the text that nobody sent', async () => {
     await openBoard([toThread({ id: 31 })]);
 
-    const field = await openThread('Wrong colour');
-
-    await user.type(field, 'Half a comment');
+    await user.type(await openThread('Wrong colour'), 'Half a comment');
     await closeRoom(TOKEN_EXPIRED);
     await user.click(await findSignIn());
 
@@ -56,7 +54,11 @@ describe('A session that ended, in the Mac app', () => {
 
     expect(await screen.findByRole('button', { name: `${ALICE.name}, you` })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
-    expect(field).toHaveProperty('value', 'Half a comment');
+
+    // The press on Sign in closed the thread.
+    const field = await openThread('Wrong colour');
+
+    expect(field.textContent).toBe('Half a comment');
   });
 
   it.each([
@@ -118,7 +120,7 @@ describe('A session that ended, in the Mac app', () => {
     ).toBeTruthy();
 
     expect(await findSignIn()).toBeTruthy();
-    expect(field).toHaveProperty('value', 'I agree');
+    expect(field.textContent).toBe('I agree');
   });
 });
 

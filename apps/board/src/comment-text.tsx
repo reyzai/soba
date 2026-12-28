@@ -6,12 +6,12 @@ import type { CommentText as Text } from './mention.ts';
 
 import { mentionVariants } from './mention-variants.ts';
 import { splitMentions } from './mention.ts';
-import { useTeam } from './team.ts';
+import { useProjectPeople } from './project-people.ts';
 import { useMyPersonId } from './use-my-person-id.ts';
 
 // A comment as its readers see it.
 export function CommentText({ mentions, text }: Text): JSX.Element {
-  const members = useTeam((team) => team.members);
+  const { people } = useProjectPeople();
   const myId = useMyPersonId();
 
   function findWhom(mention: Mention): 'me' | 'other' | 'past' {
@@ -23,7 +23,8 @@ export function CommentText({ mentions, text }: Text): JSX.Element {
       return 'me';
     }
 
-    return members.some(({ id }) => id === mention.id) ? 'other' : 'past';
+    // Without the list, nobody counts as gone.
+    return people?.some(({ id }) => id === mention.id) === false ? 'past' : 'other';
   }
 
   return (

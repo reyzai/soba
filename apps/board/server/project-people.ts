@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import type { Person } from '#server/identity.ts';
 import type { PersonMention } from '#server/mention.ts';
+import type { ProjectPerson } from '#server/people-list.ts';
 
 import { listObjects } from '#server/list-objects.ts';
 import { findProjectId } from '#server/project-board.ts';
@@ -32,20 +33,6 @@ const METADATA = z.object({
   // Empty for none.
   photo: ENCODED_TEXT,
 });
-
-const PROJECT_PERSON = z.object({
-  // Only where two people of the project have one name.
-  email: z.string().optional(),
-  id: z.string(),
-  name: z.string(),
-  photo: z.string().optional(),
-});
-
-export type ProjectPerson = z.infer<typeof PROJECT_PERSON>;
-
-export const PEOPLE_LIST = z.object({ people: z.array(PROJECT_PERSON) });
-
-export type PeopleList = z.infer<typeof PEOPLE_LIST>;
 
 interface StoredPeople {
   readonly expiredKeys: readonly string[];

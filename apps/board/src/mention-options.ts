@@ -1,6 +1,8 @@
-import { MenuOption } from '@lexical/react/LexicalMenuOption';
+import type { RunAgent } from '@soba/desktop/shell';
 
-import type { Team, TeamMember } from './team.ts';
+import type { ProjectPerson } from '#server/people-list.ts';
+
+import { AGENTS, readAgentName } from './agent-names.ts';
 
 // Without a name, the list shows only the first people, so the agents stay in view.
 const MAX_FIRST_PEOPLE = 4;
@@ -8,26 +10,13 @@ const MAX_FIRST_PEOPLE = 4;
 const MAX_FOUND_PEOPLE = 20;
 
 type Choice =
-  | { readonly kind: 'agent'; readonly name: string }
-  | { readonly kind: 'person'; readonly member: TeamMember }
+  | { readonly isTooOld: boolean; readonly kind: 'agent'; readonly name: string }
+  | { readonly kind: 'person'; readonly person: ProjectPerson }
   | { readonly kind: 'setup' };
 
-function toChoiceName(choice: Choice): string {
-  if (choice.kind === 'setup') {
-    return '';
-  }
-
-  return choice.kind === 'agent' ? choice.name : choice.member.name;
-}
-
-export class MentionOption extends MenuOption {
-  public readonly choice: Choice;
-
-  public constructor(choice: Choice) {
-    super(choice.kind === 'person' ? choice.member.id : `${choice.kind}-${toChoiceName(choice)}`);
-
-    this.choice = choice;
-  }
+export interface MentionOption {
+  readonly choice: Choice;
+  readonly key: string;
 }
 
 export interface MentionOptions {
@@ -50,29 +39,50 @@ function rankName(name: string, query: string): number {
   return toPlainLetters(name).startsWith(toPlainLetters(query)) ? 0 : 1;
 }
 
-const AGENT_NAMES = ['Udon', 'Claude Code', 'Codex'];
-
-// A browser has no agents in the list. A person who types one there needs the reason.
+// Where no agent is in the list, a person who types one needs the reason.
 export function isAgentName(query: string): boolean {
-  return AGENT_NAMES.some((name) => hasWord(name, query));
+  return query.trim() !== '' && AGENTS.some(({ name }) => hasWord(name, query));
+}
+
+interface MentionSources {
+  // Null where a mention starts no agent.
+  readonly agents: readonly RunAgent[] | null;
+  readonly people: readonly ProjectPerson[];
 }
 
 interface MentionSearch {
   readonly myId: string | undefined;
-  // An edit starts no agent, so it names none.
-  readonly isEdit: boolean;
   // The people of the open thread. They stand first.
   readonly participantIds: readonly string[];
   readonly query: string;
 }
 
-export function findMentionOptions(
-  { agents, members }: Pick<Team, 'agents' | 'members'>,
-  { isEdit, myId, participantIds, query }: MentionSearch,
-): MentionOptions {
-  const myAgents = isEdit ? null : agents;
+function findAgentOptions(
+  agents: readonly RunAgent[] | null,
+  query: string,
+): readonly MentionOption[] {
+  if (agents?.length === 0 && query === '') {
+    return [{ choice: { kind: 'setup' }, key: 'setup' }];
+  }
 
-  const people = members
+  return (agents ?? [])
+    .flatMap(({ agent, isTooOld }) => {
+      const name = readAgentName(agent);
+
+      return hasWord(name, query) ? [{ isTooOld, name }] : [];
+    })
+    .toSorted((one, other) => rankName(one.name, query) - rankName(other.name, query))
+    .map(({ isTooOld, name }) => ({
+      choice: { isTooOld, kind: 'agent', name },
+      key: `agent-${name}`,
+    }));
+}
+
+export function findMentionOptions(
+  { agents, people }: MentionSources,
+  { myId, participantIds, query }: MentionSearch,
+): MentionOptions {
+  const found = people
     .filter(({ id, name }) => id !== myId && hasWord(name, query))
     .toSorted(
       (one, other) =>
@@ -80,19 +90,16 @@ export function findMentionOptions(
         Number(participantIds.includes(other.id)) - Number(participantIds.includes(one.id)),
     );
 
-  const shownPeople = people.slice(0, query === '' ? MAX_FIRST_PEOPLE : MAX_FOUND_PEOPLE);
-
-  const shownAgents =
-    myAgents
-      ?.filter((name) => hasWord(name, query))
-      .toSorted((one, other) => rankName(one, query) - rankName(other, query)) ?? [];
+  const shown = found.slice(0, query === '' ? MAX_FIRST_PEOPLE : MAX_FOUND_PEOPLE);
 
   return {
-    hiddenPeopleCount: people.length - shownPeople.length,
+    hiddenPeopleCount: found.length - shown.length,
     options: [
-      ...shownPeople.map((member) => new MentionOption({ kind: 'person', member })),
-      ...shownAgents.map((name) => new MentionOption({ kind: 'agent', name })),
-      ...(myAgents?.length === 0 && query === '' ? [new MentionOption({ kind: 'setup' })] : []),
+      ...shown.map((person): MentionOption => ({
+        choice: { kind: 'person', person },
+        key: person.id,
+      })),
+      ...findAgentOptions(agents, query),
     ],
   };
 }

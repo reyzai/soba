@@ -57,10 +57,10 @@ async function findPeople(
     return readAllowedPeople(allow);
   }
 
-  const policy = await findPeoplePolicy(context);
+  const current = await findPeoplePolicy(context);
 
-  if (policy !== undefined) {
-    return policy.people;
+  if (current !== undefined) {
+    return current.people;
   }
 
   if (!hasPerson()) {

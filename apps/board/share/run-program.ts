@@ -8,7 +8,7 @@ import { text } from 'node:stream/consumers';
 
 interface RunOptions {
   readonly cwd: string;
-  // Beside the variables of this command. Nothing in place of a value takes the variable away.
+  // All variables of the program. Without it, the program gets those of this command.
   readonly env?: NodeJS.ProcessEnv;
   // What the program reads on its standard input.
   readonly input?: string;
@@ -45,11 +45,11 @@ export async function hasProgram(program: string): Promise<boolean> {
 export async function runProgram(
   program: string,
   args: readonly string[],
-  { cwd, env: variables, input = '', signal }: RunOptions,
+  { cwd, env: variables = env, input = '', signal }: RunOptions,
 ): Promise<string> {
   const child = spawn(program, args, {
     cwd,
-    env: { ...env, ...variables },
+    env: variables,
     ...(signal && { signal }),
     stdio: ['pipe', 'pipe', 'inherit'],
   });

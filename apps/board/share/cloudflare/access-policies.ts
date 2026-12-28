@@ -3,6 +3,8 @@ import type { PolicyCreateParams } from 'cloudflare/resources/zero-trust/access/
 
 import { z } from 'zod';
 
+import { dropFields } from '#share/drop-fields.ts';
+
 import type { AllowedPeople } from './allowed-people.ts';
 import type { Step } from './step.ts';
 import type { ServerContext } from './team-server.ts';
@@ -19,7 +21,8 @@ const RULE = z.looseObject({
   service_token: z.object({ token_id: z.string() }).optional(),
 });
 
-export const POLICY = z.object({
+// It keeps the rules that a person set by hand, because an update replaces the whole policy.
+export const POLICY = z.looseObject({
   decision: z.string().optional(),
   id: z.string(),
   include: z.array(RULE).default([]),
@@ -27,22 +30,56 @@ export const POLICY = z.object({
   precedence: z.number().optional(),
 });
 
-type Policy = z.infer<typeof POLICY>;
+export type Policy = z.infer<typeof POLICY>;
+
+// Cloudflare gives them, and an update leaves them out. The place belongs to one application.
+const READ_ONLY_FIELDS = new Set([
+  'account_id',
+  'app_count',
+  'created_at',
+  'id',
+  'precedence',
+  'reusable',
+  'updated_at',
+]);
 
 type Rules = Pick<Policy, 'decision' | 'include'>;
 
-async function findPolicy(
-  { client, server }: ServerContext,
-  name: string,
-): Promise<Policy | undefined> {
-  const policies = await callCloudflare(RIGHT, async () =>
+// The policies of the account, which each application can have.
+export async function listPolicies({ client, server }: ServerContext): Promise<Policy[]> {
+  const policies = await callCloudflare('Access: Apps and Policies Read', async () =>
     Array.fromAsync(client.zeroTrust.access.policies.list({ account_id: server.accountId })),
   );
 
-  return z
-    .array(POLICY)
-    .parse(policies)
-    .find((policy) => policy.name === name);
+  return z.array(POLICY).parse(policies);
+}
+
+async function findPolicy(context: ServerContext, name: string): Promise<Policy | undefined> {
+  const policies = await listPolicies(context);
+
+  return policies.find((policy) => policy.name === name);
+}
+
+// Makes the policy, or changes these rules alone.
+async function putPolicy(
+  { client, server }: ServerContext,
+  policy: Policy | undefined,
+  rules: Pick<PolicyCreateParams, 'decision' | 'include' | 'name'>,
+): Promise<string> {
+  const params = { account_id: server.accountId, ...rules };
+
+  const { id } = POLICY.parse(
+    await callCloudflare(RIGHT, async () =>
+      policy === undefined
+        ? client.zeroTrust.access.policies.create(params)
+        : client.zeroTrust.access.policies.update(policy.id, {
+            ...dropFields(policy, READ_ONLY_FIELDS),
+            ...params,
+          }),
+    ),
+  );
+
+  return id;
 }
 
 function toPeopleRules({ addresses, domains }: AllowedPeople): AccessRule[] {
@@ -73,7 +110,7 @@ function isSame(left: AllowedPeople, right: AllowedPeople): boolean {
 // The people that the policy of the server lets in. Nothing when the account has no such policy yet.
 export async function findPeoplePolicy(
   context: ServerContext,
-): Promise<{ readonly id: string; readonly people: AllowedPeople } | undefined> {
+): Promise<{ readonly people: AllowedPeople; readonly policy: Policy } | undefined> {
   const { title } = context.server;
   const policy = await findPolicy(context, title);
 
@@ -89,14 +126,14 @@ export async function findPeoplePolicy(
     );
   }
 
-  return { id: policy.id, people };
+  return { people, policy };
 }
 
 export async function findPeoplePolicyStep(
   context: ServerContext,
   people: AllowedPeople,
 ): Promise<Step | undefined> {
-  const { client, server } = context;
+  const { server } = context;
   const current = await findPeoplePolicy(context);
 
   if (current !== undefined && isSame(current.people, people)) {
@@ -111,20 +148,13 @@ export async function findPeoplePolicyStep(
         ? `The Access policy "${server.title}", which lets in ${names}.`
         : `Another list in the Access policy "${server.title}": ${names}. Until now: ${formatAllowedPeople(current.people)}.`,
     run: async () => {
-      const policy = await findPeoplePolicy(context);
+      const latest = await findPeoplePolicy(context);
 
-      const fields: PolicyCreateParams = {
-        account_id: server.accountId,
+      await putPolicy(context, latest?.policy, {
         decision: 'allow',
         include: toPeopleRules(people),
         name: server.title,
-      };
-
-      await callCloudflare(RIGHT, async () =>
-        policy === undefined
-          ? client.zeroTrust.access.policies.create(fields)
-          : client.zeroTrust.access.policies.update(policy.id, fields),
-      );
+      });
     },
   };
 }
@@ -135,10 +165,16 @@ function isServicePolicy({ decision, include }: Rules): boolean {
   );
 }
 
-// The policy that lets in one service token, and no person. A new token takes the place of a deleted one.
-export async function putServicePolicy(context: ServerContext, tokenId: string): Promise<string> {
-  const { client, server } = context;
-  const name = `${server.title} CI`;
+/*
+ * The policy that lets in the service token, and no person. A new token takes the place of a deleted one. Each other
+ * token that a team added stays, as long as the account has it.
+ */
+export async function putServicePolicy(
+  context: ServerContext,
+  tokenId: string,
+  accountTokens: ReadonlySet<string>,
+): Promise<string> {
+  const name = `${context.server.title} CI`;
   const policy = await findPolicy(context, name);
 
   if (policy !== undefined && !isServicePolicy(policy)) {
@@ -147,22 +183,14 @@ export async function putServicePolicy(context: ServerContext, tokenId: string):
     );
   }
 
-  const fields: PolicyCreateParams = {
-    account_id: server.accountId,
+  const oldTokens = policy?.include.flatMap((rule) => rule.service_token?.token_id ?? []) ?? [];
+  const tokens = new Set([...oldTokens.filter((id) => accountTokens.has(id)), tokenId]);
+
+  return putPolicy(context, policy, {
     decision: 'non_identity',
-    include: [{ service_token: { token_id: tokenId } }],
+    include: [...tokens].map((id) => ({ service_token: { token_id: id } })),
     name,
-  };
-
-  const { id } = POLICY.parse(
-    await callCloudflare(RIGHT, async () =>
-      policy === undefined
-        ? client.zeroTrust.access.policies.create(fields)
-        : client.zeroTrust.access.policies.update(policy.id, fields),
-    ),
-  );
-
-  return id;
+  });
 }
 
 export function admitsServiceToken({ decision, include }: Rules, tokenId: string): boolean {

@@ -38,6 +38,7 @@ function addServerMadeByHand(account: CloudflareAccount): void {
       { bucket_name: 'pages', name: 'STORIES', type: 'r2_bucket' },
     ],
     hasOwnAddress: false,
+    settings: {},
   });
 
   account.attachHost(HOST, 'boards');
@@ -164,5 +165,60 @@ describe.concurrent('a server that a team made by hand', () => {
     expect(output).toContain('soba deploy');
     expect(code).toBe(1);
     expect(account.writes).toStrictEqual([]);
+  });
+});
+
+describe.concurrent('a setting of the Worker that a team changed in the dashboard', () => {
+  it('stays after a new deployment', async ({ account, project }) => {
+    await project.run(SETUP);
+
+    const script = account.scripts.get(NAME);
+
+    if (script !== undefined) {
+      script.settings = {
+        cache_options: { enabled: true },
+        limits: { cpu_ms: 50 },
+        logpush: true,
+        observability: { enabled: true, head_sampling_rate: 0.5, logs: null, traces: null },
+        placement: { mode: 'smart' },
+        tail_consumers: [{ service: 'log-reader' }],
+      };
+    }
+
+    await project.writeSettings(SETTINGS);
+
+    const { code } = await project.run(['deploy']);
+
+    expect(code).toBe(0);
+    expect(account.faults).toStrictEqual([]);
+
+    expect(account.scripts.get(NAME)?.settings).toMatchObject({
+      cache_options: { enabled: true },
+      limits: { cpu_ms: 50 },
+      logpush: true,
+      observability: { enabled: true, head_sampling_rate: 0.5 },
+      placement: { mode: 'smart' },
+      tail_consumers: [{ service: 'log-reader' }],
+    });
+  });
+
+  // The schema fits the request of Wrangler to two kinds of a placement, so this test looks at the setting alone.
+  it('stays also when it names a region', async ({ account, project }) => {
+    await project.run(SETUP);
+
+    const script = account.scripts.get(NAME);
+
+    if (script !== undefined) {
+      script.settings = {
+        placement: { mode: 'targeted', target: [{ region: 'aws:eu-central-1' }] },
+      };
+    }
+
+    await project.writeSettings(SETTINGS);
+    await project.run(['deploy']);
+
+    expect(account.scripts.get(NAME)?.settings).toMatchObject({
+      placement: { region: 'aws:eu-central-1' },
+    });
   });
 });

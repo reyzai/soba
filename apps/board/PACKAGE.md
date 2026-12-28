@@ -112,6 +112,8 @@ The command says so when one of them is missing, and changes nothing then.
 - The command can stop at any time. Run it again, and it goes on where it stopped. A run with nothing to do changes nothing.
 - Until Cloudflare Access guards both hostnames, neither of them exists. Access stands in front of the server, and the
   Worker checks each sign-in again.
+- You can change the policies, the application and the Worker in the dashboard, such as a required country or a limit.
+  A later run keeps that. It stops with the reason at a rule that it cannot keep.
 - The command deletes nothing. It stops at a Worker, a bucket, a hostname or an Access application with the same name that
   is not its own.
 - The API token stays in the memory of the command. Delete it at Cloudflare when the server is ready.
@@ -137,6 +139,9 @@ Install the new version of `@reyzai/soba`, and run `soba deploy`. Run it too aft
 the server shows the sizes, the languages and the name in it. It changes only the Worker, and asks nothing but the API
 token. In CI, put a token into the variable `CLOUDFLARE_API_TOKEN`. `soba deploy` prints a link with its rights when the
 variable is missing. They are fewer than those of `soba setup`.
+
+Both commands need npm, which comes with Node.js. It puts Wrangler, the tool of Cloudflare for a deployment, into
+`~/.cache/soba`. That takes about 300 MB, and you can delete the folder at any time.
 
 ### What it costs
 

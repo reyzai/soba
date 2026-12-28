@@ -3,6 +3,7 @@ import { describe, expect } from 'vitest';
 import type { CloudflareAccount } from '#test/share/cloudflare-account.fixture.ts';
 import type { TeamProject } from '#test/share/team-project.fixture.ts';
 
+import { readOutput } from '#share/run-program.ts';
 import { API_TOKEN } from '#test/share/cloudflare-account.fixture.ts';
 import { HOST, it, NAME, PAGES_HOST, SETUP, TITLE } from '#test/share/setup-scene.fixture.ts';
 
@@ -30,6 +31,13 @@ const STOPS = WRITES.map((write, index) => ({ count: index + 1, write }));
 const ID = /[\da-f]{8}-[\da-f-]+/u;
 
 const POLICY = { decision: 'allow', id: 'b8a1c0de-0000-4000-8000-000000000001', name: 'Other' };
+
+const OTHER_TOKEN = {
+  clientId: 'other.access',
+  id: 'b8a1c0de-0000-4000-8000-000000000002',
+  name: 'Another CI',
+  secret: 'of-another-ci',
+};
 
 interface SetupScene {
   readonly account: CloudflareAccount;
@@ -251,12 +259,18 @@ describe.concurrent('an object of somebody else', () => {
   });
 
   it('keeps a Worker with the same name', async ({ account, project }) => {
-    account.scripts.set(NAME, { annotations: {}, bindings: [], hasOwnAddress: true });
+    account.scripts.set(NAME, { annotations: {}, bindings: [], hasOwnAddress: true, settings: {} });
     await expectRefusal({ account, project }, `The Worker "${NAME}" is there already`);
   });
 
   it('keeps a host of another Worker', async ({ account, project }) => {
-    account.scripts.set('website', { annotations: {}, bindings: [], hasOwnAddress: false });
+    account.scripts.set('website', {
+      annotations: {},
+      bindings: [],
+      hasOwnAddress: false,
+      settings: {},
+    });
+
     account.attachHost(PAGES_HOST, 'website');
     await expectRefusal({ account, project }, `${PAGES_HOST} belongs to the Worker "website"`);
   });
@@ -356,6 +370,55 @@ describe.concurrent('the token', () => {
 
     expect(output).toContain('https://dash.cloudflare.com/?to=/:account/api-tokens&');
     expect(code).toBe(1);
+  });
+
+  it('stays away from a program that somebody else put into a shared folder', async ({
+    account,
+    project,
+  }) => {
+    await project.addForeignWrangler();
+    await project.run(SETUP);
+
+    expect(await project.searchFiles(API_TOKEN)).toStrictEqual([]);
+    await expectServer({ account, project });
+  });
+
+  it('shows in no list of processes, and stays in no file after a stop', async ({
+    account,
+    project,
+  }) => {
+    const commands: string[] = [];
+
+    await project.run(SETUP, {
+      onStart: (kill) => {
+        account.onWrite(async (write): Promise<void> => {
+          if (write === UPLOAD) {
+            commands.push(await readOutput('ps', ['-axww', '-o', 'command=']));
+            kill();
+          }
+        });
+      },
+    });
+
+    expect(commands).toHaveLength(1);
+    expect(commands[0]).toContain('wrangler');
+    expect(commands[0]).not.toContain(API_TOKEN);
+    expect(await project.searchFiles(API_TOKEN)).toStrictEqual([]);
+  });
+
+  it('goes to Cloudflare alone, also when a variable names another place', async ({
+    account,
+    project,
+  }) => {
+    const { code } = await project.run(SETUP, {
+      variables: {
+        CLOUDFLARE_API_BASE_URL: 'https://api.example.org/client/v4',
+        WRANGLER_API_ENVIRONMENT: 'staging',
+      },
+    });
+
+    expect(code).toBe(0);
+    await expectServer({ account, project });
   });
 });
 
@@ -496,5 +559,90 @@ describe.concurrent('a setting that somebody changed by hand', () => {
       policies: [{ decision: 'allow' }, { decision: 'non_identity' }],
       session_duration: '8h',
     });
+  });
+});
+
+describe.concurrent('a rule that somebody added by hand', () => {
+  it('keeps the other rules of the policy when the people change', async ({ account, project }) => {
+    await project.run(SETUP);
+
+    const rules = {
+      approval_groups: [{ approvals_needed: 1, email_addresses: ['lead@example.com'] }],
+      approval_required: true,
+      exclude: [{ email: { email: 'former@example.com' } }],
+      mfa_config: { allowed_authenticators: ['security_key'] },
+      require: [{ geo: { country_code: 'DE' } }],
+      session_duration: '8h',
+    };
+
+    account.policies = account.policies.map((policy) =>
+      policy.name === TITLE ? { ...policy, ...rules } : policy,
+    );
+
+    await project.run(['setup', '--allow', 'bob@example.org', '--yes']);
+
+    expect(account.faults).toStrictEqual([]);
+
+    expect(account.applications[0]?.policies[0]).toMatchObject({
+      ...rules,
+      include: [{ email: { email: 'bob@example.org' } }],
+    });
+  });
+
+  it('keeps the other rules and tokens of the policy for CI', async ({ account, project }) => {
+    await project.run(SETUP);
+
+    const [serviceToken] = account.serviceTokens;
+    const other = { service_token: { token_id: OTHER_TOKEN.id } };
+    const rules = { require: [{ ip: { ip: '192.0.2.0/24' } }], session_duration: '1h' };
+
+    account.serviceTokens = [OTHER_TOKEN];
+
+    account.policies = account.policies.map((policy) =>
+      policy.name === `${TITLE} CI`
+        ? { ...policy, ...rules, include: [...policy.include, other] }
+        : policy,
+    );
+
+    const { code } = await project.run(['setup', '--yes', '--print-secret']);
+    const newToken = account.serviceTokens.at(-1);
+    const policy = account.policies.find(({ name }) => name === `${TITLE} CI`);
+
+    expect(code).toBe(0);
+    expect(account.faults).toStrictEqual([]);
+    expect(newToken?.id).not.toBe(serviceToken?.id);
+
+    expect(policy).toMatchObject({
+      ...rules,
+      include: [other, { service_token: { token_id: newToken?.id } }],
+    });
+  });
+
+  it('stops at a policy that only the application has', async ({ account, project }) => {
+    await project.run(SETUP);
+
+    account.applications[0]?.policies.push({
+      ...POLICY,
+      include: [{ email: { email: 'guest@example.org' } }],
+    });
+
+    account.writes.length = 0;
+    await expectRefusal({ account, project }, 'The policy "Other" belongs to', ['setup', '--yes']);
+  });
+
+  it('leaves a stricter cookie as it is', async ({ account, project }) => {
+    await project.run(SETUP);
+
+    account.applications = account.applications.map((application) => ({
+      ...application,
+      same_site_cookie_attribute: 'strict',
+    }));
+
+    account.writes.length = 0;
+
+    const { output } = await project.run(['setup', '--yes']);
+
+    expect(output).toContain('Nothing to change');
+    expect(account.writes).toStrictEqual([]);
   });
 });

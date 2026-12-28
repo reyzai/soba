@@ -1,3 +1,5 @@
+import type { ServiceToken } from 'cloudflare/resources/zero-trust/access/service-tokens';
+
 import type { GitHubRepository } from './github-secrets.ts';
 import type { Step } from './step.ts';
 import type { ServerContext } from './team-server.ts';
@@ -24,12 +26,16 @@ export interface DeliveryOptions {
   readonly usesGitHub: boolean;
 }
 
-async function findServiceToken({ client, server }: ServerContext): Promise<string | undefined> {
-  const tokens = await callCloudflare(RIGHT, async () =>
+async function listServiceTokens({ client, server }: ServerContext): Promise<ServiceToken[]> {
+  return callCloudflare(RIGHT, async () =>
     Array.fromAsync(client.zeroTrust.access.serviceTokens.list({ account_id: server.accountId })),
   );
+}
 
-  return tokens.find(({ name }) => name === server.title)?.id;
+async function findServiceToken(context: ServerContext): Promise<string | undefined> {
+  const tokens = await listServiceTokens(context);
+
+  return tokens.find(({ name }) => name === context.server.title)?.id;
 }
 
 // Cloudflare shows a secret once. When an earlier run stopped with it, the token gets a new one.
@@ -74,13 +80,17 @@ async function deliverCredentials(
 }
 
 async function admitToken(context: ServerContext): Promise<void> {
-  const tokenId = await findServiceToken(context);
+  const tokens = await listServiceTokens(context);
+  const tokenId = tokens.find(({ name }) => name === context.server.title)?.id;
 
   if (tokenId === undefined) {
     throw new Error(`The Access service token "${context.server.title}" is gone.`);
   }
 
-  await attachPolicy(context, await putServicePolicy(context, tokenId));
+  const accountTokens = new Set(tokens.flatMap(({ id }) => id ?? []));
+  const policyId = await putServicePolicy(context, tokenId, accountTokens);
+
+  await attachPolicy(context, policyId);
 }
 
 // Without a token of an earlier run, the secrets are of something else.

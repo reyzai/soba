@@ -1,9 +1,12 @@
 import { z } from 'zod';
 
+import { dropFields } from '#share/drop-fields.ts';
+
+import type { Policy } from './access-policies.ts';
 import type { Step } from './step.ts';
 import type { ServerContext, TeamServer } from './team-server.ts';
 
-import { admitsEverybody, findPeoplePolicy, POLICY } from './access-policies.ts';
+import { admitsEverybody, findPeoplePolicy, listPolicies, POLICY } from './access-policies.ts';
 import { callCloudflare } from './call-cloudflare.ts';
 
 const RIGHT = 'Access: Apps and Policies Write';
@@ -33,6 +36,9 @@ const COOKIES = {
   http_only_cookie_attribute: true,
   same_site_cookie_attribute: 'lax',
 } as const;
+
+// With `none`, another website could send requests in the name of a person. A team can choose the strict one.
+const SAFE_SAME_SITE = new Set(['lax', 'strict']);
 
 export type Application = z.infer<typeof APPLICATION>;
 
@@ -91,6 +97,21 @@ function refuseOpenApplication({ name, policies }: Application): void {
   }
 }
 
+// An update sends each policy as a link. A policy that only this application has could lose its rules then.
+function refuseUnsharedPolicy(
+  { name, policies }: Application,
+  accountPolicies: readonly Policy[],
+): void {
+  const ids = new Set(accountPolicies.map(({ id }) => id));
+  const unshared = policies.find(({ id }) => !ids.has(id));
+
+  if (unshared !== undefined) {
+    throw new Error(
+      `The policy "${unshared.name ?? unshared.id}" belongs to the Access application "${name}" alone, so Soba cannot keep it. Convert it to a reusable policy in the Zero Trust dashboard, and run the command again.`,
+    );
+  }
+}
+
 // The last look before a host exists. Without the application, everybody could ask the Worker.
 export async function checkGuard(context: ServerContext): Promise<void> {
   const { host, pagesHost } = context.server;
@@ -128,16 +149,18 @@ async function findOwnApplication(context: ServerContext): Promise<Application |
 
   if (own !== undefined) {
     refuseOpenApplication(own);
+    refuseUnsharedPolicy(own, await listPolicies(context));
   }
 
   return own;
 }
 
+function hasSafeSameSite({ same_site_cookie_attribute: sameSite = '' }: Application): boolean {
+  return SAFE_SAME_SITE.has(sameSite);
+}
+
 function hasSafeCookies(application: Application): boolean {
-  return (
-    application.http_only_cookie_attribute &&
-    application.same_site_cookie_attribute === COOKIES.same_site_cookie_attribute
-  );
+  return application.http_only_cookie_attribute && hasSafeSameSite(application);
 }
 
 // Replaces the application by itself with the change. A policy goes back as a link to it.
@@ -146,15 +169,14 @@ async function updateApplication(
   application: Application,
   addedPolicies: readonly string[],
 ): Promise<void> {
-  const fields = Object.fromEntries(
-    Object.entries(application).filter(([field]) => !READ_ONLY_FIELDS.has(field)),
-  );
-
   const policies = [...application.policies.map(({ id }) => id), ...addedPolicies];
 
   const body = {
-    ...fields,
+    ...dropFields(application, READ_ONLY_FIELDS),
     ...COOKIES,
+    ...(hasSafeSameSite(application) && {
+      same_site_cookie_attribute: application.same_site_cookie_attribute,
+    }),
     policies: policies.map((id, index) => ({ id, precedence: index + 1 })),
   };
 
@@ -179,7 +201,7 @@ async function findMissingPolicies(
   context: ServerContext,
   application: Application,
 ): Promise<string[]> {
-  const policy = await findPeoplePolicy(context);
+  const { policy } = (await findPeoplePolicy(context)) ?? {};
   const attached = new Set(application.policies.map(({ id }) => id));
 
   return policy === undefined || attached.has(policy.id) ? [] : [policy.id];
@@ -195,7 +217,7 @@ async function putApplication(context: ServerContext): Promise<void> {
     return;
   }
 
-  const policy = await findPeoplePolicy(context);
+  const { policy } = (await findPeoplePolicy(context)) ?? {};
 
   if (policy === undefined) {
     throw new Error(`The Access policy "${server.title}" is gone.`);

@@ -53,14 +53,16 @@ const DOMAIN_FIELDS = {
 
 const FIELDS = z.record(z.string(), z.json());
 
-const RULES = z.object({
-  decision: z.string(),
-  id: z.string(),
-  include: z.array(FIELDS),
-  name: z.string(),
-});
+const RULES = z
+  .object({
+    decision: z.string(),
+    id: z.string(),
+    include: z.array(FIELDS),
+    name: z.string(),
+  })
+  .catchall(z.json());
 
-const POLICY_LINKS = z.array(z.object({ id: z.string() }));
+const POLICY_ITEMS = z.array(FIELDS);
 const DESTINATIONS = z.array(z.object({ uri: z.string() }));
 
 const HASH = z.object({ hash: z.string() });
@@ -69,6 +71,16 @@ const UPLOAD_SESSION = z.object({ manifest: z.record(z.string(), HASH) });
 const METADATA = z.looseObject({
   annotations: z.record(z.string(), z.string()).default({}),
   bindings: z.array(FIELDS),
+});
+
+// The settings that a team can change in the dashboard. A deployment without one of them takes it away.
+const DASHBOARD_SETTINGS = z.object({
+  cache_options: z.json().optional(),
+  limits: z.json().optional(),
+  logpush: z.json().optional(),
+  observability: z.json().optional(),
+  placement: z.json().optional(),
+  tail_consumers: z.json().optional(),
 });
 
 const APPLICATION = z.looseObject({
@@ -106,6 +118,7 @@ interface Script {
   readonly annotations: Readonly<Record<string, string>>;
   readonly bindings: readonly Fields[];
   hasOwnAddress: boolean;
+  settings: Fields;
 }
 
 interface Problem {
@@ -114,7 +127,7 @@ interface Problem {
   readonly status: number;
 }
 
-type WriteHook = (write: string, count: number) => void;
+type WriteHook = (write: string, count: number) => Promise<void> | undefined;
 
 const NO_WORKER: Problem = {
   code: 10_007,
@@ -198,7 +211,7 @@ export class CloudflareAccount {
     'Zone Read',
   ]);
   public readonly scripts = new Map<string, Script>();
-  public readonly serviceTokens: ServiceToken[] = [];
+  public serviceTokens: ServiceToken[] = [];
   public readonly teamDomain = 'acme.cloudflareaccess.com';
   // Each request that changed something, in order.
   public readonly writes: string[] = [];
@@ -206,6 +219,7 @@ export class CloudflareAccount {
 
   readonly #api = new Hono().basePath(API);
   #isLost = false;
+  #hookRun: Promise<void> | undefined;
   #onWrite: WriteHook | undefined;
   #refusals = 0;
 
@@ -226,6 +240,9 @@ export class CloudflareAccount {
     const pathname = new URL(request.url).pathname.replace(API, '');
     const refusal = await this.#findRefusal(request, pathname);
     const answer = refusal ? createFailure(refusal) : await this.#api.fetch(request.clone());
+
+    await this.#hookRun;
+
     const operation = findOperation(request.method, pathname);
 
     const fault = operation && findAnswerFault(operation, answer.status, await readBody(answer));
@@ -363,7 +380,7 @@ export class CloudflareAccount {
       }
     }
 
-    this.#onWrite?.(write, this.writes.length);
+    this.#hookRun = this.#onWrite?.(write, this.writes.length);
   }
 
   #serveZones(): void {
@@ -475,14 +492,16 @@ export class CloudflareAccount {
     });
   }
 
-  // An application takes the policies by their IDs, and shows them in full.
+  // An application takes a policy of the account by its ID, and one of its own in full. It shows both in full.
   #readApplication(body: Fields, fixed: Fields): Application {
-    const links = POLICY_LINKS.parse(body['policies']);
+    const items = POLICY_ITEMS.parse(body['policies']);
 
     return APPLICATION.parse({
       ...body,
       ...fixed,
-      policies: links.map(({ id }) => this.policies.find((policy) => policy.id === id)),
+      policies: items.map(
+        (item) => this.policies.find(({ id }) => id === item['id']) ?? RULES.parse(item),
+      ),
       self_hosted_domains: DESTINATIONS.parse(body['destinations']).map(({ uri }) => uri),
     });
   }
@@ -703,6 +722,7 @@ export class CloudflareAccount {
       return script === undefined
         ? createFailure(NO_WORKER)
         : createAnswer({
+            ...script.settings,
             annotations: script.annotations,
             bindings: [...script.bindings],
           });
@@ -786,7 +806,13 @@ export class CloudflareAccount {
 
       const { annotations, bindings } = METADATA.parse(metadata);
 
-      this.scripts.set(context.req.param('name'), { annotations, bindings, hasOwnAddress: false });
+      this.scripts.set(context.req.param('name'), {
+        annotations,
+        bindings,
+        hasOwnAddress: false,
+        settings: FIELDS.parse(DASHBOARD_SETTINGS.parse(metadata)),
+      });
+
       this.#addWrite(context);
 
       return createAnswer({

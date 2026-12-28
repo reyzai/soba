@@ -1,10 +1,12 @@
 import { z } from 'zod';
 
+import type { DashboardSettings } from './dashboard-settings.ts';
 import type { Step } from './step.ts';
 import type { ServerContext } from './team-server.ts';
 
 import { findApplication } from './access-application.ts';
 import { findObject } from './call-cloudflare.ts';
+import { DASHBOARD_SETTINGS } from './dashboard-settings.ts';
 import { deployWorker, hashDeployment } from './deployment.ts';
 
 const RIGHT = 'Workers Scripts Write';
@@ -26,6 +28,7 @@ interface DeployedWorker {
   // The address of its boards. A Worker of something else has none.
   readonly address: string | undefined;
   readonly bucket: string | undefined;
+  readonly settings: DashboardSettings;
   // The hash of what it runs.
   readonly tag: string | undefined;
 }
@@ -54,6 +57,7 @@ export async function findWorker(
   return {
     address: bindings.find(({ name }) => name === 'BOARD_ORIGIN')?.text,
     bucket: bindings.find(({ name }) => name === 'STORIES')?.bucket_name,
+    settings: DASHBOARD_SETTINGS.parse(answer),
     tag: annotations?.['workers/tag'],
   };
 }
@@ -103,7 +107,13 @@ export async function findWorkerStep(
         );
       }
 
-      await deployWorker(context.client.apiToken ?? '', { ...deployment, audience: guard.aud });
+      const current = await findWorker(context, worker);
+
+      await deployWorker(
+        context.client.apiToken ?? '',
+        { ...deployment, audience: guard.aud },
+        current?.settings ?? {},
+      );
     },
   };
 }

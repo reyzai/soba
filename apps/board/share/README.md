@@ -73,13 +73,20 @@ each kind.
   Worker and the settings as its tag. With the same hash, there is nothing to deploy.
 - The policy of the service token comes last. An application without it says that the secret was lost on the way, and the
   next run makes a new secret.
-- `npx` starts the Wrangler that this version of Soba was tested with. The package does not depend on it, because only the
-  person who deploys needs it. Wrangler gets no hostname, because without a terminal it takes one away from its owner.
+- Cloudflare replaces a whole object at an update. So each update sends back every rule and setting that a team changed
+  in the dashboard: of a policy, of the application and of the Worker. A bucket, a login method and a hostname get no
+  update. The bindings and the variables of the Worker always come from Soba, because only its code reads them.
+- npm installs the Wrangler that this version of Soba was tested with, into `~/.cache/soba`, and without the scripts of
+  its dependencies. The package does not depend on it, because only the person who deploys needs it. Wrangler gets no
+  hostname, because without a terminal it takes one away from its owner.
+- Wrangler starts by its path, never through `npx`. The deployment does not run below the shared folder for temporary
+  files, because npm would start a program there that another person of the computer made.
 - At the end, the command asks both hostnames as a stranger. Access must answer for the right application, and send the
   request to the login page of the team.
 - `soba deploy` is the look-up of the server and the steps 5 and 6. It takes the Worker that has the hostname, by any name.
 - The API token comes from `CLOUDFLARE_API_TOKEN` or from a hidden question, in `cloudflare/read-api-token.ts` alone. No
-  output, file or argument of a program holds it.
+  output, file or argument of a program holds it. Only Wrangler gets it, as a variable. Wrangler gets no other variable
+  than those that `cloudflare/wrangler.ts` names, because one of them could lead the token to another place.
 
 The tests run the built command against a stand-in of the Cloudflare API. It checks each request, each of its own answers
 and the rights of the token against the schema that Cloudflare publishes. `bun run --filter @soba/board

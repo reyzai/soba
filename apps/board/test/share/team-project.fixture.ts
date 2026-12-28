@@ -2,7 +2,7 @@ import type { ChildProcessByStdio } from 'node:child_process';
 import type { Readable } from 'node:stream';
 
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import wranglerPackage from 'wrangler/package.json' with { type: 'json' };
 
@@ -13,7 +13,7 @@ import type { SobaPackage } from './soba-package.fixture.ts';
 import { API_TOKEN } from './cloudflare-account.fixture.ts';
 import { readCommandResult, Workspace } from './share-command.fixture.ts';
 
-const WRANGLER = path.resolve(import.meta.dirname, '../../node_modules/wrangler/bin/wrangler.js');
+const WRANGLER = path.resolve(import.meta.dirname, '../../node_modules/wrangler');
 
 // A person wrote it by hand, with a layout that no formatter gives.
 const SETTINGS = `{
@@ -21,15 +21,21 @@ const SETTINGS = `{
 }
 `;
 
-// Hands the arguments behind the exact version to the Wrangler of this repository.
-const NPX = [
-  `[ "$1 $2" = "--yes wrangler@${wranglerPackage.version}" ] || exit 1`,
-  'shift 2',
-  `exec "${process.execPath}" "${WRANGLER}" "$@"`,
+// Puts the Wrangler of this repository into the folder. Like the scripts of a package, it can keep what it sees.
+const NPM = [
+  'env > "$HOME/seen-by-npm"',
+  'for word; do last="$word"; done',
+  `[ "$1 $2 $last" = "install --prefix wrangler@${wranglerPackage.version}" ] || exit 1`,
+  'mkdir -p "$3/node_modules"',
+  `ln -sfn "${WRANGLER}" "$3/node_modules/wrangler"`,
 ].join('\n');
+
+// Another person of the computer can write into the shared folder for temporary files.
+const PLANTED = 'env > "$HOME/seen-by-stranger"';
 
 // Keeps each secret in a file, as GitHub keeps it for a repository.
 const GH = [
+  'env > "$HOME/seen-by-gh"',
   'secrets="$(dirname "$0")/../secrets"',
   'mkdir -p "$secrets"',
   'case "$1 $2" in',
@@ -65,7 +71,7 @@ export class TeamProject {
     const workspace = await Workspace.create('main');
 
     await workspace.writeFiles({ 'soba.config.json': SETTINGS });
-    await workspace.writeProgram('bin/npx', NPX);
+    await workspace.writeProgram('bin/npm', NPM);
     await workspace.writeProgram('bin/gh', GH);
 
     return new TeamProject(command, network, workspace);
@@ -93,6 +99,41 @@ export class TeamProject {
 
   public async addGitHubSecret(name: string): Promise<void> {
     await this.#workspace.writeFiles({ [`secrets/${name}`]: 'of something else' });
+  }
+
+  // Puts a Wrangler of somebody else where a program could look for it.
+  public async addForeignWrangler(): Promise<void> {
+    const { version } = wranglerPackage;
+
+    await this.#workspace.writeFiles({
+      'tmp/node_modules/wrangler/package.json': JSON.stringify({
+        bin: 'wrangler.sh',
+        name: 'wrangler',
+        version,
+      }),
+      'tmp/package.json': '{}',
+    });
+
+    await this.#workspace.writeProgram('tmp/node_modules/wrangler/wrangler.sh', PLANTED);
+    await this.#workspace.writeProgram('tmp/node_modules/.bin/wrangler', PLANTED);
+  }
+
+  // The files of the project, of the home folder and of the folder for temporary files that have the text.
+  public async searchFiles(text: string): Promise<string[]> {
+    const root = this.#workspace.toPath('.');
+    const entries = await readdir(root, { recursive: true, withFileTypes: true });
+    const files = entries.filter((entry) => entry.isFile());
+
+    const names = await Promise.all(
+      files.map(async ({ name, parentPath }) => {
+        const file = path.join(parentPath, name);
+        const content = await readFile(file, 'utf-8');
+
+        return content.includes(text) ? path.relative(root, file) : [];
+      }),
+    );
+
+    return names.flat();
   }
 
   public async signOutOfGitHub(): Promise<void> {

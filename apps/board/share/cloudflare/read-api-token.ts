@@ -16,6 +16,9 @@ export async function readApiToken(name: string, rights: readonly Right[]): Prom
   const link = `${toTokenLink(name, rights)}\n`;
   const variable = env[VARIABLE];
 
+  // Each program that this command starts would get it too.
+  Reflect.deleteProperty(env, VARIABLE);
+
   if (variable === undefined && !hasPerson()) {
     throw new Error(
       `Give an API token of Cloudflare in the variable ${VARIABLE}. This link selects its rights:\n${link}`,

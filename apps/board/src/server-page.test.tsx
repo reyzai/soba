@@ -187,6 +187,36 @@ describe('The menu of the projects', () => {
     expect(within(menu).queryByPlaceholderText('Find a project') !== null).toBe(hasSearch);
   });
 
+  it.each([
+    { others: [ADMIN, PRESS], title: 'without a search' },
+    {
+      others: [
+        ADMIN,
+        PRESS,
+        ...Array.from({ length: 5 }, (_item, index) => toProject(`z-${index}`)),
+      ],
+      title: 'with a search',
+    },
+  ])('opens a project with the keys, $title', async ({ others }) => {
+    await openPage([...others, SHOP]);
+
+    const trigger = await screen.findByRole('button', { name: 'Shop' });
+
+    trigger.focus();
+    await user.keyboard('{Enter}');
+
+    const menu = await screen.findByRole('dialog', { name: MENU });
+
+    // Past the open project and Admin.
+    await waitFor(() => {
+      expect(menu.contains(document.activeElement)).toBe(true);
+    });
+
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+
+    expect(openAddress).toHaveBeenCalledWith('/?board=press-kit%3Abranch%3Amain');
+  });
+
   it('shows the ID of two projects with one name, and lets no name turn another text', async () => {
     const real = toProject('press-kit', { name: 'שלום' });
     const copy = toProject('press-kit-2', { name: 'שלום' });
@@ -351,6 +381,60 @@ describe('A project without boards', () => {
 
     expect(await screen.findByText('The server did not answer. Try again.')).toBeTruthy();
     expect(openAddress).not.toHaveBeenCalled();
+  });
+});
+
+describe('An empty project that is open while its menu reads the projects of now', () => {
+  it.each([
+    { address: '/', now: [ADMIN, SHOP], title: 'leaves when somebody removed it' },
+    {
+      address: '/?project=press-kit',
+      now: [ENDED],
+      title: 'waits for its next board when it is the only project left',
+    },
+    {
+      address: '/?board=press-kit%3Abranch%3Amain',
+      now: [ADMIN, PRESS, SHOP],
+      title: 'opens its new board',
+    },
+  ])('$title', async ({ address, now }) => {
+    history.replaceState(null, '', '/?project=press-kit');
+    await openPage([ADMIN, ENDED, SHOP]);
+    await screen.findByRole('heading', { name: 'No boards left' });
+
+    serveProjects(
+      now,
+      now.flatMap(({ firstBoard, publishedAt }) =>
+        publishedAt === null ? [] : [toBoard(firstBoard)],
+      ),
+    );
+
+    await openMenu('Press kit');
+
+    await waitFor(() => {
+      expect(openAddress).toHaveBeenCalledWith(address);
+    });
+
+    // The page stays until the next one is there.
+    expect(screen.getByRole('heading', { hidden: true, name: 'No boards left' })).toBeTruthy();
+  });
+});
+
+describe('The open board of a project that somebody removed', () => {
+  it('keeps the way to the other projects', async () => {
+    await openPage([ADMIN, PRESS, SHOP]);
+    await screen.findByRole('button', { name: 'Shop' });
+    serveProjects([ADMIN, PRESS], [toBoard(PRESS_BOARD)]);
+
+    const menu = await openMenu('Shop');
+
+    await waitFor(() => {
+      expect(within(menu).getAllByRole('option')).toHaveLength([ADMIN, PRESS, SHOP].length);
+    });
+
+    await user.click(within(menu).getByRole('option', { name: /Press kit/u }));
+
+    expect(openAddress).toHaveBeenCalledWith('/?board=press-kit%3Abranch%3Amain');
   });
 });
 

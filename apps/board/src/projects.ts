@@ -17,7 +17,6 @@ const PROJECT_KEY = 'project';
 const REMOVAL_ERRORS = new Map([
   [NO_ANSWER, 'The server did not answer. Try again.'],
   ['PROJECT_HAS_BOARDS', 'Somebody published a board of it meanwhile. Load the page again.'],
-  ['UNKNOWN_PROJECT', 'Somebody removed it already. Load the page again.'],
 ]);
 
 // From A to Z. A server that fails gives no list, and the board then shows no projects.

@@ -10,7 +10,7 @@ import type { Project } from './projects-context.ts';
 import { readBoards } from './boards.ts';
 import { readProjectVisits, saveProjectVisit } from './project-visits.ts';
 import { ProjectsContext } from './projects-context.ts';
-import { readProjects, toProjectAddress } from './projects.ts';
+import { isEmptyProject, readProjects, toProjectAddress } from './projects.ts';
 
 interface ProjectsProviderProps {
   // The boards of all projects.
@@ -45,9 +45,15 @@ export function ProjectsProvider(props: ProjectsProviderProps): JSX.Element {
   // The visit of now counts from the next one on.
   const visitedIds = useMemo(() => new Set(Object.keys(readProjectVisits())), []);
 
-  const projects = toProjects(list.projects, openProject, visitedIds);
-  const shownProject = projects.find(({ id }) => id === openProject.id);
   const { id: openId } = openProject;
+
+  // Somebody can remove the open project. Its menu stays, because the way to the others is there.
+  const listed = list.projects.some(({ id }) => id === openId)
+    ? list.projects
+    : [...list.projects, openProject];
+
+  const projects = toProjects(listed, openProject, visitedIds);
+  const shownProject = projects.find(({ id }) => id === openId);
 
   useEffect(() => {
     const untilUnmount = new AbortController();
@@ -71,9 +77,23 @@ export function ProjectsProvider(props: ProjectsProviderProps): JSX.Element {
       const [newBoards, newList] = await Promise.all([readBoards(), readProjects()]);
 
       // A server that fails gives no list, and the last one stays.
-      if (newList !== null) {
-        setAnswer({ boards: newBoards ?? [], list: newList });
+      if (newList === null) {
+        return;
       }
+
+      const project = newList.projects.find(({ id }) => id === openId);
+      const isEmpty = project !== undefined && isEmptyProject(project, newList.projects);
+
+      // The page of a project without boards is wrong when somebody published one, or removed the project.
+      if (openBoard === undefined && !isEmpty) {
+        location.assign(
+          project === undefined ? location.pathname : toProjectAddress(project, newBoards ?? []),
+        );
+
+        return;
+      }
+
+      setAnswer({ boards: newBoards ?? [], list: newList });
     });
   }
 

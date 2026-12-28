@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import type { JSX, RefObject } from 'react';
 
 import { Badge } from '@soba/ui/components/ui/badge';
 import { BoardIcon } from '@soba/ui/components/ui/board-icon';
@@ -21,6 +21,8 @@ import { PublishTime } from './publish-time.tsx';
 const MAX_PROJECTS_WITHOUT_SEARCH = 7;
 
 interface ProjectMenuProps {
+  // Empty while the menu has a search, which then takes the keys.
+  readonly listRef: RefObject<HTMLDivElement | null>;
   readonly onPick: (project: Project) => void;
   readonly openProject: Project;
   readonly projects: readonly Project[];
@@ -33,18 +35,17 @@ function toValue({ id, name }: Project): string {
 }
 
 export function ProjectMenu(props: ProjectMenuProps): JSX.Element {
-  const { onPick, openProject, projects, serverName } = props;
+  const { listRef, onPick, openProject, projects, serverName } = props;
+  const hasSearch = projects.length > MAX_PROJECTS_WITHOUT_SEARCH;
 
   // The open one is in view first, as the first board of the settings is in the menu of the boards.
   const orderedProjects = [openProject, ...projects.filter(({ id }) => id !== openProject.id)];
 
   return (
     <Command defaultValue={toValue(openProject)} label="Projects">
-      {projects.length > MAX_PROJECTS_WITHOUT_SEARCH && (
-        <CommandInput placeholder="Find a project" />
-      )}
+      {hasSearch && <CommandInput placeholder="Find a project" />}
 
-      <CommandList className="max-h-96">
+      <CommandList className="max-h-96" ref={hasSearch ? undefined : listRef}>
         <CommandEmpty>No project has this name.</CommandEmpty>
 
         <CommandGroup heading={`Projects on ${serverName}`}>

@@ -4,7 +4,7 @@ import { BoardIcon } from '@soba/ui/components/ui/board-icon';
 import { Popover, PopoverContent, PopoverTrigger } from '@soba/ui/components/ui/popover';
 import { cn } from '@soba/ui/lib/utils';
 import { cva } from 'class-variance-authority';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { ProjectMenu } from './project-menu.tsx';
 import { ProjectName } from './project-name.tsx';
@@ -42,6 +42,7 @@ interface ProjectSwitchProps {
 
 export function ProjectSwitch({ place }: ProjectSwitchProps): JSX.Element | null {
   const context = useProjects();
+  const list = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
 
   if (context === null) {
@@ -73,8 +74,14 @@ export function ProjectSwitch({ place }: ProjectSwitchProps): JSX.Element | null
         </span>
       </PopoverTrigger>
 
-      <PopoverContent align="start" aria-label="Projects" className="w-80 gap-0 p-0">
+      <PopoverContent
+        align="start"
+        aria-label="Projects"
+        className="w-80 gap-0 p-0"
+        initialFocus={() => list.current}
+      >
         <ProjectMenu
+          listRef={list}
           openProject={openProject}
           projects={projects}
           serverName={serverName}

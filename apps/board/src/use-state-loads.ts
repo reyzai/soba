@@ -44,12 +44,12 @@ export interface ShownLoads extends Loads {
 }
 
 // The page can have gone in the meantime.
-function setMayDraw({ results }: Loads, name: string, mayDraw: boolean): Partial<Loads> {
+function setDrawTurn({ results }: Loads, name: string, drawTurn: number | null): Partial<Loads> {
   const result = results.get(name);
 
   return result === undefined
     ? {}
-    : { results: new Map(results).set(name, { ...result, mayDraw }) };
+    : { results: new Map(results).set(name, { ...result, drawTurn }) };
 }
 
 function removeResult({ results }: Loads, name: string): Partial<Loads> {
@@ -150,8 +150,8 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
       isLargerThanPicture: (name) =>
         isLargerThanPicture(frames.current.get(toFrameKey(loadKey, latestCounts.current, name))),
       measureCanvas: () => store.getState().domNode?.getBoundingClientRect() ?? new DOMRect(),
-      onDrawChange: (name, mayDraw) => {
-        changeLoads((loads) => setMayDraw(loads, name, mayDraw));
+      onDrawChange: (name, drawTurn) => {
+        changeLoads((loads) => setDrawTurn(loads, name, drawTurn));
       },
       onEnd: (name, result) => {
         changeLoads(({ results }) => ({ results: new Map(results).set(name, result) }));

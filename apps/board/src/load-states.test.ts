@@ -214,8 +214,8 @@ class Canvas {
         isInUse: (name) => namesInUse.includes(name),
         isLargerThanPicture: () => this.isZoomedIn,
         measureCanvas: () => new DOMRect(0, 0, this.#width, PAGE_SIZE),
-        onDrawChange: (name, mayDraw) => {
-          if (mayDraw) {
+        onDrawChange: (name, drawTurn) => {
+          if (drawTurn !== null) {
             this.#drawingNames.add(name);
             this.drawCounts.set(name, (this.drawCounts.get(name) ?? 0) + 1);
             this.largestDrawCount = Math.max(this.largestDrawCount, this.#drawingNames.size);

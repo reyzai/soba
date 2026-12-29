@@ -17,6 +17,7 @@ interface PageDraw {
 export class PageDraws {
   readonly #draws = new Map<string, PageDraw>();
   readonly #options: DrawOptions;
+  #turnCount = 0;
 
   public constructor(options: DrawOptions) {
     this.#options = options;
@@ -37,7 +38,8 @@ export class PageDraws {
       openLoadingLayer(page);
     }
 
-    this.#options.onDrawChange(name, true);
+    this.#turnCount += 1;
+    this.#options.onDrawChange(name, this.#turnCount);
   }
 
   public check(): void {
@@ -56,7 +58,7 @@ export class PageDraws {
     if (draw !== undefined) {
       this.#draws.delete(draw.name);
       closeLoadingLayer(draw.page);
-      this.#options.onDrawChange(draw.name, false);
+      this.#options.onDrawChange(draw.name, null);
     }
   }
 

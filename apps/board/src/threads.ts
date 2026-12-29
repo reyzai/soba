@@ -40,6 +40,11 @@ function updateList(message: ThreadMessage): void {
   }
 }
 
+// For another board, whose threads the server tells next.
+export function clearThreads(): void {
+  store.update(NO_THREADS);
+}
+
 // Keeps the threads as the server tells them, and answers what to ask the server next.
 export function takeThreadMessage(message: ThreadMessage): ClientMessage | undefined {
   updateList(message);
@@ -62,6 +67,23 @@ export function takeThreadAnswer(thread: Thread, isConnected: boolean): void {
 
 export function readThreads(): ThreadList['threads'] {
   return store.state.threads;
+}
+
+// Whether the server told every thread of the board since the connection opened.
+export function useAreThreadsRead(): boolean {
+  return useExternalStore(store, ({ readTo }) => readTo === Number.POSITIVE_INFINITY);
+}
+
+// Returns the end of the watch.
+export function watchUnreadThreads(onChange: () => void): () => void {
+  let { unreadIds } = store.state;
+
+  return store.subscribe(() => {
+    if (store.state.unreadIds !== unreadIds) {
+      ({ unreadIds } = store.state);
+      onChange();
+    }
+  });
 }
 
 export function useUnreadThreadIds(): ThreadList['unreadIds'] {

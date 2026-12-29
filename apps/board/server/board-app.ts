@@ -7,11 +7,10 @@ import type { Account } from '#server/account.ts';
 import type { Baseline } from '#server/baseline.ts';
 import type { AppEnv } from '#server/middleware.ts';
 
-import packageJson from '#package.json' with { type: 'json' };
 import { boardListApi } from '#server/board-list-api.ts';
 import { canDelete, canPublish } from '#server/board-permissions.ts';
 import { clientApp } from '#server/client-app.ts';
-import { findServerName, readConfig } from '#server/deployed-config.ts';
+import { inboxApi } from '#server/inbox-api.ts';
 import { authenticate, selectBoard } from '#server/middleware.ts';
 import { saveNewStates } from '#server/new-states.ts';
 import { peopleApi } from '#server/people-api.ts';
@@ -20,6 +19,7 @@ import { ProjectStore } from '#server/project-store.ts';
 import { PROJECT_CLAIM } from '#server/project.ts';
 import { PUBLICATION } from '#server/publication.ts';
 import { isFromBrowser, refuseOtherPages, requireJson } from '#server/request-guards.ts';
+import { serverApi } from '#server/server-api.ts';
 import { textEditApi } from '#server/text-edit-api.ts';
 import { threadApi } from '#server/thread-api.ts';
 import { NEW_VERSION } from '#server/version.ts';
@@ -44,10 +44,6 @@ const MAX_FILE_BYTES = 26_214_400;
 
 // R2 ends the message of an error with its code. This one is BadDigest.
 const BAD_DIGEST = '(10037)';
-
-// The oldest Mac app that can show the board. Each older one asks for an update. Raise it with a change of the
-// events or the attributes between the page and the app that an older app does not know.
-const LOWEST_APP_VERSION = '0.1.0';
 
 export const boardApp = new Hono<AppEnv>();
 
@@ -86,26 +82,10 @@ boardApp.get('/api/account', (context) => {
   return context.json(account, OK, { 'cache-control': 'no-store' });
 });
 
-// The Mac app asks it after the sign-in, and takes a server without this answer for another website. So
-// each server keeps the name. A command asks it for the default project, whose boards have no ID in their
-// names. A server from before the projects has no such field. `soba share` asks whether it can hear of the new texts.
-boardApp.get('/api/server', async (context) => {
-  const [config, defaultProject] = await Promise.all([
-    readConfig(context.env),
-    new ProjectStore(context.env).readDefaultId(),
-  ]);
-
-  return context.json({
-    defaultProject,
-    hasTextSocket: true,
-    lowestAppVersion: LOWEST_APP_VERSION,
-    name: findServerName(config, context.env),
-    version: packageJson.version,
-  });
-});
-
 boardApp.route('/api/boards', boardListApi);
+boardApp.route('/api/inbox', inboxApi);
 boardApp.route('/api/projects', projectApi);
+boardApp.route('/api/server', serverApi);
 
 boardApp.use('/api/boards/:board/*', selectBoard);
 

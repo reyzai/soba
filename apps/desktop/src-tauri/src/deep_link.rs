@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager, Runtime, Url};
 
-use crate::server::read_address;
+use crate::server::{Server, read_address};
 use crate::server_list::Servers;
 use crate::start_page::{self, Start};
 use crate::{last_view, window};
@@ -65,15 +65,24 @@ pub async fn open<R: Runtime>(app: &AppHandle<R>, link: &Url) -> tauri::Result<(
         return start_page::show(app, Start::Invitation(view)).await;
     };
 
+    open_view(app, &server, view).await
+}
+
+/// Opens the board of a server at a view, or at its last view when the address names none.
+pub async fn open_view<R: Runtime>(
+    app: &AppHandle<R>,
+    server: &Server,
+    view: Url,
+) -> tauri::Result<()> {
     // The view of a board that still loads would take the place of this one.
     window::close_loading_boards(app);
 
-    if view != address {
-        window::open_view(app, &server, &view)?;
-        last_view::save(app, &address, view);
+    if view != server.address {
+        window::open_view(app, server, &view)?;
+        last_view::save(app, &server.address, view);
     }
 
-    start_page::open_server(app, &address).await
+    start_page::open_server(app, &server.address).await
 }
 
 /// The web address that a link stands for, or nothing when it is not exactly a host with a view behind it.

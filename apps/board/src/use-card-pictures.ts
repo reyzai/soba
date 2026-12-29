@@ -1,7 +1,7 @@
 import type { AnchorPoint } from '@soba/bridge';
 import type { Dimensions } from '@xyflow/react';
 
-import { startTransition, useEffect } from 'react';
+import { startTransition, useEffect, useState } from 'react';
 
 import type { CanvasCard } from './canvas.ts';
 import type { PictureState } from './load-states.ts';
@@ -63,10 +63,24 @@ function findState(
   return picture.isDrawn ? 'shown' : 'reading';
 }
 
+// The board that was open before this one.
+function useEarlierBoard(board: string | undefined): string | undefined {
+  const [boards, setBoards] = useState<{ earlier?: string | undefined; open: string | undefined }>({
+    open: board,
+  });
+
+  if (boards.open !== board) {
+    setBoards({ earlier: boards.open, open: board });
+  }
+
+  return boards.earlier;
+}
+
 // The picture of each page, by the name of its card.
 export function useCardPictures(options: CardPicturesOptions): ReadonlyMap<string, ShownPicture> {
   const { build, cards, readPageSize } = options;
   const { name: board } = useBoard();
+  const earlierBoard = useEarlierBoard(board);
   const personId = useRoom((state) => findMe(state)?.personId);
   const known = useExternalStore(pictures, (state) => state);
   const saved = useRoom(({ textEdits }) => textEdits);
@@ -88,19 +102,27 @@ export function useCardPictures(options: CardPicturesOptions): ReadonlyMap<strin
       const pageId = toPageId(card, board);
       const picture = known.get(pageId);
       const shown = picture === 'none' ? undefined : picture;
-
       // A page of the version before shows its own texts.
       const cardEdits = card.isBaseline ? undefined : edits.get(card.view.locale);
+      const state = findState(picture, key, cardEdits?.pageEdits ?? []);
+
+      // The same page of the board before stays until this one is here, so no card is empty in between.
+      const earlier =
+        shown === undefined && earlierBoard !== undefined
+          ? known.get(toPageId(card, earlierBoard))
+          : undefined;
+
+      const standIn = earlier === 'none' ? undefined : earlier?.image;
 
       return [
         card.name,
         {
           drawKey: `${key} ${cardEdits?.text ?? ''}`,
-          image: shown?.image,
+          image: shown?.image ?? standIn,
           key,
           pageId,
           points: shown?.points,
-          state: findState(picture, key, cardEdits?.pageEdits ?? []),
+          state: standIn !== undefined && state === 'none' ? 'old' : state,
         },
       ];
     }),

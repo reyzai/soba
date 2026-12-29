@@ -165,8 +165,8 @@ it('shows the flows beside the screens, and the list of the place that is open',
   expect(location.hash).toBe('#flow=Setup&size=desktop');
 });
 
-it('has no tabs on a board without flows', async () => {
-  renderBoard();
+it('has no tabs on a board of a computer without flows', async () => {
+  renderBoard({ boards: [] });
   await findSidebar();
 
   expect(screen.queryByRole('tablist')).toBeNull();
@@ -181,5 +181,5 @@ it('offers the other boards only when there are any', async () => {
   cleanup();
   renderBoard({ boards: [toBoard('branch:main'), toBoard('branch:other')] });
 
-  expect(await screen.findByRole('button', { name: 'Branch: main' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: /^Branch: main/u })).toBeTruthy();
 });

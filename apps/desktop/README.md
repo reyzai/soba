@@ -130,9 +130,24 @@ macOS starts the app for it, by the scheme in `src-tauri/Info.plist`. `src-tauri
 
 macOS binds the scheme to an app that it knows, so a link reaches a built app, and not `bun run start` in this folder.
 
+## Notifications
+
+While the app runs, it asks each server except the board of this Mac for `GET /api/inbox` once a minute, with the token of
+the person. `src-tauri/src/inbox.rs` shows a notification of macOS for each new mention and each new reply. It has the name of
+the author and the start of the comment.
+
+- A press on it opens the comment. An open board shows it with no load of the page, and one with a text that nobody sent
+  stays as it is.
+- The first answer after a start and after a sign-in shows none, because the comments from before stand in the Inbox of the
+  board. A comment on the person's own board is there too, and brings no notification.
+- One answer brings 10 notifications at most.
+- macOS asks for the permission at the first notification. System Settings > Notifications changes it later.
+- A notification leaves the notification centre after a day. After a quit, a press on an earlier one only starts the app.
+- A build without a bundle, as `bun run start` makes it, shows none, because macOS knows no such app.
+
 ## Updates
 
-A release looks for a newer version 20 seconds after its start and then once a day, by the clock of the Mac.
+A release looks for a newer version 20 seconds after its start and then once an hour, by the clock of the Mac.
 Without a network it tries again after 15 minutes, then after 30, and so on up to a day. `src-tauri/src/updates.rs`
 holds it, on top of `tauri-plugin-updater`, and `update_schedule.rs` the times. The address and the public key are the
 section `plugins.updater` of the config, and only a release has it. Every other build has no menu item for it and sends
@@ -163,7 +178,7 @@ no request.
 `GET /api/server` names the `lowestAppVersion` that a server needs. An older app shows no board of it, and asks the
 person to update. The board loads behind the start page before that answer is there. When the answer comes after the board
 shows, the board stays, because it can hold a comment that nobody sent, and the next load asks for the update. So a
-server can drop an old route once `LOWEST_APP_VERSION` in `apps/board/server/board-app.ts` is higher than the last app
+server can drop an old route once `LOWEST_APP_VERSION` in `apps/board/server/server-api.ts` is higher than the last app
 that used it. Raise it only after that app is out. Until then each change only adds: a new field or a new route.
 
 ## Change the name, the icon or the sizes
@@ -244,6 +259,12 @@ check mark at the server of the window, "Add Server…" and "Show All Servers".
   menu.
 - One menu is open at a time. The app keeps its place inside the window, whatever the page names.
 - An older app sets no `data-server-menu`, and the board then shows no button for the menu. An older board never asks.
+
+### A view of a link or a notification
+
+For a view on another branch, the app sends the event `open-view` on `window`, with the address in its `detail`. A board
+that shows the view by itself cancels the event. Else the app loads the page of the address, as for an older board. A page
+gains nothing from this event, because it can go to each address of its own server without it.
 
 ### The session
 

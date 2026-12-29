@@ -5,11 +5,13 @@ import type { PublishedBoard } from '#server/published-board.ts';
 
 import type { WatchStories } from './use-stories.ts';
 
+import { BoardVisitContext } from './board-visit.ts';
 import { Board } from './board.tsx';
 import { findSiblingBoards } from './boards.ts';
 import { EmptyProject } from './empty-project.tsx';
 import { ProjectsProvider } from './projects-provider.tsx';
 import { findOpenProject, isEmptyProject } from './projects.ts';
+import { useOpenBoard } from './use-open-board.ts';
 
 interface ServerPageProps {
   // The boards of all projects.
@@ -21,15 +23,24 @@ interface ServerPageProps {
 
 // The page of a server: the open board, or a project whose boards are gone.
 export function ServerPage(props: ServerPageProps): JSX.Element {
-  const { boards, list, openBoard, watchStories } = props;
+  const { list } = props;
   const openProject = findOpenProject(list.projects);
 
+  const { open, visitBoard, visitedBoard } = useOpenBoard(
+    { boards: props.boards, name: props.openBoard, watchStories: props.watchStories },
+    openProject?.firstBoard,
+  );
+
+  const { boards, name: openBoard, watchStories } = open;
+
   const board = (
-    <Board
-      boards={findSiblingBoards(boards, openBoard)}
-      openBoard={openBoard}
-      watchStories={watchStories}
-    />
+    <BoardVisitContext value={{ visitBoard, visitedBoard }}>
+      <Board
+        boards={findSiblingBoards(boards, openBoard)}
+        openBoard={openBoard}
+        watchStories={watchStories}
+      />
+    </BoardVisitContext>
   );
 
   if (openProject === undefined) {

@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import type { Author, Thread } from '#server/thread.ts';
 
+import { findPersonMentions } from '#server/mention.ts';
 import { MAX_ANCHOR_LENGTH } from '#server/thread.ts';
 
 import type { SideBySide, View } from './view.ts';
@@ -86,13 +87,19 @@ export function describeReplies(count: number): string {
   return count === 1 ? '1 reply' : `${count} replies`;
 }
 
-// Why a thread waits for the person: an answer of their agent, or a mention.
+// Why a thread waits for the person.
 export function describeUnread({ comments }: BoardThread, myId: string | undefined): string {
-  const author = comments.at(-1)?.author;
+  const { author, mentions = [] } = comments.at(-1) ?? {};
 
-  return author?.kind === 'person' && author.id === myId && author.agentName !== undefined
-    ? `${author.agentName} answered`
-    : 'Mentions you';
+  if (author?.kind === 'person' && author.id === myId && author.agentName !== undefined) {
+    return `${author.agentName} answered`;
+  }
+
+  if (findPersonMentions(mentions).some(({ id }) => id === myId)) {
+    return 'Mentions you';
+  }
+
+  return comments.length > 1 ? 'New reply' : 'New comment';
 }
 
 interface PinPosition {

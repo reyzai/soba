@@ -83,9 +83,9 @@ export function ProjectMenu(props: ProjectMenuProps): JSX.Element {
                 </span>
               </span>
 
-              {project.mentionCount !== undefined && project.mentionCount > 0 && (
+              {project.unreadCount !== undefined && project.unreadCount > 0 && (
                 <Badge className="tabular-nums" size="xs">
-                  @{project.mentionCount}
+                  {project.unreadCount}
                   <span className="sr-only">{' for you'}</span>
                 </Badge>
               )}

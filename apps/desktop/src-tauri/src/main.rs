@@ -21,12 +21,14 @@ mod credentials;
 mod deep_link;
 mod default_browser;
 mod folder;
+mod inbox;
 mod keychain_item;
 mod last_view;
 mod mention;
 mod native_window;
 mod navigation;
 mod new_server;
+mod notification;
 mod open_error;
 mod opening;
 mod page_question;
@@ -185,6 +187,7 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
     app_menu::mark_appearance(app, appearance)?;
     app_menu::enable_acknowledgements(app)?;
     updates::start(app)?;
+    inbox::watch(app);
     app_menu::list_servers(app, &app.state::<Servers>().list());
     start_page::launch(app)?;
 

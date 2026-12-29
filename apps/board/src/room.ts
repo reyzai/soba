@@ -46,8 +46,10 @@ function toConnection(closeCode: number): Connection {
 class Room {
   readonly #mirror = new MirrorEvents();
   #agentRuns: readonly SharedAgentRun[] = [];
+  #board: string | undefined;
   #place = '';
   #socket: ReconnectingWebSocket | undefined;
+  #stopHeartbeat: (() => void) | undefined;
   readonly #store = new ExternalStore<RoomState>({ ...NOBODY, connection: 'alone' });
 
   public readonly subscribe = this.#store.subscribe;
@@ -57,7 +59,16 @@ class Room {
     return this.#store.state;
   }
 
+  // The board of the server that this person is on.
+  public get board(): string | undefined {
+    return this.#board;
+  }
+
+  // Leaves the board before, if there is one.
   public join(board: string): void {
+    this.#leaveBoard();
+    this.#board = board;
+
     const address = new URL(`/api/boards/${encodeURIComponent(board)}/socket`, location.href);
 
     address.protocol = address.protocol.replace('http', 'ws');
@@ -80,10 +91,17 @@ class Room {
     socket.binaryType = 'arraybuffer';
 
     socket.addEventListener('message', ({ data }) => {
-      this.#takeMessage(SOCKET_DATA.parse(data));
+      // A socket that this person left can still have a message on its way.
+      if (socket === this.#socket) {
+        this.#takeMessage(SOCKET_DATA.parse(data));
+      }
     });
 
     socket.addEventListener('close', ({ code }) => {
+      if (socket !== this.#socket) {
+        return;
+      }
+
       const { connection: before } = this.state;
       const connection = toConnection(code);
 
@@ -94,8 +112,7 @@ class Room {
       }
     });
 
-    startHeartbeat(socket);
-
+    this.#stopHeartbeat = startHeartbeat(socket);
     this.#socket = socket;
   }
 
@@ -199,6 +216,24 @@ class Room {
     } catch {
       // The connection finds the same problem, and tries again.
     }
+  }
+
+  // This person stays, so their own face does not go away until the next board welcomes them.
+  #leaveBoard(): void {
+    const { connection, myId, participants } = this.state;
+    const socket = this.#socket;
+
+    this.#stopHeartbeat?.();
+    this.#socket = undefined;
+    socket?.close();
+    this.#agentRuns = [];
+
+    this.#update({
+      ...NOBODY,
+      connection,
+      myId,
+      participants: participants.filter(({ id }) => id === myId),
+    });
   }
 
   // Forgets the people. The pages keep the new texts until the server tells them again.

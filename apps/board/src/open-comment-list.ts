@@ -7,6 +7,10 @@ export function switchCommentList(): void {
   isOpen.update(!isOpen.state);
 }
 
+export function openCommentList(): void {
+  isOpen.update(true);
+}
+
 export function closeCommentList(): void {
   isOpen.update(false);
 }

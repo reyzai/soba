@@ -91,7 +91,7 @@ async function countMentions(claims: JWTPayload, board: string): Promise<number 
   const response = await send(claims, '/api/projects');
   const { projects } = PROJECT_LIST.parse(await response.json());
 
-  return projects.find(({ id }) => id === findProjectId(board))?.mentionCount;
+  return projects.find(({ id }) => id === findProjectId(board))?.unreadCount;
 }
 
 // The server saves a visit after it opened the socket.
@@ -648,9 +648,9 @@ it('keeps the comments of a board from before the mentions', async () => {
   // What the tables were before the change.
   await runInDurableObject(stub, (_board, { storage }) => {
     storage.sql.exec(`
-      DROP TABLE unread_mentions;
+      DROP TABLE unread_comments;
       ALTER TABLE comments DROP COLUMN mentions;
-      DELETE FROM _sql_schema_migrations WHERE id = (SELECT max(id) FROM _sql_schema_migrations);
+      DELETE FROM _sql_schema_migrations WHERE id >= (SELECT max(id) - 1 FROM _sql_schema_migrations);
     `);
   });
 

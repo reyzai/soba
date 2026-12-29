@@ -126,6 +126,12 @@ const MENTIONS = `
   CREATE INDEX unread_mentions_by_comment ON unread_mentions (comment_id);
 `;
 
+const UNREAD_REASONS = `
+  -- A comment also waits for the people who wrote in its thread, and for the owner of its board.
+  ALTER TABLE unread_mentions RENAME TO unread_comments;
+  ALTER TABLE unread_comments ADD COLUMN reason TEXT NOT NULL DEFAULT 'mention';
+`;
+
 // In the order in which a board runs them. A board that ran one never runs it again, so a change of
 // the tables is a new entry at the end.
 const MIGRATIONS = [
@@ -141,6 +147,7 @@ const MIGRATIONS = [
   TEXT_REFUSALS,
   TEXTS_IN_CODE,
   MENTIONS,
+  UNREAD_REASONS,
 ];
 
 // Each board has a database of its own, so each one brings itself up to date when it starts. The

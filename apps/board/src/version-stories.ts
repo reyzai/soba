@@ -56,11 +56,15 @@ async function readNoStories(board: string, connection: Connection): Promise<Sto
 }
 
 // The room tells the version of the board, and each new one. It forgets the version while it has no
-// connection, so the stories on the screen stay.
-export function watchVersions(board: string): WatchStories {
+// connection, so the stories on the screen stay. A caller that read a version already gives its stories.
+export function watchVersions(board: string, firstStories?: Stories): WatchStories {
   return (onRead) => {
     let build = 0;
-    let shown: string | null = null;
+    let shown = firstStories?.version?.version ?? null;
+
+    if (firstStories !== undefined) {
+      onRead(Promise.resolve(firstStories));
+    }
 
     function readNewVersion(): void {
       const { connection, version } = room.state;

@@ -6,6 +6,7 @@ import { BRANCH_PREFIX, toBranchBoard } from '#server/branch-board.ts';
 import { dropProjectId, findProjectId } from '#server/project-board.ts';
 import { PUBLISHED_BOARD } from '#server/published-board.ts';
 
+import { toThreadHash } from './comment-address.ts';
 import { config } from './config.ts';
 
 const BOARD_KEY = 'board';
@@ -53,8 +54,8 @@ export function findSiblingBoards(
   return boards.filter(({ name }) => findProjectId(name) === findProjectId(boardName));
 }
 
-export function readBoardInAddress(): string | null {
-  return new URLSearchParams(location.search).get(BOARD_KEY);
+export function readBoardInAddress(address: Location | URL = location): string | null {
+  return new URLSearchParams(address.search).get(BOARD_KEY);
 }
 
 export function toBoardSearch(name: string): string {
@@ -84,9 +85,19 @@ export function toBoardLabel({ name, owner, title }: PublishedBoard): string {
   return title ?? (owner === null ? dropProjectId(name).replace(BRANCH_PREFIX, '') : 'Live board');
 }
 
-export function visitBoard(name: string): void {
+// The same page and state on another board, or the thread there.
+export function toBoardAddress(name: string, threadId?: number): string {
   const address = new URL(location.href);
 
   address.searchParams.set(BOARD_KEY, name);
-  location.assign(address);
+
+  if (threadId !== undefined) {
+    address.hash = toThreadHash(threadId);
+  }
+
+  return address.href;
+}
+
+export function loadBoard(name: string, threadId?: number): void {
+  location.assign(toBoardAddress(name, threadId));
 }

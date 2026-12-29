@@ -40,7 +40,7 @@ export function SidebarLists(props: SidebarListsProps): JSX.Element {
     const seen = entries.find(({ intersectionRatio }) => intersectionRatio >= OPEN_SHARE)?.target;
     const list = seen instanceof HTMLElement ? seen.dataset['list'] : undefined;
 
-    if ((list === 'flows' || list === 'screens') && list !== openList) {
+    if ((list === 'flows' || list === 'inbox' || list === 'screens') && list !== openList) {
       shownList.current = list;
       onOpenChange(list);
     }

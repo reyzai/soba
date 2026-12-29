@@ -22,10 +22,12 @@ interface BoardMenuProps {
   readonly listRef: RefObject<HTMLDivElement | null>;
   readonly onPick: (name: string) => void;
   readonly openBoard: string | undefined;
+  readonly unopened: ReadonlySet<string>;
 }
 
 // Every branch of the project: the default one first, and then the others from new to old.
-export function BoardMenu({ boards, listRef, onPick, openBoard }: BoardMenuProps): JSX.Element {
+export function BoardMenu(props: BoardMenuProps): JSX.Element {
+  const { boards, listRef, onPick, openBoard, unopened } = props;
   const hasSearch = boards.length > MAX_BOARDS_WITHOUT_SEARCH;
 
   return (
@@ -40,6 +42,7 @@ export function BoardMenu({ boards, listRef, onPick, openBoard }: BoardMenuProps
             <BoardMenuItem
               board={board}
               isOpen={board.name === openBoard}
+              isUnopened={unopened.has(board.name)}
               key={board.name}
               onPick={onPick}
             />

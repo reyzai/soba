@@ -14,7 +14,7 @@ export interface ThreadList {
   // The last ID that the server read out since the connection opened.
   readonly readTo: number;
   readonly threads: ReadonlyMap<number, BoardThread>;
-  // The threads with a comment that calls for this person since they looked at it.
+  // The threads with a comment that concerns this person since they looked at it.
   readonly unreadIds: ReadonlySet<number>;
 }
 

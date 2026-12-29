@@ -37,3 +37,19 @@ it('leaves no board that has a comment that nobody sent', () => {
 
   expect(location.href).toBe(BOARD);
 });
+
+it('loads no page when the board shows the view by itself', () => {
+  history.replaceState(null, '', BOARD);
+
+  globalThis.addEventListener(
+    'open-view',
+    (event) => {
+      event.preventDefault();
+    },
+    { signal: untilTestEnd.signal },
+  );
+
+  openView('http://localhost:3000/?board=cards#screen=Cart');
+
+  expect(location.href).toBe(BOARD);
+});

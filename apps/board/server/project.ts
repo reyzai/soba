@@ -103,8 +103,6 @@ export const LISTED_PROJECT = z.object({
   id: z.string().nullable(),
   // Its boards have names without an ID.
   isDefault: z.boolean(),
-  // The threads on all its boards with an unread mention of the person who asks. None is no field.
-  mentionCount: z.number().optional(),
   name: z.string(),
   // On all its boards.
   openCommentCount: z.number(),
@@ -112,6 +110,8 @@ export const LISTED_PROJECT = z.object({
   // The last publish. Null when all its boards are gone.
   publishedAt: z.iso.datetime().nullable(),
   symbol: z.string().nullable(),
+  // The threads on all its boards that the person who asks did not look at yet. None is no field.
+  unreadCount: z.number().optional(),
 });
 
 export type ListedProject = z.infer<typeof LISTED_PROJECT>;

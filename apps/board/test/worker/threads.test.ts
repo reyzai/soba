@@ -312,7 +312,7 @@ describe('an open page', () => {
 
     const replied = await addReply(BOB, board, first);
 
-    expect(await socket.read()).toStrictEqual({ thread: replied, type: 'thread' });
+    expect(await socket.read()).toStrictEqual({ isUnread: true, thread: replied, type: 'thread' });
 
     await sendFromBrowser(BOB, board, { method: 'DELETE', path: toCommentPath(replied, 1) });
 

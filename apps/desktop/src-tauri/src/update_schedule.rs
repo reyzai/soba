@@ -7,7 +7,7 @@ use crate::updates::UpdateError;
 /// How often the app looks at the clock. A timer stands still while the Mac sleeps, and the clock does not.
 pub const TICK: Duration = Duration::from_mins(15);
 
-const CHECK_PAUSE: Duration = Duration::from_hours(24);
+const CHECK_PAUSE: Duration = Duration::from_hours(1);
 
 /// The pause after a check that found no network. It doubles with each more of them, up to the usual pause.
 const RETRY_PAUSE: Duration = Duration::from_mins(15);
@@ -61,7 +61,7 @@ mod tests {
     const HOUR: Duration = Duration::from_hours(1);
 
     #[test]
-    fn checks_at_the_start_and_then_once_a_day_by_the_clock() {
+    fn checks_at_the_start_and_then_once_an_hour_by_the_clock() {
         let start = SystemTime::now();
         let mut schedule = UpdateSchedule::default();
 
@@ -70,8 +70,8 @@ mod tests {
         for error in [None, Some(UpdateError::ServerFailed)] {
             schedule.note_check(start, error.as_ref());
 
-            assert!(!schedule.is_due(start + 23 * HOUR), "{error:?}");
-            assert!(schedule.is_due(start + 24 * HOUR), "{error:?}");
+            assert!(!schedule.is_due(start + 59 * MINUTE), "{error:?}");
+            assert!(schedule.is_due(start + HOUR), "{error:?}");
         }
     }
 
@@ -80,7 +80,7 @@ mod tests {
         let start = SystemTime::now();
         let mut schedule = UpdateSchedule::default();
 
-        for pause in [15 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR] {
+        for pause in [15 * MINUTE, 30 * MINUTE, HOUR, HOUR] {
             schedule.note_check(start, Some(&UpdateError::Unreachable));
 
             assert!(!schedule.is_due(start + pause - MINUTE), "{pause:?}");
@@ -91,11 +91,11 @@ mod tests {
             schedule.note_check(start, Some(&UpdateError::Unreachable));
         }
 
-        assert!(schedule.is_due(start + 24 * HOUR));
+        assert!(schedule.is_due(start + HOUR));
 
         schedule.note_check(start, None);
 
-        assert!(!schedule.is_due(start + 23 * HOUR));
+        assert!(!schedule.is_due(start + 59 * MINUTE));
     }
 
     #[test]

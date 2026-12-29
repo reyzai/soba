@@ -159,6 +159,7 @@ export const server = setupServer(
     '/api/boards/:board/threads/:thread/read',
     () => new HttpResponse(null, { status: 204 }),
   ),
+  http.get('/api/inbox', () => HttpResponse.json({ items: [] })),
   http.get('/api/account', () => HttpResponse.json(ACCOUNT)),
   // The room asks before each new try whether the session goes on.
   http.get('/api/boards', () => HttpResponse.json({ boards: [] })),
@@ -240,7 +241,8 @@ export async function openRoom(threads: readonly Thread[] = []): Promise<void> {
   sentCursors = [];
   textLock = null;
 
-  if (send === null) {
+  // A test before can leave the room on another board.
+  if (send === null || room.board !== BOARD) {
     room.join(BOARD);
   } else if (room.state.connection === 'signed-out') {
     room.connectAgain();

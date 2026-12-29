@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/reyzai/soba/compare/v0.3.0...v0.4.0) (2026-12-29)
+
+
+### Features
+
+* keep the board smooth and light while its pages load ([#56](https://github.com/reyzai/soba/issues/56)) ([bc6a921](https://github.com/reyzai/soba/commit/bc6a9218d5908ec3e6835688346ec9eea03adabe))
+
 ## [0.3.0](https://github.com/reyzai/soba/compare/v0.2.0...v0.3.0) (2026-12-29)
 
 

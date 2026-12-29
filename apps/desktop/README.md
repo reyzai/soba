@@ -415,7 +415,9 @@ stopped before its agent began.
 **The data.** The other comments of the thread go into a file in a new folder that only the person can read, and the prompt calls them
 data. `agent-projects.json` and `agent-runs.json` in the folder of the app hold the folders, the switches and the last runs. Both lose
 the entries of a server that the person removes. A sign-out stops the runs of the server and deletes them with their conversations,
-because the next person there can be another one. The folders stay. An answer has 4,000 characters at most, and the folders of the Mac are not in it.
+because the next person there can be another one. A sign-in of another person with no sign-out before it does the same. The app compares
+the `sub` claim of the old and the new token, the ID that the server itself knows the person by. When one of them names nobody, it counts
+as another person. The folders stay. An answer has 4,000 characters at most, and the folders of the Mac are not in it.
 
 The Mac stays awake during a run, but a closed lid still lets it sleep. A quit stops each run, and the thread then offers
 **Continue**. It speaks of changes only when the files of the folder differ from the ones before the run. After a crash of the app,

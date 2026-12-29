@@ -10,7 +10,6 @@
 * **board:** keep comments on the board of this computer ([#43](https://github.com/reyzai/soba/issues/43)) ([3979472](https://github.com/reyzai/soba/commit/397947273ca33a46b7ffd7e867145ecb2ada9535))
 * **board:** keep the cursor of each person in sight ([#44](https://github.com/reyzai/soba/issues/44)) ([9f415f4](https://github.com/reyzai/soba/commit/9f415f477c01d59d693198974c556e0c269e19f1))
 * **board:** show the branches of the team in the sidebar ([#45](https://github.com/reyzai/soba/issues/45)) ([b9034c9](https://github.com/reyzai/soba/commit/b9034c9a8e0bda37f2f5d0dc856a9d3d297f909e))
-* **board:** write a saved text of a live board into the code of its person ([73985f0](https://github.com/reyzai/soba/commit/73985f075724b0b28e7cd6df50716685fc21a138))
 * **board:** write the texts of a live board into the code ([#46](https://github.com/reyzai/soba/issues/46)) ([73985f0](https://github.com/reyzai/soba/commit/73985f075724b0b28e7cd6df50716685fc21a138))
 * install Soba in an agent with one press, with Udon first ([#47](https://github.com/reyzai/soba/issues/47)) ([4fdae9c](https://github.com/reyzai/soba/commit/4fdae9cb2a39523e8853f187c694e835f5e2eef5))
 * mention people and agents in comments ([#50](https://github.com/reyzai/soba/issues/50)) ([603fcb4](https://github.com/reyzai/soba/commit/603fcb4b047aa8b7efbd6f56e0a3a159fbc74fa9))

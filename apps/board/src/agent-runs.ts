@@ -75,6 +75,9 @@ export function useAppRuns(openBoard: string | undefined): void {
 
     return (): void => {
       untilUnmount.abort();
+      // Each board counts its threads and comments from one.
+      appRuns.update([]);
+      missedCommentIds.update(new Set());
     };
   }, [openBoard]);
 }

@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState } from 'react';
+import { startTransition, useOptimistic, useRef, useState } from 'react';
 
 import type { PublishedBoard } from '#server/published-board.ts';
 
@@ -11,6 +11,7 @@ import { closeOpenPin } from './open-comment.ts';
 import { closeText, hasTextDraft } from './open-text.ts';
 import { room } from './room.ts';
 import { clearThreads } from './threads.ts';
+import { useAddressBoard } from './use-address-board.ts';
 import { useAppView } from './use-app-view.ts';
 import { readVersionStories, watchVersions } from './version-stories.ts';
 
@@ -90,11 +91,9 @@ export function useOpenBoard(first: OpenBoard, firstBoard: string | undefined): 
     });
   }
 
-  // The Back button changes the address before the page hears of it.
-  const followAddress = useEffectEvent(() => {
-    const name = findOpenBoard(open.boards, firstBoard);
-
-    if (name !== (visitedBoard ?? open.name)) {
+  const pushAddress = useAddressBoard({
+    firstName: first.name,
+    onChange: (name) => {
       startVisit(
         name,
         () => undefined,
@@ -102,26 +101,15 @@ export function useOpenBoard(first: OpenBoard, firstBoard: string | undefined): 
           location.reload();
         },
       );
-    }
+    },
+    readName: () => findOpenBoard(open.boards, firstBoard),
   });
-
-  useEffect(() => {
-    function onPopState(): void {
-      followAddress();
-    }
-
-    globalThis.addEventListener('popstate', onPopState);
-
-    return (): void => {
-      globalThis.removeEventListener('popstate', onPopState);
-    };
-  }, []);
 
   useAppView(open.name, (name, view) => {
     startVisit(
       name,
       () => {
-        history.pushState(null, '', view);
+        pushAddress(name, view);
       },
       () => {
         location.assign(view);
@@ -135,7 +123,7 @@ export function useOpenBoard(first: OpenBoard, firstBoard: string | undefined): 
       startVisit(
         name,
         () => {
-          history.pushState(null, '', toBoardAddress(name, threadId));
+          pushAddress(name, toBoardAddress(name, threadId));
         },
         () => {
           loadBoard(name, threadId);

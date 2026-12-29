@@ -17,6 +17,9 @@ use crate::{credentials, deep_link, server_check};
 
 const PAUSE: Duration = Duration::from_mins(1);
 
+/// The most notifications of one answer. The rest waits in the Inbox.
+const MAX_NOTIFICATIONS: usize = 10;
+
 #[derive(Deserialize)]
 struct Inbox {
     items: Vec<Item>,
@@ -29,6 +32,8 @@ struct Item {
     author: Author,
     board: String,
     comment_id: u64,
+    /// In UTC and always as long, so the order of the texts is the order of the times.
+    created_at: String,
     reason: Reason,
     text: String,
     thread_id: u64,
@@ -83,10 +88,16 @@ impl Item {
     }
 }
 
-/// The comments that the app knows of each server. It keeps them all, because an older one comes back into a full
-/// Inbox when the person reads a newer one.
+/// The comments that the app knows of a server.
+struct KnownServer {
+    ids: HashSet<(String, u64)>,
+    /// The time of the newest comment in the first answer. An older one can come later, because the Inbox of a server
+    /// has a limit and gets the next one when the person reads a newer one.
+    first_time: String,
+}
+
 #[derive(Default)]
-struct KnownComments(HashMap<Uuid, HashSet<(String, u64)>>);
+struct KnownComments(HashMap<Uuid, KnownServer>);
 
 impl KnownComments {
     /// Asks a server, and gives the comments that are new since the last time. The first answer has no new one, because
@@ -113,12 +124,21 @@ impl KnownComments {
             return Vec::new();
         };
 
-        let is_first = !self.0.contains_key(&server.id);
-        let known = self.0.entry(server.id).or_default();
+        let known = self.0.entry(server.id).or_insert_with(|| KnownServer {
+            ids: HashSet::new(),
+            first_time: items
+                .iter()
+                .map(|item| item.created_at.clone())
+                .max()
+                .unwrap_or_default(),
+        });
 
         items
             .into_iter()
-            .filter(|item| known.insert((item.board.clone(), item.comment_id)) && !is_first)
+            .filter(|item| {
+                item.created_at > known.first_time
+                    && known.ids.insert((item.board.clone(), item.comment_id))
+            })
             .collect()
     }
 }
@@ -142,18 +162,22 @@ async fn tell_of_new_comments<R: Runtime>(app: &AppHandle<R>, known: &mut KnownC
 
     // The board of this Mac has no other person.
     for server in servers.iter().filter(|server| !server.is_this_mac()) {
-        for item in known.read_new(app, server).await {
-            if let Some(notification) = item.write_notification() {
-                let app = app.clone();
-                let address = server.address.clone();
-                let view = item.find_view(server);
+        let items = known.read_new(app, server).await;
 
-                tauri::async_runtime::spawn(async move {
-                    if notification::show(&app, notification).await {
-                        open_comment(&app, &address, view).await;
-                    }
-                });
-            }
+        let notifications = items
+            .iter()
+            .filter_map(|item| Some((item.write_notification()?, item.find_view(server))))
+            .take(MAX_NOTIFICATIONS);
+
+        for (notification, view) in notifications {
+            let app = app.clone();
+            let address = server.address.clone();
+
+            tauri::async_runtime::spawn(async move {
+                if notification::show(&app, notification).await {
+                    open_comment(&app, &address, view).await;
+                }
+            });
         }
     }
 }
@@ -187,7 +211,7 @@ mod tests {
             "author": author,
             "board": "live:alice:1",
             "commentId": comment_id,
-            "createdAt": "2026-12-29T10:00:00.000Z",
+            "createdAt": format!("2026-12-29T10:00:0{comment_id}.000Z"),
             "reason": reason,
             "text": "Too low?",
             "threadId": 7,
@@ -216,7 +240,7 @@ mod tests {
             "name": "Bob Brown",
         });
 
-        let items = Arc::new(Mutex::new(vec![write_item(1, "mention", &bob)]));
+        let items = Arc::new(Mutex::new(vec![write_item(2, "mention", &bob)]));
         let stand_in = start_server(&items).await;
 
         let app = TestApp::start(&[&stand_in.server()]);
@@ -230,11 +254,13 @@ mod tests {
         tell_of_new_comments(app.handle(), &mut known).await;
 
         items.lock().expect("adds the items").extend([
-            write_item(2, "mention", &bob),
-            write_item(3, "reply", &udon),
-            write_item(4, "comment", &bob),
-            write_item(5, "a-newer-reason", &bob),
-            write_item(6, "reply", &json!({ "kind": "ci" })),
+            // The person read a newer comment, and this one took its place in the full Inbox.
+            write_item(1, "mention", &bob),
+            write_item(3, "mention", &bob),
+            write_item(4, "reply", &udon),
+            write_item(5, "comment", &bob),
+            write_item(6, "a-newer-reason", &bob),
+            write_item(7, "reply", &json!({ "kind": "ci" })),
         ]);
 
         for _ in 0..2 {

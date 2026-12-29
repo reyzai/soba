@@ -81,7 +81,7 @@ describe('the Inbox of a person', () => {
         commentId: thread.comments[0]?.id,
         createdAt: thread.comments[0]?.createdAt,
         reason: 'mention',
-        text: text.replace('\n', ' ').slice(0, LONGEST_EXCERPT),
+        text: text.replaceAll('\n', ' ').slice(0, LONGEST_EXCERPT),
         threadId: thread.id,
       },
     ]);
@@ -108,24 +108,6 @@ describe('the Inbox of a person', () => {
 
     expect(read.status).toBe(NO_CONTENT);
     expect(await readInbox(ALICE, board)).toStrictEqual([]);
-  });
-
-  it('has the comments of the others on their own live board, until one is resolved', async () => {
-    await uploadVersion(ALICE, ALICES_BOARD, { 'web/iframe.html': 'draft' });
-
-    const first = await writeComment(BOB, ALICES_BOARD, { text: 'Too low.' });
-    const second = await writeComment(BOB, ALICES_BOARD, { text: 'Too dark.' });
-
-    await writeComment(ALICE, ALICES_BOARD, { text: 'A note for me.' });
-
-    expect(await readInbox(ALICE, ALICES_BOARD)).toMatchObject([
-      { reason: 'comment', text: 'Too dark.', threadId: second.id },
-      { reason: 'comment', text: 'Too low.', threadId: first.id },
-    ]);
-
-    await setStatus(ALICES_BOARD, second, 'resolved');
-
-    expect(await readInbox(ALICE, ALICES_BOARD)).toMatchObject([{ threadId: first.id }]);
   });
 
   it('keeps an answer in a thread that somebody resolved', async () => {
@@ -158,5 +140,56 @@ describe('the Inbox of a person', () => {
     const response = await send(CI, '/api/inbox');
 
     expect(response.status).toBe(FORBIDDEN);
+  });
+});
+
+describe('a comment on the live board of a person', () => {
+  it('is in the Inbox, until its thread is resolved', async () => {
+    await uploadVersion(ALICE, ALICES_BOARD, { 'web/iframe.html': 'draft' });
+
+    const first = await writeComment(BOB, ALICES_BOARD, { text: 'Too low.' });
+    const second = await writeComment(BOB, ALICES_BOARD, { text: 'Too dark.' });
+
+    await writeComment(ALICE, ALICES_BOARD, { text: 'A note for me.' });
+
+    expect(await readInbox(ALICE, ALICES_BOARD)).toMatchObject([
+      { reason: 'comment', text: 'Too dark.', threadId: second.id },
+      { reason: 'comment', text: 'Too low.', threadId: first.id },
+    ]);
+
+    await setStatus(ALICES_BOARD, second, 'resolved');
+
+    expect(await readInbox(ALICE, ALICES_BOARD)).toMatchObject([{ threadId: first.id }]);
+  });
+
+  it('stands behind an earlier mention in its thread', async () => {
+    const board = `live:${ALICE.sub}:1111111111111111`;
+
+    await uploadVersion(ALICE, board, { 'web/iframe.html': 'draft' });
+
+    const thread = await writeComment(BOB, board, { mentions: [AT_ALICE], text: '@Alice Adams' });
+
+    await addReply(BOB, board, thread);
+
+    expect(await readInbox(ALICE, board)).toMatchObject([
+      { commentId: thread.comments[0]?.id, reason: 'mention' },
+    ]);
+  });
+
+  it('stays in the Inbox when an edit takes the mention out', async () => {
+    const board = `live:${ALICE.sub}:2222222222222222`;
+
+    await uploadVersion(ALICE, board, { 'web/iframe.html': 'draft' });
+
+    const thread = await writeComment(BOB, board, { mentions: [AT_ALICE], text: '@Alice Adams' });
+
+    const edit = await sendFromBrowser(BOB, board, {
+      body: { mentions: [], text: 'Too low.' },
+      method: 'PATCH',
+      path: `/${String(thread.id)}/comments/${String(thread.comments[0]?.id)}`,
+    });
+
+    expect(edit).toMatchObject({ ok: true });
+    expect(await readInbox(ALICE, board)).toMatchObject([{ reason: 'comment', text: 'Too low.' }]);
   });
 });

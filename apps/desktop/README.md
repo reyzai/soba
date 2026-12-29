@@ -140,6 +140,7 @@ the author and the start of the comment.
   stays as it is.
 - The first answer after a start and after a sign-in shows none, because the comments from before stand in the Inbox of the
   board. A comment on the person's own board is there too, and brings no notification.
+- One answer brings 10 notifications at most.
 - macOS asks for the permission at the first notification. System Settings > Notifications changes it later.
 - A notification leaves the notification centre after a day. After a quit, a press on an earlier one only starts the app.
 - A build without a bundle, as `bun run start` makes it, shows none, because macOS knows no such app.

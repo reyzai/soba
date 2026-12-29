@@ -217,7 +217,7 @@ export class ThreadStore {
       address.commentId,
     );
 
-    this.#updateUnreadMentions(address.commentId, { after: mentions, before }, personId);
+    this.#updateUnreadMentions(address, { after: mentions, before }, personId);
 
     return this.#readChange(address.threadId);
   }
@@ -265,11 +265,14 @@ export class ThreadStore {
 
   // The unread threads of each person, from new to old.
   public listUnreadItems(board: string): UnreadItems {
-    // SQLite takes the other columns of a group from the row with its `max`.
+    // The newest comment stands for its thread, but one that calls the person wins over the others.
     const rows = this.#sql.exec<UnreadRow>(
-      `SELECT person_id, reason, thread_id, author, text, created_at, max(comment_id) AS comment_id
-       FROM unread_comments JOIN comments ON comments.id = comment_id
-       GROUP BY person_id, thread_id ORDER BY comment_id DESC`,
+      `SELECT person_id, reason, thread_id, author, text, created_at, comment_id FROM (
+         SELECT *, row_number() OVER (
+           PARTITION BY person_id, thread_id ORDER BY reason = 'comment', comment_id DESC
+         ) AS place
+         FROM unread_comments JOIN comments ON comments.id = comment_id
+       ) WHERE place = 1 ORDER BY comment_id DESC`,
     );
 
     const items = Map.groupBy([...rows], ({ person_id: personId }) => personId);
@@ -448,7 +451,11 @@ export class ThreadStore {
       return;
     }
 
-    this.#updateUnreadMentions(id, { after: draft.mentions, before: [] }, author.id);
+    this.#updateUnreadMentions(
+      { commentId: id, threadId },
+      { after: draft.mentions, before: [] },
+      author.id,
+    );
 
     for (const personId of this.#listWriters(threadId)) {
       if (personId !== author.id) {
@@ -472,7 +479,7 @@ export class ThreadStore {
 
   // A person whom the comment mentioned before gets no second mark, and nobody gets one from themselves.
   #updateUnreadMentions(
-    commentId: number,
+    { commentId, threadId }: CommentAddress,
     { after, before }: MentionChange,
     authorId: string,
   ): void {
@@ -480,11 +487,7 @@ export class ThreadStore {
     const newIds = new Set(findPersonMentions(after).map(({ id }) => id));
 
     for (const id of oldIds.difference(newIds)) {
-      this.#sql.exec(
-        'DELETE FROM unread_comments WHERE person_id = ? AND comment_id = ?',
-        id,
-        commentId,
-      );
+      this.#dropMention(id, { commentId, threadId });
     }
 
     for (const id of newIds.difference(oldIds)) {
@@ -492,6 +495,30 @@ export class ThreadStore {
         this.#insertUnread(id, commentId, 'mention');
       }
     }
+  }
+
+  // The comment can still concern the person for another reason. One that they read stays read.
+  #dropMention(personId: string, { commentId, threadId }: CommentAddress): void {
+    if (this.#listWriters(threadId).includes(personId)) {
+      this.#changeReason(personId, commentId, 'reply');
+    } else if (this.#ownerId === personId) {
+      this.#changeReason(personId, commentId, 'comment');
+    } else {
+      this.#sql.exec(
+        'DELETE FROM unread_comments WHERE person_id = ? AND comment_id = ?',
+        personId,
+        commentId,
+      );
+    }
+  }
+
+  #changeReason(personId: string, commentId: number, reason: InboxReason): void {
+    this.#sql.exec(
+      'UPDATE unread_comments SET reason = ? WHERE person_id = ? AND comment_id = ?',
+      reason,
+      personId,
+      commentId,
+    );
   }
 
   // The people who wrote in the thread. CI has no ID.

@@ -117,6 +117,34 @@ it('opens a branch and goes back to main without a load of the page', async () =
   expect(openAddress).not.toHaveBeenCalled();
 });
 
+it('opens a branch also when the person goes to another page meanwhile', async () => {
+  const answer = Promise.withResolvers<undefined>();
+
+  answerBoard(MAIN, ['Full', 'Empty']);
+  answerBoard(MENU, ['Full', 'Invited']);
+  await openPage([SHOP], [MAIN, MENU]);
+
+  server.use(
+    http.get('/api/boards', async () => {
+      await answer.promise;
+
+      return HttpResponse.json({ boards: [MAIN, MENU] });
+    }),
+  );
+
+  await pickMenuBranch();
+  await screen.findByLabelText('Opening the branch');
+
+  act(() => {
+    globalThis.dispatchEvent(new PopStateEvent('popstate'));
+  });
+
+  answer.resolve(undefined);
+
+  expect(await screen.findAllByRole('link', { name: 'Invited' })).not.toHaveLength(0);
+  expect(new URLSearchParams(location.search).get('board')).toBe(MENU.name);
+});
+
 it.each([
   { boards: [MAIN, { ...MENU, version: null }], name: 'a board without a version' },
   { boards: [MAIN], name: 'a board that is gone' },

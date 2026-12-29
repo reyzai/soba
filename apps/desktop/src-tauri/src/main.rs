@@ -378,6 +378,11 @@ fn commit_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
         return;
     };
 
+    // A page that goes can no longer end its painter, and the next one opens its own.
+    if let Err(error) = painter::close(&board) {
+        log::error!("The painter of the last page did not end: {error}");
+    }
+
     if server.is_board(url) {
         pages.commit(webview.label());
         app.state::<AgentRuns>().forget_claims(webview.label());

@@ -24,6 +24,7 @@ function Card({ isLive, onChange }: CardProps): JSX.Element {
       isLive={isLive}
       name="Full"
       onPress={() => undefined}
+      onScroll={() => undefined}
       pageId="full"
     />
   );

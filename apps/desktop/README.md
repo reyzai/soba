@@ -230,6 +230,7 @@ The app adds these to `<html>` before the page's own code runs. A browser has no
 | `data-ready-version`                   | The version that a restart installs, while an update waits.   |
 | `--symbol-chevron-right` and others    | An SF Symbol.                                                 |
 | `data-server-menu`                     | The app shows the menu of the servers. Only a board gets it, and then has the buttons for it. |
+| `data-painter`                         | The app can draw the pictures of the pages. Only a board gets it. |
 | `data-agents`                          | The agents that the app can change: `udon claudeCode codex`. A board shows only the rows of these. |
 | `data-agent-server-command`            | The command that starts the MCP server. Only a board gets it, and then shows the agents in its settings. |
 | `data-agent-runs`                      | The app can start an agent for a mention. Only a board gets it. |
@@ -244,6 +245,18 @@ frame can call it.
 
 The window, its material and the menus follow the choice, and a page reads it with `prefers-color-scheme`. A frame has the `color-scheme` of its own
 `<iframe>` element, so the theme of a story and the look of the app do not touch each other.
+
+### The painter
+
+A board asks for its painter with the event `change-painter` on `window`, and lets it go with the same event. The `detail`
+is `true` or `false`. `src-tauri/src/painter.rs` then opens a second web view behind the board, or ends it. The page of
+the painter is the address of the board with `?painter`, and the two talk over a `BroadcastChannel`. The
+[README of the board](../board/README.md#the-painter-of-the-mac-app) says what it draws.
+
+- The painter shares the cookies and the storage of the board. It has no script of the app, so it can call no command.
+- It stands in the window of the board, because a web view in a hidden window gets no animation frames. It is fully
+  transparent, and VoiceOver does not see it.
+- It has a process of its own. The process ends with the painter, with its window, and when the board leaves its page.
 
 ### The menu of the servers
 

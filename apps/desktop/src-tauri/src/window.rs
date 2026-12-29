@@ -45,14 +45,15 @@ const PAGE_ANSWER_TIME: Duration = Duration::from_secs(1);
 /// web page. It can also change the look of the app, to one of three, get the picture of a symbol, end or
 /// renew the session on its own server, and restart the app into the update that the app checked. It can read
 /// which agents have the plugin, and install or remove it after a press of the person. It can read the runs of the
-/// agents for its own server, stop one, and start one after a press. No call names a server, an update, a plugin, a
+/// agents for its own server, stop one, and start one after a press. It can open and close its painter. No call names a server, an update, a plugin, a
 /// folder or a program, or gives a token to the page. The pages in the frames get no right.
 ///
 /// The menu of the servers needs no right here, because `server_menu.rs` takes the request with a new window.
-const BOARD_PERMISSIONS: [&str; 16] = [
+const BOARD_PERMISSIONS: [&str; 17] = [
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
     "allow-change-agent-run",
+    "allow-change-painter",
     "allow-claim-agent-runs",
     "allow-draw-symbol",
     "allow-get-agent-runs",
@@ -536,6 +537,11 @@ fn write_page_script(
             }",
         );
 
+        let painter = write_call(
+            include_str!("../scripts/forward-painter.js"),
+            "isOpen => __TAURI_INTERNALS__.invoke('change_painter', { isOpen })",
+        );
+
         let command = Value::from(agent_plugin::format_server_command(version));
 
         // The page has not run yet, so this is the function of the web view itself.
@@ -551,6 +557,7 @@ fn write_page_script(
             "{script} {runs} document.documentElement.dataset.agentRuns = ''; \
             document.documentElement.dataset.agents = '{AGENTS}'; \
             document.documentElement.dataset.agentServerCommand = {command}; \
+            {painter} document.documentElement.dataset.painter = ''; \
             {menu} document.documentElement.dataset.serverMenu = '';"
         )
     });

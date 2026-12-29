@@ -7,7 +7,10 @@ import { rankStates } from './rank-states.ts';
 
 // The most pages that the board holds, also when more are in view and none of them can give a picture of
 // itself. Ten take about 4 GB in WebKit.
-export const PAGE_LIMIT = 10;
+const PAGE_LIMIT = 10;
+
+// The same beside a painter. Only the pages that no picture shows need a place then, such as a page that loads forever.
+const PAGE_LIMIT_WITH_PAINTER = 4;
 
 // The most pages that stay beside their pictures: those that the person changed or pointed at, and then those that
 // the zoom makes larger than their picture. A page in use stays also above this number.
@@ -16,6 +19,7 @@ const LIVE_LIMIT = 3;
 interface PageNeedsOptions extends Pick<
   LoadOptions,
   | 'findFrame'
+  | 'hasPainter'
   | 'isInPartnerView'
   | 'isInUse'
   | 'isLargerThanPicture'
@@ -30,6 +34,8 @@ interface PageNeedsOptions extends Pick<
 }
 
 export interface PageNeeds {
+  // The most pages that the board holds now.
+  readonly limit: number;
   // They keep their page also beside a picture.
   readonly liveNames: ReadonlySet<string>;
   readonly ranked: readonly RankedState[];
@@ -68,7 +74,8 @@ export function findPageNeeds(
   states: readonly ScreenState[],
   options: PageNeedsOptions,
 ): PageNeeds {
-  const { isLargerThanPicture, isLongAway, readPicture, woken } = options;
+  const { hasPainter, isLargerThanPicture, isLongAway, readPicture, woken } = options;
+  const limit = hasPainter() ? PAGE_LIMIT_WITH_PAINTER : PAGE_LIMIT;
   const usedNames = new Set(listStayingNames(states, options));
 
   const keptNames = addNames(
@@ -88,8 +95,8 @@ export function findPageNeeds(
   // Far out of view, a state without a picture waits until the person comes near.
   const wanted = ranked.filter(
     ({ isNeeded, state: { name } }, index) =>
-      liveNames.has(name) || (readPicture(name) !== 'shown' && (isNeeded || index < PAGE_LIMIT)),
+      liveNames.has(name) || (readPicture(name) !== 'shown' && (isNeeded || index < limit)),
   );
 
-  return { liveNames, ranked, wanted };
+  return { limit, liveNames, ranked, wanted };
 }

@@ -247,7 +247,7 @@ or you pay Cloudflare. [The guide](apps/board/PACKAGE.md#what-it-costs) has each
 
 Each page on the board is a whole app. So a page that nobody uses turns into a picture, and loads again when you work in it.
 Ten large pages take 0.4 to 2.0 GB of memory as pictures. The first visit takes up to 5.7 GB for up to 18 seconds, while the
-pages draw. [The guide](apps/board#what-it-needs) has each number.
+pages draw. The Mac app draws them away from the board, so the board stays smooth and takes less memory. [The guide](apps/board#what-it-needs) has each number.
 
 ## Privacy
 

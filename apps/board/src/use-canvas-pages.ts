@@ -8,6 +8,7 @@ import type { View } from './view.ts';
 import { useCardPictures } from './use-card-pictures.ts';
 import { useCardPlaces } from './use-card-places.ts';
 import { usePagesInUse } from './use-pages-in-use.ts';
+import { usePainter } from './use-painter.ts';
 import { useStateLoads } from './use-state-loads.ts';
 
 interface CanvasPagesOptions {
@@ -33,10 +34,13 @@ export function useCanvasPages({ canvas, slides, view }: CanvasPagesOptions): Ca
   const pagesInUse = usePagesInUse({ canvas, slides, viewport: viewport.name });
   const pictures = useCardPictures({ build, cards, readPageSize });
 
+  const paintedCards = usePainter({ canvas, shownPictures: pictures });
+
   const loads = useStateLoads({
     ...pagesInUse,
     // A page takes a new size with no load.
     loadKey: [build, theme, locale].join('|'),
+    paintedCards,
     pictures,
     requestedCard: slides.requestedCard,
     states: cards,

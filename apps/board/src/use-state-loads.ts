@@ -1,13 +1,14 @@
 import { useStoreApi } from '@xyflow/react';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
-import type { LoadResult, StateLoads } from './load-states.ts';
+import type { LoadResult, PictureState, StateLoads } from './load-states.ts';
 import type { ScreenState } from './screens.ts';
 import type { ShownPicture } from './use-card-pictures.ts';
 import type { PagesInUse } from './use-pages-in-use.ts';
 
 import { loadStates } from './load-states.ts';
 import { closePage } from './page-messages.ts';
+import { painter } from './painter.ts';
 import { room } from './room.ts';
 
 // The states that ended their load, by name.
@@ -22,6 +23,8 @@ type UnloadCounts = ReadonlyMap<string, number>;
 interface StateLoadsOptions extends PagesInUse {
   // A new key loads every state again.
   readonly loadKey: string;
+  // The painter makes the pictures of these cards, so none of them needs a page for its picture.
+  readonly paintedCards: ReadonlySet<string>;
   // By the name of the card.
   readonly pictures: ReadonlyMap<string, ShownPicture>;
   readonly states: readonly ScreenState[];
@@ -75,6 +78,13 @@ function isLargerThanPicture(frame: HTMLIFrameElement | undefined): boolean {
   return zoom * devicePixelRatio > LARGEST_SCALE;
 }
 
+function readPicture(
+  { paintedCards, pictures }: Pick<StateLoadsOptions, 'paintedCards' | 'pictures'>,
+  name: string,
+): PictureState {
+  return paintedCards.has(name) ? 'shown' : (pictures.get(name)?.state ?? 'none');
+}
+
 // React also lets go of a frame that stays, and takes it again before the microtasks run.
 function closeIfRemoved(frame: HTMLIFrameElement | undefined): void {
   queueMicrotask(() => {
@@ -111,7 +121,8 @@ function watchBoard(
 
 // Loads the frames of the states.
 export function useStateLoads(options: StateLoadsOptions): ShownLoads {
-  const { commentedCard, loadKey, mirroredPages, pictures, states, requestedCard } = options;
+  const { commentedCard, loadKey, mirroredPages, paintedCards, pictures } = options;
+  const { states, requestedCard } = options;
   const loader = useRef<StateLoads | null>(null);
   const store = useStoreApi();
   const frames = useRef(new Map<string, HTMLIFrameElement>());
@@ -143,6 +154,7 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
 
     loader.current = loadStates(readOptions().states, {
       findFrame: (name) => frames.current.get(toFrameKey(loadKey, latestCounts.current, name)),
+      hasPainter: () => painter.isAvailable,
       hasSession: () => room.state.connection !== 'signed-out',
       isBoardVisible: () => document.visibilityState === 'visible',
       isInPartnerView: (name) => readOptions().isInPartnerView(name),
@@ -167,7 +179,7 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
 
         changeLoads((loads) => removeResult(loads, name));
       },
-      readPicture: (name) => readOptions().pictures.get(name)?.state ?? 'none',
+      readPicture: (name) => readPicture(readOptions(), name),
       readDrawKey: (name) => readOptions().pictures.get(name)?.drawKey ?? '',
       readPriorityNames: () => readOptions().readPriorityNames(),
       signal: load.signal,
@@ -189,14 +201,12 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
   // A page goes once its picture stands in its place, and a card without a picture needs its page. The person can also
   // need a page that is already in view. Then nothing on the canvas moves.
   useEffect(() => {
-    if (
-      [mirroredPages.size, pictures.size].some((count) => count > 0) ||
-      commentedCard !== undefined ||
-      requestedCard !== null
-    ) {
+    const hasCards = [mirroredPages, paintedCards, pictures].some(({ size }) => size > 0);
+
+    if (hasCards || commentedCard !== undefined || requestedCard !== null) {
       loader.current?.checkSoon();
     }
-  }, [commentedCard, mirroredPages, pictures, requestedCard]);
+  }, [commentedCard, mirroredPages, paintedCards, pictures, requestedCard]);
 
   const wake = useCallback<StateLoads['wake']>((name, reason) => {
     loader.current?.wake(name, reason);

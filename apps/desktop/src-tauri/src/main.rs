@@ -33,6 +33,7 @@ mod open_error;
 mod opening;
 mod page_question;
 mod page_zoom;
+mod painter;
 mod press;
 mod project_folder;
 mod removal;
@@ -249,6 +250,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::add_server,
             commands::cancel_sign_in,
             commands::change_agent_run,
+            commands::change_painter,
             commands::check_address,
             commands::check_server,
             commands::claim_agent_runs,

@@ -21,6 +21,7 @@ import { MirrorBadge } from './mirror-badge.tsx';
 import { PageCursors } from './page-cursors.tsx';
 import { sendMode } from './page-messages.ts';
 import { PagePlaceholder } from './page-placeholder.tsx';
+import { PAGE_SANDBOX } from './page-sandbox.ts';
 import { PressErrorMark } from './press-error-mark.tsx';
 import { SizableCard } from './sizable-card.tsx';
 import { StepHandles } from './step-handles.tsx';
@@ -56,11 +57,6 @@ interface StateNodeData extends Record<string, unknown>, Omit<CardHeaderProps, '
   // Says which page comes next in the full view, while it loads.
   readonly slideNote: string | null;
 }
-
-// All that a frame may do without a sandbox, but not to show its page in place of the board. Storybook sends each
-// link of a story to the parent.
-const PAGE_SANDBOX =
-  'allow-downloads allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts';
 
 export type StateFlowNode = Node<StateNodeData, 'state'>;
 
@@ -204,6 +200,9 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
             onPress={() => {
               setPressedFrameKey(frameKey);
               onWake(name, 'press');
+            }}
+            onScroll={() => {
+              onWake(name, 'point');
             }}
             picture={{
               image: pictureImage,

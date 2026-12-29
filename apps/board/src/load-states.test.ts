@@ -33,6 +33,7 @@ const PAGE_SIZE = 100;
 
 // One row of pages, three times as many as the board holds.
 const NAMES = Array.from({ length: PAGE_COUNT }, (_name, index) => `State ${String(index)}`);
+const PAGE_LIMIT_WITH_PAINTER = 4;
 const FIRST_NAMES = NAMES.slice(0, PAGE_LIMIT);
 const MIDDLE_NAMES = NAMES.slice(PAGE_LIMIT, PAGE_LIMIT * 2);
 const LAST_NAMES = NAMES.slice(PAGE_LIMIT * 2);
@@ -127,6 +128,7 @@ function loadStory(
 
   const loads = loadStates([{ hasPresses, id: 'row-menu', name: 'Row menu', url: STORY }], {
     findFrame: () => frame,
+    hasPainter: () => false,
     hasSession: () => hasSession,
     isBoardVisible: () => isBoardVisible,
     isInPartnerView: () => false,
@@ -156,6 +158,8 @@ function loadStoryWithPresses(priorityNames: readonly string[]): HTMLIFrameEleme
 }
 
 interface CanvasOptions {
+  // The Mac app draws the pictures of the pages.
+  readonly hasPainter?: boolean;
   readonly namesInPartnerView?: readonly string[];
   readonly namesInUse?: readonly string[];
   // These states have a picture of an earlier version.
@@ -215,6 +219,7 @@ class Canvas {
       NAMES.map((name) => ({ hasPresses: false, id: name, name, url: `${STORY}-${name}` })),
       {
         findFrame: (name) => this.#frames.get(name),
+        hasPainter: () => options.hasPainter === true,
         hasSession: () => hasSession,
         isBoardVisible: () => isBoardVisible,
         isInPartnerView: (name) => namesInPartnerView.includes(name),
@@ -880,6 +885,16 @@ describe('A canvas whose pages give a picture', () => {
     expect(canvas.unloadedNames).toStrictEqual([]);
   });
 
+  it('holds few pages beside a painter, and none of them draws itself', () => {
+    const canvas = new Canvas({ hasPainter: true, namesWithoutPicture: [] });
+
+    canvas.wait(LONG_COVER_MS);
+
+    expect(canvas.loadedNames).toHaveLength(PAGE_LIMIT_WITH_PAINTER);
+    expect(canvas.unloadedNames).toHaveLength(NAMES.length - PAGE_LIMIT_WITH_PAINTER);
+    expect(canvas.drawCounts.size).toBe(0);
+  });
+
   // The browser frees a page late, so ten live pages with others that come and go would fill the memory.
   it('loads only a few more at a time, once it held as many pages as it can', () => {
     const canvas = new Canvas({ namesWithoutPicture: [] });
@@ -1026,6 +1041,8 @@ describe('A canvas that loads, while a person works on the board', () => {
     const firstNames = canvas.loadedNames;
     const field = openCommentField();
 
+    field.value = 'Wrong colour';
+
     canvas.wait(LONG_COVER_MS);
 
     expect(canvas.loadedNames).toStrictEqual(firstNames);
@@ -1043,6 +1060,8 @@ describe('A canvas that loads, while a person works on the board', () => {
 
     const field = openCommentField();
 
+    field.value = 'Wrong colour';
+
     canvas.wait(LONG_COVER_MS);
 
     expect(canvas.largestDrawCount).toBe(0);
@@ -1054,11 +1073,21 @@ describe('A canvas that loads, while a person works on the board', () => {
     expect(canvas.loadedNames).toStrictEqual([]);
   });
 
+  // The field of a thread takes the focus also for a person who only reads.
+  it('goes on beside an open field without a text', () => {
+    const canvas = new Canvas({ width: PAGE_LIMIT * PAGE_SIZE });
+
+    openCommentField();
+    canvas.wait(LONG_THOUGHT_MS);
+
+    expect(canvas.loadedNames).toStrictEqual(FIRST_NAMES);
+  });
+
   it('loads a page that the person picks at once', () => {
     const canvas = new Canvas({ width: PAGE_LIMIT * PAGE_SIZE });
     const picked = FIRST_NAMES.find((name) => !canvas.loadedNames.includes(name)) ?? '';
 
-    openCommentField();
+    openCommentField().value = 'Wrong colour';
     canvas.pick(picked);
     canvas.wait(NEXT_CHECK_MS);
 

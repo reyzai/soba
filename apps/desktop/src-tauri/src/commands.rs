@@ -17,8 +17,8 @@ use crate::server_list::{ServerList, Servers};
 use crate::sign_in::{self, RunningSignIn};
 use crate::start_page::{CurrentStart, ROW_HEIGHT, Start};
 use crate::{
-    access_metadata, agent_access, agent_settings, app_menu, clipboard, last_view, press, removal,
-    renewal_question, session, symbols, updates, window,
+    access_metadata, agent_access, agent_settings, app_menu, clipboard, last_view, painter, press,
+    removal, renewal_question, session, symbols, updates, window,
 };
 
 /// A server in the list of the start page.
@@ -378,6 +378,24 @@ pub async fn open_agent_access<R: Runtime>(window: WebviewWindow<R>, project: Ru
 
 fn find_server<R: Runtime>(board: &WebviewWindow<R>) -> Option<Server> {
     window::find_labelled_board(board.app_handle(), board.label()).map(|(server, _)| server)
+}
+
+/// Opens a new painter behind the board, or ends the open one.
+#[tauri::command]
+pub async fn change_painter<R: Runtime>(window: WebviewWindow<R>, is_open: bool) {
+    let Some(server) = find_server(&window) else {
+        return;
+    };
+
+    let changed = if is_open {
+        painter::open(&window, &server)
+    } else {
+        painter::close(&window)
+    };
+
+    if let Err(error) = changed {
+        log::error!("The painter of the board did not change: {error}");
+    }
 }
 
 /// Answers with a CSS image, or with nothing when macOS has no such symbol or Apple restricts it.

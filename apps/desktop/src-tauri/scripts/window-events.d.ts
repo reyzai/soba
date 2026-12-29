@@ -38,6 +38,7 @@ declare global {
     // The app sends this one, with all runs of this person on this server.
     'agent-runs-change': CustomEvent<readonly AgentRun[]>;
     'change-agent-run': CustomEvent<RunChangeRequest>;
+    'change-painter': CustomEvent<boolean>;
     'claim-agent-runs': CustomEvent<RunClaimRequest>;
     'get-agent-runs': CustomEvent<(runs: readonly AgentRun[]) => void>;
     'get-agents': CustomEvent<(states: AgentStates | null) => void>;

@@ -57,6 +57,13 @@ function openCommentField(): HTMLTextAreaElement {
   return field;
 }
 
+function openSearchField(): void {
+  const field = document.createElement('input');
+
+  document.body.append(field);
+  field.focus();
+}
+
 // The field of the editor of a text.
 function openTextField(): HTMLElement {
   const field = document.createElement('div');
@@ -849,7 +856,7 @@ describe('A full board', () => {
 });
 
 const LIVE_LIMIT = 3;
-const LOADS_AT_ONCE = 3;
+const LOADS_AT_ONCE = 2;
 const DRAWS_FOR_ONE_PICTURE = 2;
 const [FIRST = '', SECOND = '', THIRD = '', FOURTH = '', FIFTH = ''] = NAMES;
 
@@ -986,10 +993,76 @@ describe('A page that can give its picture', () => {
 
     expect(canvas.loadedNames).toStrictEqual([FIRST]);
 
-    openCommentField();
+    openSearchField();
     canvas.wait(LONG_THOUGHT_MS);
 
     expect(canvas.loadedNames).toStrictEqual([]);
+  });
+});
+
+// The pages share the thread of the board, so a load would stop what the person does.
+describe('A canvas that loads, while a person works on the board', () => {
+  it.each(['keydown', 'pointerdown', 'pointermove', 'wheel'])(
+    'starts no other page during each %s, and goes on after a short rest',
+    (type) => {
+      const canvas = new Canvas({ width: PAGE_LIMIT * PAGE_SIZE });
+      const firstNames = canvas.loadedNames;
+
+      for (let passed = 0; passed < LONG_THOUGHT_MS; passed += NEXT_CHECK_MS) {
+        document.body.dispatchEvent(new Event(type, { bubbles: true }));
+        canvas.wait(NEXT_CHECK_MS);
+      }
+
+      expect(canvas.loadedNames).toStrictEqual(firstNames);
+
+      canvas.wait(LONG_THOUGHT_MS);
+
+      expect(canvas.loadedNames).toStrictEqual(FIRST_NAMES);
+    },
+  );
+
+  it('starts no other page until the person leaves the field of a comment', () => {
+    const canvas = new Canvas({ width: PAGE_LIMIT * PAGE_SIZE });
+    const firstNames = canvas.loadedNames;
+    const field = openCommentField();
+
+    canvas.wait(LONG_COVER_MS);
+
+    expect(canvas.loadedNames).toStrictEqual(firstNames);
+
+    field.blur();
+    canvas.wait(LONG_THOUGHT_MS);
+
+    expect(canvas.loadedNames).toStrictEqual(FIRST_NAMES);
+  });
+
+  it('draws nothing while the person writes a comment, and goes on after that', () => {
+    const canvas = new Canvas({ namesWithoutPicture: [], width: PAGE_SIZE });
+
+    canvas.moveCanvas(LONG_THOUGHT_MS);
+
+    const field = openCommentField();
+
+    canvas.wait(LONG_COVER_MS);
+
+    expect(canvas.largestDrawCount).toBe(0);
+
+    field.blur();
+    canvas.wait(LONG_THOUGHT_MS);
+
+    expect(canvas.largestDrawCount).toBe(1);
+    expect(canvas.loadedNames).toStrictEqual([]);
+  });
+
+  it('loads a page that the person picks at once', () => {
+    const canvas = new Canvas({ width: PAGE_LIMIT * PAGE_SIZE });
+    const picked = FIRST_NAMES.find((name) => !canvas.loadedNames.includes(name)) ?? '';
+
+    openCommentField();
+    canvas.pick(picked);
+    canvas.wait(NEXT_CHECK_MS);
+
+    expect(canvas.loadedNames).toContain(picked);
   });
 });
 

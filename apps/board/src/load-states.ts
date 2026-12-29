@@ -12,7 +12,7 @@ import { WokenPages } from './woken-pages.ts';
 
 // The pages show themselves as soon as they can, and draw their pictures later. A page that the person waits for
 // loads beside the others.
-const LOADS_AT_ONCE = 3;
+const LOADS_AT_ONCE = 2;
 
 // A page can rest too late on a busy computer, so it gets one more turn. After that it stays, because no picture
 // shows it.
@@ -21,6 +21,11 @@ const MOST_DRAWS = 2;
 const LONGEST_LOAD_MS = 20_000;
 const CHECK_EVERY_MS = 60;
 const PAUSE_MS = 1000;
+
+// No page starts to load in the middle of a scroll or a movement of the pointer. In WebKit the pages share the thread
+// of the board, so the next turn of the wheel would wait for the load.
+const INPUT_REST_MS = 400;
+const INPUT_EVENTS = ['keydown', 'pointerdown', 'pointermove', 'wheel'];
 const LATE_FOCUS_MS = 500;
 
 // Behind other windows for this long, the board also gives up the pages that nobody changed.
@@ -267,13 +272,15 @@ class StateLoader implements StateLoads {
     // A page stays while it has the focus, and can go after that.
     globalThis.addEventListener('focus', this.checkSoon, { capture: true, signal });
 
-    globalThis.addEventListener(
-      'keydown',
-      () => {
-        this.#lastInputAt = performance.now();
-      },
-      { signal },
-    );
+    for (const type of INPUT_EVENTS) {
+      globalThis.addEventListener(
+        type,
+        () => {
+          this.#lastInputAt = performance.now();
+        },
+        { capture: true, passive: true, signal },
+      );
+    }
 
     document.addEventListener(
       'visibilitychange',
@@ -390,7 +397,12 @@ class StateLoader implements StateLoads {
     const hasPaused = performance.now() - Math.max(this.#lastInputAt, this.#movedAt) > PAUSE_MS;
 
     // An idle page goes before the next one draws.
-    if (name === undefined || !hasPaused || this.#listIdleNames(this.#findNeeds()).length > 0) {
+    if (
+      name === undefined ||
+      !hasPaused ||
+      isWriting() ||
+      this.#listIdleNames(this.#findNeeds()).length > 0
+    ) {
       return;
     }
 
@@ -548,6 +560,11 @@ class StateLoader implements StateLoads {
     return performance.now() - this.#movedAt < REST_MS;
   }
 
+  // A person who writes stops to think, so a pause of the keys is no rest.
+  get #isPersonBusy(): boolean {
+    return isWriting() || performance.now() - this.#lastInputAt < INPUT_REST_MS;
+  }
+
   #hasPage(state: ScreenState): boolean {
     return (
       this.#loaded.has(state.name) ||
@@ -650,7 +667,7 @@ class StateLoader implements StateLoads {
       this.#listIdleNames(needs).length > 0 ||
       (this.#wasFull && this.#findDrawable() !== undefined);
 
-    if (!isUrgent && hasLeavingPages) {
+    if (!isUrgent && (hasLeavingPages || this.#isPersonBusy)) {
       return false;
     }
 
@@ -839,10 +856,10 @@ class StateLoader implements StateLoads {
 }
 
 // Loads the pages that a person needs, and the nearest others, until the person leaves the screen. A few load at
-// once. While the person rests, one page after the other draws its picture, and goes once that stands in its place,
-// except those that a person works with. A story with presses needs the one focus of the window. So it loads alone, and it waits while the
-// person types, writes a comment or a text, or uses a page in the full view. The timer runs only while a page
-// has to load.
+// once, and none starts while the person works on the board. While the person rests, one page after the other draws its
+// picture, and goes once that stands in its place, except those that a person works with. A story with presses needs
+// the one focus of the window. So it loads alone, and it waits while the person types, writes a comment or a text, or
+// uses a page in the full view. The timer runs only while a page has to load.
 export function loadStates(states: readonly ScreenState[], options: LoadOptions): StateLoads {
   const loader = new StateLoader(states, options);
 

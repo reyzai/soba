@@ -248,9 +248,12 @@ itself, and the picture takes its place on the card.
      that you used longest ago
   3. the pages in view, when the zoom makes them clearly larger than their pictures. A picture has one pixel for
      each pixel of the page
-- Three pages load at the same time, from the middle of the canvas outwards, and one more when a person waits for it.
+- Two pages load at the same time, from the middle of the canvas outwards, and one more when a person waits for it.
   No page draws its picture while another one loads, while you move the canvas or type, or in the full view.
-- Ten pages at most show live before the first one draws. After that, a canvas with more cards loads three pages, and
+- In WebKit the pages share one thread with the board. So no page starts to load while you scroll, type, press or move
+  the pointer, and none loads or draws while you write a comment or a text. The pages go on once you rest. A page that
+  you wait for loads at once.
+- Ten pages at most show live before the first one draws. After that, a canvas with more cards loads two pages, and
   the next ones wait until those gave their pictures.
 - A page goes only while no other page loads or draws. The service worker of a new page can ask another page for its
   mocked answers, and a page that is gone never answers.

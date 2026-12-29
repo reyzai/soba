@@ -60,6 +60,7 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
 
   const hasFlows = stories.flows.length > 0;
   const hasInbox = openBoard !== undefined;
+  const isInboxOpen = openList === 'inbox';
 
   const screenList = (
     <ScreenList
@@ -88,10 +89,11 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
           {/* The row of the traffic lights and of the button that hides the sidebar. */}
           <div className="hidden h-titlebar-row shrink-0 desktop-app:block" />
           <ProjectSwitch place="sidebar" />
-          <SearchButton />
+          {/* The search finds pages and flows, and no comment. */}
+          {!isInboxOpen && <SearchButton />}
         </SidebarHeader>
 
-        {isChangedOnly && openList !== 'inbox' && (
+        {isChangedOnly && !isInboxOpen && (
           <div className="px-2.5 pb-2.5">
             <FilterNote
               onEnd={() => {
@@ -134,7 +136,7 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
         <SidebarFoot
           hasFlows={hasFlows}
           hasInbox={hasInbox}
-          isInboxOpen={openList === 'inbox'}
+          isInboxOpen={isInboxOpen}
           unreadCount={inboxItems.length}
           isChangedOnly={isChangedOnly}
           onChangedOnlyChange={setIsChangedOnly}

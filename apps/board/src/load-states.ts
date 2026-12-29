@@ -7,12 +7,12 @@ import { closeLoadingLayer, openLoadingLayer } from './loading-layer.ts';
 import { isFullView } from './open-page.ts';
 import { PageDraws } from './page-draws.ts';
 import { sendToPage } from './page-messages.ts';
-import { findPageNeeds, PAGE_LIMIT } from './page-needs.ts';
+import { findPageNeeds } from './page-needs.ts';
 import { WokenPages } from './woken-pages.ts';
 
 // The pages show themselves as soon as they can, and draw their pictures later. A page that the person waits for
 // loads beside the others.
-const LOADS_AT_ONCE = 3;
+const LOADS_AT_ONCE = 2;
 
 // A page can rest too late on a busy computer, so it gets one more turn. After that it stays, because no picture
 // shows it.
@@ -21,6 +21,11 @@ const MOST_DRAWS = 2;
 const LONGEST_LOAD_MS = 20_000;
 const CHECK_EVERY_MS = 60;
 const PAUSE_MS = 1000;
+
+// No page starts to load in the middle of a scroll or a movement of the pointer. In WebKit the pages share the thread
+// of the board, so the next turn of the wheel would wait for the load.
+const INPUT_REST_MS = 400;
+const INPUT_EVENTS = ['keydown', 'pointerdown', 'pointermove', 'wheel'];
 const LATE_FOCUS_MS = 500;
 
 // Behind other windows for this long, the board also gives up the pages that nobody changed.
@@ -74,6 +79,8 @@ export type PictureState = 'none' | 'old' | 'reading' | 'shown';
 export interface LoadOptions {
   // Undefined until the canvas has mounted the frame.
   readonly findFrame: (name: string) => HTMLIFrameElement | undefined;
+  // The Mac app draws the pictures away from the board, so no page of the board draws itself.
+  readonly hasPainter: () => boolean;
   // False while the server knows the person no longer.
   readonly hasSession: () => boolean;
   // False behind other windows and in a tab in the background.
@@ -117,14 +124,27 @@ export interface StateLoads {
 
 export type WakeReason = 'point' | 'press';
 
-// A person stops to think in the middle of a comment or a text. A pause of the keys does not end it.
-function isWriting(): boolean {
+// The field of a comment or a text that has the keys of the person.
+function findOpenField(): HTMLElement | undefined {
   const { activeElement: field } = document;
 
-  return (
-    field instanceof HTMLTextAreaElement ||
+  return field instanceof HTMLTextAreaElement ||
     (field instanceof HTMLElement && field.isContentEditable)
-  );
+    ? field
+    : undefined;
+}
+
+// A person stops to think in the middle of a comment or a text. A pause of the keys does not end it.
+function isWriting(): boolean {
+  return findOpenField() !== undefined;
+}
+
+// The field of a thread takes the focus as soon as the thread opens, also for a person who only reads.
+function hasStartedText(): boolean {
+  const field = findOpenField();
+  const text = field instanceof HTMLTextAreaElement ? field.value : field?.textContent;
+
+  return text !== undefined && text !== '';
 }
 
 class StateLoader implements StateLoads {
@@ -267,13 +287,15 @@ class StateLoader implements StateLoads {
     // A page stays while it has the focus, and can go after that.
     globalThis.addEventListener('focus', this.checkSoon, { capture: true, signal });
 
-    globalThis.addEventListener(
-      'keydown',
-      () => {
-        this.#lastInputAt = performance.now();
-      },
-      { signal },
-    );
+    for (const type of INPUT_EVENTS) {
+      globalThis.addEventListener(
+        type,
+        () => {
+          this.#lastInputAt = performance.now();
+        },
+        { capture: true, passive: true, signal },
+      );
+    }
 
     document.addEventListener(
       'visibilitychange',
@@ -390,7 +412,12 @@ class StateLoader implements StateLoads {
     const hasPaused = performance.now() - Math.max(this.#lastInputAt, this.#movedAt) > PAUSE_MS;
 
     // An idle page goes before the next one draws.
-    if (name === undefined || !hasPaused || this.#listIdleNames(this.#findNeeds()).length > 0) {
+    if (
+      name === undefined ||
+      !hasPaused ||
+      hasStartedText() ||
+      this.#listIdleNames(this.#findNeeds()).length > 0
+    ) {
       return;
     }
 
@@ -419,6 +446,7 @@ class StateLoader implements StateLoads {
 
   #canDraw(name: string): boolean {
     return (
+      !this.#options.hasPainter() &&
       this.#drawableNames.has(name) &&
       this.#needsPicture(name) &&
       this.#countDraws(name) < MOST_DRAWS
@@ -540,12 +568,17 @@ class StateLoader implements StateLoads {
     return this.#running.size + this.#draws.count;
   }
 
-  get #isFull(): boolean {
-    return this.#loaded.size + this.#running.size >= PAGE_LIMIT;
+  #isFull({ limit }: PageNeeds): boolean {
+    return this.#loaded.size + this.#running.size >= limit;
   }
 
   get #isMoving(): boolean {
     return performance.now() - this.#movedAt < REST_MS;
+  }
+
+  // A person who writes stops to think, so a pause of the keys is no rest.
+  get #isPersonBusy(): boolean {
+    return hasStartedText() || performance.now() - this.#lastInputAt < INPUT_REST_MS;
   }
 
   #hasPage(state: ScreenState): boolean {
@@ -578,11 +611,11 @@ class StateLoader implements StateLoads {
     let next = this.#findNext(needs);
 
     while (next !== undefined && this.#canStart(next, needs)) {
-      if (this.#isFull) {
+      if (this.#isFull(needs)) {
         this.#dropPage(this.#findLeastNeeded(needs)?.name);
       }
 
-      this.#startLoad(next);
+      this.#startLoad(next, needs);
       next = this.#findNext(needs);
     }
   }
@@ -595,9 +628,11 @@ class StateLoader implements StateLoads {
 
   // The needed states load first, then the nearest others while there is room. In each group the states
   // without presses go first, after a state that the person picked or comments on.
-  #findNext({ liveNames, wanted }: PageNeeds): ScreenState | undefined {
+  #findNext(needs: PageNeeds): ScreenState | undefined {
+    const { limit, liveNames, wanted } = needs;
+
     const waiting = wanted
-      .slice(0, PAGE_LIMIT)
+      .slice(0, limit)
       .filter(
         ({ state }) =>
           !this.#hasPage(state) &&
@@ -606,7 +641,7 @@ class StateLoader implements StateLoads {
       );
 
     const needed = waiting.filter(({ isNeeded }) => isNeeded);
-    const group = needed.length === 0 && !this.#isFull ? waiting : needed;
+    const group = needed.length === 0 && !this.#isFull(needs) ? waiting : needed;
 
     const next =
       group.find(({ state }) => this.#hasPriority(state)) ??
@@ -617,8 +652,8 @@ class StateLoader implements StateLoads {
     return next?.state;
   }
 
-  #listUnloadedNames({ wanted }: PageNeeds): readonly string[] {
-    return wanted.slice(PAGE_LIMIT).flatMap(({ isInView, state }) => {
+  #listUnloadedNames({ limit, wanted }: PageNeeds): readonly string[] {
+    return wanted.slice(limit).flatMap(({ isInView, state }) => {
       const isEmpty = !this.#hasPage(state) && this.#needsPicture(state.name);
 
       return isInView && isEmpty ? [state.name] : [];
@@ -650,7 +685,7 @@ class StateLoader implements StateLoads {
       this.#listIdleNames(needs).length > 0 ||
       (this.#wasFull && this.#findDrawable() !== undefined);
 
-    if (!isUrgent && hasLeavingPages) {
+    if (!isUrgent && (hasLeavingPages || this.#isPersonBusy)) {
       return false;
     }
 
@@ -670,8 +705,8 @@ class StateLoader implements StateLoads {
   }
 
   // The loaded page that gives its place up first.
-  #findLeastNeeded({ ranked, wanted }: PageNeeds): ScreenState | undefined {
-    const needed = new Set(wanted.slice(0, PAGE_LIMIT));
+  #findLeastNeeded({ limit, ranked, wanted }: PageNeeds): ScreenState | undefined {
+    const needed = new Set(wanted.slice(0, limit));
 
     return ranked.findLast((other) => this.#loaded.has(other.state.name) && !needed.has(other))
       ?.state;
@@ -680,7 +715,7 @@ class StateLoader implements StateLoads {
   #hasRoom(state: ScreenState, needs: PageNeeds): boolean {
     const canUnload = !this.#isMoving || this.#isUrgent(state);
 
-    return !this.#isFull || (canUnload && this.#findLeastNeeded(needs) !== undefined);
+    return !this.#isFull(needs) || (canUnload && this.#findLeastNeeded(needs) !== undefined);
   }
 
   // Ends the load of the page too.
@@ -755,7 +790,7 @@ class StateLoader implements StateLoads {
     );
   }
 
-  #startLoad(state: ScreenState): void {
+  #startLoad(state: ScreenState, needs: PageNeeds): void {
     const frame = this.#options.findFrame(state.name);
 
     if (frame !== undefined) {
@@ -770,7 +805,7 @@ class StateLoader implements StateLoads {
         wasSuspended: false,
       });
 
-      this.#wasFull ||= this.#isFull;
+      this.#wasFull ||= this.#isFull(needs);
       openLoadingLayer(page);
       frame.src = state.url;
     }
@@ -839,10 +874,10 @@ class StateLoader implements StateLoads {
 }
 
 // Loads the pages that a person needs, and the nearest others, until the person leaves the screen. A few load at
-// once. While the person rests, one page after the other draws its picture, and goes once that stands in its place,
-// except those that a person works with. A story with presses needs the one focus of the window. So it loads alone, and it waits while the
-// person types, writes a comment or a text, or uses a page in the full view. The timer runs only while a page
-// has to load.
+// once, and none starts while the person works on the board. While the person rests, one page after the other draws its
+// picture, and goes once that stands in its place, except those that a person works with. A story with presses needs
+// the one focus of the window. So it loads alone, and it waits while the person types, writes a comment or a text, or
+// uses a page in the full view. The timer runs only while a page has to load.
 export function loadStates(states: readonly ScreenState[], options: LoadOptions): StateLoads {
   const loader = new StateLoader(states, options);
 

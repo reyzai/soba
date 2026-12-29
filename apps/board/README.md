@@ -248,9 +248,12 @@ itself, and the picture takes its place on the card.
      that you used longest ago
   3. the pages in view, when the zoom makes them clearly larger than their pictures. A picture has one pixel for
      each pixel of the page
-- Three pages load at the same time, from the middle of the canvas outwards, and one more when a person waits for it.
+- Two pages load at the same time, from the middle of the canvas outwards, and one more when a person waits for it.
   No page draws its picture while another one loads, while you move the canvas or type, or in the full view.
-- Ten pages at most show live before the first one draws. After that, a canvas with more cards loads three pages, and
+- In WebKit the pages share one thread with the board. So no page starts to load while you scroll, type, press or move
+  the pointer, and none loads or draws while a comment or a text that you write is not sent. The pages
+  go on once you rest. A page that you wait for loads at once.
+- Ten pages at most show live before the first one draws. After that, a canvas with more cards loads two pages, and
   the next ones wait until those gave their pictures.
 - A page goes only while no other page loads or draws. The service worker of a new page can ask another page for its
   mocked answers, and a page that is gone never answers.
@@ -270,6 +273,22 @@ itself, and the picture takes its place on the card.
 - Behind other windows and in a tab in the background, no page starts to load, because the browser slows the stories
   there. The pictures show there too. After a minute, only the pages that a person changed or uses stay. A page that
   gave no picture yet goes too, and loads again when the board shows.
+
+### The painter of the Mac app
+
+In a browser, a page has to load on the board before it can give its picture. The Mac app has a painter: a second web
+view that nobody sees, with its own process, its own thread and its own memory. So the board does not wait for a page
+that loads, however many cards the canvas has.
+
+- The board asks the painter for the pictures of the cards that are at most one window away, from the middle of the
+  window outwards. The painter loads two pages at the same time, each at its own size, and a story with presses alone.
+- WebKit keeps a part of the memory of each page that is gone. So the app opens a new painter after every two loads, and
+  closes the last one two seconds after the last picture. The process then ends, and macOS gets all of its memory back.
+- On the board, a page loads only when you press or scroll on its card, comment on it, or make it larger than its
+  picture. The pointer alone loads no page.
+- A page that gives no picture two times shows live on the board. The board then holds four pages at most.
+- When two painters one after the other stay silent for 45 seconds, the board goes on as in a browser until it loads
+  again.
 
 ### Where the pictures are
 
@@ -301,6 +320,18 @@ all processes of the window together.
 | Pictures only, in the next visit | 0.4 GB |
 | Nine pictures and one story that loads without an end, in the next visit | 1.0 GB |
 | One live page, two, and three | 0.9 to 1.1 GB, 1.4 GB, and 1.6 GB |
+
+These are the numbers of the Mac app on another day, with 42 cards of one screen at their full height. A person scrolled
+from second 4 to second 16, and the board stood open for 50 seconds.
+
+| | Without the painter | With the painter |
+| --- | --- | --- |
+| The board does not answer, all moments together | 11.1 s | 0.8 s |
+| The longest of these moments | 0.4 s | 0.2 s |
+| Peak memory of the board | 2.7 GB | 1.1 GB |
+| Peak memory of the painter | - | 1.4 GB, and nothing after its end |
+
+One of the cards shows a page that loads without an end, so its page stayed live on the board. It took about 0.35 GB.
 
 At the first visit the first pages of ten show after 2 seconds, and the last one after 7 to 10, as before the board had
 pictures. The last picture is there after 15 to 18 seconds. The first visit takes 32 seconds of processor time, and 25

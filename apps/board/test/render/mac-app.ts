@@ -6,6 +6,7 @@ import { describeTitleBar } from '@soba/desktop/scripts/describe-title-bar';
 import { forwardAgentRuns } from '@soba/desktop/scripts/forward-agent-runs';
 import { forwardAgents } from '@soba/desktop/scripts/forward-agents';
 import { forwardAppearance } from '@soba/desktop/scripts/forward-appearance';
+import { forwardPainter } from '@soba/desktop/scripts/forward-painter';
 import { forwardRestart } from '@soba/desktop/scripts/forward-restart';
 import { forwardServerMenu } from '@soba/desktop/scripts/forward-server-menu';
 import { forwardSession } from '@soba/desktop/scripts/forward-session';
@@ -21,6 +22,7 @@ type AppCall =
       readonly command: 'change_agent_run' | 'claim_agent_runs' | 'start_agent_runs';
       readonly request: unknown;
     }
+  | { readonly command: 'change_painter'; readonly isOpen: boolean }
   | { readonly command: 'draw_symbol'; readonly name: string }
   | { readonly command: 'open_agent_access'; readonly project: unknown }
   | { readonly command: 'renew_session' | 'restart_to_update' | 'sign_out' }
@@ -67,6 +69,10 @@ forwardRestart((onAnswer, onFail) => {
 
 forwardServerMenu((place) => {
   calls.push({ command: 'show_server_menu', place });
+});
+
+forwardPainter((isOpen) => {
+  calls.push({ command: 'change_painter', isOpen });
 });
 
 forwardAppearance((appearance) => {
@@ -120,6 +126,8 @@ interface AppOptions {
   readonly hasAgentNames?: boolean;
   // An app of an earlier version starts no agent.
   readonly hasAgentRuns?: boolean;
+  // An app of an earlier version draws no pictures.
+  readonly hasPainter?: boolean;
   // An app of an earlier version draws no menu of the servers.
   readonly hasServerMenu?: boolean;
 }
@@ -128,6 +136,7 @@ interface AppOptions {
 export function watchApp({
   hasAgentNames = true,
   hasAgentRuns = true,
+  hasPainter = false,
   hasServerMenu = true,
 }: AppOptions = {}): readonly AppCall[] {
   const { dataset } = document.documentElement;
@@ -147,6 +156,10 @@ export function watchApp({
     dataset['agentRuns'] = '';
   }
 
+  if (hasPainter) {
+    dataset['painter'] = '';
+  }
+
   if (hasServerMenu) {
     dataset['serverMenu'] = '';
   }
@@ -157,6 +170,7 @@ export function watchApp({
     delete dataset['agents'];
     delete dataset['appAppearance'];
     delete dataset['desktopApp'];
+    delete dataset['painter'];
     delete dataset['serverMenu'];
     writeReadyVersion(null);
   });

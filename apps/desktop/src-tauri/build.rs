@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
     "add_server",
     "cancel_sign_in",
     "change_agent_run",
+    "change_painter",
     "check_address",
     "check_server",
     "claim_agent_runs",

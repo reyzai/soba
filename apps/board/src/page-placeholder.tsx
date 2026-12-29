@@ -21,6 +21,8 @@ interface PagePlaceholderProps {
   readonly isUnloaded: boolean;
   // The person pressed the picture, so the page has to load.
   readonly onPress: () => void;
+  // The person scrolled on the picture, so the page has to load too.
+  readonly onScroll: () => void;
   readonly picture: Pick<ShownPicture, 'image' | 'key' | 'pageId' | 'state'>;
   // Undefined while the page is not here.
   readonly result: LoadResult | undefined;
@@ -45,6 +47,7 @@ export function PagePlaceholder(props: PagePlaceholderProps): JSX.Element | null
         isLive={result !== undefined}
         name={name}
         onPress={pressPicture}
+        onScroll={props.onScroll}
         pageId={pageId}
       />
     );

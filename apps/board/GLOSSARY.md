@@ -176,6 +176,16 @@ _Avoid_: marker, bubble
 A plain text of one author in a thread. The first one opens the thread, and the thread goes with it.
 _Avoid_: message, note
 
+**People of a project**:
+Everybody who opened a board of a project in the last 90 days. A comment can mention only them. The list has a name,
+a photo and, for two people with one name, the email address. A mention stays when its person leaves the list.
+_Avoid_: members, users, team
+
+**Unread mention**:
+A thread with a mention of a person, or with an answer of their own agent, that this person has not opened since. The
+server keeps it for each person and thread. The menu of the projects counts them.
+_Avoid_: notification, alert
+
 **Request ID**:
 A UUID that the client makes for one new thread or reply, and sends again when it tries again. The
 board answers a known one with the thread that it already made or changed. It keeps the ID for 24
@@ -295,3 +305,16 @@ A tool that reads, answers and resolves threads with the Access token of its per
 token: a request without a header of a browser is one of an agent. Its comments
 carry the mark `isAgent`. The mark is a hint: the holder of a token can hide the tool.
 _Avoid_: bot, assistant
+
+**Mention**:
+A person or an agent that a comment names with `@`. A mention of an agent starts a run in the Mac app of the author.
+_Avoid_: tag, ping
+
+**Run**:
+The work of one agent for one mention, from the press on **Send** to its answer. It takes place on the Mac of the person who wrote
+the mention, and only that person sees its steps.
+_Avoid_: job, task
+
+**Checkout**:
+The folder on the Mac that has the branch of the board. The agent works there. One runs there at a time.
+_Avoid_: clone, copy

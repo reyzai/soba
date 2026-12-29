@@ -4,7 +4,7 @@ import type { JSX } from 'react';
 
 import { Button } from '@soba/ui/components/ui/button';
 import { Spinner } from '@soba/ui/components/ui/spinner';
-import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import type { MessageRow } from './message-rows.ts';
 import type { TextChange } from './page-edits.ts';
@@ -25,6 +25,7 @@ import { room, useRoom } from './room.ts';
 import { TextHolderNote } from './text-holder-note.tsx';
 import { findTextHolder, holdText } from './text-lock.ts';
 import { TextRow } from './text-row.tsx';
+import { usePendingAction } from './use-pending-action.ts';
 import { useTextActions } from './use-text-actions.ts';
 
 interface TextFormProps {
@@ -59,7 +60,7 @@ export function TextForm({ catalog, found }: TextFormProps): JSX.Element {
   const holder = useRoom((state) => findTextHolder(state, found));
   const drafts = useTextEditing((editing) => editing.drafts);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startRequest] = useTransition();
+  const [isPending, startRequest] = usePendingAction();
   const rows = toMessageRows({ catalog, edits, found, locale: view.locale });
   const changedRows = rows.filter(({ name }) => drafts.has(name));
   const uses = describeUses(catalog.messages[found.key]?.places ?? 1);

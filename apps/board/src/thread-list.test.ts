@@ -100,6 +100,24 @@ it('keeps its threads through a lost connection, and drops those that were delet
   ]);
 });
 
+it('knows which threads wait for the person, through a change and a new connection', () => {
+  const page: ServerMessage = {
+    next: null,
+    threads: [toThread(FIRST), toThread(SECOND)],
+    type: 'threads',
+    unreadThreadIds: [FIRST],
+  };
+
+  const read: ServerMessage = { thread: toThread(FIRST), type: 'thread' };
+  const mention: ServerMessage = { isUnread: true, thread: toThread(SECOND), type: 'thread' };
+  const deletion: ServerMessage = { id: FIRST, type: 'thread-deleted' };
+
+  expect([...toList(WELCOME, page).unreadIds]).toStrictEqual([FIRST]);
+  expect([...toList(WELCOME, page, read, mention).unreadIds]).toStrictEqual([SECOND]);
+  expect([...toList(WELCOME, page, deletion).unreadIds]).toStrictEqual([]);
+  expect([...toList(WELCOME, page, mention, WELCOME, page).unreadIds]).toStrictEqual([FIRST]);
+});
+
 it('keeps a thread whose place it cannot read', () => {
   const thread = { ...toThread(FIRST), place: 'an older form' };
 

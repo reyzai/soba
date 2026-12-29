@@ -1,14 +1,18 @@
 mod access_cookies;
 mod access_metadata;
 mod access_token;
+mod agent_access;
 mod agent_lists;
 mod agent_plugin;
 mod agent_program;
+mod agent_run;
+mod agent_runs;
 mod agent_settings;
 mod agents;
 mod app_menu;
 mod appearance;
 mod board_menu;
+mod checkout;
 mod clipboard;
 mod closing;
 mod cloudflared;
@@ -19,6 +23,7 @@ mod default_browser;
 mod folder;
 mod keychain_item;
 mod last_view;
+mod mention;
 mod native_window;
 mod navigation;
 mod new_server;
@@ -27,6 +32,7 @@ mod opening;
 mod page_question;
 mod page_zoom;
 mod press;
+mod project_folder;
 mod removal;
 mod renewal_question;
 mod second_copy;
@@ -42,9 +48,11 @@ mod sign_in;
 #[cfg(test)]
 mod stand_in;
 mod start_page;
+mod switch_rows;
 mod symbols;
 #[cfg(test)]
 mod test_app;
+mod thread_answer;
 mod udon;
 mod update_schedule;
 mod update_sheets;
@@ -60,6 +68,7 @@ use tauri_plugin_log::log::LevelFilter;
 use tauri_plugin_window_state::StateFlags;
 
 use crate::agent_program::{Programs, list_folders};
+use crate::agent_runs::AgentRuns;
 use crate::agents::Agents;
 use crate::credentials::SignOuts;
 use crate::navigation::{BoardPages, OngoingNavigation};
@@ -138,6 +147,7 @@ fn main() -> tauri::Result<()> {
             // A second copy can end before it read the servers.
             if app.try_state::<Servers>().is_some() {
                 last_view::save_open(app);
+                tauri::async_runtime::block_on(agent_runs::stop_all(app));
             }
 
             tauri::async_runtime::block_on(app.state::<RunningSignIn>().cancel_any());
@@ -235,14 +245,19 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .invoke_handler(tauri::generate_handler![
             commands::add_server,
             commands::cancel_sign_in,
+            commands::change_agent_run,
             commands::check_address,
             commands::check_server,
+            commands::claim_agent_runs,
             commands::copy_invitation_link,
             commands::draw_symbol,
+            commands::get_agent_runs,
             commands::get_agents,
+            commands::get_run_agents,
             commands::get_start,
             commands::install_plugin,
             commands::move_server,
+            commands::open_agent_access,
             commands::open_board,
             commands::remove_plugin,
             commands::remove_server,
@@ -252,6 +267,7 @@ fn add_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::set_appearance,
             commands::sign_in,
             commands::sign_out,
+            commands::start_agent_runs,
         ])
         .manage(CheckedServer::default())
         .manage(CurrentStart::default())
@@ -279,6 +295,7 @@ fn prepare<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Err
     }
 
     app.manage(servers);
+    app.manage(AgentRuns::read(app));
 
     Ok(())
 }
@@ -314,6 +331,7 @@ fn follow_window<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
 
             app.state::<BoardPages>().close(window.label());
             app.state::<PageQuestions>().forget(window.label());
+            app.state::<AgentRuns>().forget_claims(window.label());
 
             // A sign-in that goes on would save a token for a person who no longer waits for it.
             tauri::async_runtime::spawn(async move {
@@ -357,6 +375,7 @@ fn commit_load<R: Runtime>(webview: &Webview<R>, url: &Url) {
 
     if server.is_board(url) {
         pages.commit(webview.label());
+        app.state::<AgentRuns>().forget_claims(webview.label());
 
         return;
     }
@@ -433,7 +452,7 @@ mod tests {
         "sign_in",
     ];
 
-    const BOARD_COMMANDS: [&str; 10] = [
+    const BOARD_COMMANDS: [&str; 16] = [
         "plugin:window|start_dragging",
         "plugin:window|internal_toggle_maximize",
         "draw_symbol",
@@ -444,6 +463,12 @@ mod tests {
         "get_agents",
         "install_plugin",
         "remove_plugin",
+        "change_agent_run",
+        "claim_agent_runs",
+        "get_agent_runs",
+        "get_run_agents",
+        "open_agent_access",
+        "start_agent_runs",
     ];
 
     const TEAM: &str = "https://design.example.com/";

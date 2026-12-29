@@ -14,6 +14,7 @@ import { clientApp } from '#server/client-app.ts';
 import { findServerName, readConfig } from '#server/deployed-config.ts';
 import { authenticate, selectBoard } from '#server/middleware.ts';
 import { saveNewStates } from '#server/new-states.ts';
+import { peopleApi } from '#server/people-api.ts';
 import { PROJECT_ERROR_STATUSES, projectApi } from '#server/project-api.ts';
 import { ProjectStore } from '#server/project-store.ts';
 import { PROJECT_CLAIM } from '#server/project.ts';
@@ -149,6 +150,7 @@ boardApp.delete('/api/boards/:board', async (context) => {
   return context.body(null, NO_CONTENT);
 });
 
+boardApp.route('/api/boards/:board/people', peopleApi);
 boardApp.route('/api/boards/:board/text-edits', textEditApi);
 boardApp.route('/api/boards/:board/threads', threadApi);
 

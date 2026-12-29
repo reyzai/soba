@@ -3,6 +3,7 @@ import type { MessageAddress } from '@soba/bridge/message-texts';
 import ReconnectingWebSocket from 'partysocket/ws';
 import { z } from 'zod';
 
+import type { SharedAgentRun } from '#server/agent-run.ts';
 import type { ClientMessage } from '#server/board-messages.ts';
 
 import { SERVER_MESSAGE } from '#server/board-messages.ts';
@@ -44,6 +45,7 @@ function toConnection(closeCode: number): Connection {
 // The people on this board, as the server tells them. With no server it stays empty.
 class Room {
   readonly #mirror = new MirrorEvents();
+  #agentRuns: readonly SharedAgentRun[] = [];
   #place = '';
   #socket: ReconnectingWebSocket | undefined;
   readonly #store = new ExternalStore<RoomState>({ ...NOBODY, connection: 'alone' });
@@ -129,6 +131,14 @@ class Room {
     }
   }
 
+  // Tells the others which agents of this person work here.
+  public sendAgentRuns(runs: readonly SharedAgentRun[]): void {
+    if (JSON.stringify(runs) !== JSON.stringify(this.#agentRuns)) {
+      this.#agentRuns = runs;
+      this.#sendLastAgentRuns();
+    }
+  }
+
   public follow(id: string): void {
     this.#update({ ...this.state, followedId: id, inviterId: null });
   }
@@ -209,6 +219,10 @@ class Room {
     }
   }
 
+  #sendLastAgentRuns(): void {
+    this.#send({ runs: [...this.#agentRuns], type: 'agent-runs' });
+  }
+
   #sendLastPlace(): void {
     if (this.#place !== '') {
       this.#send({ place: this.#place, type: 'look' });
@@ -240,6 +254,10 @@ class Room {
 
         if (message.type === 'welcome') {
           this.#sendLastPlace();
+
+          if (this.#agentRuns.length > 0) {
+            this.#sendLastAgentRuns();
+          }
         }
 
         const request = takeThreadMessage(message);

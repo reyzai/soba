@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { user } from '#test/render/commands.ts';
+import { openCommentList, user } from '#test/render/commands.ts';
 import { openBoard } from '#test/render/render-board.tsx';
 import { toComment, toThread } from '#test/render/threads.ts';
 import { changeWindowWidth } from '#test/render/window-settings.ts';
@@ -43,9 +43,7 @@ it('shows only the comments with the picked status', async () => {
     { ...toThread({ id: 2 }), status: 'resolved' },
   ]);
 
-  await user.click(screen.getByRole('button', { name: /^Comments/u }));
-
-  const list = within(await screen.findByRole('complementary', { name: 'Comments' }));
+  const list = within(await openCommentList());
 
   expect(list.getByRole('button', { name: /Too dark/u })).toBeTruthy();
   expect(list.getByRole('button', { name: /Wrong colour/u })).toBeTruthy();

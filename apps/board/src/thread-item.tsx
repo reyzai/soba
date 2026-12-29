@@ -10,29 +10,42 @@ import {
 } from '@soba/ui/components/ui/item';
 import { useMemo } from 'react';
 
+import type { Comment } from '#server/thread.ts';
+
 import type { BoardThread } from './board-thread.ts';
 
+import { findMarkedRun, useThreadRuns } from './agent-runs.ts';
 import { AuthorAvatar } from './author-avatar.tsx';
-import { describeReplies, readAuthorName } from './board-thread.ts';
+import { describeReplies, describeUnread, readAuthorName } from './board-thread.ts';
+import { CommentText } from './comment-text.tsx';
 import { CommentTime } from './comment-time.tsx';
 import { openPin, toPinName, useOpenComment } from './open-comment.ts';
 import { toPlaceHref, visitPlace } from './place.ts';
+import { RunIcon } from './run-icon.tsx';
+import { useUnreadThreadIds } from './threads.ts';
+import { useMyPersonId } from './use-my-person-id.ts';
 
 interface ThreadItemProps {
   // The flow that the press stays in. Null for the screen of the thread.
   readonly flow: string | null;
   // The board still has the state of the thread.
   readonly hasPage: boolean;
+  // The comment that stands for the thread.
+  readonly shownComment: Comment | undefined;
   readonly thread: BoardThread;
 }
 
 // A press goes to the state and opens the thread there.
-export function ThreadItem({ flow, hasPage, thread }: ThreadItemProps): JSX.Element {
+export function ThreadItem({ flow, hasPage, shownComment, thread }: ThreadItemProps): JSX.Element {
   const { comments, id, place, status } = thread;
-  const [first, ...replies] = comments;
-  const replyCount = replies.length;
+  const replyCount = comments.length - 1;
   const name = toPinName(id);
   const isOpen = useOpenComment((comment) => comment.openPinName === name);
+
+  const myId = useMyPersonId();
+  const { icon: runIcon, title: runTitle } = findMarkedRun(useThreadRuns(thread)) ?? {};
+  const isUnread = useUnreadThreadIds().has(id);
+  const mark = describeUnread(thread, myId);
 
   // The button holds the row's content, because its own content wins over the item's.
   const button = useMemo(
@@ -47,16 +60,16 @@ export function ThreadItem({ flow, hasPage, thread }: ThreadItemProps): JSX.Elem
           openPin(name);
         }}
       >
-        {first && (
+        {shownComment && (
           <>
             <ItemMedia>
-              <AuthorAvatar author={first.author} />
+              <AuthorAvatar author={shownComment.author} />
             </ItemMedia>
 
             <ItemContent className="min-w-0">
               <ItemTitle className="w-full">
-                <span className="truncate">{readAuthorName(first.author)}</span>
-                <CommentTime editedAt={null} time={first.createdAt} />
+                <span className="truncate">{readAuthorName(shownComment.author)}</span>
+                <CommentTime editedAt={null} time={shownComment.createdAt} />
 
                 {status === 'resolved' && (
                   <span className="ml-auto flex text-muted-foreground">
@@ -64,14 +77,29 @@ export function ThreadItem({ flow, hasPage, thread }: ThreadItemProps): JSX.Elem
                     <span className="sr-only">Resolved</span>
                   </span>
                 )}
+
+                {isUnread && (
+                  <span className="ml-auto flex size-2 shrink-0 rounded-full bg-primary">
+                    <span className="sr-only">{mark}</span>
+                  </span>
+                )}
               </ItemTitle>
 
               {/* The balance of a longer text leaves half of each line empty. */}
-              <ItemDescription className="text-wrap text-foreground">{first.text}</ItemDescription>
+              <ItemDescription className="text-wrap text-foreground">
+                <CommentText mentions={shownComment.mentions ?? []} text={shownComment.text} />
+              </ItemDescription>
 
               <ItemDescription className="line-clamp-1">
                 {place === null ? 'Unknown page' : `${place.screen} / ${place.state}`}
               </ItemDescription>
+
+              {runIcon !== undefined && (
+                <ItemDescription className="flex items-center gap-1.5">
+                  <RunIcon className="size-3" icon={runIcon} />
+                  <span className="min-w-0 truncate">{runTitle}</span>
+                </ItemDescription>
+              )}
 
               {replyCount > 0 && <ItemDescription>{describeReplies(replyCount)}</ItemDescription>}
             </ItemContent>
@@ -79,7 +107,19 @@ export function ThreadItem({ flow, hasPage, thread }: ThreadItemProps): JSX.Elem
         )}
       </button>
     ),
-    [first, flow, hasPage, name, place, replyCount, status],
+    [
+      flow,
+      hasPage,
+      isUnread,
+      mark,
+      name,
+      place,
+      replyCount,
+      runIcon,
+      runTitle,
+      shownComment,
+      status,
+    ],
   );
 
   return (

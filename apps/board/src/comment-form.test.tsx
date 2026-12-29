@@ -59,17 +59,17 @@ describe('A reply that the server did not answer yet, in a thread that a person 
 
     await user.type(field, ' and more');
 
-    expect(field).toHaveProperty('value', 'First');
+    expect(field.textContent).toBe('First');
 
     await answer(toAnswer(thread));
 
     await waitFor(() => {
-      expect(field).toHaveProperty('value', '');
+      expect(field.textContent).toBe('');
     });
 
     await user.type(field, 'Second');
 
-    expect(field).toHaveProperty('value', 'Second');
+    expect(field.textContent).toBe('Second');
   });
 
   it('keeps the text and tells the problem after a failure', async () => {
@@ -84,7 +84,7 @@ describe('A reply that the server did not answer yet, in a thread that a person 
     await screen.findByText('The server has a problem. Try again.');
     await user.type(field, ' and more');
 
-    expect(field).toHaveProperty('value', 'First and more');
+    expect(field.textContent).toBe('First and more');
   });
 });
 
@@ -128,7 +128,7 @@ describe('A reply that the server refuses', () => {
     const problem = await screen.findByText(text);
 
     expect(problem.role).toBe('alert');
-    expect(field).toHaveProperty('value', 'I agree');
+    expect(field.textContent).toBe('I agree');
   });
 });
 
@@ -175,7 +175,7 @@ describe('A second try of the same comment', () => {
     await user.type(field, '{Enter}');
 
     await waitFor(() => {
-      expect(field).toHaveProperty('value', '');
+      expect(field.textContent).toBe('');
     });
 
     await user.type(field, 'I agree{Enter}');
@@ -239,13 +239,13 @@ it('sends nothing with the Enter that confirms a composed word', async () => {
   fireEvent.keyDown(field, { key: 'Enter' });
   fireEvent.keyUp(field, { key: 'Enter' });
 
-  expect(field).toHaveProperty('value', 'かんじ');
+  expect(field.textContent).toBe('かんじ');
   expect(sentCount).toBe(0);
 
   await user.keyboard('{Enter}');
 
   await waitFor(() => {
-    expect(field).toHaveProperty('value', '');
+    expect(field.textContent).toBe('');
   });
 
   expect(sentCount).toBe(1);

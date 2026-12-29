@@ -64,6 +64,10 @@ export function readThreads(): ThreadList['threads'] {
   return store.state.threads;
 }
 
+export function useUnreadThreadIds(): ThreadList['unreadIds'] {
+  return useExternalStore(store, ({ unreadIds }) => unreadIds);
+}
+
 export function useThreads(): ThreadList['threads'] {
   return useExternalStore(store, ({ threads }) => threads);
 }

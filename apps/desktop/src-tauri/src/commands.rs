@@ -5,6 +5,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewWindow};
 use uuid::Uuid;
 
+use crate::agent_runs::{self, AgentRun, RunAction, RunAgent, RunProject, RunThread};
 use crate::agent_settings::Change;
 use crate::agents::{Agent, AgentStates, Agents};
 use crate::appearance::Appearance;
@@ -16,8 +17,8 @@ use crate::server_list::{ServerList, Servers};
 use crate::sign_in::{self, RunningSignIn};
 use crate::start_page::{CurrentStart, ROW_HEIGHT, Start};
 use crate::{
-    access_metadata, agent_settings, app_menu, clipboard, last_view, removal, renewal_question,
-    session, symbols, updates, window,
+    access_metadata, agent_access, agent_settings, app_menu, clipboard, last_view, press, removal,
+    renewal_question, session, symbols, updates, window,
 };
 
 /// A server in the list of the start page.
@@ -313,6 +314,68 @@ pub async fn remove_plugin<R: Runtime>(window: WebviewWindow<R>, agent: Agent) -
     find_server(&window).is_some() && agent_settings::change(&window, agent, Change::Remove).await
 }
 
+/// The agents of this Mac that can work for a mention.
+#[tauri::command]
+pub async fn get_run_agents<R: Runtime>(window: WebviewWindow<R>) -> Vec<RunAgent> {
+    if find_server(&window).is_none() {
+        return Vec::new();
+    }
+
+    window.state::<Agents>().list_runners().await
+}
+
+/// The runs of this person on the server of this board.
+#[tauri::command]
+pub async fn get_agent_runs<R: Runtime>(window: WebviewWindow<R>) -> Vec<AgentRun> {
+    match find_server(&window) {
+        Some(server) => agent_runs::list(window.app_handle(), &server).await,
+        None => Vec::new(),
+    }
+}
+
+/// Takes the press for a mention, or answers with nothing when no agent starts.
+#[tauri::command]
+pub async fn claim_agent_runs<R: Runtime>(
+    window: WebviewWindow<R>,
+    agents: Vec<Agent>,
+    text: String,
+) -> Option<Uuid> {
+    find_server(&window)?;
+
+    agent_runs::claim(&window, &agents, text).await
+}
+
+/// Starts the agents of a claim, or answers with `false` for one that does not count any more.
+#[tauri::command]
+pub async fn start_agent_runs<R: Runtime>(
+    window: WebviewWindow<R>,
+    claim: Uuid,
+    thread: RunThread,
+) -> bool {
+    agent_runs::start(&window, claim, thread).await
+}
+
+#[tauri::command]
+pub async fn change_agent_run<R: Runtime>(
+    window: WebviewWindow<R>,
+    run_id: Uuid,
+    action: RunAction,
+) -> bool {
+    agent_runs::change(&window, run_id, action).await
+}
+
+/// Shows what the agents of a project can use. The page gets no answer, because it is no concern of a page.
+#[tauri::command]
+pub async fn open_agent_access<R: Runtime>(window: WebviewWindow<R>, project: RunProject) {
+    let Some(server) = find_server(&window) else {
+        return;
+    };
+
+    if press::take(window.app_handle(), window.label()).await {
+        agent_access::ask(&window, &server, &project).await;
+    }
+}
+
 fn find_server<R: Runtime>(board: &WebviewWindow<R>) -> Option<Server> {
     window::find_labelled_board(board.app_handle(), board.label()).map(|(server, _)| server)
 }
@@ -342,9 +405,15 @@ mod tests {
     use ts_rs::TS;
 
     use super::{
-        ListedServer, ServerStatus, StartState, add_server, get_start, remove_server, rename_server,
+        ListedServer, ServerStatus, StartState, add_server, get_run_agents, get_start,
+        remove_server, rename_server,
     };
     use crate::access_token::tests::protect;
+    use crate::agent_runs::{
+        AgentAccess, AgentRun, RunAction, RunAgent, RunComment, RunFault, RunProject, RunStatus,
+        RunThread,
+    };
+    use crate::agents::tests::write_program;
     use crate::agents::{Agent, AgentState, AgentStates};
     use crate::last_view;
     use crate::new_server::{self, AddressCheck};
@@ -354,6 +423,7 @@ mod tests {
     use crate::stand_in::StandIn;
     use crate::start_page::{self, Start};
     use crate::test_app::{TestApp, read_team_section};
+    use crate::window;
 
     const TEAM: &str = "https://design.example.com/";
     const OTHER_TEAM: &str = "https://boards.example.com/";
@@ -370,6 +440,15 @@ mod tests {
             Agent::decl(&config),
             AgentState::decl(&config),
             AgentStates::decl(&config),
+            RunAgent::decl(&config),
+            RunStatus::decl(&config),
+            RunFault::decl(&config),
+            AgentAccess::decl(&config),
+            AgentRun::decl(&config),
+            RunAction::decl(&config),
+            RunProject::decl(&config),
+            RunComment::decl(&config),
+            RunThread::decl(&config),
             ServerStatus::decl(&config),
             AddressCheck::decl(&config),
             BoardChoice::decl(&config),
@@ -417,6 +496,33 @@ mod tests {
 
         assert!(rename());
         assert!(remove());
+    }
+
+    #[tokio::test]
+    async fn starts_the_programs_of_the_agents_once_for_many_questions_of_a_page() {
+        let server = protect(TEAM);
+        let app = TestApp::start(&[&server]);
+
+        let notes = app.folder().join("asked");
+
+        write_program(
+            app.folder(),
+            "codex",
+            &format!("echo network_proxy; echo x >> '{}'", notes.display()),
+        );
+        app.show_board(&server, server.address.clone());
+
+        let board = window::find_board(app.handle(), &server).expect("finds the board");
+
+        for _ in 0..3 {
+            let agents = get_run_agents(board.clone()).await;
+
+            assert_eq!(agents.len(), 1);
+        }
+
+        let asked = fs::read_to_string(notes).expect("reads the notes");
+
+        assert_eq!(asked.lines().count(), 1);
     }
 
     #[tokio::test]

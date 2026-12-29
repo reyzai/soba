@@ -1,9 +1,11 @@
 import type { Context } from 'hono';
+import type { z } from 'zod';
 
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
 import type { Requester } from '#server/identity.ts';
+import type { AgentName } from '#server/mention.ts';
 import type { GuardEnv } from '#server/request-guards.ts';
 import type {
   CommentAddress,
@@ -14,6 +16,7 @@ import type {
 } from '#server/thread-store.ts';
 import type {
   Author,
+  CommentDraft,
   ReplyDraft,
   ThreadDraft,
   ThreadPage,
@@ -22,6 +25,7 @@ import type {
 } from '#server/thread.ts';
 
 import { canUseThreads } from '#server/board-permissions.ts';
+import { hasMentionsInText } from '#server/mention.ts';
 import { readBody } from '#server/read-body.ts';
 import { isFromBrowser, requirePersonInBrowser } from '#server/request-guards.ts';
 import {
@@ -52,6 +56,7 @@ const ERROR_STATUSES = {
   THREAD_FULL: CONFLICT,
   UNKNOWN_BOARD: NOT_FOUND,
   UNKNOWN_COMMENT: NOT_FOUND,
+  UNKNOWN_PERSON: UNPROCESSABLE_CONTENT,
   UNKNOWN_THREAD: NOT_FOUND,
 } as const satisfies Record<ThreadError, number>;
 
@@ -64,10 +69,11 @@ export interface ThreadBoard {
   readonly deleteComment: (address: CommentAddress, personId: string) => Answer<DeletionOutcome>;
   readonly editComment: (
     address: CommentAddress,
-    text: string,
+    draft: CommentDraft,
     personId: string,
   ) => Answer<ThreadOutcome>;
   readonly listThreads: (query: ThreadQuery) => Answer<ThreadPage>;
+  readonly markRead: (threadId: number, personId: string) => Answer<void>;
   readonly setThreadStatus: (threadId: number, status: ThreadStatus) => Answer<ThreadOutcome>;
 }
 
@@ -84,14 +90,22 @@ type ThreadContext = Context<ThreadEnv>;
  */
 export const threadApi = new Hono<ThreadEnv>();
 
-function toAuthor(identity: Requester, isAgent: boolean): Author {
+// The name counts only for a tool, so no page can name an agent.
+function toAuthor(identity: Requester, tool?: { readonly name: AgentName | undefined }): Author {
   if (identity.kind === 'ci') {
     return { kind: 'ci' };
   }
 
   const { id, name, photo } = identity.person;
 
-  return { id, isAgent, kind: 'person', name, photo };
+  return {
+    ...(tool?.name !== undefined && { agentName: tool.name }),
+    id,
+    isAgent: tool !== undefined,
+    kind: 'person',
+    name,
+    photo,
+  };
 }
 
 function answerInvalidInput(context: ThreadContext): Response {
@@ -110,6 +124,16 @@ function answerOutcome(
   return 'error' in outcome
     ? answerFailure(context, outcome)
     : context.json({ thread: outcome.thread }, status);
+}
+
+// Undefined for a body that is no draft, and for a mention of a name that is not at its place in the text.
+async function readDraft<Draft extends CommentDraft>(
+  context: ThreadContext,
+  schema: z.ZodType<Draft>,
+): Promise<Draft | undefined> {
+  const draft = await readBody(context, schema);
+
+  return draft !== undefined && hasMentionsInText(draft.text, draft.mentions) ? draft : undefined;
 }
 
 threadApi.use(async (context, next) => {
@@ -140,14 +164,14 @@ threadApi.get('/', async (context) => {
 });
 
 threadApi.post('/', requirePersonInBrowser, async (context) => {
-  const draft = await readBody(context, THREAD_DRAFT);
+  const draft = await readDraft(context, THREAD_DRAFT);
 
   if (draft === undefined) {
     return answerInvalidInput(context);
   }
 
   const { board, identity } = context.var;
-  const outcome = await board.createThread(draft, toAuthor(identity, false));
+  const outcome = await board.createThread(draft, toAuthor(identity));
 
   return answerOutcome(context, outcome, CREATED);
 });
@@ -170,21 +194,37 @@ threadApi.patch('/:thread', async (context) => {
 });
 
 threadApi.post('/:thread/comments', async (context) => {
-  const draft = await readBody(context, REPLY_DRAFT);
+  const draft = await readDraft(context, REPLY_DRAFT);
 
   if (draft === undefined) {
     return answerInvalidInput(context);
   }
 
+  const isTool = !isFromBrowser(context.req);
+
+  // The mention of an agent starts a run, so only a person at the page makes one.
+  if (isTool && draft.mentions !== undefined) {
+    return context.json({ error: 'FORBIDDEN' }, FORBIDDEN);
+  }
+
   const { board, identity } = context.var;
-  const author = toAuthor(identity, !isFromBrowser(context.req));
+  const author = toAuthor(identity, isTool ? { name: draft.agentName } : undefined);
   const threadId = Number(context.req.param('thread'));
 
   return answerOutcome(context, await board.addReply(threadId, draft, author), CREATED);
 });
 
+// The person looked at the thread, so no comment in it waits for them.
+threadApi.post('/:thread/read', requirePersonInBrowser, async (context) => {
+  const { board, person } = context.var;
+
+  await board.markRead(Number(context.req.param('thread')), person.id);
+
+  return context.body(null, NO_CONTENT);
+});
+
 threadApi.patch('/:thread/comments/:comment', requirePersonInBrowser, async (context) => {
-  const draft = await readBody(context, COMMENT_DRAFT);
+  const draft = await readDraft(context, COMMENT_DRAFT);
 
   if (draft === undefined) {
     return answerInvalidInput(context);
@@ -194,7 +234,7 @@ threadApi.patch('/:thread/comments/:comment', requirePersonInBrowser, async (con
   const { comment, thread } = context.req.param();
   const address = { commentId: Number(comment), threadId: Number(thread) };
 
-  return answerOutcome(context, await board.editComment(address, draft.text, person.id));
+  return answerOutcome(context, await board.editComment(address, draft, person.id));
 });
 
 threadApi.delete('/:thread/comments/:comment', requirePersonInBrowser, async (context) => {

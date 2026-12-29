@@ -4,14 +4,21 @@ import { CATALOGS, dropPrototype, TEXTS_FILE } from '@soba/bridge/message-texts'
 import { DurableObject } from 'cloudflare:workers';
 
 import type { ServerMessage } from '#server/board-messages.ts';
-import type { Identity } from '#server/identity.ts';
+import type { Identity, Person } from '#server/identity.ts';
+import type { Mention } from '#server/mention.ts';
 import type { Publication } from '#server/publication.ts';
 import type { TextEditOutcome } from '#server/text-edit-store.ts';
 import type { Editor, PullRequestReport, TextDraft, TextEdit } from '#server/text-edit.ts';
 import type { ThreadBoard } from '#server/thread-api.ts';
-import type { CommentAddress, DeletionOutcome, ThreadOutcome } from '#server/thread-store.ts';
+import type {
+  CommentAddress,
+  DeletionOutcome,
+  ThreadFailure,
+  ThreadOutcome,
+} from '#server/thread-store.ts';
 import type {
   Author,
+  CommentDraft,
   ReplyDraft,
   ThreadDraft,
   ThreadPage,
@@ -25,14 +32,17 @@ import { verifyAccessToken } from '#server/access-token.ts';
 import { addBoardToList, removeBoardFromList } from '#server/board-list.ts';
 import { InUseMark } from '#server/in-use-mark.ts';
 import { LastUse } from '#server/last-use.ts';
+import { findPersonMentions } from '#server/mention.ts';
 import { migrate } from '#server/migrations.ts';
 import { deleteNewStates } from '#server/new-states.ts';
 import { OpenThreadCount } from '#server/open-thread-count.ts';
+import { hasPeople, savePersonVisit } from '#server/project-people.ts';
 import { saveBoardEnd } from '#server/project-store.ts';
 import { Room } from '#server/room.ts';
 import { RunningShares } from '#server/running-shares.ts';
 import { TextEditStore } from '#server/text-edit-store.ts';
 import { ThreadStore } from '#server/thread-store.ts';
+import { UnreadMentionCounts } from '#server/unread-mention-counts.ts';
 import { VersionStore } from '#server/version-store.ts';
 
 const SWITCHING_PROTOCOLS = 101;
@@ -63,6 +73,12 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
   readonly #textEdits: TextEditStore;
   readonly #threads: ThreadStore;
   readonly #versions: VersionStore;
+
+  readonly #unreadMentionCounts = new UnreadMentionCounts(
+    this.ctx.storage,
+    this.env.STORIES,
+    this.#name,
+  );
 
   public constructor(state: DurableObjectState, env: Env) {
     super(state, env);
@@ -146,6 +162,12 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
 
   // A board without a version is new or deleted, so a page that stays open adds nothing to it.
   public async createThread(draft: ThreadDraft, author: Author): Promise<ThreadOutcome> {
+    const refusal = await this.#refuseNewComment(draft, author);
+
+    if (refusal !== undefined) {
+      return refusal;
+    }
+
     if (this.#versions.readCurrentVersion() === undefined) {
       return { error: 'UNKNOWN_BOARD' };
     }
@@ -162,6 +184,12 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     draft: ReplyDraft,
     author: Author,
   ): Promise<ThreadOutcome> {
+    const refusal = await this.#refuseNewComment(draft, author);
+
+    if (refusal !== undefined) {
+      return refusal;
+    }
+
     const outcome = this.#announceOutcome(this.#threads.addReply(threadId, draft, author));
 
     await this.#scheduleAlarm();
@@ -177,8 +205,32 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     return outcome;
   }
 
-  public editComment(address: CommentAddress, text: string, personId: string): ThreadOutcome {
-    return this.#announceOutcome(this.#threads.editComment(address, text, personId));
+  // A mention that the comment has already stays, also after its person left the project.
+  public async editComment(
+    address: CommentAddress,
+    draft: CommentDraft,
+    personId: string,
+  ): Promise<ThreadOutcome> {
+    const refusal = await this.#refuseMentions(draft, this.#threads.listMentions(address));
+
+    if (refusal !== undefined) {
+      return refusal;
+    }
+
+    const outcome = this.#announceOutcome(this.#threads.editComment(address, draft, personId));
+
+    await this.#scheduleAlarm();
+
+    return outcome;
+  }
+
+  public async markRead(threadId: number, personId: string): Promise<void> {
+    const thread = this.#threads.markRead(threadId, personId);
+
+    if (thread !== undefined) {
+      this.#room.sendThread(thread, personId);
+      await this.#scheduleAlarm();
+    }
   }
 
   public async deleteComment(address: CommentAddress, personId: string): Promise<DeletionOutcome> {
@@ -190,12 +242,13 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
 
     if (outcome.thread === null) {
       this.#room.announce({ id: address.threadId, type: 'thread-deleted' });
-      await this.#scheduleAlarm();
-
-      return outcome;
+    } else {
+      this.#room.announceThread(outcome.thread);
     }
 
-    return this.#announceOutcome({ thread: outcome.thread });
+    await this.#scheduleAlarm();
+
+    return outcome;
   }
 
   // The person has to hold the lock of the message.
@@ -239,9 +292,9 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
 
   // The list of projects asks a board from before the counts. An error inside of `blockConcurrencyWhile` resets
   // the board and closes its sockets, so a failed write leaves it first. The alarm then tries again.
-  public async saveOpenThreadCount(): Promise<void> {
+  public async saveCounts(): Promise<void> {
     const [write] = await this.ctx.blockConcurrencyWhile(async () =>
-      Promise.allSettled([this.#writeOpenThreadCount()]),
+      Promise.allSettled([this.#writeCounts()]),
     );
 
     if (write.status === 'rejected') {
@@ -259,6 +312,7 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
       }
 
       await this.#openThreadCount.delete();
+      await this.#unreadMentionCounts.save({});
       await deleteNewStates(this.env.STORIES, this.#name);
       this.#versions.expireVersions();
       this.#textEdits.deleteEdits();
@@ -297,6 +351,7 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
       version: this.#versions.readCurrentVersion() ?? null,
     });
 
+    this.#saveVisit(identity.person);
     this.#saveLastUse();
     await this.#scheduleAlarm();
 
@@ -340,7 +395,7 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     await this.#inUseMark.save(!this.#room.isEmpty());
 
     if (this.#hasNewCount()) {
-      await this.saveOpenThreadCount();
+      await this.saveCounts();
     }
 
     if ((this.#lastUse.readExpiry() ?? Infinity) <= Date.now()) {
@@ -371,9 +426,10 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     }
   }
 
-  async #writeOpenThreadCount(): Promise<void> {
+  async #writeCounts(): Promise<void> {
     if (this.#versions.readCurrentVersion() !== undefined) {
       await this.#openThreadCount.save(this.#threads.countOpenThreads());
+      await this.#unreadMentionCounts.save(this.#threads.countUnreadThreads());
     }
   }
 
@@ -399,9 +455,29 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     return outcome;
   }
 
+  // A comment that comes a second time is here already, also when somebody whom it mentions left since.
+  async #refuseNewComment(draft: ReplyDraft, author: Author): Promise<ThreadFailure | undefined> {
+    return this.#threads.hasRequest(draft, author) ? undefined : this.#refuseMentions(draft);
+  }
+
+  async #refuseMentions(
+    { mentions }: CommentDraft,
+    knownMentions: readonly Mention[] = [],
+  ): Promise<ThreadFailure | undefined> {
+    const known = findPersonMentions(knownMentions);
+
+    const added = findPersonMentions(mentions).filter(
+      ({ id, name }) => !known.some((mention) => mention.id === id && mention.name === name),
+    );
+
+    return (await hasPeople(this.env.STORIES, this.#name, added))
+      ? undefined
+      : { error: 'UNKNOWN_PERSON' };
+  }
+
   #announceOutcome(outcome: ThreadOutcome): ThreadOutcome {
     if ('thread' in outcome) {
-      this.#room.announce({ thread: outcome.thread, type: 'thread' });
+      this.#room.announceThread(outcome.thread);
     }
 
     return outcome;
@@ -449,6 +525,13 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     this.#announceTexts(this.#textEdits.settleEdits(await this.#readCatalogs(version)));
   }
 
+  // Nobody waits for it, and the board opens without it too.
+  #saveVisit(person: Person): void {
+    if (this.#versions.readCurrentVersion() !== undefined) {
+      this.ctx.waitUntil(savePersonVisit(this.env.STORIES, this.#name, person));
+    }
+  }
+
   // A board without a version has nothing to keep, such as a deleted one that somebody opens.
   #saveLastUse(): void {
     if (this.#versions.readCurrentVersion() !== undefined) {
@@ -483,7 +566,8 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
   #hasNewCount(): boolean {
     return (
       this.#versions.readCurrentVersion() !== undefined &&
-      this.#threads.countOpenThreads() !== this.#openThreadCount.saved
+      (this.#threads.countOpenThreads() !== this.#openThreadCount.saved ||
+        !this.#unreadMentionCounts.isSaved(this.#threads.countUnreadThreads()))
     );
   }
 

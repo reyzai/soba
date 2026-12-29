@@ -4,10 +4,11 @@ import type { JSX } from 'react';
 import { Button } from '@soba/ui/components/ui/button';
 import { Field, FieldContent, FieldDescription, FieldTitle } from '@soba/ui/components/ui/field';
 import { Spinner } from '@soba/ui/components/ui/spinner';
-import { startTransition, useState } from 'react';
+import { useState } from 'react';
 
 import { installPlugin, removePlugin } from './agents.ts';
 import { capsuleVariants } from './capsule-variants.ts';
+import { usePendingAction } from './use-pending-action.ts';
 
 type Change = 'install' | 'remove';
 
@@ -76,8 +77,7 @@ async function changePlugin(change: Change, agent: Agent): Promise<boolean> {
 }
 
 export function AgentRow({ agent, name, onChange, state }: AgentRowProps): JSX.Element {
-  // `useTransition` would keep each row waiting until the last agent answered.
-  const [isPending, setIsPending] = useState(false);
+  const [isPending, startAction] = usePendingAction();
   const [failedChange, setFailedChange] = useState<Change | null>(null);
   const [wasPressed, setWasPressed] = useState(false);
   const action = findAction(state);
@@ -90,15 +90,13 @@ export function AgentRow({ agent, name, onChange, state }: AgentRowProps): JSX.E
 
   function runAction({ change }: RowAction): void {
     setFailedChange(null);
-    setIsPending(true);
     setWasPressed(true);
 
-    startTransition(async () => {
+    startAction(async () => {
       const hasWorked = change === null || (await changePlugin(change, agent));
 
       await onChange();
       setFailedChange(hasWorked ? null : change);
-      setIsPending(false);
     });
   }
 

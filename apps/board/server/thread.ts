@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { AGENT_NAME, MENTION } from '#server/mention.ts';
 import { PLACE } from '#server/place.ts';
 
 export const MAX_TEXT_LENGTH = 4000;
@@ -15,12 +16,27 @@ export const THREAD_STATUS = z.enum(['open', 'resolved']);
 
 export type ThreadStatus = z.infer<typeof THREAD_STATUS>;
 
-export const COMMENT_DRAFT = z.object({ text: TEXT });
+export const MAX_MENTIONS = 20;
+
+export const COMMENT_DRAFT = z.object({
+  mentions: z.array(MENTION).max(MAX_MENTIONS).readonly().optional(),
+  text: TEXT,
+});
+
+export type CommentDraft = z.infer<typeof COMMENT_DRAFT>;
 
 // The client makes a new one for each comment, and sends the same one when it tries again.
 const REQUEST_ID = z.uuid().optional();
 
-export const REPLY_DRAFT = COMMENT_DRAFT.extend({ requestId: REQUEST_ID });
+export const REPLY_DRAFT = COMMENT_DRAFT.extend({
+  // A tool says which agent it is. The page has none. The answer of an agent that this server does not know stays, and
+  // has no name.
+  agentName: z
+    .string()
+    .transform((name) => AGENT_NAME.safeParse(name).data)
+    .optional(),
+  requestId: REQUEST_ID,
+});
 
 export type ReplyDraft = z.infer<typeof REPLY_DRAFT>;
 
@@ -40,6 +56,8 @@ export type ThreadDraft = z.infer<typeof THREAD_DRAFT>;
 export const AUTHOR = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ci') }),
   z.object({
+    // The name that the agent gave. It is as much of a hint as the mark.
+    agentName: AGENT_NAME.optional(),
     id: z.string(),
     // A tool wrote the comment with the token of the person. This is a hint and no proof.
     isAgent: z.boolean(),
@@ -56,6 +74,8 @@ const COMMENT = z.object({
   createdAt: z.iso.datetime(),
   editedAt: z.iso.datetime().nullable(),
   id: z.number(),
+  // A comment without one has no such field, as each comment from before the mentions.
+  mentions: z.array(MENTION).readonly().optional(),
   text: z.string(),
 });
 

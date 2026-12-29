@@ -86,6 +86,15 @@ export function describeReplies(count: number): string {
   return count === 1 ? '1 reply' : `${count} replies`;
 }
 
+// Why a thread waits for the person: an answer of their agent, or a mention.
+export function describeUnread({ comments }: BoardThread, myId: string | undefined): string {
+  const author = comments.at(-1)?.author;
+
+  return author?.kind === 'person' && author.id === myId && author.agentName !== undefined
+    ? `${author.agentName} answered`
+    : 'Mentions you';
+}
+
 interface PinPosition {
   readonly left: string;
   readonly top: string;

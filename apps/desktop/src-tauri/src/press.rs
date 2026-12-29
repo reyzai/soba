@@ -19,6 +19,7 @@ use tauri_runtime_wry::tao::event_loop::{ControlFlow, EventLoopProxy, EventLoopW
 use tauri_runtime_wry::{
     Context, EventLoopIterationContext, Message, Plugin, PluginBuilder, WebContextStore,
 };
+use tokio::sync::oneshot;
 
 use crate::native_window;
 
@@ -174,6 +175,32 @@ pub fn run_after_press<R: Runtime>(
         window: window.to_owned(),
         run: Box::new(run),
     });
+}
+
+/// Takes the press on a window for a command of its page. The command can arrive before the app looked at the press, so
+/// it looks once itself.
+///
+/// `WebKit` asks for no press before a command, so an assistive tool needs one that macOS tells the app: Return, Space or
+/// a click.
+pub async fn take<R: Runtime>(app: &AppHandle<R>, window: &str) -> bool {
+    if app.state::<LastPress>().take(window) {
+        return true;
+    }
+
+    let (answer, answered) = oneshot::channel();
+    let looking = app.clone();
+    let window = window.to_owned();
+
+    let asked = app.run_on_main_thread(move || {
+        if let Some((main, event)) = find_event() {
+            read_event(&looking, main, &event);
+        }
+
+        // Nobody waits any more when the command ended.
+        let _ = answer.send(looking.state::<LastPress>().take(&window));
+    });
+
+    asked.is_ok() && answered.await.unwrap_or(false)
 }
 
 /// Reads the event that the app handled just now, and answers the requests of the pages. It runs on the main thread

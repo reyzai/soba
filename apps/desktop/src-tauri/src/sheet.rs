@@ -1,6 +1,7 @@
 //! A question or a message of the app itself, on one of its windows. No page can press its buttons.
 
 use std::cell::Cell;
+use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -8,7 +9,10 @@ use block2::RcBlock;
 use dispatch2::MainThreadBound;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSButton, NSModalResponse, NSWindow};
+use objc2_app_kit::{
+    NSAlert, NSAlertFirstButtonReturn, NSButton, NSModalResponse, NSModalResponseOK, NSOpenPanel,
+    NSWindow,
+};
 use objc2_foundation::NSString;
 #[cfg(test)]
 use tauri::Manager;
@@ -16,6 +20,7 @@ use tauri::{Runtime, WebviewWindow, WindowEvent};
 use tokio::sync::oneshot;
 
 use crate::native_window;
+use crate::switch_rows::{Switch, SwitchRows};
 #[cfg(test)]
 use crate::test_app::SheetAnswers;
 
@@ -57,8 +62,105 @@ pub async fn show<R: Runtime>(window: &WebviewWindow<R>, sheet: Sheet) -> Answer
         return answers.answer(sheet);
     }
 
+    let is_question = sheet.cancel.is_some();
+    let holding = window.clone();
+
+    let answer = ask(window, move |window, answer| {
+        let main = window.mtm();
+        let (alert, confirm) = build(&sheet, main);
+
+        begin(&alert, window, move |is_confirmed| {
+            // Nobody waits any more when the window closed.
+            let _ = answer.send(is_confirmed);
+        });
+
+        if is_question {
+            hold(&holding, MainThreadBound::new(confirm, main));
+        }
+    })
+    .await;
+
+    match answer {
+        Some(true) => Answer::Confirmed,
+        Some(false) => Answer::Cancelled,
+        None => Answer::Closed,
+    }
+}
+
+/// Shows a sheet with switches, and answers whether each one is on. It has no answer when the person did not confirm.
+pub async fn show_switches<R: Runtime>(
+    window: &WebviewWindow<R>,
+    sheet: Sheet,
+    switches: Vec<Switch>,
+) -> Option<Vec<bool>> {
+    #[cfg(test)]
+    if let Some(answers) = window.try_state::<SheetAnswers>() {
+        return answers.answer_switches(sheet, &switches);
+    }
+
+    let holding = window.clone();
+
+    ask(window, move |window, answer| {
+        let main = window.mtm();
+        let rows = SwitchRows::new(&switches, main);
+        let (alert, confirm) = build(&sheet, main);
+
+        alert.setAccessoryView(Some(&rows.view));
+
+        begin(&alert, window, move |is_confirmed| {
+            let _ = answer.send(is_confirmed.then(|| rows.read()));
+        });
+
+        hold(&holding, MainThreadBound::new(confirm, main));
+    })
+    .await
+    .flatten()
+}
+
+/// Lets the person choose one folder of this Mac, or answers with nothing.
+pub async fn choose_folder<R: Runtime>(
+    window: &WebviewWindow<R>,
+    message: &'static str,
+) -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(answers) = window.try_state::<SheetAnswers>() {
+        return answers.choose_folder();
+    }
+
+    ask(window, move |window, answer| {
+        let panel = NSOpenPanel::openPanel(window.mtm());
+
+        panel.setCanChooseDirectories(true);
+        panel.setCanChooseFiles(false);
+        panel.setAllowsMultipleSelection(false);
+        panel.setMessage(Some(&NSString::from_str(message)));
+
+        let answer = Cell::new(Some(answer));
+        let chosen = panel.clone();
+
+        let end = RcBlock::new(move |response: NSModalResponse| {
+            if let Some(answer) = answer.take() {
+                let folder = (response == NSModalResponseOK)
+                    .then(|| chosen.URLs().firstObject()?.to_file_path())
+                    .flatten();
+
+                let _ = answer.send(folder);
+            }
+        });
+
+        panel.beginSheetModalForWindow_completionHandler(window, &end);
+    })
+    .await
+    .flatten()
+}
+
+/// Shows something on the window of a page, and waits for its answer. A window that closed before gives none.
+async fn ask<R: Runtime, Value: Send + 'static>(
+    window: &WebviewWindow<R>,
+    show: impl FnOnce(&NSWindow, oneshot::Sender<Value>) + Send + 'static,
+) -> Option<Value> {
     if cfg!(test) {
-        return Answer::Closed;
+        return None;
     }
 
     let (answer, answered) = oneshot::channel();
@@ -80,11 +182,7 @@ pub async fn show<R: Runtime>(window: &WebviewWindow<R>, sheet: Sheet) -> Answer
         if let Some(main) = MainThreadMarker::new()
             && let Some(window) = native_window::find(&parent, main)
         {
-            let confirm = begin(&window, &sheet, answer);
-
-            if sheet.cancel.is_some() {
-                hold(&parent, MainThreadBound::new(confirm, main));
-            }
+            show(&window, answer);
         }
     });
 
@@ -94,14 +192,14 @@ pub async fn show<R: Runtime>(window: &WebviewWindow<R>, sheet: Sheet) -> Answer
 
     // A window that closes takes its sheet along, and the sheet then gives no answer.
     tokio::select! {
-        answer = answered => answer.unwrap_or(Answer::Closed),
-        _ = closed => Answer::Closed,
+        answer = answered => answer.ok(),
+        _ = closed => None,
     }
 }
 
-/// Puts the sheet on a window, and answers with the button that says yes.
-fn begin(window: &NSWindow, sheet: &Sheet, answer: oneshot::Sender<Answer>) -> Retained<NSButton> {
-    let alert = NSAlert::new(window.mtm());
+/// Makes the sheet, and answers with its button that says yes too.
+fn build(sheet: &Sheet, main: MainThreadMarker) -> (Retained<NSAlert>, Retained<NSButton>) {
+    let alert = NSAlert::new(main);
 
     alert.setMessageText(&NSString::from_str(&sheet.title));
     alert.setInformativeText(&NSString::from_str(&sheet.text));
@@ -118,22 +216,20 @@ fn begin(window: &NSWindow, sheet: &Sheet, answer: oneshot::Sender<Answer>) -> R
         alert.window().setInitialFirstResponder(Some(&cancel));
     }
 
-    let answer = Cell::new(Some(answer));
+    (alert, confirm)
+}
+
+/// Puts a sheet on a window. `end` gets whether the person pressed the button that says yes.
+fn begin(alert: &NSAlert, window: &NSWindow, end: impl FnOnce(bool) + 'static) {
+    let end = Cell::new(Some(end));
 
     let end = RcBlock::new(move |response: NSModalResponse| {
-        if let Some(answer) = answer.take() {
-            // Nobody waits any more when the window closed.
-            let _ = answer.send(if response == NSAlertFirstButtonReturn {
-                Answer::Confirmed
-            } else {
-                Answer::Cancelled
-            });
+        if let Some(end) = end.take() {
+            end(response == NSAlertFirstButtonReturn);
         }
     });
 
     alert.beginSheetModalForWindow_completionHandler(window, Some(&end));
-
-    confirm
 }
 
 /// Keeps a button from a press for a moment.

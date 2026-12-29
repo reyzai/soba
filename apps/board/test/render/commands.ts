@@ -24,6 +24,12 @@ export async function openThread(text: string): Promise<HTMLElement> {
   return screen.findByRole('textbox', { name: 'Reply' });
 }
 
+export async function openCommentList(): Promise<HTMLElement> {
+  await user.click(screen.getByRole('button', { name: /^Comments/u }));
+
+  return screen.findByRole('complementary', { name: 'Comments' });
+}
+
 export async function findNewCommentField(): Promise<HTMLElement> {
   return screen.findByRole('textbox', { name: 'Add a comment' });
 }

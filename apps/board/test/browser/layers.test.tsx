@@ -25,16 +25,6 @@ function isOnTop(locator: Locator): boolean {
   return locator.element().contains(document.elementFromPoint(left + width / 2, top + height / 2));
 }
 
-function findField(): HTMLTextAreaElement {
-  const field = FIELD.element();
-
-  if (!(field instanceof HTMLTextAreaElement)) {
-    throw new TypeError('The board shows no field for a comment.');
-  }
-
-  return field;
-}
-
 function findLiveNotes(): HTMLElement {
   const layer = document.querySelector<HTMLElement>('[data-layer=live-notes]');
 
@@ -109,7 +99,7 @@ it('keeps the focus and the keys from the comment under a dialog', async () => {
   expect(document.activeElement).not.toBe(FIELD.element());
 
   await userEvent.keyboard('x');
-  await expect.element(FIELD).toHaveValue(DRAFT);
+  await expect.element(FIELD).toHaveTextContent(DRAFT);
 });
 
 it('closes only the dialog with Escape, and gives the comment back', async () => {
@@ -122,7 +112,7 @@ it('closes only the dialog with Escape, and gives the comment back', async () =>
   expect(isOnTop(FIELD)).toBe(true);
 
   await userEvent.keyboard('!');
-  await expect.element(FIELD).toHaveValue(`${DRAFT}!`);
+  await expect.element(FIELD).toHaveTextContent(`${DRAFT}!`);
 });
 
 it('keeps the comment open while a person presses the dialog and the board beside it', async () => {
@@ -135,18 +125,18 @@ it('keeps the comment open while a person presses the dialog and the board besid
   await expect.element(SETTINGS).not.toBeInTheDocument();
 
   expect(isOnTop(FIELD)).toBe(true);
-  await expect.element(FIELD).toHaveValue(DRAFT);
+  await expect.element(FIELD).toHaveTextContent(DRAFT);
 });
 
 it('keeps the caret in the comment when a layer opens under it', async () => {
   await expect.element(FIELD).toHaveFocus();
-  findField().setSelectionRange(0, 0);
+  document.getSelection()?.setPosition(findPart(FIELD.element(), 'p').firstChild, 0);
   openLayer(findLiveNotes());
 
   await expect.element(FIELD).toHaveFocus();
 
   await userEvent.keyboard('Much ');
-  await expect.element(FIELD).toHaveValue(`Much ${DRAFT}`);
+  await expect.element(FIELD).toHaveTextContent(`Much ${DRAFT}`);
 });
 
 it('closes the comment with a press on the board', async () => {

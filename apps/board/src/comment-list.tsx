@@ -24,23 +24,30 @@ import type { Screen } from './screens.ts';
 import { useBoard } from './board-context.ts';
 import { isOnPage } from './board-thread.ts';
 import { capsuleVariants } from './capsule-variants.ts';
+import { isForPerson } from './mention.ts';
 import { closePin, toPinName, useOpenComment } from './open-comment.ts';
 import { toTitle } from './place.ts';
 import { ThreadItem } from './thread-item.tsx';
 import { ThreadNote } from './thread-note.tsx';
 import { ThreadView } from './thread-view.tsx';
 import { useThreads } from './threads.ts';
+import { useMyPersonId } from './use-my-person-id.ts';
 
 const FILTERS = [
   { label: 'All', value: 'all' },
   { label: 'Open', value: 'open' },
   { label: 'Resolved', value: 'resolved' },
+  { label: 'Mentions', value: 'mentions' },
 ] as const;
 
 type Filter = (typeof FILTERS)[number]['value'];
 
 const EMPTY_TEXTS = {
   all: { text: 'Press C, then press a page to write the first one.', title: 'No comments yet' },
+  mentions: {
+    text: 'A comment shows here when somebody mentions you, or when your agent answers.',
+    title: 'No mentions',
+  },
   open: { text: 'Every comment on this board is resolved.', title: 'No open comments' },
   resolved: {
     text: 'A comment moves here when someone resolves it.',
@@ -88,11 +95,16 @@ export function CommentList({ canvas, onClose, screens }: CommentListProps): JSX
   const threads = useThreads();
   const openPinName = useOpenComment((comment) => comment.openPinName);
   const list = useRef<HTMLElement>(null);
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState<Filter>('all');
 
+  const myId = useMyPersonId();
+
   const shownThreads = [...threads.values()].filter(
-    ({ status }) => filter === 'all' || status === filter,
+    ({ comments, status }) =>
+      filter === 'all' ||
+      status === filter ||
+      (filter === 'mentions' && comments.some((comment) => isForPerson(comment, myId))),
   );
 
   const { text, title } = EMPTY_TEXTS[threads.size === 0 ? 'all' : filter];
@@ -181,6 +193,11 @@ export function CommentList({ canvas, onClose, screens }: CommentListProps): JSX
               flow={findFlow(canvas, thread.place)}
               hasPage={hasState(screens, thread.place)}
               key={thread.id}
+              shownComment={
+                filter === 'mentions'
+                  ? thread.comments.findLast((comment) => isForPerson(comment, myId))
+                  : thread.comments[0]
+              }
               thread={thread}
             />
           ))}

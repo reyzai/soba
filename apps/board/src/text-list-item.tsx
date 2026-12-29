@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 
 import { Button } from '@soba/ui/components/ui/button';
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 
 import type { TextEdit } from '#server/text-edit.ts';
 
@@ -13,6 +13,7 @@ import { MessageParts } from './message-parts.tsx';
 import { toLocaleName } from './message-rows.ts';
 import { REFUSAL_TEXTS } from './refusal-texts.ts';
 import { TextConflict } from './text-conflict.tsx';
+import { usePendingAction } from './use-pending-action.ts';
 import { useTextActions } from './use-text-actions.ts';
 
 interface TextListItemProps {
@@ -31,7 +32,7 @@ export function TextListItem({ edit, onDrop }: TextListItemProps): JSX.Element {
   const replaced = from === to ? (codeText ?? from) : from;
   const { dropText } = useTextActions();
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startDrop] = useTransition();
+  const [isPending, startDrop] = usePendingAction();
 
   return (
     <li className="flex items-start gap-3 py-2 first:pt-0 last:pb-0">

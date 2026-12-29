@@ -217,6 +217,7 @@ The app adds these to `<html>` before the page's own code runs. A browser has no
 | `data-server-menu`                     | The app shows the menu of the servers. Only a board gets it, and then has the buttons for it. |
 | `data-agents`                          | The agents that the app can change: `udon claudeCode codex`. A board shows only the rows of these. |
 | `data-agent-server-command`            | The command that starts the MCP server. Only a board gets it, and then shows the agents in its settings. |
+| `data-agent-runs`                      | The app can start an agent for a mention. Only a board gets it. |
 
 The start page and the boards get them, but `data-ready-version` goes to the boards alone, after each load. A product page gets no symbol and no size, in a frame or alone in
 the window.
@@ -350,6 +351,78 @@ package. After an update of the app, the pane offers the update of the plugin, a
 until then. It offers the update also for a plugin that starts the server with another command. The app gives the
 command to the board in `data-agent-server-command` on `<html>`, so "Another agent" shows the same one.
 
+### The runs of the agents
+
+A mention of `@udon`, `@claude` or `@codex` starts that agent on the Mac of the author. The types and the order of the calls are in
+[`agent-run-requests.ts`](../board/src/agent-run-requests.ts), with a page that loads again and two windows. In short:
+
+1. The board claims the agents in the press on **Send**, with the text of the comment. The app fixes that text.
+2. The board sends the comment, and starts the claim with the thread that the server gave it. A claim counts once, within 60
+   seconds, and for the page that made it.
+3. The app finds the folder, waits for its turn there and starts the program. Each board of that server gets the list of the runs
+   after each change.
+4. The app posts the last message of the agent as a comment, with the sign-in of the person. The same request ID makes no second
+   comment, so **Try Again** only sends the answer again when it did not arrive. When the server refuses the answer, such as for a
+   full thread, the person can copy it.
+
+| File | What it does |
+| --- | --- |
+| `agent_runs.rs`, `agent_runs/work.rs` | The claims, the list, the queue of each folder, stop and start |
+| `agent_run.rs`, `agent_run/` | One program: its options, its lines and its end |
+| `checkout.rs` | The checkout of a branch, the hosts of the remotes, and the refs before and after |
+| `project_folder.rs` | The folder that the person allowed, and the question for it |
+| `agent_access.rs` | The two switches of a project |
+| `mention.rs` | The prompt, and the answer without the folders of the Mac |
+| `thread_answer.rs` | The comment with the answer |
+
+**The folder.** On the board of this Mac, it is the repository of the project that runs. For a server, it is the worktree that has
+the branch of the board. No folder with that branch is a fault, and the app makes no worktree. A project gets a folder only from the
+person: the app offers the project that runs here when its `soba.config.json` names the server and the project, else it asks. The
+question names the top of the repository, because the agent gets all of it. After a wait, the app looks again whether the folder still
+has the branch.
+
+All boards of this Mac have one server, and each folder numbers its threads from 1. So a run on this Mac keeps the folder that
+`settings-folder.json` named at its start. While the server shows another folder, its board gets no such run, and no answer goes out.
+
+**The limits.** The app gives each agent these options, and starts none that does not know them. The pane then says that it needs an
+update.
+
+| | Udon | Claude Code | Codex |
+| --- | --- | --- | --- |
+| Commands | `--sandbox in-place` | its sandbox, with no way out | `workspace-write` |
+| Questions | `--mode auto` | `--permission-mode auto`, and a question gets a no | `approval_policy="never"` |
+| Repository | read only | `.git` and the common folder closed, for the file tools too | read only |
+| Internet off | no `--allow-internet` | an empty list of hosts, no web tools | no network, no web search |
+| Internet on | `--deny-host` for each remote | the hosts of the remotes stay closed, for the web tool too | a proxy that refuses these hosts |
+| MCP servers off | `--no-services` | an empty list of servers | each server off by its name, and no plugin |
+
+- The app also takes the sign-in for Git out of the environment, and no agent gets the browser of the person.
+- With Internet on, Claude Code opens a host when a command names it in advance. The auto mode judges each one.
+- An MCP server that the person turned on, and a hook in the settings of the agent, work outside of these limits.
+- After the run, the app compares `HEAD`, the branches and the tags with the ones from before. A difference is a warning in the
+  thread. It also shows when the person commits in another folder of the same repository at that time.
+- The app also compares each Git repository inside of the folder: its settings, its hooks and the link to it. An agent can make a
+  repository in the temporary folder and move it into the project. An editor opens such a repository by itself, and its settings can
+  start a program outside of the limits. A new or a changed one is a warning that names the folder, also when the run fails or the
+  person stops it. No write rule can close this: Codex has none for a pattern, and one for Claude Code would also break each test
+  that makes a repository. An editor that has the folder open can be faster than the warning.
+
+**The conversation.** A second mention in a thread goes on with the conversation of the first. Else Claude Code makes a copy of the
+newest session that is open in exactly this folder. The app waits while one is busy. After **Start Now**, a busy one gives no copy. Udon
+and Codex do not tell which sessions are open. **Continue** goes on with the conversation, and sends the comment again when the run
+stopped before its agent began.
+
+**The data.** The other comments of the thread go into a file in a new folder that only the person can read, and the prompt calls them
+data. `agent-projects.json` and `agent-runs.json` in the folder of the app hold the folders, the switches and the last runs. Both lose
+the entries of a server that the person removes. A sign-out stops the runs of the server and deletes them with their conversations,
+because the next person there can be another one. A sign-in of another person with no sign-out before it does the same. The app compares
+the `sub` claim of the old and the new token, the ID that the server itself knows the person by. When one of them names nobody, it counts
+as another person. The folders stay. An answer has 4,000 characters at most, and the folders of the Mac are not in it.
+
+The Mac stays awake during a run, but a closed lid still lets it sleep. A quit stops each run, and the thread then offers
+**Continue**. It speaks of changes only when the files of the folder differ from the ones before the run. After a crash of the app,
+the program of an agent can go on until it ends by itself.
+
 ### The menu bar
 
 Settings, the Board menu and Help > Keyboard Shortcuts belong to the board. The app sends each press to the
@@ -385,10 +458,11 @@ stays sharp at each zoom of the page:
 
 ## What a page may do
 
-`src-tauri/src/window.rs` gives each server ten rights, at its exact origin and in its own window: move the window,
+`src-tauri/src/window.rs` gives each server sixteen rights, at its exact origin and in its own window: move the window,
 zoom it, change the look of the app to one of three, get the picture of a symbol, restart the app into the update that
 the app checked, renew the session, sign out, read the state of the agents, and install or remove the plugin in one of
-them after a press. The session is the one of that board alone, and no answer holds a token. A page in a frame has no right.
+them after a press. Six are for the runs: read which agents can work and the list of the runs, claim and start one for a mention,
+change one, and ask for the sheet with the switches. No answer of the app has a switch, a folder or a session of an agent. The session is the one of that board alone, and no answer holds a token. A page in a frame has no right.
 No page can start a download, use the camera, or leave the two origins of its server. A pressed link to another
 site opens in the default browser.
 
@@ -404,8 +478,9 @@ line, because a page can fake each part of it.
 
 ### The press of the person
 
-Three things need a press: a change of an agent, the menu of the servers, and each link or window that opens in the
-default browser. `press.rs` decides for all three, from the events that macOS gave to the app. No script can make one.
+Four things need a press: a change of an agent, the start of a run, the menu of the servers, and each link or window that opens
+in the default browser. `press.rs` decides for all of them, from the events that macOS gave to the app. No script can make one. To
+stop a run needs none.
 
 - A click with the left or the middle button counts, and so do Return, Enter and Space. The window of the event must be
   the one of the board. An item of the context menu counts for the board under it. A press in a sheet, in another window
@@ -414,12 +489,12 @@ default browser. `press.rs` decides for all three, from the events that macOS ga
 - `WebKit` also asks for a press before a page opens a window, but it is no witness. It takes each script that the app runs
   in a board for a press, and the page can react inside of that script.
 - While VoiceOver or Switch Control runs, the count of `WebKit` is enough for the menu and the links, because these tools
-  can press without an event. To install or remove the plugin of an agent with VoiceOver, press Return or Space, because its
-  own press, Control-Option-Space, can give the app no event.
+  can press without an event. To install or remove the plugin of an agent, or to start a run with VoiceOver, press Return or
+  Space, because its own press, Control-Option-Space, can give the app no event.
 - A story that opens a window at another key, when the button goes down, or more than 2 seconds after the press opens none.
 
 The app cannot see what the press was on. So a page can wait for the next press in its window, and use it for one of the
-three.
+four.
 
 ### The window stays with the board
 

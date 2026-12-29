@@ -5,6 +5,7 @@ import type { ReplyDraft, Thread, ThreadDraft, ThreadStatus } from '#server/thre
 import { THREAD } from '#server/thread.ts';
 
 import type { BoardRequest, RequestFailure } from './board-requests.ts';
+import type { CommentText } from './mention.ts';
 
 import { NO_ANSWER, sendBoardRequest } from './board-requests.ts';
 import { config } from './config.ts';
@@ -21,6 +22,10 @@ const ERROR_TEXTS = new Map([
   ['REQUEST_ID_REUSED', 'This comment is on the board already. Delete this text.'],
   ['THREAD_FULL', 'This comment has no room for more replies. Start a new comment.'],
   ['UNKNOWN_COMMENT', DELETED],
+  [
+    'UNKNOWN_PERSON',
+    'Somebody in this comment is not in the project any more. Remove the name, then send it again.',
+  ],
   ['UNKNOWN_THREAD', DELETED],
 ]);
 
@@ -32,7 +37,7 @@ const LOCAL_ERROR_TEXTS = new Map([
 // The deletion of a comment has no thread.
 export type ThreadAnswer = RequestFailure | { readonly thread: Thread | null };
 
-type ThreadChange = ReplyDraft | ThreadDraft | { readonly status: ThreadStatus };
+type ThreadChange = CommentText | ReplyDraft | ThreadDraft | { readonly status: ThreadStatus };
 
 // The path starts at the threads of the board.
 export interface ThreadRequest extends BoardRequest {

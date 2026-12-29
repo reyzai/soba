@@ -20,7 +20,7 @@
     },
     "apps/board": {
       "name": "@soba/board",
-      "version": "0.0.0",
+      "version": "0.1.1",
       "dependencies": {
         "@lexical/history": "0.54.0",
         "@lexical/plain-text": "0.54.0",

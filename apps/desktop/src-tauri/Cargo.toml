@@ -23,13 +23,22 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
   "NSApplication",
   "NSBitmapImageRep",
   "NSButton",
+  "NSCell",
+  "NSColor",
   "NSControl",
   "NSEvent",
+  "NSFont",
   "NSFontDescriptor",
   "NSImage",
   "NSImageRep",
+  "NSLayoutConstraint",
+  "NSOpenPanel",
+  "NSPanel",
   "NSResponder",
   "NSRunningApplication",
+  "NSSavePanel",
+  "NSSwitch",
+  "NSTextField",
   "NSView",
   "NSWindow",
   "NSWorkspace",
@@ -49,6 +58,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
   "NSGeometry",
   "NSProcessInfo",
   "NSString",
+  "NSURL",
 ] }
 objc2-web-kit = { version = "0.3.2", default-features = false, features = [
   "std",
@@ -67,6 +77,7 @@ security-framework = "3.7.0"
 semver = "1.0.28"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json.workspace = true
+sha2 = "0.11.3"
 tauri = { version = "2.12.5", features = [] }
 tauri-plugin-log = "2.10.2"
 tauri-plugin-opener = "2.7.3"
@@ -78,6 +89,7 @@ tauri-plugin-window-state = "2.5.0"
 # The version that `tauri` takes itself.
 tauri-runtime-wry = { version = "2.12.5", default-features = false }
 tempfile = "3.27.0"
+time = { version = "0.3.55", default-features = false, features = ["formatting", "std"] }
 tokio = { version = "1.54.1", features = ["io-util", "macros", "process", "sync", "time"] }
 uuid = { version = "1.29.3", features = ["serde", "v4"] }
 

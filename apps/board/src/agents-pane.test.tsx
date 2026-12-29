@@ -262,3 +262,23 @@ it('gives the command for another agent', async () => {
 
   await expect(navigator.clipboard.readText()).resolves.toBe(SERVER_COMMAND);
 });
+
+it.each([
+  { hasAgentRuns: true, name: 'opens the switches of the app for the runs of a mention' },
+  { hasAgentRuns: false, name: 'has no switches in an app that starts no agents' },
+])('$name', async ({ hasAgentRuns }) => {
+  const calls = watchApp({ hasAgentRuns });
+
+  setStates('installed', 'installed');
+
+  const pane = await openAgents();
+  const button = within(pane).queryByRole('button', { name: 'Change internet and MCP servers' });
+
+  expect(button !== null).toBe(hasAgentRuns);
+
+  if (button !== null) {
+    await user.click(button);
+
+    expect(calls.map(({ command }) => command)).toContain('open_agent_access');
+  }
+});

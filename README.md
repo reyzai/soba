@@ -81,6 +81,7 @@ Eighty-three seconds about the name, and why a design belongs in the code.
 <img src="docs/screenshots/comments.png" alt="The list of the comments beside the page with the night trains, with a comment on a window and the cursor of a teammate" width="100%">
 
 - Press <kbd>C</kbd> and then a place on a page. The pin stays at its element in each size, theme and language.
+- Type `@` to mention a person who opened the project. They see a dot at the comment, and find it under **Mentions**.
 - See the cursor of each person. Press a face to follow that person, or ask the others to follow you.
 - While you follow somebody who works in a page, you see what they type and open there. A password field stays out.
 
@@ -194,6 +195,24 @@ The Mac app can install both too, in [Udon](https://github.com/reyzai/udon), in 
 - The skill tells the agent to ask you before it acts on a comment of somebody else. No tool can enforce that.
 - A picture needs Google Chrome.
 
+### Mention an agent in a comment
+
+In the Mac app, write `@udon`, `@claude` or `@codex` in a comment. Your agent does the work in your checkout of that branch, and
+its answer is the next comment of the thread. The agent of the person who writes the mention does the work, with the sign-in of
+that person and on their Mac.
+
+- The first time, the app shows the folder and asks you. The agent can change the files there and run the commands of the project.
+  Its commands cannot commit or push, so you decide what goes to the branch.
+- **Internet** and your **MCP servers** are off at the start. Turn them on for a project in **Settings**, then **Agents**.
+- Claude Code goes on from the conversation that you have open in that folder, as a copy. When it is busy there, the run waits, and
+  **Start Now** does not. Udon and Codex start a new conversation with their memory of the project.
+- You see each step of the run in the thread, and can stop it. The team sees that the agent works, and its answer.
+- Runs in the same folder wait for each other.
+
+> [!IMPORTANT]
+> The agent can read your other files on this Mac, your open conversation and its memory of the project. Its answer goes to
+> everybody on the board. So allow it only for a server that you trust.
+
 [The tools](apps/board/share#tools-for-an-agent) and the setup
 [in a project that has the package](apps/board/PACKAGE.md#let-an-agent-work-with-it) have pages of their own.
 
@@ -218,7 +237,10 @@ pages draw. [The guide](apps/board#what-it-needs) has each number.
   comments on that board stay in the `.git` folder of your repository, and Git commits none of them.
 - **Your pictures.** The pictures of the pages stay on your computer. No server gets one, and a sign-out deletes them.
 - **Your server.** It is in your own Cloudflare account. It gets the built Storybook, the comments, the new texts and a hash of
-  the address of your repository. It knows each person by the name and the email address of the sign-in.
+  the address of your repository. It knows each person by the name and the email address of the sign-in. For the list
+  of the mentions, it keeps who opened each project until 90 days after the last visit.
+- **Your agents.** The steps of a run stay in the Mac app. The server gets the answer of the agent, without the folders of your Mac.
+  What the agent reads goes to its own provider, as in your terminal.
 - **Your sign-in.** The Mac app keeps it in the Keychain, and a sign-out deletes it.
 - **Updates.** A release of the Mac app asks GitHub for a newer version once a day. It checks the signature, then
   shows a card in the sidebar. It restarts only when you press **Restart**.

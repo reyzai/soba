@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { Mention } from '#server/mention.ts';
 import type { Author, Comment, Thread } from '#server/thread.ts';
 
 import { toStateHref } from '#src/place-href.ts';
@@ -23,11 +24,21 @@ const ANCHOR = z.object({ element: z.object({ selector: z.string() }).nullable()
 
 export type ThreadPlace = z.infer<typeof PLACE>;
 
+interface ListedMention {
+  // Whether it names the person that the agent works for. No agent is a person.
+  readonly isYou: boolean;
+  readonly kind: Mention['kind'];
+  readonly name: string;
+}
+
 interface ListedComment {
+  // The name that the agent gave itself. Null for a person, for CI and for an agent without one.
+  readonly agentName: string | null;
   readonly author: string;
   readonly createdAt: string;
   readonly isAgent: boolean;
   readonly isYou: boolean;
+  readonly mentions: readonly ListedMention[];
   readonly text: string;
 }
 
@@ -59,17 +70,32 @@ export function toThreadLink({ address }: CommentBoard, thread: Thread): string 
 function describeAuthor(
   author: Author,
   { personId }: CommentBoard,
-): Pick<ListedComment, 'author' | 'isAgent' | 'isYou'> {
-  return author.kind === 'ci'
-    ? { author: 'CI', isAgent: true, isYou: false }
-    : { author: author.name, isAgent: author.isAgent, isYou: author.id === personId };
+): Pick<ListedComment, 'agentName' | 'author' | 'isAgent' | 'isYou'> {
+  if (author.kind === 'ci') {
+    return { agentName: null, author: 'CI', isAgent: true, isYou: false };
+  }
+
+  const { agentName = null, id, isAgent, name } = author;
+
+  return { agentName, author: name, isAgent, isYou: id === personId };
+}
+
+function toListedMention(mention: Mention, { personId }: CommentBoard): ListedMention {
+  const isYou = mention.kind === 'person' && mention.id === personId;
+
+  return { isYou, kind: mention.kind, name: mention.name };
 }
 
 export function toListedComment(
-  { author, createdAt, text }: Comment,
+  { author, createdAt, mentions = [], text }: Comment,
   board: CommentBoard,
 ): ListedComment {
-  return { ...describeAuthor(author, board), createdAt, text };
+  return {
+    ...describeAuthor(author, board),
+    createdAt,
+    mentions: mentions.map((mention) => toListedMention(mention, board)),
+    text,
+  };
 }
 
 // The first comment and the newest ones, as many as fit.

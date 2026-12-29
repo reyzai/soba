@@ -1,4 +1,9 @@
 [test]
 # The other tests need the Workers runtime, a browser or Node, so Vitest runs them.
 root = "src"
-preload = ["@soba/test-config/register-dom", "./test/set-config.ts", "./test/render/setup.ts"]
+preload = [
+  "@soba/test-config/register-dom",
+  "./test/set-config.ts",
+  "./test/set-target-ranges.ts",
+  "./test/render/setup.ts",
+]

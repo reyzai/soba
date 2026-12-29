@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 import { Button } from '@soba/ui/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@soba/ui/components/ui/popover';
 import { Spinner } from '@soba/ui/components/ui/spinner';
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 
 import type { TextEdit } from '#server/text-edit.ts';
 
@@ -17,6 +17,7 @@ import { isOverPopovers } from './layers.ts';
 import { useHiddenDraftCount, useTextEditing } from './open-text.ts';
 import { useRoom } from './room.ts';
 import { TextList } from './text-list.tsx';
+import { usePendingAction } from './use-pending-action.ts';
 import { useTextActions } from './use-text-actions.ts';
 
 const LIST_BUTTON = (
@@ -63,7 +64,7 @@ export function TextBar(): JSX.Element {
   const hasEditorFailed = useTextEditing((editing) => editing.hasEditorFailed);
   const { publishTexts } = useTextActions();
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startPublish] = useTransition();
+  const [isPending, startPublish] = usePendingAction();
   const newEdits = edits.filter(({ publication }) => publication === null);
   const publishedCount = edits.length - newEdits.length;
   const canPublish = boardName !== undefined && isFirstBoard(boardName);

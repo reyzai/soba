@@ -151,6 +151,15 @@ function removePerson(state: RoomState, id: string): RoomState {
 
 export function applyServerMessage(state: RoomState, message: ServerMessage): RoomState {
   switch (message.type) {
+    case 'agent-runs': {
+      return {
+        ...state,
+        participants: state.participants.map((person) =>
+          person.id === message.id ? { ...person, agentRuns: message.runs } : person,
+        ),
+      };
+    }
+
     case 'cursor': {
       const { cursor, id } = message;
       const place = cursor === null ? null : readCursorPlace(cursor.screen);

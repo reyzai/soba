@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { THREAD_DRAFT } from '#server/thread.ts';
 import { server } from '#test/render/board-server.ts';
-import { findNewCommentField, pressPage, user } from '#test/render/commands.ts';
+import { findNewCommentField, openCommentList, pressPage, user } from '#test/render/commands.ts';
 import { loadPages, openBoard, renderBoard } from '#test/render/render-board.tsx';
 import { toComment, toThread } from '#test/render/threads.ts';
 
@@ -61,15 +61,14 @@ describe('The board of a computer', () => {
     const problem = await screen.findByRole('alert');
 
     expect(problem.textContent).toContain('Soba does not run. Start it with');
-    expect(field).toHaveProperty('value', 'Too light');
+    expect(field.textContent).toBe('Too light');
   });
 
   it('says in the list that the comments stay on it', async () => {
     renderBoard({ boards: [] });
     await loadPages();
-    await user.click(screen.getByRole('button', { name: /^Comments/u }));
 
-    const list = within(await screen.findByRole('complementary', { name: 'Comments' }));
+    const list = within(await openCommentList());
 
     expect(list.getByText(NOTE)).toBeTruthy();
   });

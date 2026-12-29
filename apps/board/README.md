@@ -350,8 +350,26 @@ one person and shows no faces.
   back when the list closes. The button of the sidebar brings it back too, and closes the list.
 - The sidebar shows how many open comments each state, page and folder has.
 
+### Mentions
+
+- Type @ in a comment for the list of the people. The arrow keys move in it, Enter or Tab picks, and Escape closes only
+  the list. One Backspace takes a mention away as a whole.
+- The list has the people who opened a board of the project in the last 90 days, with the ones of the thread first. A
+  person who lost access also stays in it for that long, because Access tells the server nothing about it. An email
+  address stands there only when two people have one name.
+- A thread that mentions you has a dot on its pin until you open it. "Mentions" in the list of the comments shows
+  only those, and the menu of the projects counts them for each project. Soba sends no email.
+- The Mac app also lists the agents that it can start: Udon, Claude Code and Codex. It starts the one that you mention
+  in a new comment or reply. An edit starts none. The thread then shows its steps to you, and to the others only
+  its name and that it works. `src/agent-run-requests.ts` holds what the page and the app tell each other.
+- After a question of your agent, the reply starts with its mention.
+- A browser and an older app start no agent, and the list says so for a name such as @claude.
+
+### On your computer
+
 The board of your computer has the same comments, for you alone. It has no cursors, no other people and no new texts.
 
+- A mention there can name only your agents, in the Mac app.
 - Nobody signs in there. The author is the `user.name` of Git, or else the name of your user on the computer.
 - The comments are in the git folder of the worktree, in `soba/comments.sqlite`. So no commit has them, a new install leaves
   them, and each worktree has its own. They go when you remove the worktree.
@@ -466,6 +484,7 @@ The server has these limits:
 - The list of the files of a version has 1 MiB at most.
 - A board knows its 1,000 newest requests for a comment, for 24 hours. An older one that comes twice
   makes a second comment.
+- A comment has 4,000 characters and 20 mentions at most. The list of the people of a project has the 1,000 newest.
 - The list of boards holds 2,000 boards at most. Each board above that still opens at its address.
 
 ## From the browser into the Mac app

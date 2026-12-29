@@ -114,6 +114,18 @@ const TEXTS_IN_CODE = `
   ALTER TABLE text_edits ADD COLUMN code_text TEXT;
 `;
 
+const MENTIONS = `
+  -- A comment from before has none.
+  ALTER TABLE comments ADD COLUMN mentions TEXT;
+  -- The people whom a comment mentions, until they look at its thread.
+  CREATE TABLE unread_mentions (
+    person_id TEXT NOT NULL,
+    comment_id INTEGER NOT NULL REFERENCES comments (id) ON DELETE CASCADE,
+    PRIMARY KEY (person_id, comment_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX unread_mentions_by_comment ON unread_mentions (comment_id);
+`;
+
 // In the order in which a board runs them. A board that ran one never runs it again, so a change of
 // the tables is a new entry at the end.
 const MIGRATIONS = [
@@ -128,6 +140,7 @@ const MIGRATIONS = [
   TEXT_PULL_REQUESTS,
   TEXT_REFUSALS,
   TEXTS_IN_CODE,
+  MENTIONS,
 ];
 
 // Each board has a database of its own, so each one brings itself up to date when it starts. The

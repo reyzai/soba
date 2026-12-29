@@ -1,6 +1,5 @@
 import type { JSX } from 'react';
 
-import { Badge } from '@soba/ui/components/ui/badge';
 import { BoardIcon } from '@soba/ui/components/ui/board-icon';
 import { Button } from '@soba/ui/components/ui/button';
 import {
@@ -17,6 +16,7 @@ import { AuthorAvatar } from './author-avatar.tsx';
 import { readAuthorName } from './board-thread.ts';
 import { capsuleVariants } from './capsule-variants.ts';
 import { CommentForm } from './comment-form.tsx';
+import { CommentText } from './comment-text.tsx';
 import { CommentTime } from './comment-time.tsx';
 import { DeleteCommentDialog } from './delete-comment-dialog.tsx';
 import { readDraft, toEditDraftName } from './drafts.ts';
@@ -32,16 +32,22 @@ interface CommentItemProps {
   // Takes the focus after the deletion of the comment.
   readonly findNextFocus: () => HTMLElement | null;
   // The replies that go with the comment. Only the first comment of a thread has some.
+  readonly participantIds: readonly string[];
   readonly replyCount: number;
   readonly threadId: number;
 }
 
 export function CommentItem(props: CommentItemProps): JSX.Element {
-  const { comment, findNextFocus, replyCount, threadId } = props;
-  const { author, createdAt, editedAt, id, text } = comment;
+  const { comment, findNextFocus, participantIds, replyCount, threadId } = props;
+  const { author, createdAt, editedAt, id } = comment;
+  const { mentions = [], text } = comment;
+
+  const agentName =
+    author.kind === 'person' && author.isAgent ? (author.agentName ?? 'Agent') : null;
+
   const address = { commentId: id, threadId };
   const { editComment } = useThreadActions();
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const draftName = toEditDraftName(id);
@@ -64,9 +70,12 @@ export function CommentItem(props: CommentItemProps): JSX.Element {
         <div className="flex gap-2">
           {/* The time goes to the next line before it takes room from the name. */}
           <div className="flex min-h-6 min-w-0 flex-1 flex-wrap items-center gap-x-2">
-            <span className="flex min-w-0 items-center gap-2 font-medium wrap-anywhere">
-              {readAuthorName(author)}
-              {author.kind === 'person' && author.isAgent && <Badge variant="outline">Agent</Badge>}
+            <span className="min-w-0 font-medium wrap-anywhere">
+              {agentName ?? readAuthorName(author)}
+
+              {agentName !== null && (
+                <span className="font-normal text-muted-foreground">{` for ${readAuthorName(author)}`}</span>
+              )}
             </span>
 
             <CommentTime editedAt={editedAt} time={createdAt} />
@@ -113,9 +122,11 @@ export function CommentItem(props: CommentItemProps): JSX.Element {
           <CommentForm
             cancelLabel="Cancel"
             field={field}
-            firstText={text}
+            firstText={{ mentions, text }}
             draftName={draftName}
+            isEdit
             label="Edit your comment"
+            participantIds={participantIds}
             sendLabel="Save"
             onCancel={endEdit}
             onSend={async (changed) => {
@@ -129,7 +140,9 @@ export function CommentItem(props: CommentItemProps): JSX.Element {
             }}
           />
         ) : (
-          <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>
+          <p className="wrap-anywhere whitespace-pre-wrap">
+            <CommentText mentions={mentions} text={text} />
+          </p>
         )}
       </div>
 

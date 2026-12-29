@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { BOARD_NAME } from '#server/board-name.ts';
 import { toBranchBoard } from '#server/branch-board.ts';
+import { toShownText } from '#server/shown-text.ts';
 
 // The part of a text that the board shows, in whole characters.
 const SHOWN_NAME = /^.{0,60}/su;
@@ -12,13 +13,6 @@ const LONGEST_SYMBOL = 100;
 
 // A clone has few remotes, and a repository moves rarely.
 export const MAX_REPOSITORIES = 20;
-
-// The controls, the signs that nobody sees, and the ones that turn the direction of a text.
-const UNSEEN_SIGN = /[\p{C}\p{Zl}\p{Zp}]/gu;
-
-function toShownText(text: string): string {
-  return text.normalize('NFC').replaceAll(/\s+/gu, ' ').replaceAll(UNSEEN_SIGN, '').trim();
-}
 
 export function toProjectName(name: string): string {
   return SHOWN_NAME.exec(toShownText(name))?.[0].trimEnd() ?? '';
@@ -109,6 +103,8 @@ export const LISTED_PROJECT = z.object({
   id: z.string().nullable(),
   // Its boards have names without an ID.
   isDefault: z.boolean(),
+  // The threads on all its boards with an unread mention of the person who asks. None is no field.
+  mentionCount: z.number().optional(),
   name: z.string(),
   // On all its boards.
   openCommentCount: z.number(),

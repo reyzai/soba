@@ -13,12 +13,14 @@ use tokio::sync::Mutex;
 use crate::agent_lists::{self, ListedPlugin, Marketplace};
 use crate::agent_plugin::{self, MARKETPLACE, PLUGIN, PLUGIN_ID, ServerCommand};
 use crate::agent_program::{self, Programs};
+use crate::agent_run;
+use crate::agent_runs::RunAgent;
 use crate::udon;
 
 /// A page can ask without end, and each answer starts programs.
 const READ_PAUSE: Duration = Duration::from_secs(1);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum Agent {
@@ -122,8 +124,33 @@ pub struct Agents {
     home: PathBuf,
     plugin: PathBuf,
     version: Version,
-    /// The last answer. The lock lets one read or one change run at a time.
-    last: Mutex<Option<(Instant, AgentStates)>>,
+    /// The lock also keeps a change apart from each read.
+    last: LastAnswer<AgentStates>,
+    last_runners: LastAnswer<Vec<RunAgent>>,
+}
+
+/// The last answer to a page, with its time.
+type LastAnswer<Answer> = Mutex<Option<(Instant, Answer)>>;
+
+/// Asks again only when the last answer is old. One question runs at a time.
+async fn read_or_ask<Answer: Clone + Send>(
+    last: &LastAnswer<Answer>,
+    question: impl Future<Output = Answer> + Send,
+) -> Answer {
+    let mut last = last.lock().await;
+
+    if let Some((time, answer)) = &*last
+        && time.elapsed() < READ_PAUSE
+    {
+        return answer.clone();
+    }
+
+    let answer = question.await;
+
+    *last = Some((Instant::now(), answer.clone()));
+    drop(last);
+
+    answer
 }
 
 impl Agents {
@@ -134,35 +161,35 @@ impl Agents {
             plugin: agent_plugin::find_folder(home),
             version,
             last: Mutex::default(),
+            last_runners: Mutex::default(),
         }
     }
 
+    pub const fn programs(&self) -> &Programs {
+        &self.programs
+    }
+
     pub async fn read(&self) -> AgentStates {
-        let mut last = self.last.lock().await;
+        read_or_ask(&self.last, async {
+            let (udon, claude_code, codex) = tokio::join!(
+                udon::read_state(&self.programs, &self.version),
+                self.read_state(PluginAgent::ClaudeCode),
+                self.read_state(PluginAgent::Codex)
+            );
 
-        if let Some((time, states)) = *last
-            && time.elapsed() < READ_PAUSE
-        {
-            return states;
-        }
+            AgentStates {
+                udon,
+                claude_code,
+                codex,
+                has_node: self.has_node().await,
+            }
+        })
+        .await
+    }
 
-        let (udon, claude_code, codex) = tokio::join!(
-            udon::read_state(&self.programs, &self.version),
-            self.read_state(PluginAgent::ClaudeCode),
-            self.read_state(PluginAgent::Codex)
-        );
-
-        let states = AgentStates {
-            udon,
-            claude_code,
-            codex,
-            has_node: self.has_node().await,
-        };
-
-        *last = Some((Instant::now(), states));
-        drop(last);
-
-        states
+    /// The agents that can work for a mention.
+    pub async fn list_runners(&self) -> Vec<RunAgent> {
+        read_or_ask(&self.last_runners, agent_run::list_agents(&self.programs)).await
     }
 
     /// Installs Soba in an agent, or updates it.

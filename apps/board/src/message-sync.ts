@@ -1,10 +1,11 @@
 import type { Placeholder } from '@soba/bridge/message-texts';
 
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
-import { COMMAND_PRIORITY_HIGH, HISTORY_MERGE_TAG, KEY_ENTER_COMMAND } from 'lexical';
-import { useEffect, useEffectEvent } from 'react';
+import { HISTORY_MERGE_TAG } from 'lexical';
+import { useEffect } from 'react';
 
 import { readMessage, writeMessage } from './message-content.ts';
+import { useEditorForm } from './use-editor-form.ts';
 
 export interface MessageSyncProps {
   readonly isReadOnly: boolean;
@@ -20,25 +21,6 @@ export function MessageSync(props: MessageSyncProps): null {
   const { isReadOnly, onChange, onSubmit, placeholders, value } = props;
   const [editor] = useLexicalComposerContext();
 
-  const readChange = useEffectEvent((): void => {
-    const text = editor.read(readMessage);
-
-    if (text !== value) {
-      onChange(text);
-    }
-  });
-
-  const submit = useEffectEvent((event: KeyboardEvent | null): boolean => {
-    if (event === null || event.shiftKey || editor.isComposing()) {
-      return false;
-    }
-
-    event.preventDefault();
-    onSubmit();
-
-    return true;
-  });
-
   useEffect(() => {
     if (editor.read(readMessage) !== value) {
       editor.update(
@@ -50,17 +32,17 @@ export function MessageSync(props: MessageSyncProps): null {
     }
   }, [editor, placeholders, value]);
 
-  useEffect(() => {
-    editor.setEditable(!isReadOnly);
-  }, [editor, isReadOnly]);
+  useEditorForm({
+    isReadOnly,
+    onChange: () => {
+      const text = editor.read(readMessage);
 
-  // After the first text is in, so it does not count as a change of the person.
-  useEffect(() => editor.registerTextContentListener(readChange), [editor]);
-
-  useEffect(
-    () => editor.registerCommand(KEY_ENTER_COMMAND, submit, COMMAND_PRIORITY_HIGH),
-    [editor],
-  );
+      if (text !== value) {
+        onChange(text);
+      }
+    },
+    onSubmit,
+  });
 
   return null;
 }

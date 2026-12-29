@@ -8,6 +8,7 @@ import { json, text } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import type { ServerMessage } from '#server/board-messages.ts';
 import type { Thread } from '#server/thread.ts';
 import type { WatchingCommand } from '#test/share/share-command.fixture.ts';
 
@@ -23,6 +24,7 @@ const FORBIDDEN = 403;
 const NOT_FOUND = 404;
 const CONTENT_TOO_LARGE = 413;
 const UNSUPPORTED_MEDIA_TYPE = 415;
+const UNPROCESSABLE_CONTENT = 422;
 
 // The list of the threads, a new one, and the end of it.
 const EXPECTED_EVENTS = 3;
@@ -111,6 +113,18 @@ async function openStream(headers: Headers = {}): Promise<IncomingMessage> {
   get(`http://localhost:${port}/builds`, { headers }, resolve);
 
   return promise;
+}
+
+// The next comment events of an open board.
+async function readMessages(
+  stream: IncomingMessage,
+  count: number,
+): Promise<readonly ServerMessage[]> {
+  const events = await text(stream.take(count));
+
+  return [...events.matchAll(/^event: comment\ndata: (?<message>.*)\n\n/gmu)].map(({ groups }) =>
+    SERVER_MESSAGE.parse(JSON.parse(groups?.['message'] ?? '')),
+  );
 }
 
 async function listThreads(): Promise<readonly Thread[]> {
@@ -207,14 +221,8 @@ it('sends the threads to each open board, and then each change', async () => {
 
   await sendFromPage({ method: 'DELETE', path });
 
-  const received = await Promise.all(
-    streams.map(async (stream) => text(stream.take(EXPECTED_EVENTS))),
-  );
-
-  const messages = received.map((events) =>
-    [...events.matchAll(/^event: comment\ndata: (?<message>.*)\n\n/gmu)].map(({ groups }) =>
-      SERVER_MESSAGE.parse(JSON.parse(groups?.['message'] ?? '')),
-    ),
+  const messages = await Promise.all(
+    streams.map(async (stream) => readMessages(stream, EXPECTED_EVENTS)),
   );
 
   const expected = [
@@ -224,6 +232,58 @@ it('sends the threads to each open board, and then each change', async () => {
   ];
 
   expect(messages).toStrictEqual([expected, expected]);
+});
+
+describe('A mention', () => {
+  it('can name an agent, which stays with the comment', async () => {
+    const mentions = [{ kind: 'agent', name: 'Claude Code', start: 0 }];
+    const body = { ...DRAFT, mentions, text: '@Claude Code move it up' };
+
+    await sendFromPage({ body, method: 'POST' });
+
+    expect(await listThreads()).toMatchObject([{ comments: [{ mentions, text: body.text }] }]);
+  });
+
+  it('cannot name a person, because nobody else is on this board', async () => {
+    const { comments, id } = await openThread();
+    const mentions = [{ id: 'this-mac', kind: 'person', name: PERSON, start: 0 }];
+    const body = { mentions, text: `@${PERSON}` };
+    const path = `/${id}/comments`;
+
+    const answers = await Promise.all([
+      sendFromPage({ body: { ...DRAFT, ...body }, method: 'POST' }),
+      sendFromPage({ body, method: 'POST', path }),
+      sendFromPage({ body, method: 'PATCH', path: `${path}/${comments[0]?.id}` }),
+    ]);
+
+    expect(answers).toStrictEqual(
+      answers.map(() => ({ body: { error: 'UNKNOWN_PERSON' }, status: UNPROCESSABLE_CONTENT })),
+    );
+  });
+});
+
+it('marks the thread that an agent answered, until the person looks at it', async () => {
+  const { id } = await openThread();
+  const body = { agentName: 'Claude Code', text: 'Done' };
+  const path = `/${id}/comments`;
+
+  await sendFromTool({ body, method: 'POST', path });
+
+  const [marked] = await readMessages(await openStream(), 1);
+  const stream = await openStream();
+  const read = await sendFromPage({ method: 'POST', path: `/${id}/read` });
+  const [, changed] = await readMessages(stream, 2);
+  const [later] = await readMessages(await openStream(), 1);
+
+  expect(marked).toMatchObject({
+    threads: [{ comments: [{}, { author: { agentName: 'Claude Code', isAgent: true } }] }],
+    unreadThreadIds: [id],
+  });
+
+  expect(read.status).toBe(NO_CONTENT);
+  expect(changed).toMatchObject({ thread: { id }, type: 'thread' });
+  expect(changed).not.toHaveProperty('isUnread');
+  expect(later).not.toHaveProperty('unreadThreadIds');
 });
 
 describe('An agent', () => {

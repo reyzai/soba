@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -18,8 +18,10 @@ use crate::agent_program::Programs;
 use crate::agents::Agents;
 use crate::navigation::BoardPages;
 use crate::server::Server;
+use crate::server_list::Servers;
 use crate::sheet::{Answer, Sheet};
 use crate::start_page::{CurrentStart, Start};
+use crate::switch_rows::Switch;
 use crate::{add_commands, commit_load, finish_load, prepare, read_context, updates, window};
 
 pub struct TestApp {
@@ -143,6 +145,9 @@ pub async fn end_soon<End>(future: impl Future<Output = End>) -> End {
 #[derive(Default)]
 pub struct SheetAnswers {
     answers: Mutex<VecDeque<Answer>>,
+    /// The folder that the person chooses, and the switches that they turn on.
+    folder: Mutex<Option<PathBuf>>,
+    switched_on: Mutex<Vec<&'static str>>,
     shown: Mutex<Vec<Sheet>>,
 }
 
@@ -150,8 +155,35 @@ impl SheetAnswers {
     pub fn new(answers: &[Answer]) -> Self {
         Self {
             answers: Mutex::new(answers.iter().copied().collect()),
-            shown: Mutex::default(),
+            ..Self::default()
         }
+    }
+
+    pub fn answer_folder(&self, folder: &Path) {
+        *self.folder.lock().expect("writes the folder") = Some(folder.to_owned());
+    }
+
+    pub fn choose_folder(&self) -> Option<PathBuf> {
+        self.folder.lock().expect("reads the folder").clone()
+    }
+
+    pub fn turn_on(&self, titles: &[&'static str]) {
+        *self.switched_on.lock().expect("writes the switches") = titles.to_vec();
+    }
+
+    pub fn answer_switches(&self, sheet: Sheet, switches: &[Switch]) -> Option<Vec<bool>> {
+        if self.answer(sheet) != Answer::Confirmed {
+            return None;
+        }
+
+        let on = self.switched_on.lock().expect("reads the switches");
+
+        Some(
+            switches
+                .iter()
+                .map(|switch| on.contains(&switch.title))
+                .collect(),
+        )
     }
 
     pub fn answer(&self, sheet: Sheet) -> Answer {
@@ -162,6 +194,15 @@ impl SheetAnswers {
             .expect("reads the answer")
             .pop_front()
             .unwrap_or(Answer::Closed)
+    }
+
+    pub fn texts(&self) -> Vec<String> {
+        self.shown
+            .lock()
+            .expect("reads the sheets")
+            .iter()
+            .map(|sheet| sheet.text.clone())
+            .collect()
     }
 
     pub fn titles(&self) -> Vec<String> {
@@ -177,6 +218,29 @@ impl SheetAnswers {
 impl TestApp {
     pub fn start(servers: &[&Server]) -> Self {
         Self::start_with(&json!(servers), &json!({}))
+    }
+
+    /// Starts with a team, and with a board of this Mac at a port. It also gives the server of that board.
+    pub fn start_at_this_mac(team: &Server, port: u16) -> (Self, Server) {
+        let section = json!({
+            "thisMac": {
+                "address": format!("http://127.0.0.1:{port}"),
+                "name": "This Mac",
+                "startCommand": "bun run start",
+            },
+        });
+
+        let app = Self::start_with(&json!([team]), &section);
+
+        let this_mac = app
+            .handle()
+            .state::<Servers>()
+            .list()
+            .into_iter()
+            .find(Server::is_this_mac)
+            .expect("has the board of this Mac");
+
+        (app, this_mac)
     }
 
     /// Starts with the text of the file of the servers, and with the section `plugins.boards`.

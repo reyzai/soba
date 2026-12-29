@@ -1,6 +1,8 @@
 import type { BoardThread } from './board-thread.ts';
+import type { CommentText } from './mention.ts';
 
 import { ExternalStore, useExternalStore } from './external-store.ts';
+import { isSameText } from './mention.ts';
 
 export function toReplyDraftName(threadId: number): string {
   return `reply-${threadId}`;
@@ -15,7 +17,7 @@ export function listDraftNames({ comments, id }: Pick<BoardThread, 'comments' | 
   return [toReplyDraftName(id), ...comments.map((comment) => toEditDraftName(comment.id))];
 }
 
-export interface Draft {
+export interface Draft extends CommentText {
   // Why the last send failed.
   readonly error: string | null;
   // No form holds the text any more.
@@ -23,7 +25,6 @@ export interface Draft {
   readonly isSending: boolean;
   // The same one on each try, so the server takes the text once.
   readonly requestId: string;
-  readonly text: string;
 }
 
 // The texts that the server does not have yet, by name. They outlive their forms, so a lost connection,
@@ -31,15 +32,16 @@ export interface Draft {
 const store = new ExternalStore<ReadonlyMap<string, Draft>>(new Map());
 
 // Another text is another request.
-export function saveDraft(name: string, text: string): Draft {
+export function saveDraft(name: string, comment: CommentText): Draft {
   const before = store.state.get(name);
 
   const draft = {
     error: null,
     isSending: false,
     isThreadDeleted: false,
-    requestId: before?.text === text ? before.requestId : crypto.randomUUID(),
-    text,
+    requestId:
+      before !== undefined && isSameText(before, comment) ? before.requestId : crypto.randomUUID(),
+    ...comment,
   };
 
   store.update(new Map(store.state).set(name, draft));

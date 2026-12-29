@@ -30,7 +30,7 @@ interface NewPinProps {
 
 export function NewPin({ at, cover, isFullView, pin }: NewPinProps): JSX.Element {
   const { createThread } = useThreadActions();
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<HTMLDivElement>(null);
   const isOpen = useOpenComment(({ openPinName }) => openPinName === NEW_PIN);
 
   return (
@@ -62,8 +62,8 @@ export function NewPin({ at, cover, isFullView, pin }: NewPinProps): JSX.Element
             label="Add a comment"
             onCancel={dropNewPin}
             sendLabel="Send comment"
-            onSend={async (text, requestId) => {
-              const answer = await createThread(pin, { requestId, text });
+            onSend={async (comment, requestId) => {
+              const answer = await createThread(pin, { ...comment, requestId });
 
               if ('thread' in answer && answer.thread !== null) {
                 finishNewPin(answer.thread.id);

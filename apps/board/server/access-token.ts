@@ -8,7 +8,8 @@ const MS_PER_SECOND = 1000;
 
 // The claims of the identity provider itself. Access drops them when they grow.
 const CUSTOM_CLAIMS = z.object({
-  name: z.string().optional(),
+  // A provider can keep a space around the name, but a comment ends without one, also after a mention.
+  name: z.string().trim().optional(),
   picture: z.string().optional(),
 });
 
@@ -35,11 +36,12 @@ function toIdentity(claims: z.infer<typeof ACCESS_CLAIMS>): Identity {
 
   const { custom, email, exp, sub } = claims;
   const [localPart = email] = email.split('@');
+  const name = custom?.name ?? '';
 
   return {
     expiresAt: exp * MS_PER_SECOND,
     kind: 'person',
-    person: { email, id: sub, name: custom?.name ?? localPart, photo: custom?.picture },
+    person: { email, id: sub, name: name === '' ? localPart : name, photo: custom?.picture },
   };
 }
 

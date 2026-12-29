@@ -254,6 +254,7 @@ the painter is the address of the board with `?painter`, and the two talk over a
 [README of the board](../board/README.md#the-painter-of-the-mac-app) says what it draws.
 
 - The painter shares the cookies and the storage of the board. It has no script of the app, so it can call no command.
+- It has the rules of the board for navigations. It opens no window, saves no download, and gets no camera.
 - It stands in the window of the board, because a web view in a hidden window gets no animation frames. It is fully
   transparent, and VoiceOver does not see it.
 - It has a process of its own. The process ends with the painter, with its window, and when the board leaves its page.

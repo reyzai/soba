@@ -64,10 +64,16 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
 ] }
 objc2-web-kit = { version = "0.3.2", default-features = false, features = [
   "std",
+  "WKFrameInfo",
+  "WKNavigationAction",
+  "WKNavigationDelegate",
   "WKPreferences",
+  "WKSecurityOrigin",
+  "WKUIDelegate",
   "WKWebView",
   "WKWebViewConfiguration",
   "WKWebsiteDataStore",
+  "block2",
   "objc2-app-kit",
 ] }
 # The pure Rust backend. Its known timing fault is in work with a private key, and the app has only public ones.

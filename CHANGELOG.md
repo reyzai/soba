@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/reyzai/soba/compare/v0.2.0...v0.3.0) (2026-12-29)
+
+
+### Features
+
+* add an Inbox and Mac notifications, and switch branches in place ([#54](https://github.com/reyzai/soba/issues/54)) ([3db1ea0](https://github.com/reyzai/soba/commit/3db1ea0072cec4d2d71798c4be0a5109f4b9a35b))
+
+
+### Bug Fixes
+
+* **board:** ask a page again when its next turn to draw begins at once ([#53](https://github.com/reyzai/soba/issues/53)) ([1456f31](https://github.com/reyzai/soba/commit/1456f31a094101da3ec403429bae2e756efd9412))
+
 ## [0.2.0](https://github.com/reyzai/soba/compare/v0.1.1...v0.2.0) (2026-12-29)
 
 

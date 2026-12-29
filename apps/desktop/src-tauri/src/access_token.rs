@@ -15,6 +15,8 @@ struct Claims {
     aud: Audience,
     /// The second since 1970 in which the token ends.
     exp: u64,
+    /// The ID that Access gives each email address of the team. A token of a service has an empty one.
+    sub: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -37,7 +39,7 @@ impl AccessToken {
     /// the token ends.
     pub fn expose(&self, server: &Server) -> Option<&str> {
         let audience = &server.access()?.audience;
-        let Claims { aud, exp } = self.read_claims()?;
+        let Claims { aud, exp, .. } = self.read_claims()?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
 
         let is_made_for_server = match aud {
@@ -46,6 +48,17 @@ impl AccessToken {
         };
 
         (is_made_for_server && now.as_secs() < exp).then_some(self.0.as_str())
+    }
+
+    /// Whether both tokens name the same person, also after their end. A token that names nobody has no same person.
+    pub fn has_same_person(&self, other: &Self) -> bool {
+        let person = self.read_person();
+
+        person.is_some() && person == other.read_person()
+    }
+
+    fn read_person(&self) -> Option<String> {
+        self.read_claims()?.sub.filter(|person| !person.is_empty())
     }
 
     fn read_claims(&self) -> Option<Claims> {
@@ -71,6 +84,11 @@ pub mod tests {
 
     pub fn write_token(audience: &Value) -> String {
         write_claims(&json!({ "aud": audience, "exp": YEAR_2100 }))
+    }
+
+    /// Writes a token that names a person by the ID that Access gave them, or names nobody.
+    pub fn write_token_of(person: Option<&str>) -> String {
+        write_claims(&json!({ "aud": AUDIENCE, "exp": YEAR_2100, "sub": person }))
     }
 
     fn write_claims(claims: &Value) -> String {

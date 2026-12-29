@@ -13,6 +13,7 @@ use tokio::sync::Mutex;
 use crate::access_cookies;
 use crate::access_metadata::{self, MetadataError, confirm_access};
 use crate::access_token::AccessToken;
+use crate::agent_runs;
 use crate::keychain_item::KeychainItem;
 use crate::open_error::OpenError;
 use crate::server::{Access, Server};
@@ -75,7 +76,7 @@ async fn read_for_team<R: Runtime>(
     Ok(Some(SessionToken { token, sign_outs }))
 }
 
-/// Saves the token of a sign-in in the Keychain.
+/// Saves the token of a sign-in in the Keychain. The runs of the agents stay only for the person of the token before it.
 ///
 /// # Errors
 ///
@@ -97,7 +98,19 @@ pub async fn save<R: Runtime>(
         return Err(OpenError::SignedOut);
     }
 
-    let written = KeychainItem::new(app, server).write(token).await;
+    let item = KeychainItem::new(app, server);
+
+    let is_same_person = item
+        .read()
+        .await
+        .is_some_and(|earlier| earlier.has_same_person(&session.token));
+
+    // It comes before the write, so no run of the earlier person finds the new token.
+    if !is_same_person {
+        agent_runs::forget_person(app, server.id);
+    }
+
+    let written = item.write(token).await;
 
     drop(sign_outs);
 

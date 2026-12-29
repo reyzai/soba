@@ -692,8 +692,8 @@ fn stop<R: Runtime>(app: &AppHandle<R>, server: &Server, run: Uuid) -> bool {
     true
 }
 
-/// Stops the runs of a server and forgets them, with the conversations about its threads. Another person can sign in
-/// next, and an answer goes out in the name of the one who is signed in.
+/// Stops the runs of a server and forgets them, with the conversations about its threads. After a sign-out or a sign-in,
+/// another person can be there, and an answer goes out in the name of the one who is signed in.
 pub fn forget_person<R: Runtime>(app: &AppHandle<R>, server: Uuid) {
     let runs = app.state::<AgentRuns>();
     let mut state = runs.lock();
@@ -710,7 +710,7 @@ pub fn forget_person<R: Runtime>(app: &AppHandle<R>, server: Uuid) {
     state
         .conversations
         .retain(|kept| kept.place.host.server != server);
-    save(app, &state);
+    publish(app, &state, server);
     drop(state);
 }
 
@@ -841,6 +841,7 @@ fn read_value<R: Runtime, Value: Default + for<'json> Deserialize<'json>>(
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::future::ready;
     use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
@@ -856,15 +857,18 @@ mod tests {
         AgentAccess, AgentRun, AgentRuns, RunAction, RunComment, RunFault, RunProject, RunStatus,
         RunThread, change, claim, forget, list, start, stop_all,
     };
-    use crate::access_token::tests::protect;
+    use crate::access_token::AccessToken;
+    use crate::access_token::tests::{protect, write_token_of};
     use crate::agent_access::{self, ProjectKey};
     use crate::agent_run::tests::{CLAUDE_LINES, CODEX_LINES, write_agent};
     use crate::agents::Agent;
     use crate::agents::tests::write_program;
     use crate::checkout::tests::{git, make_project};
+    use crate::keychain_item::tests::TestItem;
     use crate::press::{LastPress, read_uptime};
     use crate::server::Server;
     use crate::sheet::Answer;
+    use crate::sign_in::save_token;
     use crate::stand_in::{StandIn, write_answer};
     use crate::test_app::{SheetAnswers, TestApp, end_soon};
     use crate::{session, window};
@@ -903,6 +907,14 @@ mod tests {
         desk.serve(&desk.checkout());
 
         (app, desk)
+    }
+
+    /// The people sign in to the server of the board with Access.
+    async fn open_desk_with_access(answers: &[Answer]) -> (TestApp, Desk) {
+        open_desk_at(answers, |_, other| {
+            (TestApp::start(&[other]), other.clone())
+        })
+        .await
     }
 
     async fn open_desk_at(
@@ -1073,6 +1085,22 @@ mod tests {
             );
             self.mention(&[Agent::ClaudeCode]).await;
             self.wait_for(&[RunStatus::Busy]).await;
+        }
+
+        fn has_conversation(&self) -> bool {
+            let runs = self.app.state::<AgentRuns>();
+            let state = runs.lock();
+
+            !state.conversations.is_empty()
+        }
+
+        async fn wait_for_conversation(&self) {
+            end_soon(async {
+                while !self.has_conversation() {
+                    sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await;
         }
 
         async fn wait_for_file(&self, name: &str) {
@@ -1643,15 +1671,53 @@ mod tests {
         let project = ProjectKey::new(&desk.server, &write_thread(BOARD).project);
 
         assert_eq!(desk.list().await, []);
-        assert!(
-            desk.app
-                .state::<AgentRuns>()
-                .lock()
-                .conversations
-                .is_empty()
-        );
+        assert!(!desk.has_conversation());
         assert_eq!(desk.comments().len(), 1);
         assert!(agent_access::find_folder(&desk.app, &project).is_some());
+    }
+
+    #[tokio::test]
+    async fn keeps_the_runs_only_when_the_same_person_signs_in_again() {
+        let first = Some("first");
+
+        for (before, after, is_kept) in [
+            (Some(first), first, true),
+            (Some(first), Some("second"), false),
+            (Some(first), None, false),
+            (Some(None), first, false),
+            (Some(None), None, false),
+            // The token of a service names nobody either.
+            (Some(Some("")), Some(""), false),
+            (None, first, false),
+        ] {
+            let (app, desk) = open_desk_with_access(&[Answer::Confirmed]).await;
+            let item = TestItem::new(&app, &desk.server);
+
+            if let Some(person) = before {
+                item.0
+                    .write(&write_token_of(person))
+                    .await
+                    .expect("saves the token");
+            }
+
+            desk.start_work().await;
+            desk.wait_for_conversation().await;
+
+            let token = AccessToken::parse(&write_token_of(after)).expect("parses the token");
+
+            save_token(&desk.app, &desk.server, ready(Ok(token)))
+                .await
+                .expect("signs in");
+
+            let shown = app.read_board_scripts().pop().expect("has a list");
+            let has_run = !desk.list().await.is_empty();
+
+            stop_all(&desk.app).await;
+
+            assert_eq!(has_run, is_kept, "{before:?} {after:?}");
+            assert_eq!(desk.has_conversation(), is_kept, "{before:?} {after:?}");
+            assert_eq!(!shown.ends_with("([]);"), is_kept, "{before:?} {after:?}");
+        }
     }
 
     #[tokio::test]

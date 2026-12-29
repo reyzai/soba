@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.2.0](https://github.com/reyzai/soba/compare/v0.1.1...v0.2.0) (2026-12-29)
+
+
+### Features
+
+* **board:** add a project from the menu of a server ([#41](https://github.com/reyzai/soba/issues/41)) ([9b02cc8](https://github.com/reyzai/soba/commit/9b02cc8021ea39cad2456547de6cea964d740ac7))
+* **board:** go back from side by side with a button and Escape ([#42](https://github.com/reyzai/soba/issues/42)) ([afb19c1](https://github.com/reyzai/soba/commit/afb19c179b57fc4f3ed03867d87fe819b48852dd))
+* **board:** keep comments on the board of this computer ([#43](https://github.com/reyzai/soba/issues/43)) ([3979472](https://github.com/reyzai/soba/commit/397947273ca33a46b7ffd7e867145ecb2ada9535))
+* **board:** keep the cursor of each person in sight ([#44](https://github.com/reyzai/soba/issues/44)) ([9f415f4](https://github.com/reyzai/soba/commit/9f415f477c01d59d693198974c556e0c269e19f1))
+* **board:** show the branches of the team in the sidebar ([#45](https://github.com/reyzai/soba/issues/45)) ([b9034c9](https://github.com/reyzai/soba/commit/b9034c9a8e0bda37f2f5d0dc856a9d3d297f909e))
+* **board:** write the texts of a live board into the code ([#46](https://github.com/reyzai/soba/issues/46)) ([73985f0](https://github.com/reyzai/soba/commit/73985f075724b0b28e7cd6df50716685fc21a138))
+* install Soba in an agent with one press, with Udon first ([#47](https://github.com/reyzai/soba/issues/47)) ([4fdae9c](https://github.com/reyzai/soba/commit/4fdae9cb2a39523e8853f187c694e835f5e2eef5))
+* mention people and agents in comments ([#50](https://github.com/reyzai/soba/issues/50)) ([603fcb4](https://github.com/reyzai/soba/commit/603fcb4b047aa8b7efbd6f56e0a3a159fbc74fa9))
+
+
+### Bug Fixes
+
+* **board:** refuse new markup beside a variable that has some ([#48](https://github.com/reyzai/soba/issues/48)) ([4f05bab](https://github.com/reyzai/soba/commit/4f05babf44ea6da59f2e6ed8b06997d26cf22f9d))
+* close small gaps before the release ([#49](https://github.com/reyzai/soba/issues/49)) ([75cedad](https://github.com/reyzai/soba/commit/75cedad26d2c3e05ade48a4db2d7ca699cace502))
+
 ## [0.1.1](https://github.com/reyzai/soba/compare/v0.1.0...v0.1.1) (2026-12-28)
 
 

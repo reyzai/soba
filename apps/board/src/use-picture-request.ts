@@ -44,7 +44,8 @@ export function usePictureRequest(request: PictureRequest): void {
   const saved = useRoom(({ textEdits }) => textEdits);
   // The page shows what the person writes now, and nobody saved that yet.
   const isWriting = useTextEditing(({ openText }) => openText?.card === name);
-  const frame = result?.mayDraw === true ? result.frame : undefined;
+  const drawTurn = result?.drawTurn ?? null;
+  const frame = result?.frame;
   const isWanted = ['none', 'old'].includes(state) && !isFullView && !isWriting;
 
   // Each comment, because the picture also stays while the board shows others than now.
@@ -62,7 +63,7 @@ export function usePictureRequest(request: PictureRequest): void {
   });
 
   useEffect(() => {
-    if (frame === undefined || !isWanted) {
+    if (drawTurn === null || frame === undefined || !isWanted) {
       return undefined;
     }
 
@@ -105,5 +106,5 @@ export function usePictureRequest(request: PictureRequest): void {
     return (): void => {
       untilEnd.abort();
     };
-  }, [frame, isWanted, pageId]);
+  }, [drawTurn, frame, isWanted, pageId]);
 }

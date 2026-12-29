@@ -52,8 +52,9 @@ export interface LoadResult {
   // The error of the story. A story that shows its state has none.
   readonly error: string | null;
   readonly frame: HTMLIFrameElement;
-  // The page has its turn, so the board can ask it for a picture.
-  readonly mayDraw: boolean;
+  // A number while the page has its turn, so the board can ask it for a picture. One turn can end and the next one
+  // begin before React draws, so each turn has another number.
+  readonly drawTurn: number | null;
   // Why a press failed, also in a second load. The page then shows a state before the one of the story.
   readonly pressError: string | null;
 }
@@ -85,8 +86,8 @@ export interface LoadOptions {
   readonly isLargerThanPicture: (name: string) => boolean;
   // The canvas on the screen.
   readonly measureCanvas: () => DOMRect;
-  // The turn of the page to draw its picture begins or ends.
-  readonly onDrawChange: (name: string, mayDraw: boolean) => void;
+  // The turn of the page to draw its picture begins with a new number, and ends with null.
+  readonly onDrawChange: (name: string, drawTurn: number | null) => void;
   readonly onEnd: (name: string, result: LoadResult) => void;
   // The states in view that get no page, because the board is full.
   readonly onUnloadedChange: (names: ReadonlySet<string>) => void;
@@ -833,7 +834,7 @@ class StateLoader implements StateLoads {
     }
 
     this.#loaded.add(state.name);
-    this.#options.onEnd(state.name, { error, frame, mayDraw: false, pressError });
+    this.#options.onEnd(state.name, { error, frame, drawTurn: null, pressError });
   }
 }
 

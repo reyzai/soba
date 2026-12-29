@@ -17,6 +17,7 @@ use tokio::time::{sleep, timeout};
 use crate::agent_program::Programs;
 use crate::agents::Agents;
 use crate::navigation::BoardPages;
+use crate::notification::Notification;
 use crate::server::Server;
 use crate::server_list::Servers;
 use crate::sheet::{Answer, Sheet};
@@ -212,6 +213,36 @@ impl SheetAnswers {
             .iter()
             .map(|sheet| sheet.title.clone())
             .collect()
+    }
+}
+
+/// Takes the notifications of an app in place of macOS.
+#[derive(Default)]
+pub struct NotificationAnswers {
+    is_pressed: bool,
+    texts: Mutex<Vec<String>>,
+}
+
+impl NotificationAnswers {
+    /// The person presses each one.
+    pub fn press_each() -> Self {
+        Self {
+            is_pressed: true,
+            ..Self::default()
+        }
+    }
+
+    pub fn answer(&self, Notification { title, text }: &Notification) -> bool {
+        self.texts
+            .lock()
+            .expect("keeps the text")
+            .push(format!("{title}: {text}"));
+
+        self.is_pressed
+    }
+
+    pub fn texts(&self) -> Vec<String> {
+        self.texts.lock().expect("reads the texts").clone()
     }
 }
 

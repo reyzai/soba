@@ -356,16 +356,16 @@ describe('A thread that mentions the person', () => {
       unreadThreadIds: threads.map(({ id }) => id),
     });
 
-    const pins = await screen.findAllByRole('button', { name: /^Comment by.*Mentions you$/u });
+    const pins = await screen.findAllByRole('button', { name: /^Comment by.*New comment$/u });
 
     expect(pins.map((pin) => pin.getAttribute('aria-label'))).toStrictEqual([
-      'Comment by Bob Brown: Too low. Mentions you',
-      'Comment by Bob Brown: Only that text. Mentions you',
-      'Comment by Bob Brown: Is it final? Mentions you',
-      'Comment by Bob Brown: Not yet… Mentions you',
-      'Comment by Bob Brown: He said “stop!” Mentions you',
-      'Comment by Bob Brown: これは低いです。 Mentions you',
-      'Comment by Bob Brown: هل هذا نهائي؟ Mentions you',
+      'Comment by Bob Brown: Too low. New comment',
+      'Comment by Bob Brown: Only that text. New comment',
+      'Comment by Bob Brown: Is it final? New comment',
+      'Comment by Bob Brown: Not yet… New comment',
+      'Comment by Bob Brown: He said “stop!” New comment',
+      'Comment by Bob Brown: これは低いです。 New comment',
+      'Comment by Bob Brown: هل هذا نهائي؟ New comment',
     ]);
   });
 

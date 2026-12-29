@@ -62,7 +62,8 @@ export async function sendThreadRequest(
 
   const thread = outcome.answer?.thread ?? null;
 
-  if (thread !== null) {
+  // The person can open another board before the answer is here.
+  if (thread !== null && (board === undefined || board === room.board)) {
     takeThreadAnswer(thread, room.state.connection === 'open');
   }
 

@@ -8,6 +8,7 @@ import { cn } from '@soba/ui/lib/utils';
 
 import { capsuleVariants } from './capsule-variants.ts';
 import { switchCommentList, useIsCommentListOpen } from './open-comment-list.ts';
+import { toShownCount } from './shown-count.ts';
 import { useThreads, useUnreadThreadIds } from './threads.ts';
 import { ToolHint } from './tool-hint.tsx';
 
@@ -15,18 +16,11 @@ const TOGGLE = (
   <Button className={cn(capsuleVariants(), 'relative')} size="icon-sm" variant="outline" />
 );
 
-// The badge has room for one digit.
-const MAX_SHOWN_COUNT = 9;
-
-function toShownCount(count: number): string {
-  return count > MAX_SHOWN_COUNT ? `${MAX_SHOWN_COUNT}+` : String(count);
-}
-
-function describeButton(openCount: number, mentionCount: number): string {
+function describeButton(openCount: number, unreadCount: number): string {
   return [
     'Comments',
     ...(openCount > 0 ? [`${openCount} open`] : []),
-    ...(mentionCount > 0 ? [`${mentionCount} for you`] : []),
+    ...(unreadCount > 0 ? [`${unreadCount} for you`] : []),
   ].join(', ');
 }
 
@@ -34,23 +28,26 @@ function describeButton(openCount: number, mentionCount: number): string {
 export function CommentToggle(): JSX.Element {
   const isOpen = useIsCommentListOpen();
   const threads = useThreads();
-  const mentionCount = useUnreadThreadIds().size;
+  const unreadCount = useUnreadThreadIds().size;
   const openCount = [...threads.values()].filter(({ status }) => status === 'open').length;
 
   return (
     <Tooltip>
       <TooltipTrigger
         aria-expanded={isOpen}
-        aria-label={describeButton(openCount, mentionCount)}
+        aria-label={describeButton(openCount, unreadCount)}
         onClick={switchCommentList}
         render={TOGGLE}
       >
         <BoardIcon symbol="bubble.left" />
 
-        {openCount + mentionCount > 0 && (
-          <Badge className="absolute -top-0.5 left-4.5 min-w-4 px-0.5 tabular-nums" size="xs">
-            {mentionCount > 0 && '@'}
-            {toShownCount(mentionCount > 0 ? mentionCount : openCount)}
+        {openCount + unreadCount > 0 && (
+          <Badge
+            className="absolute -top-0.5 left-4.5 min-w-4 px-0.5 tabular-nums"
+            size="xs"
+            variant={unreadCount > 0 ? 'default' : 'secondary'}
+          >
+            {toShownCount(unreadCount > 0 ? unreadCount : openCount)}
           </Badge>
         )}
       </TooltipTrigger>

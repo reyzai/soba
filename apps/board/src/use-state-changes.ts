@@ -41,8 +41,11 @@ export function useStateChanges(stories: Stories | undefined): StateChanges {
     };
   }, [version]);
 
+  // The comparison of another board says nothing about this one.
+  const isOfBoard = read.reading?.version.board === version?.board;
+
   return {
-    changes: read.reading && toBoardChanges(read.reading, screens),
+    changes: isOfBoard && read.reading !== null ? toBoardChanges(read.reading, screens) : null,
     haveChangesFailed: read.hasFailed,
   };
 }

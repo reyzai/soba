@@ -87,11 +87,11 @@ describe('The menu of the projects', () => {
   });
 
   it('counts the mentions of the person in another project', async () => {
-    await openPage([toProject('admin', { mentionCount: 3, name: 'Admin' }), SHOP]);
+    await openPage([toProject('admin', { unreadCount: 3, name: 'Admin' }), SHOP]);
 
     expect(readOptions(await openMenu('Shop, Acme'))).toStrictEqual([
       expect.not.stringContaining('for you'),
-      expect.stringContaining('@3 for you'),
+      expect.stringContaining('3 for you'),
     ]);
   });
 
@@ -336,7 +336,7 @@ describe('The open project', () => {
 
     history.replaceState(null, '', `/?board=${encodeURIComponent(PRESS_BOARD)}`);
     await openPage([PRESS, SHOP], boards);
-    await user.click(await screen.findByRole('button', { name: 'Branch: main' }));
+    await user.click(await screen.findByRole('button', { name: 'Branch: main, new work' }));
 
     const menu = await screen.findByRole('dialog', { name: 'Branches' });
 

@@ -52,7 +52,7 @@ it('lists main, then the live boards from new to old, with who works on what', a
   // The board knows only two boards from the time that it opened.
   renderBoard({ boards: [toBoard(BOARD), toBoard('branch:feat/old-menu')] });
 
-  await user.click(await screen.findByRole('button', { name: 'Branch: main' }));
+  await user.click(await screen.findByRole('button', { name: /^Branch: main/u }));
 
   const carols = await screen.findByRole('option', { name: /Carol Clark/u });
   const options = within(screen.getByRole('listbox')).getAllByRole('option');

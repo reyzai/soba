@@ -219,7 +219,7 @@ pub fn has_address<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.config().plugins.0.contains_key("updater")
 }
 
-/// Checks soon after the start, and then once a day.
+/// Checks soon after the start, and then once an hour.
 pub fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if !has_address(app) {
         return Ok(());

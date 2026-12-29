@@ -110,15 +110,22 @@ pub async fn read_name(server: &Server, token: Option<&AccessToken>) -> Result<S
 
 /// Asks the server what it tells about itself. One that fails, or is from before this answer, gives nothing.
 pub async fn read_info(server: &Server, token: Option<&AccessToken>) -> Option<ServerInfo> {
+    parse_info(&read_answer(server, "api/server", token).await?)
+}
+
+/// Reads what the server answers at a path, or nothing when it does not serve it to this person.
+pub async fn read_answer(
+    server: &Server,
+    path: &str,
+    token: Option<&AccessToken>,
+) -> Option<Vec<u8>> {
     let token = token.and_then(|token| token.expose(server));
 
-    let answer = send(server, "api/server", token)
+    let answer = send(server, path, token)
         .await
         .filter(|answer| answer.status().is_success())?;
 
-    let body = read_body(answer).await.ok()??;
-
-    parse_info(&body)
+    read_body(answer).await.ok()?
 }
 
 fn parse_info(body: &[u8]) -> Option<ServerInfo> {

@@ -11,14 +11,17 @@ import { BranchFace } from './branch-face.tsx';
 import { NewStateCount } from './new-state-count.tsx';
 import { OpenCommentCount } from './open-comment-count.tsx';
 import { PublishTime } from './publish-time.tsx';
+import { UnopenedDot } from './unopened-dot.tsx';
 
 interface BoardMenuItemProps {
   readonly board: PublishedBoard;
   readonly isOpen: boolean;
+  readonly isUnopened: boolean;
   readonly onPick: (name: string) => void;
 }
 
-export function BoardMenuItem({ board, isOpen, onPick }: BoardMenuItemProps): JSX.Element {
+export function BoardMenuItem(props: BoardMenuItemProps): JSX.Element {
+  const { board, isOpen, isUnopened, onPick } = props;
   const { isInUse, name, newStateCount, openCommentCount, owner, publishedAt } = board;
   const label = toBoardLabel(board);
 
@@ -63,6 +66,8 @@ export function BoardMenuItem({ board, isOpen, onPick }: BoardMenuItemProps): JS
       <OpenCommentCount count={openCommentCount} />
 
       <span className="flex size-4 shrink-0 items-center justify-center">
+        {isUnopened && <UnopenedDot />}
+
         {isOpen && (
           <>
             <BoardIcon className="size-4" symbol="checkmark" />

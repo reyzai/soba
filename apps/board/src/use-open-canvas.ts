@@ -6,6 +6,7 @@ import type { View } from './view.ts';
 import { toCanvas } from './canvas.ts';
 import { toFlowCanvas } from './flow-canvas.ts';
 import { readPlaceHash, toPlaceHref, toTitle } from './place.ts';
+import { useCommentAddress } from './use-comment-address.ts';
 import { useLeaderPlace } from './use-leader-place.ts';
 import { usePlace } from './use-place.ts';
 
@@ -25,6 +26,9 @@ interface CanvasSource {
 // The canvas that the address names. The address goes where the followed person goes.
 export function useOpenCanvas({ changes, stories, view }: CanvasSource): OpenCanvas {
   const { flows = [], screens = [] } = stories ?? {};
+
+  useCommentAddress(stories);
+
   const visited = usePlace();
   const flow = flows.find(({ name }) => name === visited.flow);
   // Without its flow, the link still opens the screen that it names.

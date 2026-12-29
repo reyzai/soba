@@ -2,7 +2,7 @@ import type { JSX, ReactNode } from 'react';
 
 import { TabsContent } from '@soba/ui/components/ui/tabs';
 
-export type SidebarList = 'flows' | 'screens';
+export type SidebarList = 'flows' | 'inbox' | 'screens';
 
 interface SidebarListPanelProps {
   readonly children: ReactNode;
@@ -10,7 +10,7 @@ interface SidebarListPanelProps {
 }
 
 // One list of the sidebar, as wide as the sidebar, with a scroll of its own. It stays on the page out of view,
-// because a swipe shows both lists at once. Its tab makes it inert there, so it takes no focus.
+// because a swipe shows two lists at once. Its tab makes it inert there, so it takes no focus.
 export function SidebarListPanel({ children, value }: SidebarListPanelProps): JSX.Element {
   return (
     <TabsContent

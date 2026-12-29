@@ -38,7 +38,7 @@ const STORIES: Stories = {
   haveFlowsFailed: false,
   problem: null,
   screens: [toScreen(0)],
-  version: null,
+  version: { board: BOARD, version: 'one' },
 };
 
 export function watchStories(onRead: Parameters<WatchStories>[0]): ReturnType<WatchStories> {

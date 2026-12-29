@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { z } from 'zod';
 
 import { readSavedChoice, saveChoice } from './saved-choice.ts';
@@ -21,9 +21,16 @@ function saveOpenedBoard(name: string): void {
   saveChoice(STORAGE_KEY, JSON.stringify([...others, name].slice(-MAX_BOARDS)));
 }
 
-// Reads the boards as they were when the page opened, so this visit counts from the next one on.
+// Reads the boards as they were when this board opened, so this visit counts from the next one on.
 export function useOpenedBoards(openBoard: string | undefined): ReadonlySet<string> {
-  const openedBoards = useMemo(() => readOpenedBoards(), []);
+  const [visit, setVisit] = useState(() => ({
+    board: openBoard,
+    openedBoards: readOpenedBoards(),
+  }));
+
+  if (visit.board !== openBoard) {
+    setVisit({ board: openBoard, openedBoards: readOpenedBoards() });
+  }
 
   useEffect(() => {
     if (openBoard !== undefined) {
@@ -31,5 +38,5 @@ export function useOpenedBoards(openBoard: string | undefined): ReadonlySet<stri
     }
   }, [openBoard]);
 
-  return openedBoards;
+  return visit.openedBoards;
 }

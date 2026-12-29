@@ -8,30 +8,36 @@ import { ListTab } from './list-tab.tsx';
 import { SettingsButton } from './settings-button.tsx';
 
 interface SidebarFootProps {
-  // A board without flows has one list, so it needs no tabs.
   readonly hasFlows: boolean;
+  // Only a board on a server has an Inbox. A board with neither has one list, so it needs no tabs.
+  readonly hasInbox: boolean;
   readonly isChangedOnly: boolean;
+  // The filter takes pages and flows away, and no comment.
+  readonly isInboxOpen: boolean;
+  readonly unreadCount: number;
   readonly onChangedOnlyChange: (isChangedOnly: boolean) => void;
 }
 
 // One quiet row under the lists: the filter, the tabs of the lists, and the settings.
 export function SidebarFoot(props: SidebarFootProps): JSX.Element {
-  const { hasFlows, isChangedOnly, onChangedOnlyChange } = props;
+  const { hasFlows, hasInbox, isChangedOnly, isInboxOpen, onChangedOnlyChange, unreadCount } =
+    props;
 
   return (
     <SidebarFooter className="flex-row items-center gap-1 px-2.5 py-2">
       <div className="flex flex-1">
-        <ChangesToggle isOn={isChangedOnly} onChange={onChangedOnlyChange} />
+        {!isInboxOpen && <ChangesToggle isOn={isChangedOnly} onChange={onChangedOnlyChange} />}
       </div>
 
-      {hasFlows && (
+      {(hasFlows || hasInbox) && (
         <TabsList
           activateOnFocus
           aria-label="Lists of the sidebar"
           className="overflow-visible rounded-full bg-transparent p-0"
         >
           <ListTab label="Screens" symbol="macwindow" value="screens" />
-          <ListTab label="Flows" symbol="arrow.triangle.branch" value="flows" />
+          {hasFlows && <ListTab label="Flows" symbol="arrow.triangle.branch" value="flows" />}
+          {hasInbox && <ListTab count={unreadCount} label="Inbox" symbol="tray" value="inbox" />}
         </TabsList>
       )}
 

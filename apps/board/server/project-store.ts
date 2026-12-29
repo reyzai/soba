@@ -28,7 +28,7 @@ import {
   toProjectSettings,
 } from '#server/project.ts';
 import { putSharedObject } from '#server/put-shared-object.ts';
-import { readUnreadMentionCounts } from '#server/unread-mention-counts.ts';
+import { readUnreadCounts } from '#server/unread-comments.ts';
 
 const PREFIX = 'projects/';
 const BOARD_PREFIX = 'boards/';
@@ -182,16 +182,16 @@ export class ProjectStore {
     };
   }
 
-  // The unread mentions are the ones of the person who asks.
+  // The unread threads are the ones of the person who asks.
   public async list(personId: string | null): Promise<CountedProjects> {
-    const [defaultId, config, records, boards, openThreadCounts, mentionCounts, ends] =
+    const [defaultId, config, records, boards, openThreadCounts, unreadCounts, ends] =
       await Promise.all([
         this.readDefaultId(),
         readConfig(this.#env),
         this.#listRecords(),
         listBoards(this.#stories),
         readOpenThreadCounts(this.#stories),
-        personId === null ? new Map() : readUnreadMentionCounts(this.#stories, personId),
+        personId === null ? new Map() : readUnreadCounts(this.#stories, personId),
         this.#listEnds(),
       ]);
 
@@ -228,7 +228,7 @@ export class ProjectStore {
       };
 
       const { defaultBranch, name, publishCommand, symbol } = record;
-      const mentionCount = this.#addCounts(ownBoards, mentionCounts);
+      const unreadCount = this.#addCounts(ownBoards, unreadCounts);
 
       return [
         {
@@ -236,7 +236,7 @@ export class ProjectStore {
           firstBoard: this.#toFirstBoard(boardProjectId, defaultBranch ?? config.defaultBranch),
           id,
           isDefault,
-          ...(mentionCount > 0 && { mentionCount }),
+          ...(unreadCount > 0 && { unreadCount }),
           name,
           openCommentCount: this.#addCounts(ownBoards, openThreadCounts),
           publishCommand: publishCommand || config.commands.publish,

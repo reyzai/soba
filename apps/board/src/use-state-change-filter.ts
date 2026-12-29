@@ -17,9 +17,14 @@ export function useStateChangeFilter(screens: readonly Screen[]): StateChangeFil
   const { changes, name, openedBoards } = useBoard();
 
   // A person comes to a branch for what is new on it, so the first visit starts there.
-  const [isChangedOnly, setIsChangedOnly] = useState(
-    () => name !== undefined && !isFirstBoard(name) && !openedBoards.has(name),
-  );
+  const isFirstVisit = name !== undefined && !isFirstBoard(name) && !openedBoards.has(name);
+  const [filteredBoard, setFilteredBoard] = useState(name);
+  const [isChangedOnly, setIsChangedOnly] = useState(isFirstVisit);
+
+  if (filteredBoard !== name) {
+    setFilteredBoard(name);
+    setIsChangedOnly(isFirstVisit);
+  }
 
   // A new version of the board can take the last change away, and the filter with it.
   const isShown = isChangedOnly && changes !== null && changes.states.size > 0;

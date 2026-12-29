@@ -24,13 +24,13 @@ import type { Screen } from './screens.ts';
 import { useBoard } from './board-context.ts';
 import { isOnPage } from './board-thread.ts';
 import { capsuleVariants } from './capsule-variants.ts';
+import { hasState } from './has-state.ts';
 import { isForPerson } from './mention.ts';
-import { closePin, toPinName, useOpenComment } from './open-comment.ts';
-import { toTitle } from './place.ts';
+import { closePin, NEW_PIN, toPinName, useOpenComment } from './open-comment.ts';
 import { ThreadItem } from './thread-item.tsx';
 import { ThreadNote } from './thread-note.tsx';
 import { ThreadView } from './thread-view.tsx';
-import { useThreads } from './threads.ts';
+import { useAreThreadsRead, useThreads } from './threads.ts';
 import { useMyPersonId } from './use-my-person-id.ts';
 
 const FILTERS = [
@@ -70,12 +70,6 @@ function toSortedThreads(threads: readonly BoardThread[]): readonly BoardThread[
   );
 }
 
-function hasState(screens: readonly Screen[], place: ThreadPlace | null): boolean {
-  const screen = screens.find(({ path }) => toTitle(path) === place?.screen);
-
-  return screen?.states.some(({ name }) => name === place?.state) === true;
-}
-
 // The open flow, when the state of the thread stands in it.
 function findFlow({ addressFlow, cards }: Canvas, place: ThreadPlace | null): string | null {
   const isHere = cards.some((card) => isOnPage(place, card));
@@ -93,6 +87,7 @@ interface CommentListProps {
 export function CommentList({ canvas, onClose, screens }: CommentListProps): JSX.Element {
   const { name: board } = useBoard();
   const threads = useThreads();
+  const areThreadsRead = useAreThreadsRead();
   const openPinName = useOpenComment((comment) => comment.openPinName);
   const list = useRef<HTMLElement>(null);
   const field = useRef<HTMLDivElement>(null);
@@ -113,6 +108,12 @@ export function CommentList({ canvas, onClose, screens }: CommentListProps): JSX
   const openThread = [...threads.values()].find(
     ({ id, place }) => toPinName(id) === openPinName && !hasState(screens, place),
   );
+
+  const isThreadGone =
+    areThreadsRead &&
+    openPinName !== null &&
+    openPinName !== NEW_PIN &&
+    !threads.has(Number(openPinName));
 
   return (
     <aside
@@ -176,6 +177,12 @@ export function CommentList({ canvas, onClose, screens }: CommentListProps): JSX
           >
             <ThreadNote>The page state of this comment is not on the board now.</ThreadNote>
           </ThreadView>
+        </div>
+      )}
+
+      {isThreadGone && (
+        <div className="border-b p-3">
+          <ThreadNote>Somebody deleted this comment.</ThreadNote>
         </div>
       )}
 

@@ -111,7 +111,6 @@ function listTreeRows(): readonly (string | null)[] {
 
   return within(tree)
     .getAllByRole('link')
-    .filter((link) => link.closest('[aria-label="Branches"]') === null)
     .map((link) => link.textContent);
 }
 
@@ -178,6 +177,19 @@ describe('The board of a branch', () => {
 
     expect(await screen.findByRole('button', { name: 'New and removed 2' })).toBeTruthy();
     expect(listTreeRows()).toStrictEqual(['Members2 states', 'Full', 'InvitedNew']);
+  });
+
+  it('has no filter in the Inbox', async () => {
+    await openBranch();
+    await filterChanges();
+    await user.click(screen.getByRole('tab', { name: 'Inbox' }));
+
+    expect(screen.queryByText('New and removed only')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^New and removed/u })).toBeNull();
+
+    await user.click(screen.getByRole('tab', { name: 'Screens' }));
+
+    expect(await screen.findByText('New and removed only')).toBeTruthy();
   });
 
   it('counts the open comments of a state that is gone', async () => {

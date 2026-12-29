@@ -32,6 +32,7 @@ import { verifyAccessToken } from '#server/access-token.ts';
 import { addBoardToList, removeBoardFromList } from '#server/board-list.ts';
 import { InUseMark } from '#server/in-use-mark.ts';
 import { LastUse } from '#server/last-use.ts';
+import { findOwnerId } from '#server/live-board.ts';
 import { findPersonMentions } from '#server/mention.ts';
 import { migrate } from '#server/migrations.ts';
 import { deleteNewStates } from '#server/new-states.ts';
@@ -42,7 +43,7 @@ import { Room } from '#server/room.ts';
 import { RunningShares } from '#server/running-shares.ts';
 import { TextEditStore } from '#server/text-edit-store.ts';
 import { ThreadStore } from '#server/thread-store.ts';
-import { UnreadMentionCounts } from '#server/unread-mention-counts.ts';
+import { UnreadComments } from '#server/unread-comments.ts';
 import { VersionStore } from '#server/version-store.ts';
 
 const SWITCHING_PROTOCOLS = 101;
@@ -72,20 +73,15 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
   readonly #shares: RunningShares;
   readonly #textEdits: TextEditStore;
   readonly #threads: ThreadStore;
+  readonly #unreadComments = new UnreadComments(this.ctx.storage, this.env.STORIES, this.#name);
   readonly #versions: VersionStore;
-
-  readonly #unreadMentionCounts = new UnreadMentionCounts(
-    this.ctx.storage,
-    this.env.STORIES,
-    this.#name,
-  );
 
   public constructor(state: DurableObjectState, env: Env) {
     super(state, env);
 
     migrate(state.storage.sql);
     this.#textEdits = new TextEditStore(state.storage.sql);
-    this.#threads = new ThreadStore(state.storage.sql);
+    this.#threads = new ThreadStore(state.storage.sql, findOwnerId(this.#name));
     this.#versions = new VersionStore(state.storage, env.STORIES, this.#name);
     this.#room = new Room(state, this.#threads);
     this.#shares = new RunningShares(state);
@@ -312,7 +308,7 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
       }
 
       await this.#openThreadCount.delete();
-      await this.#unreadMentionCounts.save({});
+      await this.#unreadComments.save({});
       await deleteNewStates(this.env.STORIES, this.#name);
       this.#versions.expireVersions();
       this.#textEdits.deleteEdits();
@@ -429,7 +425,7 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
   async #writeCounts(): Promise<void> {
     if (this.#versions.readCurrentVersion() !== undefined) {
       await this.#openThreadCount.save(this.#threads.countOpenThreads());
-      await this.#unreadMentionCounts.save(this.#threads.countUnreadThreads());
+      await this.#unreadComments.save(this.#threads.listUnreadItems(this.#name));
     }
   }
 
@@ -567,7 +563,7 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     return (
       this.#versions.readCurrentVersion() !== undefined &&
       (this.#threads.countOpenThreads() !== this.#openThreadCount.saved ||
-        !this.#unreadMentionCounts.isSaved(this.#threads.countUnreadThreads()))
+        !this.#unreadComments.isSaved(this.#threads.listUnreadItems(this.#name)))
     );
   }
 

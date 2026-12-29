@@ -121,18 +121,15 @@ mix. The folder of `bun run share` is a temporary one, and goes with the command
 When the server gives no answer, the command tries again for about 2.5 minutes. After that, your next save
 tries again.
 
-The work of the others stands under **Branches** in the sidebar, over the pages. It shows the three branches that
-somebody published last, on a live board or through CI. A row has the face of the person, the branch, how many
-states are new, the time of the last publish and the number of open comments.
+The branch in the header, before the name of the page, opens the list of all branches. A row has the face of the person,
+the branch, how many states are new, the time of the last publish and the number of open comments.
 
-- Press a row to open the same page on that branch. **Back to main** leads back.
+- Press a row to open the same page on that branch. The open board stays on the screen until the next one is here.
 - Your first visit to a branch shows its new and removed states alone. **Show all** ends that.
-- A blue dot marks a branch that you did not open yet in this browser. Your own branches have none.
-- A branch leaves the section 14 days after its last publish, unless somebody has it open. **Show All** and the switch
-  in the header, before the name of the page, still list it. The switch is there while the sidebar is closed too.
-- **In use** in that list marks a board that somebody has open, up to a minute late.
+- A blue dot marks a branch that you did not open yet in this browser, in the list and on the switch. Your own branches
+  have none, and it goes away 14 days after the last publish.
+- **In use** marks a board that somebody has open, up to a minute late.
 - The board reads the list again when you come back to its window.
-- A collapsed section stays collapsed in this browser.
 
 The server counts the new states at each publish of a branch, and keeps their IDs. A publish of `main` takes the
 states away that `main` has now. So a merged branch goes down to no new states, and nobody publishes it again. A
@@ -154,7 +151,7 @@ that it showed before.
 
 1. Split the design by page, or by state of a page. Two people then edit no story file together.
 2. Each person works on a branch and a worktree of their own, and runs `bun run share` there.
-3. Each opens the branch of the other under **Branches** in the sidebar. Comments and follow work there.
+3. Each opens the branch of the other from the header. Comments and follow work there.
 4. To build on the work of the other, merge their branch into yours with git. Your board then shows both.
 5. Each branch reaches `main` through its own pull request. CI then publishes the board of `main`.
 
@@ -357,13 +354,25 @@ one person and shows no faces.
 - The list has the people who opened a board of the project in the last 90 days, with the ones of the thread first. A
   person who lost access also stays in it for that long, because Access tells the server nothing about it. An email
   address stands there only when two people have one name.
-- A thread that mentions you has a dot on its pin until you open it. "Mentions" in the list of the comments shows
-  only those, and the menu of the projects counts them for each project. Soba sends no email.
+- "Mentions" in the list of the comments shows only the threads that mention you.
 - The Mac app also lists the agents that it can start: Udon, Claude Code and Codex. It starts the one that you mention
   in a new comment or reply. An edit starts none. The thread then shows its steps to you, and to the others only
   its name and that it works. `src/agent-run-requests.ts` holds what the page and the app tell each other.
 - After a question of your agent, the reply starts with its mention.
 - A browser and an older app start no agent, and the list says so for a name such as @claude.
+
+### Inbox
+
+The third list at the foot of the sidebar shows what waits for you, on every branch and in every project of the server: a
+mention, a reply in a thread where you wrote, and a comment on your own live board. The number on its icon counts the
+threads. A thread also has a dot on its pin until you open it, and the menu of the projects counts them for each project.
+
+- Press a row to open the comment on its page, also on another branch. The look at it takes it out of the Inbox. Its row
+  stays while the comment is open.
+- The page asks `GET /api/inbox` when it opens, when you come back to its window and once a minute. The boards save
+  the unread threads some seconds after a change, so another branch can be about a minute late.
+- It shows the 20 newest threads of a board, on 40 boards at most.
+- The Mac app also shows a notification for a mention and a reply. Soba sends no email.
 
 ### On your computer
 

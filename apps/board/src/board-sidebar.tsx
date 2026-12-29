@@ -2,14 +2,14 @@ import type { JSX } from 'react';
 
 import { Sidebar, SidebarContent, SidebarHeader } from '@soba/ui/components/ui/sidebar';
 import { Tabs } from '@soba/ui/components/ui/tabs';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import type { Screen, Stories } from './screens.ts';
-import type { SidebarList } from './sidebar-list-panel.tsx';
 
-import { BranchSection } from './branch-section.tsx';
+import { useBoard } from './board-context.ts';
 import { FilterNote } from './filter-note.tsx';
 import { FlowList } from './flow-list.tsx';
+import { InboxList } from './inbox-list.tsx';
 import { toFlowHref, toScreenHref, toStateHref, toTitle } from './place.ts';
 import { ProblemNote } from './problem-note.tsx';
 import { ProjectSwitch } from './project-switch.tsx';
@@ -20,6 +20,8 @@ import { SidebarFoot } from './sidebar-foot.tsx';
 import { SidebarListPanel } from './sidebar-list-panel.tsx';
 import { SidebarLists } from './sidebar-lists.tsx';
 import { UpdateCard } from './update-card.tsx';
+import { useInbox } from './use-inbox.ts';
+import { useOpenList } from './use-open-list.ts';
 import { useStateChangeFilter } from './use-state-change-filter.ts';
 
 interface BoardSidebarProps {
@@ -33,6 +35,8 @@ interface BoardSidebarProps {
 export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
   const { openFlow, openScreen, pickedState, stories } = props;
   const { isChangedOnly, setIsChangedOnly, shownScreens } = useStateChangeFilter(stories.screens);
+  const { name: openBoard } = useBoard();
+  const inboxItems = useInbox();
   const openTitle = toTitle(openScreen.path);
 
   const screenHref =
@@ -41,16 +45,10 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
   const openHref = openFlow === null ? screenHref : toFlowHref(openFlow);
   const navigation = useRef<HTMLElement>(null);
 
-  // The open flow or screen brings its list. A person who only looks at the other list keeps it.
-  const openCanvas = openFlow === null ? toScreenHref(openTitle) : openHref;
-  const canvasList: SidebarList = openFlow === null ? 'screens' : 'flows';
-  const [shownCanvas, setShownCanvas] = useState(openCanvas);
-  const [openList, setOpenList] = useState(canvasList);
-
-  if (shownCanvas !== openCanvas) {
-    setShownCanvas(openCanvas);
-    setOpenList(canvasList);
-  }
+  const [openList, setOpenList] = useOpenList({
+    address: openFlow === null ? toScreenHref(openTitle) : openHref,
+    list: openFlow === null ? 'screens' : 'flows',
+  });
 
   useEffect(() => {
     const link = navigation.current?.querySelector(`a[href="${CSS.escape(openHref)}"]`);
@@ -61,6 +59,7 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
   }, [openHref]);
 
   const hasFlows = stories.flows.length > 0;
+  const hasInbox = openBoard !== undefined;
 
   const screenList = (
     <ScreenList
@@ -92,9 +91,7 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
           <SearchButton />
         </SidebarHeader>
 
-        <BranchSection />
-
-        {isChangedOnly && (
+        {isChangedOnly && openList !== 'inbox' && (
           <div className="px-2.5 pb-2.5">
             <FilterNote
               onEnd={() => {
@@ -104,20 +101,28 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
           </div>
         )}
 
-        {hasFlows ? (
+        {hasFlows || hasInbox ? (
           <SidebarLists openList={openList} onOpenChange={setOpenList}>
             <SidebarListPanel value="screens">{screenList}</SidebarListPanel>
 
-            <SidebarListPanel value="flows">
-              <FlowList
-                flows={stories.flows}
-                isChangedOnly={isChangedOnly}
-                openFlow={openFlow}
-                onShowScreens={() => {
-                  setOpenList('screens');
-                }}
-              />
-            </SidebarListPanel>
+            {hasFlows && (
+              <SidebarListPanel value="flows">
+                <FlowList
+                  flows={stories.flows}
+                  isChangedOnly={isChangedOnly}
+                  openFlow={openFlow}
+                  onShowScreens={() => {
+                    setOpenList('screens');
+                  }}
+                />
+              </SidebarListPanel>
+            )}
+
+            {hasInbox && (
+              <SidebarListPanel value="inbox">
+                <InboxList items={inboxItems} />
+              </SidebarListPanel>
+            )}
           </SidebarLists>
         ) : (
           <SidebarContent className="px-2.5 pb-3">{screenList}</SidebarContent>
@@ -128,6 +133,9 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
 
         <SidebarFoot
           hasFlows={hasFlows}
+          hasInbox={hasInbox}
+          isInboxOpen={openList === 'inbox'}
+          unreadCount={inboxItems.length}
           isChangedOnly={isChangedOnly}
           onChangedOnlyChange={setIsChangedOnly}
         />

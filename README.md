@@ -15,7 +15,7 @@ and puts each story on one board, where your team can press, comment and present
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/board-dark.png">
-  <img src="docs/screenshots/board-light.png" alt="The board with the five states of the search page of Dormer, a booking app for night trains. The sidebar lists three branches over the pages. Two people have their cursor on the board, and a comment is open" width="100%">
+  <img src="docs/screenshots/board-light.png" alt="The board with the five states of the search page of Dormer, a booking app for night trains. The sidebar lists the pages, and its foot leads to the flows and the Inbox. Two people have their cursor on the board, and a comment is open" width="100%">
 </picture>
 
 </div>
@@ -63,13 +63,13 @@ Eighty-three seconds about the name, and why a design belongs in the code.
 
 ### Branches of your team
 
-<img src="docs/screenshots/branches.png" alt="The branch of a teammate, open on the ticket page. Two states carry the mark New, and the sidebar lists the three branches with their new states and comments" width="100%">
+<img src="docs/screenshots/branches.png" alt="The branch of a teammate, open on the ticket page. Two states carry the mark New, and the menu lists the four branches with their new states and comments" width="100%">
 
 - Run `npx @reyzai/soba share` on your branch. It publishes the branch to [the server of your team](#for-a-team), and again after
   each change.
-- **Branches** in the sidebar shows the three branches that somebody published last. Each row has the person, the number of new
-  states, the time and the open comments. A blue dot marks a branch that you did not open yet.
-- Press a branch to see the same page on it. **Back to main** leads back.
+- Press the branch in the header to see the others. Each row has the person, the number of new states, the time and the open
+  comments. A blue dot marks a branch that you did not open yet.
+- Pick one to see the same page on it. The board stays on the screen meanwhile.
 - The board marks each state that is new against `main`, and shows a page before and after the change side by side.
 
 ### Each page in each size
@@ -90,12 +90,16 @@ Eighty-three seconds about the name, and why a design belongs in the code.
 
 ### Comments on the page
 
-<img src="docs/screenshots/comments.png" alt="The list of the comments beside the page with the night trains. The first one mentions Alice Adams and has a blue dot, as its pin on the page does" width="100%">
+<img src="docs/screenshots/comments.png" alt="The list of the comments beside the page with the night trains. The first one mentions Alice Adams, and the cursor of Carol Clark is on the page" width="100%">
 
 - Press <kbd>C</kbd> and then a place on a page. The pin stays at its element in each size, theme and language.
-- Type `@` to mention a person who opened the project. They see a dot at the comment, and find it under **Mentions**.
+- Type `@` to mention a person who opened the project. They get a notification from the Mac app, and find the
+  comment in their **Inbox**, at the foot of the sidebar.
+- The Inbox has the mentions, the replies to you and the comments on your branches, from every branch and project.
 - See the cursor of each person. Press a face to follow that person, or ask the others to follow you.
 - While you follow somebody who works in a page, you see what they type and open there. A password field stays out.
+
+<img src="docs/screenshots/inbox.png" alt="The Inbox in place of the list of the pages, with a mention and a reply. The reply is open on its page, on the branch of a teammate" width="100%">
 
 ### New texts without the code
 
@@ -257,7 +261,7 @@ pages draw. [The guide](apps/board#what-it-needs) has each number.
 - **Your agents.** The steps of a run stay in the Mac app. The server learns that your agent works or waits, and gets its answer
   without the folders of your Mac. What the agent reads goes to its own provider, as in your terminal.
 - **Your sign-in.** The Mac app keeps it in the Keychain, and a sign-out deletes it.
-- **Updates.** A release of the Mac app asks GitHub for a newer version once a day. It checks the signature, then
+- **Updates.** A release of the Mac app asks GitHub for a newer version once an hour. It checks the signature, then
   shows a card in the sidebar. It restarts only when you press **Restart**.
 
 [`SECURITY.md`](SECURITY.md) says how to report a vulnerability.

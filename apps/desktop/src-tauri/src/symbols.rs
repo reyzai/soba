@@ -13,7 +13,7 @@ use objc2_foundation::{NSBundle, NSData, NSSize, NSString};
 
 /// The symbols of the board itself and of the start page. A page gets them before its first picture.
 /// macOS 14 has each one, and Apple restricts none of them to one product, as it does with `iphone`.
-const NAMES: [&str; 42] = [
+const NAMES: [&str; 43] = [
     "arrow.counterclockwise",
     "arrow.down.right.and.arrow.up.left",
     "arrow.triangle.branch",
@@ -55,6 +55,7 @@ const NAMES: [&str; 42] = [
     "sidebar.left",
     "sun.max",
     "terminal.fill",
+    "tray",
     "xmark",
 ];
 

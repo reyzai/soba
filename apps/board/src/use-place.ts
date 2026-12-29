@@ -4,7 +4,7 @@ import type { Place } from './place.ts';
 
 import { readPlace } from './place.ts';
 
-function subscribe(onChange: () => void): () => void {
+export function subscribeToHash(onChange: () => void): () => void {
   globalThis.addEventListener('hashchange', onChange);
 
   return (): void => {
@@ -17,7 +17,7 @@ function readHash(): string {
 }
 
 export function usePlace(): Place {
-  const hash = useSyncExternalStore(subscribe, readHash);
+  const hash = useSyncExternalStore(subscribeToHash, readHash);
 
   return readPlace(hash);
 }

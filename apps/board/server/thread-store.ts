@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
+import type { InboxReason, UnreadItems } from '#server/inbox.ts';
 import type { Mention } from '#server/mention.ts';
 import type { Sql, SqlValue } from '#server/sql.ts';
 import type {
@@ -15,7 +16,9 @@ import type {
   ThreadStatus,
 } from '#server/thread.ts';
 
+import { INBOX_REASON } from '#server/inbox.ts';
 import { findPersonMentions, isMentionInText, MENTION } from '#server/mention.ts';
+import { toShownText } from '#server/shown-text.ts';
 import { readFirstRow } from '#server/sql.ts';
 import { AUTHOR, THREAD_STATUS } from '#server/thread.ts';
 
@@ -23,6 +26,9 @@ const MAX_THREADS = 1000;
 const MAX_COMMENTS = 100;
 
 const MENTIONS = z.array(MENTION);
+
+// The start of a comment in the Inbox, in whole characters.
+const EXCERPT = /^.{0,200}/su;
 
 // A page of threads ends at the first of these two bounds. One thread more can lie over the second.
 const MAX_PAGE_THREADS = 100;
@@ -84,6 +90,16 @@ interface RequestRow extends Record<string, SqlValue> {
   readonly thread_id: number;
 }
 
+interface UnreadRow extends Record<string, SqlValue> {
+  readonly author: string;
+  readonly comment_id: number;
+  readonly created_at: string;
+  readonly person_id: string;
+  readonly reason: string;
+  readonly text: string;
+  readonly thread_id: number;
+}
+
 interface CommentRow extends Record<string, SqlValue> {
   readonly author: string;
   readonly created_at: string;
@@ -98,9 +114,11 @@ interface CommentRow extends Record<string, SqlValue> {
  * calls have one order and no comment has two writers.
  */
 export class ThreadStore {
+  readonly #ownerId: string | null;
   readonly #sql: Sql;
 
-  public constructor(sql: Sql) {
+  public constructor(sql: Sql, ownerId: string | null = null) {
+    this.#ownerId = ownerId;
     this.#sql = sql;
   }
 
@@ -162,6 +180,15 @@ export class ThreadStore {
   public setStatus(threadId: number, status: ThreadStatus): ThreadOutcome {
     this.#sql.exec('UPDATE threads SET status = ? WHERE id = ?', status, threadId);
 
+    // The owner of the board has nothing left to do for it. A person who is in the thread still gets its answer.
+    if (status === 'resolved') {
+      this.#sql.exec(
+        `DELETE FROM unread_comments WHERE reason = 'comment'
+         AND comment_id IN (SELECT id FROM comments WHERE thread_id = ?)`,
+        threadId,
+      );
+    }
+
     return this.#readChange(threadId);
   }
 
@@ -221,10 +248,10 @@ export class ThreadStore {
     return this.#findComment({ commentId, threadId })?.mentions ?? [];
   }
 
-  // The threads where a comment calls for the person, and which they did not look at since.
+  // The threads with a comment that concerns the person, and which they did not look at since.
   public listUnreadThreadIds(personId: string): readonly number[] {
     const rows = this.#sql.exec<{ id: number }>(
-      `SELECT DISTINCT thread_id AS id FROM unread_mentions
+      `SELECT DISTINCT thread_id AS id FROM unread_comments
        JOIN comments ON comments.id = comment_id WHERE person_id = ?`,
       personId,
     );
@@ -236,14 +263,31 @@ export class ThreadStore {
     return this.listUnreadThreadIds(personId).includes(threadId);
   }
 
-  // By the ID of the person. Nobody is in it without an unread thread.
-  public countUnreadThreads(): Readonly<Record<string, number>> {
-    const rows = this.#sql.exec<{ count: number; person_id: string }>(
-      `SELECT person_id, count(DISTINCT thread_id) AS count FROM unread_mentions
-       JOIN comments ON comments.id = comment_id GROUP BY person_id`,
+  // The unread threads of each person, from new to old.
+  public listUnreadItems(board: string): UnreadItems {
+    // SQLite takes the other columns of a group from the row with its `max`.
+    const rows = this.#sql.exec<UnreadRow>(
+      `SELECT person_id, reason, thread_id, author, text, created_at, max(comment_id) AS comment_id
+       FROM unread_comments JOIN comments ON comments.id = comment_id
+       GROUP BY person_id, thread_id ORDER BY comment_id DESC`,
     );
 
-    return Object.fromEntries([...rows].map(({ count, person_id: id }) => [id, count]));
+    const items = Map.groupBy([...rows], ({ person_id: personId }) => personId);
+
+    return Object.fromEntries(
+      [...items].map(([personId, own]) => [
+        personId,
+        own.map((row) => ({
+          author: AUTHOR.parse(JSON.parse(row.author)),
+          board,
+          commentId: row.comment_id,
+          createdAt: row.created_at,
+          reason: INBOX_REASON.parse(row.reason),
+          text: EXCERPT.exec(toShownText(row.text))?.[0] ?? '',
+          threadId: row.thread_id,
+        })),
+      ]),
+    );
   }
 
   // Answers the thread when it was unread.
@@ -251,7 +295,7 @@ export class ThreadStore {
     const wasUnread = this.isUnread(threadId, personId);
 
     this.#sql.exec(
-      `DELETE FROM unread_mentions
+      `DELETE FROM unread_comments
        WHERE person_id = ? AND comment_id IN (SELECT id FROM comments WHERE thread_id = ?)`,
       personId,
       threadId,
@@ -406,9 +450,19 @@ export class ThreadStore {
 
     this.#updateUnreadMentions(id, { after: draft.mentions, before: [] }, author.id);
 
+    for (const personId of this.#listWriters(threadId)) {
+      if (personId !== author.id) {
+        this.#insertUnread(personId, id, 'reply');
+      }
+    }
+
     // The answer of an agent calls for its person.
     if (author.agentName !== undefined) {
-      this.#insertUnreadMention(author.id, id);
+      this.#insertUnread(author.id, id, 'reply');
+    }
+
+    if (this.#ownerId !== null && this.#ownerId !== author.id) {
+      this.#insertUnread(this.#ownerId, id, 'comment');
     }
   }
 
@@ -427,7 +481,7 @@ export class ThreadStore {
 
     for (const id of oldIds.difference(newIds)) {
       this.#sql.exec(
-        'DELETE FROM unread_mentions WHERE person_id = ? AND comment_id = ?',
+        'DELETE FROM unread_comments WHERE person_id = ? AND comment_id = ?',
         id,
         commentId,
       );
@@ -435,16 +489,30 @@ export class ThreadStore {
 
     for (const id of newIds.difference(oldIds)) {
       if (id !== authorId) {
-        this.#insertUnreadMention(id, commentId);
+        this.#insertUnread(id, commentId, 'mention');
       }
     }
   }
 
-  #insertUnreadMention(personId: string, commentId: number): void {
+  // The people who wrote in the thread. CI has no ID.
+  #listWriters(threadId: number): readonly string[] {
+    const rows = this.#sql.exec<{ id: string }>(
+      `SELECT DISTINCT author ->> '$.id' AS id FROM comments
+       WHERE thread_id = ? AND author ->> '$.kind' = 'person'`,
+      threadId,
+    );
+
+    return [...rows].map(({ id }) => id);
+  }
+
+  // A comment concerns a person for one reason. The first one stays, but a mention wins, as when an edit adds one.
+  #insertUnread(personId: string, commentId: number, reason: InboxReason): void {
     this.#sql.exec(
-      'INSERT INTO unread_mentions (person_id, comment_id) VALUES (?, ?)',
+      `INSERT INTO unread_comments (person_id, comment_id, reason) VALUES (?, ?, ?)
+       ON CONFLICT DO UPDATE SET reason = excluded.reason WHERE excluded.reason = 'mention'`,
       personId,
       commentId,
+      reason,
     );
   }
 

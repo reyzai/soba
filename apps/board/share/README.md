@@ -197,8 +197,8 @@ relative folder on the path, can take `node` from the project. So the plugin of 
 | --- | --- |
 | `search_board` | Lists the pages, finds states and flows with their story files, or compares the states with the default branch |
 | `take_screenshot` | A PNG of one state of any board in a theme, a language and a size, at most 1,600 pixels long, with the errors of the story |
-| `show_on_board` | The link of a state, a flow or a thread |
-| `open_in_soba` | Opens a state, a flow or a thread in the Mac app, in front of the person |
+| `show_on_board` | The link of a state, of several states together, of a flow or of a thread |
+| `open_in_soba` | Opens a state, several states together, a flow or a thread in the Mac app, in front of the person |
 | `list_comments` | The threads of a board, with their page, state, element, size, theme and language, and with the people and the agents that each comment mentions |
 | `reply_to_comment` | An answer in a thread of the named board, under the name of the person and with the mark of an agent |
 | `resolve_comment` | Resolves a thread of the named board |

@@ -201,6 +201,10 @@ The way of a person through several states, such as a sign-in. It is a hand-writ
 name, and it can branch. Its states may come from several screens and Storybooks.
 _Avoid_: journey, user flow, path
 
+**Selection**:
+Some states of one or more screens on a canvas of their own. An agent picks them, and their IDs stand in the address.
+_Avoid_: collection, group; flow, which has an order and a file
+
 **Step**:
 One thing that a person does in a flow, with the state before it and the state after it. The canvas draws it
 as an arrow with its action as the label.

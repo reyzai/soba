@@ -206,6 +206,12 @@ built Storybook, so it reaches every board with the stories. A Storybook without
 - Point at a card to see its arrows, or at an arrow to see its two cards.
 - Each name of a flow must be different, because its address holds the name.
 
+## Selected states
+
+An agent can show you several states together, from one page or from many. Ask for it, for example "show me each state
+that you changed". The canvas then has only those states, under the name **Selected states**. The link holds their IDs, so
+it opens the same states for everybody with the board. A state that no longer exists is not on the canvas.
+
 ## Side by side
 
 Press the three dots beside the name of a state, and pick Languages, Themes or Screen sizes. The canvas then

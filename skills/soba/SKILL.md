@@ -27,6 +27,8 @@ jobs:
 - **You look.** `take_screenshot` gives you the picture of a state. `board: "team"` or the name of a board, such as
   `branch:main`, takes it from the server. When the tool asks for the Mac app, ask the person to open it.
 - **The person looks.** "Show me", "open it" or "look at Soba": `open_in_soba` opens the state, the flow or the thread in the app.
+  For more than one state, such as each one that you changed, give all their IDs in `stateIds`. The app then shows
+  only those, on one canvas.
 
 ## The loop
 

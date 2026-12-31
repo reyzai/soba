@@ -5,6 +5,7 @@ import { env } from 'node:process';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ScopeStart } from '#server/version-changes.ts';
+import type { WatchingCommand } from '#test/share/share-command.fixture.ts';
 
 import { toLiveBoard } from '#server/live-board.ts';
 import { SCOPE_STARTS, VERSION_CHANGES } from '#server/version-changes.ts';
@@ -65,6 +66,17 @@ async function readChangedIds(scope: ScopeStart['scope']): Promise<readonly stri
   return changedIds;
 }
 
+// Shares the pages, and then with another button.
+async function publishNewButton(): Promise<WatchingCommand> {
+  const command = await workspace.startSharingPages(edge.address, 'web');
+
+  await command.readLines(DONE);
+  await workspace.writeFiles({ 'apps/web/button.js': NEW_BUTTON });
+  await command.readLines(DONE);
+
+  return command;
+}
+
 afterAll(close);
 
 beforeEach(async () => {
@@ -101,11 +113,8 @@ describe.runIf(env['CI'] !== undefined)('The changes on the board of a team', ()
   });
 
   it('follows a commit that changes no page', async () => {
-    const command = await workspace.startSharingPages(edge.address, 'web');
+    const command = await publishNewButton();
 
-    await command.readLines(DONE);
-    await workspace.writeFiles({ 'apps/web/button.js': NEW_BUTTON });
-    await command.readLines(DONE);
     await workspace.saveCommit();
     await command.readLines(DONE);
 
@@ -138,11 +147,7 @@ describe.runIf(env['CI'] !== undefined)('The changes on the board of a team', ()
   });
 
   it('gives a page the look of an earlier version again', async () => {
-    const command = await workspace.startSharingPages(edge.address, 'web');
-
-    await command.readLines(DONE);
-    await workspace.writeFiles({ 'apps/web/button.js': NEW_BUTTON });
-    await command.readLines(DONE);
+    const command = await publishNewButton();
 
     await workspace.writeFiles({
       'apps/web/button.js': PAGES['apps/web/button.js'],

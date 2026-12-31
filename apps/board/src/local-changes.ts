@@ -7,7 +7,7 @@ import { CHANGE_SCOPES, CHANGES_PATH, LOCAL_CHANGES, VISITS_PATH } from './chang
 import { ExternalStore } from './external-store.ts';
 import { PAGES_ORIGIN, readAllStories, readJson } from './screens.ts';
 
-export interface LocalChangesState {
+interface LocalChangesState {
   readonly changes: LocalChanges | null;
   readonly hasFailed: boolean;
   readonly scope: ChangeScope | null;

@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 
 import type { PageUse } from '#share/page-code.ts';
+
+import { removeOtherFiles } from './remove-other-files.ts';
 
 // What Soba knows about a state in one build.
 export interface StateRecord extends Omit<PageUse, 'storyFile'> {
@@ -129,10 +131,7 @@ export class RecordStore {
 
   // Forgets each build that is gone.
   public async removeOthers(builds: ReadonlySet<string>): Promise<void> {
-    const names = await readdir(this.#folder).catch(() => []);
-    const old = names.filter((name) => !builds.has(path.basename(name, FILE_END)));
-
-    await Promise.all(old.map(async (name) => rm(path.join(this.#folder, name), { force: true })));
+    await removeOtherFiles(this.#folder, FILE_END, builds);
   }
 
   #toFile(build: string): string {

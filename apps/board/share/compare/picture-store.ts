@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PNG } from 'pngjs';
+
+import { removeOtherFiles } from './remove-other-files.ts';
 
 const FILE_END = '.png';
 
@@ -80,10 +82,7 @@ export class PictureStore {
   }
 
   public async removeOthers(hashes: ReadonlySet<string>): Promise<void> {
-    const names = await readdir(this.#folder).catch(() => []);
-    const old = names.filter((name) => !hashes.has(path.basename(name, FILE_END)));
-
-    await Promise.all(old.map(async (name) => rm(path.join(this.#folder, name), { force: true })));
+    await removeOtherFiles(this.#folder, FILE_END, hashes);
   }
 
   async #read(hash: string): Promise<PNG> {

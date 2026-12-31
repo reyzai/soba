@@ -1,15 +1,9 @@
 import { readFile } from 'node:fs/promises';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
-
-import type { AccessEdge } from '#test/share/access-edge.fixture.ts';
-import type { ServerStack } from '#test/share/server-stack.fixture.ts';
+import { expect } from 'vitest';
 
 import { toVersionPath } from '#server/version-path.ts';
 import { SERVICE_TOKEN } from '#test/share/access-edge.fixture.ts';
-import { startServerStack } from '#test/share/server-stack.fixture.ts';
-import { Workspace } from '#test/share/share-command.fixture.ts';
-
-const BOARD = 'branch:feat/cart';
+import { BOARD, it } from '#test/share/ci-scene.fixture.ts';
 
 const NPM = [
   'echo "$2 in $PWD, key: $CF_ACCESS_CLIENT_ID, registry: $npm_config_registry." >> "$HOME/installs"',
@@ -18,21 +12,7 @@ const NPM = [
   `echo 'console.log(...process.argv.slice(2), "as", process.env.CF_ACCESS_CLIENT_ID)' > "$4/node_modules/@reyzai/soba/commands/soba.js"`,
 ].join('\n');
 
-let edge: AccessEdge;
-let stack: ServerStack;
-let workspace: Workspace;
-
-beforeAll(async () => {
-  stack = await startServerStack();
-  ({ edge } = stack);
-});
-
-afterAll(async () => {
-  await stack.close();
-});
-
-beforeEach(async () => {
-  workspace = await Workspace.create('feat/cart');
+it.beforeEach(async ({ edge, workspace }) => {
   edge.otherVersion = undefined;
 
   await workspace.addApp('web', 'web, first');
@@ -51,11 +31,10 @@ beforeEach(async () => {
   await workspace.writeProgram('bin/npm', NPM);
 });
 
-afterEach(async () => {
-  await workspace.remove();
-});
-
-it('runs a command with the version of the server, for CI and with the same arguments', async () => {
+it('runs a command with the version of the server, for CI and with the same arguments', async ({
+  edge,
+  workspace,
+}) => {
   edge.otherVersion = '9.1.0';
 
   const { code, output } = await workspace.runSoba(['publish', '--board', BOARD], SERVICE_TOKEN);
@@ -67,7 +46,10 @@ it('runs a command with the version of the server, for CI and with the same argu
   expect(code).toBe(0);
 });
 
-it('installs a version once, outside the project and without its settings or a key', async () => {
+it('installs a version once, outside the project and without its settings or a key', async ({
+  edge,
+  workspace,
+}) => {
   edge.otherVersion = '9.1.0';
 
   const variables = { ...SERVICE_TOKEN, npm_config_registry: 'http://localhost:1' };
@@ -82,7 +64,10 @@ it('installs a version once, outside the project and without its settings or a k
   );
 });
 
-it('goes on with its own version when npm does not bring the other one', async () => {
+it('goes on with its own version when npm does not bring the other one', async ({
+  edge,
+  workspace,
+}) => {
   edge.otherVersion = '9.1.0';
 
   await workspace.writeFiles({ 'tmp/home/no-registry': '' });
@@ -93,7 +78,10 @@ it('goes on with its own version when npm does not bring the other one', async (
   expect(code).toBe(0);
 });
 
-it('finds the server of a project with a setting that only the newer version knows', async () => {
+it('finds the server of a project with a setting that only the newer version knows', async ({
+  edge,
+  workspace,
+}) => {
   edge.otherVersion = '9.1.0';
 
   await workspace.writeFiles({
@@ -109,11 +97,11 @@ it('finds the server of a project with a setting that only the newer version kno
   expect(output).toContain(`delete --board ${BOARD} as`);
 });
 
-it.each([
+it.for([
   ['of the same version', undefined],
   ['that needs the addon in the project', '0.5.0'],
   ['that names no version', '9.1.0 --registry=http://localhost'],
-])('keeps its own version for a server %s', async (_case, version) => {
+])('keeps its own version for a server %s', async ([, version], { edge, workspace }) => {
   edge.otherVersion = version;
 
   const { output } = await workspace.runSoba(['publish', '--board', BOARD], SERVICE_TOKEN);
@@ -122,7 +110,10 @@ it.each([
   expect(output).toMatch(/^Building web\.\nPublished \w+/u);
 });
 
-it('builds the Storybooks of the project with the addon of Soba, and hides its keys from them', async () => {
+it('builds the Storybooks of the project with the addon of Soba, and hides its keys from them', async ({
+  edge,
+  workspace,
+}) => {
   await workspace.savePage('web', 'variables');
   await workspace.runSoba(['publish', '--board', BOARD], SERVICE_TOKEN);
 

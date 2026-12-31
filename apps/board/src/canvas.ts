@@ -13,7 +13,7 @@ import { THEMES } from './themes.ts';
 export interface CanvasCard extends ScreenState {
   // The page of the version that the board is compared with.
   readonly isBaseline: boolean;
-  // The text over the card. The name of a card in a flow also has the title of its screen.
+  // The text over the card. The name of a card in a flow or a selection also has the title of its screen.
   readonly label: string;
   readonly screen: string;
   // Side by side, several cards show the same state.
@@ -24,6 +24,8 @@ export interface CanvasCard extends ScreenState {
 export interface Canvas {
   // The flow in the address. The cards show it, or it holds the state that they show side by side.
   readonly addressFlow: string | null;
+  // The IDs of the states in the address, when it picks some. The cards show them, or one of them side by side.
+  readonly addressSelection: readonly string[];
   // The number of builds of its Storybooks since the board opened.
   readonly build: number;
   readonly cards: readonly CanvasCard[];
@@ -34,7 +36,8 @@ export interface Canvas {
   readonly name: string;
   // The state in the address, when the canvas has it.
   readonly pickedState: string | null;
-  // The title of the screen whose states the cards show. In a flow, the one of the picked or the first card.
+  // The title of the screen whose states the cards show. In a flow or a selection, the one of the picked or the first
+  // card.
   readonly screen: string;
   // Empty on a canvas that shows no flow.
   readonly steps: readonly FlowStep[];
@@ -142,6 +145,7 @@ export function toCanvas(
 
   return {
     addressFlow: isSideBySide ? place.flow : null,
+    addressSelection: isSideBySide ? (place.selection ?? []) : [],
     build,
     cards: isSideBySide
       ? sideCards

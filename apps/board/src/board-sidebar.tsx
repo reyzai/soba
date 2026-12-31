@@ -25,6 +25,8 @@ import { useOpenList } from './use-open-list.ts';
 import { useStateChangeFilter } from './use-state-change-filter.ts';
 
 interface BoardSidebarProps {
+  // The canvas shows states of several pages, so no page of the list is the open one.
+  readonly isSelectionOpen: boolean;
   readonly openFlow: string | null;
   readonly openScreen: Screen;
   // The state that a press on a row or a card picked. Null for the page itself.
@@ -33,7 +35,7 @@ interface BoardSidebarProps {
 }
 
 export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
-  const { openFlow, openScreen, pickedState, stories } = props;
+  const { isSelectionOpen, openFlow, openScreen, pickedState, stories } = props;
   const { isChangedOnly, setIsChangedOnly, shownScreens } = useStateChangeFilter(stories.screens);
   const { name: openBoard } = useBoard();
   const inboxItems = useInbox();
@@ -65,7 +67,7 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
   const screenList = (
     <ScreenList
       isChangedOnly={isChangedOnly}
-      isFlowOpen={openFlow !== null}
+      isPageOpen={openFlow === null && !isSelectionOpen}
       openScreen={openScreen}
       pickedState={pickedState}
       screens={shownScreens}

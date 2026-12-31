@@ -22,7 +22,7 @@ export function addOpenTool(server: McpServer, localPorts: readonly number[]): v
     {
       annotations: { destructiveHint: false, openWorldHint: false, readOnlyHint: false },
       description:
-        'Opens one state, flow or thread in the Mac app of Soba, in front of the person, and starts the app when it is closed. Use it when the person wants to look at something on the board. Never open a link of the board in a web browser. To look at a page yourself, use take_screenshot.',
+        'Opens one state, several states together, a flow or a thread in the Mac app of Soba, in front of the person, and starts the app when it is closed. Use it when the person wants to look at something on the board. Never open a link of the board in a web browser. To look at a page yourself, use take_screenshot.',
       inputSchema: PLACE_INPUT,
       title: 'Open in Soba',
     },

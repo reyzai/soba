@@ -25,15 +25,15 @@ export interface StateNodesOptions {
 export function useStateNodes(options: StateNodesOptions): StateFlowNode[] {
   const { canvas, coverTarget, fullView, mode, pages, slides } = options;
   const { loads, pictures, places } = pages;
-  const { addressFlow: flow, cards, name: canvasName, steps } = canvas;
+  const { addressFlow: flow, addressSelection: selection, cards, name: canvasName, steps } = canvas;
   const { readFrameKey, results, setFrame, unloadedNames, wake } = loads;
   const { enterFullView, fullViewCard, slideNote } = fullView;
 
   const showSideBySide = useCallback(
     ({ screen, state }: CanvasCard, sideBySide: SideBySide) => {
-      visitPlace(toPlaceHref({ flow, screen, sideBySide, state }));
+      visitPlace(toPlaceHref({ flow, screen, selection, sideBySide, state }));
     },
-    [flow],
+    [flow, selection],
   );
 
   // Side by side, each card shows the picked state. The cards that compare the sizes keep them.
@@ -58,7 +58,7 @@ export function useStateNodes(options: StateNodesOptions): StateFlowNode[] {
         frameKey: readFrameKey(name),
         href:
           canvas.sideBySide === null
-            ? toPlaceHref({ flow, screen, sideBySide: null, state })
+            ? toPlaceHref({ flow, screen, selection, sideBySide: null, state })
             : undefined,
         isInFlow: steps.length > 0,
         isCoverTarget: name === coverTarget,

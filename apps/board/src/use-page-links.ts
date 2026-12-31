@@ -51,9 +51,11 @@ export function usePageLinks({ canvas, fullView, screens, slides }: PageLinksOpt
       slides.showCard(card.name);
     }
 
-    const flow = card === undefined ? null : canvas.addressFlow;
+    // The page of a card here opens on this canvas.
+    const { addressFlow: flow, addressSelection: selection } = canvas;
+    const canvasPlace = card === undefined ? { flow: null } : { flow, selection };
 
-    visitPlace(toPlaceHref({ ...linked, flow, sideBySide: null }));
+    visitPlace(toPlaceHref({ ...linked, ...canvasPlace, sideBySide: null }));
   });
 
   useEffect(() => {

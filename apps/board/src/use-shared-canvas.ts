@@ -6,7 +6,7 @@ import type { FullView } from './use-full-view.ts';
 import type { Slides } from './use-slides.ts';
 import type { View } from './view.ts';
 
-import { toCanvasName } from './place.ts';
+import { SELECTION_TITLE, toCanvasName } from './place.ts';
 import { findLeader } from './room-state.ts';
 import { useRoom } from './room.ts';
 import { useLeaderPlace } from './use-leader-place.ts';
@@ -28,7 +28,11 @@ interface SharedCanvas {
 // Shows this canvas to the others, and shows here what the followed person sees on the same canvas.
 export function useSharedCanvas(shared: SharedCanvas): void {
   const { canvas, changeMode, fullView, hasOpened, mode, slides, view } = shared;
-  const { addressFlow: flow, name: canvasName, pickedState: state, screen, sideBySide } = canvas;
+  const { addressSelection, name: canvasName, pickedState: state, screen, sideBySide } = canvas;
+  // A place has no room for the IDs of a selection. The others know no flow of this name, so they open the page of
+  // the card, and show no part of this canvas on it.
+  const isSelection = addressSelection.length > 0;
+  const flow = isSelection ? SELECTION_TITLE : canvas.addressFlow;
   const { fullViewCard } = fullView;
   const viewport = view.viewport.name;
   const showArea = useShowArea();
@@ -48,7 +52,7 @@ export function useSharedCanvas(shared: SharedCanvas): void {
   });
 
   useSendPlace({ flow, sideBySide, fullViewCard, mode, screen, state, view });
-  useSendCursor({ canvas: canvasName, fullViewCard, viewport });
+  useSendCursor({ canvas: isSelection ? SELECTION_TITLE : canvasName, fullViewCard, viewport });
 
   useLeaderPlace((place) => {
     if (toCanvasName(place) === canvasName && place.view.viewport.name === viewport) {

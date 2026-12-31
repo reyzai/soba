@@ -27,18 +27,32 @@ export interface StateBoard {
   readonly toLink: (hash: string) => string;
 }
 
-export async function findState(board: StateBoard, id: string): Promise<ListedState> {
+// Each state once. Names every ID that the board does not have.
+export async function findStates(
+  board: StateBoard,
+  ids: readonly string[],
+): Promise<readonly ListedState[]> {
   const { missingStorybooks, states } = await board.readStates();
-  const state = states.find((candidate) => candidate.id === id);
+  const byId = new Map(states.map((state) => [state.id, state]));
+  const unknownIds = ids.filter((id) => !byId.has(id));
+
+  if (unknownIds.length > 0) {
+    const missing =
+      missingStorybooks.length === 0
+        ? 'Find the ID with search_board.'
+        : `These Storybooks are not built: ${missingStorybooks.join(', ')}`;
+
+    throw new Error(`The board has no state with this ID: ${unknownIds.join(', ')}. ${missing}`);
+  }
+
+  return [...new Set(ids)].flatMap((id) => byId.get(id) ?? []);
+}
+
+export async function findState(board: StateBoard, id: string): Promise<ListedState> {
+  const [state] = await findStates(board, [id]);
 
   if (state === undefined) {
-    const missing = missingStorybooks.join(', ');
-
-    throw new Error(
-      missing === ''
-        ? 'The board has no state with this ID. Find the ID with search_board.'
-        : `The board has no state with this ID. These Storybooks are not built: ${missing}`,
-    );
+    throw new Error('The board has no state with this ID.');
   }
 
   return state;

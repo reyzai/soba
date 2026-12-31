@@ -35,6 +35,31 @@ describe('open_in_soba', () => {
     });
   });
 
+  it('opens several states together, each one once and in the order of the agent', async () => {
+    const other = 'shop/account-orders--no-orders';
+
+    const query = new URLSearchParams([
+      ['states', other],
+      ['states', STATE],
+    ]);
+
+    await project.withMacApp({ type: 'opened' }, async ({ requests }) => {
+      await project.agent.readJson('open_in_soba', { stateIds: [other, STATE, other] });
+
+      expect(requests).toStrictEqual([
+        { type: 'open', view: `${project.boardAddress}#${query.toString()}` },
+      ]);
+    });
+  });
+
+  it('names each state that the board does not have', async () => {
+    const failure = await project.agent.readFailure('open_in_soba', {
+      stateIds: [STATE, 'shop/gone--one', 'shop/gone--two'],
+    });
+
+    expect(failure).toContain('shop/gone--one, shop/gone--two');
+  });
+
   it('opens a state of the board of the team', async () => {
     await project.withMacApp({ type: 'opened' }, async ({ requests }) => {
       await project.agent.readJson('open_in_soba', { board: 'team', stateId: STATE });

@@ -2,7 +2,7 @@
 name: soba
 description: Works with Soba, the canvas that shows every state of a product's pages from its Storybook stories. Use when the user names Soba, the board or the canvas, asks to set up Soba, to answer or fix the comments on a board, to add a missing state or flow, to check a page by picture in its states, themes or languages, or to share a branch as a board. Not for a general Storybook question.
 license: MIT
-compatibility: Needs macOS, Node 26, Git and Storybook 10. Pictures need Google Chrome. The comments of a team need a Soba server and cloudflared 2026.8.0 or later.
+compatibility: Needs macOS, Node 26, Git and Storybook 10. Pictures need the Mac app of Soba, or Google Chrome for a board of this computer. The comments of a team need a Soba server and cloudflared 2026.8.0 or later.
 ---
 
 # Soba
@@ -18,6 +18,15 @@ Soba shows the built Storybooks of a product on one **board**. Its five words, a
 | Project | The boards of one repository on a server. `project` in `soba.config.json` is its fixed ID | Never by yourself: another ID is another project |
 
 So you change a board by a change of the code. The tools find, show and answer. They edit no file.
+
+## Look through Soba
+
+Never open a board, a link of it or a page of its Storybook in a web browser, and drive no browser for it. The tools do both
+jobs:
+
+- **You look.** `take_screenshot` gives you the picture of a state. `board: "team"` or the name of a board, such as
+  `branch:main`, takes it from the server. When the tool asks for the Mac app, ask the person to open it.
+- **The person looks.** "Show me", "open it" or "look at Soba": `open_in_soba` opens the state, the flow or the thread in the app.
 
 ## The loop
 

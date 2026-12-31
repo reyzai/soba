@@ -4,7 +4,7 @@ import type { PageNeeds } from './page-needs.ts';
 import type { ScreenState } from './screens.ts';
 
 import { closeLoadingLayer, openLoadingLayer } from './loading-layer.ts';
-import { isFullView } from './open-page.ts';
+import { findOpenPage, isFullView } from './open-page.ts';
 import { PageDraws } from './page-draws.ts';
 import { sendToPage } from './page-messages.ts';
 import { findPageNeeds } from './page-needs.ts';
@@ -96,6 +96,8 @@ export interface LoadOptions {
   // The turn of the page to draw its picture begins with a new number, and ends with null.
   readonly onDrawChange: (name: string, drawTurn: number | null) => void;
   readonly onEnd: (name: string, result: LoadResult) => void;
+  // The page went to another address, where no story is.
+  readonly onLeave: () => void;
   // The states in view that get no page, because the board is full.
   readonly onUnloadedChange: (names: ReadonlySet<string>) => void;
   // The state needs a new frame, because a second load of a frame adds a step to the Back button.
@@ -160,6 +162,8 @@ class StateLoader implements StateLoads {
   // The loaded states whose page ended at the time limit.
   readonly #lateNames = new Set<string>();
   readonly #loaded = new Set<string>();
+  // The frames whose story has all of its files.
+  readonly #filledFrames = new WeakSet<HTMLIFrameElement>();
   readonly #options: LoadOptions;
   // The states that load once more after a press failed.
   readonly #retriedNames = new Set<string>();
@@ -269,6 +273,17 @@ class StateLoader implements StateLoads {
         }
       },
       { signal },
+    );
+
+    // This event does not reach the window.
+    document.addEventListener(
+      'load',
+      ({ target }) => {
+        if (target instanceof HTMLIFrameElement && target.hasAttribute('src')) {
+          this.#followFrame(target);
+        }
+      },
+      { capture: true, signal },
     );
 
     // Only a story with presses needs the focus while it loads.
@@ -754,6 +769,24 @@ class StateLoader implements StateLoads {
     }
   }
 
+  // Only an older browser comes here, because the page itself cannot stop its script there. The second load of a frame
+  // is no story any more. A page that leaves with no press of the person would do so again.
+  #followFrame(frame: HTMLIFrameElement): void {
+    const name = this.#findName(frame);
+
+    if (name === undefined || !this.#filledFrames.has(frame)) {
+      this.#filledFrames.add(frame);
+
+      return;
+    }
+
+    if (this.#loaded.has(name) && this.#woken.isTouched(name)) {
+      this.#dropPage(name);
+      this.#options.onLeave();
+      this.checkSoon();
+    }
+  }
+
   // A story takes the focus from the search, the sidebar or another page, so the focus goes back there.
   #moveFocus(from: HTMLIFrameElement, to: Element | null): void {
     if (document.activeElement !== from) {
@@ -781,6 +814,11 @@ class StateLoader implements StateLoads {
 
     this.#moveFocus(frame, holder);
 
+    // The page that fills the window gets the focus next.
+    if (frame.parentElement === findOpenPage()) {
+      return;
+    }
+
     globalThis.addEventListener(
       'blur',
       () => {
@@ -807,6 +845,7 @@ class StateLoader implements StateLoads {
 
       this.#wasFull ||= this.#isFull(needs);
       openLoadingLayer(page);
+      this.#filledFrames.delete(frame);
       frame.src = state.url;
     }
   }

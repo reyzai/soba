@@ -18,8 +18,9 @@ export function applyFrameRules() {
     navigator.userActivation.isActive ? openWindow(...parameters) : null;
 
   // A link to another site opens in the default browser. A link to the parent opens nothing, because the board would
-  // go. Storybook writes `<base target="_parent">` into its pages, so each link of a story without a target is one.
-  document.addEventListener('click', (event) => {
+  // go. Storybook writes `<base target="_parent">` into its pages, so each link of a story without a target is one. The
+  // page itself first tells the board of a link, on `document`.
+  globalThis.addEventListener('click', (event) => {
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
 
     if (!event.isTrusted || event.defaultPrevented || !(link instanceof HTMLAnchorElement)) {

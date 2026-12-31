@@ -187,6 +187,13 @@ export const CONFIG = z.strictObject({
   properNames: z.array(TEXT).default([]).meta({
     description: 'The words that keep their capitals in the names of the pages and the states.',
   }),
+  routes: z
+    .record(z.string().regex(/^[#/]\S*$/u, 'Write a path of the app, such as /orders/:id.'), TEXT)
+    .default({})
+    .meta({
+      description:
+        'Where a link in a page leads: a path of the app, such as "/orders/:id", and the title of a page, such as "Shop / Order", or the ID of a state.',
+    }),
   server: SERVER.optional(),
   storybooks: z
     .tuple([STORYBOOK], STORYBOOK)
@@ -222,6 +229,7 @@ const {
   pageIcons,
   project,
   properNames,
+  routes,
   symbol,
   viewports,
 } = CONFIG.shape;
@@ -238,6 +246,7 @@ export const CLIENT_CONFIG = z.object({
   // A server lists its projects itself. The board of a computer has this one alone.
   project,
   properNames,
+  routes,
   storybooks: z.array(STORYBOOK.pick({ prefix: true }).strip()),
   symbol,
   // Empty, and only there when people may change the texts.

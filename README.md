@@ -208,7 +208,7 @@ claude plugin install soba@soba
 - A reply of the agent says that it comes from an agent, and for whom. The comments of your team need the server, `cloudflared`
   and your sign-in. Those on your computer need none of them.
 - The skill tells the agent to ask you before it acts on a comment of somebody else. No tool can enforce that.
-- A picture needs Google Chrome.
+- A picture needs the open Mac app, or Google Chrome for a board of this computer.
 
 ### Mention an agent in a comment
 

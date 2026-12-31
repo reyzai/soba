@@ -123,11 +123,17 @@ export class Workspace {
   }
 
   // The programs of the workspace stand before those of this computer.
-  public get environment(): Record<'PATH' | 'TMPDIR', string> {
+  public get environment(): Record<'PATH' | 'SOBA_APP_SOCKET' | 'TMPDIR', string> {
     return {
       PATH: [path.join(this.#root, 'bin'), env['PATH']].join(':'),
+      SOBA_APP_SOCKET: this.appSocket,
       TMPDIR: path.join(this.#root, 'tmp'),
     };
+  }
+
+  // The socket of the Mac app of the tests, so no test reaches the one of the person.
+  public get appSocket(): string {
+    return path.join(this.#root, 'tmp/app.sock');
   }
 
   // Answers what git prints.

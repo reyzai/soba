@@ -41,7 +41,7 @@ function canBeFromPerson(frame: HTMLIFrameElement, message: PageMessage): boolea
     return hasFocus;
   }
 
-  if (message.type === 'input') {
+  if (message.type === 'input' || message.type === 'link') {
     return hasFocus || hasPointer;
   }
 

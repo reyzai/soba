@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import type { CanvasCard } from './canvas.ts';
+import type { Canvas } from './canvas.ts';
+
+import { clearPlannedCard, readPlannedCard } from './planned-full-view.ts';
 
 export interface Slides {
   readonly chosenCount: number;
@@ -22,16 +24,18 @@ export interface Slides {
 }
 
 // The cards that a presentation shows, in the order of the canvas: the chosen ones, or all of them.
-export function useSlides(cards: readonly CanvasCard[]): Slides {
+export function useSlides({ cards, name: canvasName }: Pick<Canvas, 'cards' | 'name'>): Slides {
   const [isPresenting, setIsPresenting] = useState(false);
   const [chosenNames, setChosenNames] = useState<ReadonlySet<string>>(new Set());
-  const [requestedCard, setRequestedCard] = useState<string | null>(null);
+  const [requestedCard, setRequestedCard] = useState(() => readPlannedCard(canvasName));
   const cardNames = cards.map(({ name }) => name);
   const chosen = cardNames.filter((name) => chosenNames.has(name));
   const names = chosen.length === 0 ? cardNames : chosen;
   const index = requestedCard === null ? -1 : names.indexOf(requestedCard);
   const next = names[index + 1] ?? requestedCard;
   const previous = names[index - 1] ?? requestedCard;
+
+  useEffect(clearPlannedCard, []);
 
   function showSlide(name: string | null): void {
     setIsPresenting(true);

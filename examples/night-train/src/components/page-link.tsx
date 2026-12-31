@@ -15,7 +15,7 @@ interface PageLinkProps {
     | 'where';
 }
 
-// A story shows one page alone, so a press on a link stays there.
+// A story shows one page alone. `routes` in `soba.config.json` tells the board which page each link names.
 export function PageLink({ children, className = '', page }: PageLinkProps): JSX.Element {
   return (
     <a

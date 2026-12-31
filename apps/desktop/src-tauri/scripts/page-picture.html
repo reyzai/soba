@@ -1,0 +1,30 @@
+<!doctype html>
+<html style="color-scheme: THEME">
+  <style>
+    * {
+      margin: 0;
+    }
+
+    iframe {
+      border: 0;
+      display: block;
+      height: 100vh;
+      width: 100vw;
+    }
+  </style>
+  <script>
+    addEventListener('message', ({ data, ports: [port] }) => {
+      if (data === 'page-opened' && port !== undefined) {
+        port.onmessage = ({ data: message }) => {
+          if (message.type === 'load-end') {
+            globalThis.loadEnd = JSON.stringify({
+              error: message.error ?? null,
+              pressError: message.pressError ?? null,
+            });
+          }
+        };
+      }
+    });
+  </script>
+  <iframe src="PAGE"></iframe>
+</html>

@@ -53,7 +53,7 @@ async function requestScreen(): Promise<void> {
   }
 }
 
-interface FullViewOptions {
+export interface FullViewOptions {
   readonly mode: CanvasMode;
   // The cards that show their page or a picture of it.
   readonly readyNames: ReadonlySet<string>;
@@ -80,10 +80,12 @@ export interface FullView {
 export function useFullView(options: FullViewOptions): FullView {
   const { mode, readyNames, results, slides } = options;
   const { clearRequest, isPresenting, names, showCard, requestedCard } = slides;
-  const [shownCard, setShownCard] = useState<string | null>(null);
+  // The card of a link opens with its canvas, also before it has something to show.
+  const [shownCard, setShownCard] = useState(requestedCard);
   const isFollowing = useRoom((room) => findLeaderId(room) !== null);
-  const isReady = requestedCard !== null && results.has(requestedCard);
-  // The page before stays until the requested one is ready.
+  // A picture fills the window at once, and its page loads behind it.
+  const isReady = requestedCard !== null && readyNames.has(requestedCard);
+  // The page before stays until the requested one has something to show.
   const earlierCard = requestedCard === null ? null : shownCard;
   const fullViewCard = isReady ? requestedCard : earlierCard;
 

@@ -108,7 +108,7 @@ export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Elem
               tabIndex={-1}
             >
               <ReactFlowProvider key={canvas.name}>
-                <StateCanvas canvas={canvas} view={view} />
+                <StateCanvas canvas={canvas} screens={screens} view={view} />
               </ReactFlowProvider>
             </main>
 

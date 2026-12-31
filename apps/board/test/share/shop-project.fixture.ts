@@ -1,4 +1,4 @@
-import { rename, rm } from 'node:fs/promises';
+import { readFile, rename, rm } from 'node:fs/promises';
 import { expect, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -13,6 +13,7 @@ import type { ServerStack } from './server-stack.fixture.ts';
 
 import { PERSON_ID, SERVICE_TOKEN } from './access-edge.fixture.ts';
 import { Agent } from './agent.fixture.ts';
+import { MacApp } from './mac-app.fixture.ts';
 import { startServerStack } from './server-stack.fixture.ts';
 import { Workspace } from './share-command.fixture.ts';
 
@@ -187,6 +188,34 @@ export class ShopProject {
     await this.#workspace.signIn(address, personToken);
   }
 
+  // Runs the work while the Mac app is open, and gives each request the same answer.
+  public async withMacApp(
+    answer: z.core.util.JSONType,
+    work: (app: MacApp) => Promise<void>,
+  ): Promise<void> {
+    const app = await MacApp.start(this.#workspace.appSocket, answer);
+
+    try {
+      await work(app);
+    } finally {
+      await app.stop();
+    }
+  }
+
+  // Runs the work with a closed Mac app, which opens a moment after the command of macOS for it. Answers what the app
+  // got.
+  public async withClosedMacApp(work: () => Promise<void>): Promise<MacApp['requests']> {
+    const started = this.#workspace.toPath('tmp/started');
+
+    await this.#workspace.writeProgram('bin/open', `echo "$*" > "${started}"`);
+
+    const [app] = await Promise.all([this.#openMacApp(started), work()]);
+
+    await app.stop();
+
+    return app.requests;
+  }
+
   // Runs the work of an agent on a computer where no board runs.
   public async withClosedBoard(work: (agent: Agent) => Promise<void>): Promise<void> {
     const agent = await Agent.start(this.#workspace, CLOSED_PORT);
@@ -269,5 +298,13 @@ export class ShopProject {
     await this.agent.stop();
     await this.#workspace.remove();
     await this.#stack.close();
+  }
+
+  async #openMacApp(started: string): Promise<MacApp> {
+    await vi.waitFor(async () => {
+      expect(await readFile(started, 'utf-8')).toBe('-b ai.reyz.soba\n');
+    });
+
+    return MacApp.start(this.#workspace.appSocket, { type: 'opened' });
   }
 }

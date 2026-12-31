@@ -6,6 +6,7 @@ import type { ScreenState } from './screens.ts';
 import type { ShownPicture } from './use-card-pictures.ts';
 import type { PagesInUse } from './use-pages-in-use.ts';
 
+import { reportLeftPage } from './link-note.ts';
 import { loadStates } from './load-states.ts';
 import { closePage } from './page-messages.ts';
 import { painter } from './painter.ts';
@@ -168,6 +169,7 @@ export function useStateLoads(options: StateLoadsOptions): ShownLoads {
       onEnd: (name, result) => {
         changeLoads(({ results }) => ({ results: new Map(results).set(name, result) }));
       },
+      onLeave: reportLeftPage,
       onUnloadedChange: (unloadedNames) => {
         changeLoads(() => ({ unloadedNames }));
       },

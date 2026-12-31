@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 
+import { toPagesOrigin } from '@soba/bridge/origins';
 import path from 'node:path';
 
 import type { ConfigFile } from '#share/config-file.ts';
@@ -16,26 +17,12 @@ import { StateNames } from '#src/state-names.ts';
 import { STORY_INDEX } from '#src/story-index.ts';
 
 import type { CommentBoard } from './comment-board.ts';
+import type { ListedState, ListedStates, StateBoard } from './state-board.ts';
 
 import { listStoryStates } from './story-states.ts';
 
 const NOT_FOUND = 404;
 const LONGEST_SEARCH_MS = 2000;
-
-export interface LocalState {
-  // The story file, from the folder of the settings.
-  readonly file: string | null;
-  readonly id: string;
-  readonly link: string;
-  readonly name: string;
-  readonly page: string;
-}
-
-export interface LocalStates {
-  // The prefix of each Storybook that has no build, or one that nobody can read.
-  readonly missingStorybooks: readonly string[];
-  readonly states: readonly LocalState[];
-}
 
 interface RunningBoard {
   readonly address: string;
@@ -61,7 +48,7 @@ async function findRunningBoard(port: number): Promise<RunningBoard | null> {
 }
 
 // The board that `start` of the settings runs on this computer.
-export class LocalBoard {
+export class LocalBoard implements StateBoard {
   public readonly address: string;
   readonly #configFile: ConfigFile;
 
@@ -91,6 +78,16 @@ export class LocalBoard {
     return new LocalBoard(own.address, configFile);
   }
 
+  public get localAddress(): string {
+    return this.address;
+  }
+
+  public get pagesAddress(): string {
+    return toPagesOrigin(this.address);
+  }
+
+  public readonly toLink = (hash: string): string => `${this.address}/${hash}`;
+
   public toCommentBoard(): CommentBoard {
     return {
       address: `${this.address}/`,
@@ -105,7 +102,7 @@ export class LocalBoard {
   }
 
   // A Storybook that is not built hides only its own states.
-  public async readStates(): Promise<LocalStates> {
+  public readonly readStates = async (): Promise<ListedStates> => {
     const readings = await Promise.all(
       listStorybooks(this.#configFile).map(async (storybook) => ({
         prefix: storybook.prefix,
@@ -119,27 +116,10 @@ export class LocalBoard {
       ),
       states: readings.flatMap(({ states }) => states ?? []),
     };
-  }
-
-  public async findState(id: string): Promise<LocalState> {
-    const { missingStorybooks, states } = await this.readStates();
-    const state = states.find((candidate) => candidate.id === id);
-
-    if (state === undefined) {
-      const missing = missingStorybooks.join(', ');
-
-      throw new Error(
-        missing === ''
-          ? 'The board has no state with this ID. Find the ID with search_board.'
-          : `The board has no state with this ID. These Storybooks are not built: ${missing}`,
-      );
-    }
-
-    return state;
-  }
+  };
 
   // Most Storybooks have no flows.
-  public async listFlows(): Promise<readonly Flow[]> {
+  public readonly listFlows = async (): Promise<readonly Flow[]> => {
     const flows = await Promise.all(
       listStorybooks(this.#configFile).map(async ({ prefix }) =>
         this.#findFile(`${prefix}/flows.json`, FLOWS),
@@ -147,9 +127,9 @@ export class LocalBoard {
     );
 
     return flows.flatMap((list) => list ?? []);
-  }
+  };
 
-  async #findStorybookStates(storybook: StorybookApp): Promise<readonly LocalState[] | null> {
+  async #findStorybookStates(storybook: StorybookApp): Promise<readonly ListedState[] | null> {
     const names = new StateNames(this.#configFile.config.properNames);
     const index = await this.#findIndex(storybook);
 
@@ -161,7 +141,7 @@ export class LocalBoard {
       ({ id, importPath, name, page }) => ({
         file: importPath === undefined ? null : this.#toProjectPath(storybook, importPath),
         id,
-        link: `${this.address}/${toStateHref(page, name)}`,
+        link: this.toLink(toStateHref(page, name)),
         name,
         page,
       }),

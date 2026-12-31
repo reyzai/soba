@@ -92,6 +92,19 @@
         "minLength": 1
       }
     },
+    "routes": {
+      "default": {},
+      "description": "Where a link in a page leads: a path of the app, such as \"/orders/:id\", and the title of a page, such as \"Shop / Order\", or the ID of a state.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[#/]\\S*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "server": {
       "type": "object",
       "properties": {

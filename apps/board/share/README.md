@@ -196,8 +196,9 @@ relative folder on the path, can take `node` from the project. So the plugin of 
 | Tool | What it does |
 | --- | --- |
 | `search_board` | Lists the pages, finds states and flows with their story files, or compares the states with the default branch |
-| `take_screenshot` | A PNG of one state in a theme, a language and a size, at most 1,600 pixels long, with the errors of the story |
+| `take_screenshot` | A PNG of one state of any board in a theme, a language and a size, at most 1,600 pixels long, with the errors of the story |
 | `show_on_board` | The link of a state, a flow or a thread |
+| `open_in_soba` | Opens a state, a flow or a thread in the Mac app, in front of the person |
 | `list_comments` | The threads of a board, with their page, state, element, size, theme and language, and with the people and the agents that each comment mentions |
 | `reply_to_comment` | An answer in a thread of the named board, under the name of the person and with the mark of an agent |
 | `resolve_comment` | Resolves a thread of the named board |
@@ -205,7 +206,8 @@ relative folder on the path, can take `node` from the project. So the plugin of 
 - It takes `soba.config.json` and the git branch from the folder of `--cwd`, or from the one where the agent starts it.
 - It can be older than the package of the project, because the Mac app starts the one of its own version. So it goes on without
   a setting that it does not know, and names it in its log. Each other command refuses the file.
-- It reads the states from the board on this computer. It looks at the ports 6013 to 6022 for the one that `bun run start`
+- It reads the states from the board on this computer, or from the one of the server that `board` names, such as `team` or
+  `branch:main`. For the first one, it looks at the ports 6013 to 6022 for the one that `bun run start`
   runs with this `soba.config.json`, because each worktree can run its own. The variable `SOBA_PORT` names another port.
 - A Storybook that is not built stands in `missingStorybooks` of an answer. The others still show.
 - The comments come from the board on this computer, when it runs and has an open thread, or when the settings name no server. The
@@ -219,8 +221,12 @@ relative folder on the path, can take `node` from the project. So the plugin of 
   ask for the start of that board, and never answer on the one of the team in its place.
 - The sign-in is the one of [the other commands](#sign-in). An error names the command for it. No answer holds a token.
 - No tool takes an address, runs a command that the agent gives, or changes a file of the product.
-- `take_screenshot` opens the installed Google Chrome with no window, for one picture. It shows one screen of the page
-  in a size of the settings, and not what stands below it.
+- `take_screenshot` asks [the Mac app](../../desktop/README.md#an-agent-in-the-app) for the picture. The app draws a page of a
+  server with the sign-in of the person. While the app is closed, the installed Google Chrome draws a page of this
+  computer with no window, and a page of a server needs the app. The picture shows one screen of the page in a size of
+  the settings, and not what stands below it.
+- `open_in_soba` starts the Mac app when it is closed. The variable `SOBA_APP_SOCKET` names another socket of the app, for the
+  tests.
 
 The rest of this page is about the command that uploads a Storybook, which CI runs.
 

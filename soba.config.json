@@ -18,6 +18,17 @@
   "flows": "examples/night-train/.storybook/flows.json",
   "locales": ["en", "de", "ja"],
   "texts": { "messageFolders": ["examples/night-train/messages"] },
+  "routes": {
+    "#search": "Book / Search",
+    "#route": "Book / Route",
+    "#cabin": "Book / Cabin",
+    "#checkout": "Book / Checkout",
+    "#trips": "Travel / Trips",
+    "#ticket": "Travel / Ticket",
+    "#where": "On board / Where we are",
+    "#breakfast": "On board / Breakfast",
+    "#wake-up": "On board / Wake up call"
+  },
   "pageIcons": {
     "Book / Search": "magnifyingglass",
     "Book / Route": "map",

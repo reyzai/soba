@@ -386,6 +386,25 @@ package. After an update of the app, the pane offers the update of the plugin, a
 until then. It offers the update also for a plugin that starts the server with another command. The app gives the
 command to the board in `data-agent-server-command` on `<html>`, so "Another agent" shows the same one.
 
+### An agent in the app
+
+An agent looks at the board through the app, and needs no web browser. The app listens at the socket `agents.sock` in its data
+folder. The MCP server of `@reyzai/soba` sends one line of JSON there, and gets one back:
+
+| Request | What the app does |
+| --- | --- |
+| `open` with the address of a view | Shows the view, and comes to the front |
+| `takePicture` with the address of a page, a size and a theme | Gives a PNG of the page, with the errors of its story |
+
+- Only the programs of the person can open the socket. Each of them can get the picture of a page that the person can see. No answer
+  holds a token.
+- The app knows only the servers in its list. For the pictures it also takes a board of this Mac at another port, because each
+  worktree can run its own.
+- `src/page_picture.rs` draws the page in a window that nobody sees and that takes no press. It has the data store of the
+  server and the rules of the painter. At most two pages load at the same time.
+- A server behind Access gets the token from the Keychain as a cookie. The app takes it back after the picture, unless
+  the board of the server is open.
+
 ### The runs of the agents
 
 A mention of `@udon`, `@claude` or `@codex` starts that agent on the Mac of the author. The types and the order of the calls are in

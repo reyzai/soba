@@ -20,6 +20,10 @@
   "locales": ["tr", "en", "de"],
   "texts": { "messageFolders": ["app/messages"] },
   "properNames": ["AI", "URL"],
+  "routes": {
+    "/invites": "web/settings-members--empty",
+    "/teams/:id": "Settings / Teams"
+  },
   "pageIcons": {
     "Shop / Orders / Orders": "cart",
     "Shop / Orders / Refunds": "banknote"

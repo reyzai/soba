@@ -38,6 +38,7 @@ it('needs only the Storybooks of the team', () => {
     name: 'Soba',
     pageIcons: {},
     properNames: [],
+    routes: {},
     storybooks: [{ ...STORYBOOK, build: ['storybook', 'build'] }],
     viewports: [
       { fillsWindow: true, height: 1000, label: 'Desktop', value: 'desktop', width: 1440 },
@@ -101,6 +102,7 @@ it('gives the client no server, no folder and no command of the build', () => {
     'name',
     'pageIcons',
     'properNames',
+    'routes',
     'viewports',
   ]);
 });
@@ -114,6 +116,7 @@ describe('A wrong setting', () => {
     ['locales[1]', { locales: ['en', 'de;theme:dark'] }],
     ['locales[1]', { locales: ['en', 'en'] }],
     ['pageIcons["Shop / Cart"]', { pageIcons: { 'Shop / Cart': '"/><script>' } }],
+    ['routes.orders', { routes: { orders: 'Shop / Orders' } }],
     ['viewports[0].width', { viewports: [{ ...PHONE, width: 100 }] }],
     ['viewports[1].value', { viewports: [PHONE, PHONE] }],
     ['viewports[0].value', { viewports: [{ ...PHONE, value: 'my phone' }] }],

@@ -21,6 +21,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
   "block2",
   "NSAccessibility",
   "NSAlert",
+  "NSAppearance",
   "NSApplication",
   "NSBitmapImageRep",
   "NSButton",
@@ -30,6 +31,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
   "NSEvent",
   "NSFont",
   "NSFontDescriptor",
+  "NSGraphics",
   "NSImage",
   "NSImageRep",
   "NSLayoutConstraint",
@@ -56,19 +58,26 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
   "NSArray",
   "NSBundle",
   "NSData",
+  "NSDictionary",
+  "NSError",
   "NSGeometry",
+  "NSHTTPCookie",
   "NSProcessInfo",
   "NSString",
   "NSURL",
   "NSURLRequest",
+  "NSUUID",
+  "NSValue",
 ] }
 objc2-web-kit = { version = "0.3.2", default-features = false, features = [
   "std",
   "WKFrameInfo",
+  "WKHTTPCookieStore",
   "WKNavigationAction",
   "WKNavigationDelegate",
   "WKPreferences",
   "WKSecurityOrigin",
+  "WKSnapshotConfiguration",
   "WKUIDelegate",
   "WKWebView",
   "WKWebViewConfiguration",
@@ -99,12 +108,12 @@ tauri-plugin-window-state = "2.5.0"
 tauri-runtime-wry = { version = "2.12.5", default-features = false }
 tempfile = "3.27.0"
 time = { version = "0.3.55", default-features = false, features = ["formatting", "std"] }
-tokio = { version = "1.54.1", features = ["io-util", "macros", "process", "sync", "time"] }
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "process", "sync", "time"] }
 uuid = { version = "1.29.3", features = ["serde", "v4"] }
 
 [dev-dependencies]
 tauri = { version = "2.12.5", features = ["test"] }
-tokio = { version = "1.54.1", features = ["net", "rt", "test-util"] }
+tokio = { version = "1.54.1", features = ["rt", "test-util"] }
 # The types of `src/shell.gen.ts`, in test builds only.
 ts-rs = "12.0.1"
 

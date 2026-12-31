@@ -6,7 +6,7 @@ import { NOTICES_FILE } from '@soba/notices/notices-file';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 
@@ -42,11 +42,14 @@ const ROOT_MANIFEST = z.object({
 
 const BOARD_MANIFEST = z.object({ dependencies: DEPENDENCIES });
 
+const PEER_OPTIONS = z.record(z.string(), z.object({ optional: z.boolean() }));
+
 const BRIDGE_MANIFEST = z.object({
   dependencies: DEPENDENCIES,
   description: z.string(),
   exports: z.record(z.string(), z.string()),
   peerDependencies: DEPENDENCIES,
+  peerDependenciesMeta: PEER_OPTIONS,
 });
 
 async function readManifest<Schema extends z.ZodType>(
@@ -84,6 +87,7 @@ const SHARED_FIELDS = {
 };
 
 type Fields = Readonly<Record<string, string>>;
+type PeerOptions = z.infer<typeof PEER_OPTIONS>;
 
 // The fields of a `package.json` that the two packages do not share.
 interface Manifest {
@@ -95,6 +99,7 @@ interface Manifest {
   readonly exports?: Readonly<Record<string, { readonly default: string; readonly types: string }>>;
   readonly name: string;
   readonly peerDependencies?: Fields;
+  readonly peerDependenciesMeta?: PeerOptions;
 }
 
 async function writePackage(folder: string, { directory, ...manifest }: Manifest): Promise<void> {
@@ -181,7 +186,11 @@ async function buildSoba(): Promise<void> {
 
   await writePackage(SOBA, {
     bin: { soba: './commands/soba.js' },
-    dependencies: { [BROWSER_DRIVER]: z.string().parse(dependencies[BROWSER_DRIVER]) },
+    dependencies: {
+      // The commands put the addon into each Storybook that they build.
+      [BRIDGE_NAME]: version,
+      [BROWSER_DRIVER]: z.string().parse(dependencies[BROWSER_DRIVER]),
+    },
     description: 'One shared board that shows every state of every page of a product, live.',
     directory: 'apps/board',
     name: '@reyzai/soba',
@@ -201,10 +210,8 @@ function addCatalogVersions(dependencies: Fields): Fields {
 }
 
 async function buildBridge(): Promise<void> {
-  const { dependencies, description, exports, peerDependencies } = await readManifest(
-    BRIDGE,
-    BRIDGE_MANIFEST,
-  );
+  const { dependencies, description, exports, peerDependencies, peerDependenciesMeta } =
+    await readManifest(BRIDGE, BRIDGE_MANIFEST);
 
   const entries = Object.entries(exports).map(([name, file]) => ({
     file,
@@ -218,11 +225,17 @@ async function buildBridge(): Promise<void> {
     'bun',
     'build',
     ...entries.map(({ file }) => file),
+    '--root=./src',
     '--target=node',
     '--packages=external',
     '--splitting',
     '--dts',
     `--outdir=${path.join(SOBA_BRIDGE, 'dist')}`,
+  );
+
+  // An address of the package that leads to no file would only show in the project of a team.
+  await Promise.all(
+    entries.map(async ({ output }) => access(path.join(SOBA_BRIDGE, `${output}.js`))),
   );
 
   const readme = await readFile(path.join(BRIDGE, 'README.md'), 'utf-8');
@@ -244,6 +257,7 @@ async function buildBridge(): Promise<void> {
     ),
     name: BRIDGE_NAME,
     peerDependencies,
+    peerDependenciesMeta,
   });
 }
 

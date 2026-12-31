@@ -104,6 +104,20 @@ it.each([
   await waitForPage(await readPort(command), page);
 });
 
+it('builds the same sources only once when the build fails', async () => {
+  await workspace.writeFiles({ 'apps/web/bin/page.js': '' });
+  await workspace.savePage('web', 'broken, rewritten');
+
+  const command = await workspace.startBoard(['web']);
+
+  await command.readLines('The build of web failed.');
+
+  const lines = await command.readLines('The sources of web');
+
+  expect(lines).not.toContain('Building web.');
+  expect(lines).toContain('The sources of web are the same as in the build that failed.');
+});
+
 it('answers no page of another name that leads to this computer', async () => {
   const command = await workspace.startBoard(['web']);
   const port = await readPort(command);

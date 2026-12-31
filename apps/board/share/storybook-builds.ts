@@ -8,6 +8,8 @@ import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import pMap from 'p-map';
 
+import packageJson from '#package.json' with { type: 'json' };
+
 import type { SourceOptions } from './hash-sources.ts';
 import type { Storybook } from './storybook.ts';
 
@@ -16,6 +18,7 @@ import { hasFile } from './has-file.ts';
 import { hashCommittedSources, hashSources } from './hash-sources.ts';
 import { runAndPrintFailure } from './run-command.ts';
 import { runProgram } from './run-program.ts';
+import { toBuildNodeOptions } from './storybook-addon.ts';
 import { withWorktree } from './worktree.ts';
 
 // An app with a Storybook, and how to build it.
@@ -84,10 +87,10 @@ async function readTime(folder: string): Promise<number> {
   }
 }
 
-// Another command gives another build of the same sources.
+// Another command, or another version of the addon, gives another build of the same sources.
 function toBuildName({ build }: StorybookApp, sources: string): string {
   return createHash('sha256')
-    .update(JSON.stringify([build, sources]))
+    .update(JSON.stringify([packageJson.version, build, sources]))
     .digest('hex');
 }
 
@@ -101,6 +104,9 @@ async function hashApp(app: StorybookApp): Promise<string> {
  * because somebody can fill the folder of an app at the same time.
  */
 export class StorybookBuilds {
+  // The hash of the sources whose build failed, by prefix. A build can write files of the repository again, and each
+  // failure would then start the next build.
+  readonly #failed = new Map<string, string>();
   // The folder of the build that shows, by its prefix.
   readonly #folders = new Map<string, string>();
   #isStopped = false;
@@ -250,8 +256,17 @@ export class StorybookBuilds {
       return;
     }
 
+    if (this.#failed.get(prefix) === hash) {
+      throw new Error(`The sources of ${prefix} are the same as in the build that failed.`);
+    }
+
+    this.#failed.set(prefix, hash);
+
     const isBuilt = await hasStorybook(folder);
     const shown = isBuilt ? folder : await this.#build(app, hash);
+
+    this.#failed.delete(prefix);
+
     const now = new Date();
 
     // The build that shows is the newest one, also when it is an earlier one again.
@@ -362,6 +377,7 @@ export class StorybookBuilds {
       env: {
         STORYBOOK_DISABLE_TELEMETRY: '1',
         ...toAppEnvironment(app),
+        NODE_OPTIONS: toBuildNodeOptions(),
         SBCONFIG_OUTPUT_DIR: outputFolder,
       },
       stdio: ['ignore', 'pipe', 'pipe'],

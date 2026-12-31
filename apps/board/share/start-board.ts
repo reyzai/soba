@@ -1,10 +1,11 @@
 import { once } from 'node:events';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 
 import { addConfigToPage } from '#server/config-page.ts';
 
+import { makeBuildFolder } from './build-folder.ts';
 import { CACHE_FOLDER } from './cache-folder.ts';
 import { ChangedStates } from './compare/changed-states.ts';
 import { LocalChangesApi } from './compare/local-changes-api.ts';
@@ -59,7 +60,7 @@ export async function startBoard({ client, port, restMs }: StartOptions): Promis
     readFile(path.join(client, 'index.html'), 'utf-8'),
   ]);
 
-  const outputFolder = path.join(folder, CACHE_FOLDER);
+  const outputFolder = await makeBuildFolder(folder, CACHE_FOLDER);
   const stories = new StoryServer(folder, await LocalComments.open(folder));
   const changes = await openChanges(stories, outputFolder);
 
@@ -77,10 +78,6 @@ export async function startBoard({ client, port, restMs }: StartOptions): Promis
     },
     outputFolder,
   });
-
-  // A build is no source of the next one, also in a project whose Git does not ignore the packages.
-  await mkdir(outputFolder, { recursive: true });
-  await writeFile(path.join(outputFolder, '.gitignore'), '*\n');
 
   let page = addConfigToPage(template, config);
 

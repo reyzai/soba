@@ -3,3 +3,6 @@ export const CACHE_FOLDER = 'node_modules/.cache/soba';
 
 // The builds of the board of a team. The board of this computer can run beside it, and each one removes its old builds.
 export const SHARE_FOLDER = 'node_modules/.cache/soba-share';
+
+// The builds of `soba publish`, which no other command shows.
+export const PUBLISH_FOLDER = 'node_modules/.cache/soba-publish';

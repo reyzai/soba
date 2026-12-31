@@ -31,7 +31,7 @@ settings of the deployment name it, and its first publish fixes it.
 _Avoid_: main project, first project, legacy project
 
 **Link**:
-To let a repository publish to its project from another address too. Only a person does it, with `npx @reyzai/soba link`.
+To let a repository publish to its project from another address too. Only a person does it, with `npx -y @reyzai/soba@latest link`.
 _Avoid_: claim, transfer, connect
 
 **Server**:
@@ -139,7 +139,7 @@ _Avoid_: app name, namespace
 
 **Delete**:
 To remove a board with every version, file and thread. CI does it for a branch that is merged or closed, with
-`npx @reyzai/soba delete`. A live board does it itself, 30 days after its last use. The board closes its sockets with the code 4410, and a page then does not connect again.
+`npx -y @reyzai/soba@latest delete`. A live board does it itself, 30 days after its last use. The board closes its sockets with the code 4410, and a page then does not connect again.
 _Avoid_: archive, remove
 
 **Room**:

@@ -27,6 +27,7 @@ import { SERVICE_TOKEN } from './access-edge.fixture.ts';
 
 const BOARD_FOLDER = path.resolve(import.meta.dirname, '../..');
 const VITE = path.join(BOARD_FOLDER, 'node_modules/vite/bin/vite.js');
+const SOBA = path.resolve(import.meta.dirname, '../../share/soba.ts');
 const PUBLISH_COMMAND = path.resolve(import.meta.dirname, '../../share/publish.ts');
 const DELETE_COMMAND = path.resolve(import.meta.dirname, '../../share/delete.ts');
 const LINK_COMMAND = path.resolve(import.meta.dirname, '../../share/link.ts');
@@ -41,20 +42,23 @@ const ANY_PORT = 0;
 
 /*
  * Stands in for Storybook. A word in the page changes the build:
- * - `broken`: it fails.
+ * - `broken`: it fails. With `rewritten`, it first writes a source again, with the same content.
  * - `elsewhere`: it ends well, and writes nothing into the folder of the variable.
  * - `endless`: it ends only when somebody stops it, and another program than the first one runs then.
  * - `moving`: somebody saves the page in the middle.
  * - `slow`: it ends when the file `finish` is there.
+ * - `variables`: its page says which options Node gets, and whether it sees a key of Soba.
  * - `telemetry`: its page says what the build got as `STORYBOOK_DISABLE_TELEMETRY`.
  */
 const STORYBOOK = [
   '[ "$*" = "build" ] || exit 1',
+  'if grep -q rewritten page.js; then cp page.js bin/page.js; cat bin/page.js > page.js; fi',
   '! grep -q broken page.js || exit 1',
   "if grep -q endless page.js; then sh -c 'echo $$ > ../../build.pid; tail -f /dev/null'; fi",
   '! grep -q elsewhere page.js || exit 0',
   'cp page.js "$SBCONFIG_OUTPUT_DIR/"',
   'if grep -q telemetry page.js; then printf "disabled: $STORYBOOK_DISABLE_TELEMETRY" > "$SBCONFIG_OUTPUT_DIR/page.js"; fi',
+  'if grep -q variables page.js; then printf "options: $NODE_OPTIONS, key: $CF_ACCESS_CLIENT_SECRET." > "$SBCONFIG_OUTPUT_DIR/page.js"; fi',
   'if grep -q slow page.js; then until [ -f ../../finish ]; do sleep 0.05; done; fi',
   'if grep -q moving page.js; then printf "web, moved" > page.js; fi',
   String.raw`echo "{\"entries\":{}}" > "$SBCONFIG_OUTPUT_DIR/index.json"`,
@@ -243,6 +247,14 @@ export class Workspace {
     variables: Readonly<Record<string, string>> = {},
   ): Promise<CommandResult> {
     return this.#runCommand([PUBLISH_COMMAND, ...args], variables);
+  }
+
+  // Runs a command with its name, as `npx -y @reyzai/soba@latest` does.
+  public async runSoba(
+    args: readonly string[],
+    variables: Readonly<Record<string, string>> = {},
+  ): Promise<CommandResult> {
+    return this.#runCommand([SOBA, ...args], variables);
   }
 
   // Opens the pull request for the published texts of a board.

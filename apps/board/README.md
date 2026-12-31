@@ -4,7 +4,7 @@ One board that shows every state of every page, live, from the built Storybooks 
 names. A new story shows on the board with no other step.
 
 Run `bun run start` from the root of the repo. It builds the client and the stories of the example, starts the
-board and prints its address. In your own project the command is `npx @reyzai/soba start`. After a change of the sources it
+board and prints its address. In your own project the command is `npx -y @reyzai/soba@latest start`. After a change of the sources it
 builds that Storybook again, and an open board shows the new screens by itself.
 
 - One small Node server serves the files. It holds none of them, so it needs about 35 MB and no processor time at
@@ -164,7 +164,7 @@ only new and removed states.
   first size and the first language of `soba.config.json`, and the light theme.
 - It draws only the pages whose code changed. The first comparison draws each page once, so it takes some minutes for
   hundreds of states. The line over the list says how far it is, and the changed states show as it finds them.
-- A build knows its code when its Storybook uses Vite and a `@reyzai/soba-bridge` that is newer than 0.5.0. Any other build
+- A build knows its code when Soba built it and its Storybook uses Vite. Any other build
   works too, and the board then draws all its pages.
 - A commit that the board never showed builds first, in a checkout of its own. `texts.install` in `soba.config.json` holds
   the command that installs the packages there.
@@ -533,7 +533,7 @@ audience.
 
 ## A server for a team
 
-`npx @reyzai/soba setup` makes the server in the Cloudflare account of a team, and `npx @reyzai/soba deploy` brings a new version to it.
+`npx -y @reyzai/soba@latest setup` makes the server in the Cloudflare account of a team, and `npx -y @reyzai/soba@latest deploy` brings a new version to it.
 [The guide of the package](PACKAGE.md#a-server-for-a-team) says what a team needs, what it costs and how to remove a server.
 [`share/README.md`](share/README.md#the-server-of-a-team) says how the commands work. They deploy the built Worker, which
 only the package holds. So in this repo, run `bun run pack` first, and then `node dist/soba/commands/soba.js deploy`.
@@ -642,13 +642,13 @@ tokens, can reach all its projects. Teams that do not trust each other need two 
   of the fork has its own address alone, and is refused.
 - Without a remote, the first commit of the history stands for the repository. A shallow clone does not have that commit, so
   it is refused, with the text how to add a remote.
-- When a repository moved, a person runs `npx @reyzai/soba link` in it once. It names the repository, the project and the server, and asks first. A service token cannot link.
+- When a repository moved, a person runs `npx -y @reyzai/soba@latest link` in it once. It names the repository, the project and the server, and asks first. A service token cannot link.
 - Some hosts have two addresses for one repository, such as `ssh.github.com`, a host alias of SSH, Azure DevOps and Bitbucket
-  Server. Link the one that is missing, with `npx @reyzai/soba link <address>`. For CI that is the output of `git remote get-url origin` there.
+  Server. Link the one that is missing, with `npx -y @reyzai/soba@latest link <address>`. For CI that is the output of `git remote get-url origin` there.
 
 ### Delete the board of a branch
 
-`npx @reyzai/soba delete --board branch:<git branch>` deletes a board with every version and comment, for CI after the branch is merged
+`npx -y @reyzai/soba@latest delete --board branch:<git branch>` deletes a board with every version and comment, for CI after the branch is merged
 or closed. It sends the project and the repository, as a publish does. The server refuses another project, and a
 repository that is not the one of the project.
 
@@ -661,7 +661,7 @@ has a `branch:main` and the request does not say whose it means.
 The board takes the new default branch only from the old one, so no other branch can take the project over.
 
 1. Change `defaultBranch` in `soba.config.json`.
-2. Publish once to the board of the **old** branch, in CI: `npx @reyzai/soba publish --board branch:master <prefix>=<folder>`.
+2. Publish once to the board of the **old** branch, in CI: `npx -y @reyzai/soba@latest publish --board branch:master <prefix>=<folder>`.
 3. Rename the branch. From now on CI publishes to `branch:main`.
 
 When the old branch is gone already, step 2 still works from the new one. The same steps correct a default branch that is
@@ -769,7 +769,7 @@ A Storybook has these fields. Every path starts at `app`:
 | --- | --- | --- |
 | `prefix` | The first part of the path of its pages | Required |
 | `app` | The folder that has the `.storybook` | Required |
-| `build` | The program and its arguments that build it, for `npx @reyzai/soba start` and `npx @reyzai/soba share` | `["storybook", "build"]` |
+| `build` | The program and its arguments that build it, for `npx -y @reyzai/soba@latest start` and `npx -y @reyzai/soba@latest share` | `["storybook", "build"]` |
 | `sources` | What a build reads, as path patterns of Git | Each file of the repository |
 
 - `build` can be a script of your package manager or a task runner. It runs in `app`, and finds the programs in the
@@ -797,13 +797,13 @@ Each other field has a default or turns a part of Soba on:
 | `properNames` | The words that keep their capitals in the names of the pages | Only the first letter is a capital |
 | `defaultBranch` | The git branch whose board opens first, and that new texts go into | `main` |
 | `name` | The name of the project, and the title of the window | The ID of the `project`, or else `Soba` |
-| `commands` | What the board tells a person to run | `npx @reyzai/soba share`, `npx @reyzai/soba start` and `npx @reyzai/soba texts` |
+| `commands` | What the board tells a person to run | `npx -y @reyzai/soba@latest share`, `npx -y @reyzai/soba@latest start` and `npx -y @reyzai/soba@latest texts` |
 
 - An editor shows each field and its values. `$schema` names the JSON Schema of
   [`@soba/config`](../../packages/config), which also holds the check and the defaults.
 - A wrong field stops the build, the board and the commands, and the message names the field.
-- `npx @reyzai/soba start` reads the file again after each save, also a corrected `build` and a new Storybook. The board shows them
-  after a reload. `npx @reyzai/soba share` reads the Storybooks again too.
+- `npx -y @reyzai/soba@latest start` reads the file again after each save, also a corrected `build` and a new Storybook. The board shows them
+  after a reload. `npx -y @reyzai/soba@latest share` reads the Storybooks again too.
 - `vite build` puts the file beside the built client, which names no team. The Worker writes into the page what the
   board shows, so the first paint has it. It serves neither the file nor the server, the folders and the install
   command in it. The commands and the build of the Mac app read the same file.
@@ -844,7 +844,7 @@ link leads:
 The board has the neutral greys of macOS, in `src/theme.css` and `@soba/theme`. To show another Storybook:
 
 1. Add it to `storybooks`.
-2. Add `'@soba/bridge'` to `addons` in its `.storybook/main.ts`.
+2. When it marks its texts, add `'@soba/bridge'` to `addons` in its `.storybook/main.ts`. Soba adds it to any other one by itself.
 3. Give its stories the globals `theme` and `locale`.
 
 The sidebar takes its folders from the titles of the stories, so from the folders of the story files, and

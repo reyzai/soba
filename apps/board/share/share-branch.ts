@@ -1,11 +1,11 @@
 import { CLIENT_CONFIG } from '@soba/config';
-import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { ConfigFile } from './config-file.ts';
 
 import { requirePersonId } from './access.ts';
 import { toBoardAddress } from './board-address.ts';
+import { makeBuildFolder } from './build-folder.ts';
 import { CACHE_FOLDER, SHARE_FOLDER } from './cache-folder.ts';
 import { SharedChanges } from './compare/shared-changes.ts';
 import { SharedVersions } from './compare/shared-versions.ts';
@@ -128,12 +128,7 @@ class BranchShare {
 // The builds stay for the next start, and for the comparison with an earlier version.
 async function openBuilds(): Promise<Pick<BranchShareParts, 'builds' | 'changes'>> {
   const { folder } = await readConfigFile();
-  const outputFolder = path.join(folder, SHARE_FOLDER);
-
-  // A build is no source of the next one, also in a project whose Git does not ignore the packages.
-  await mkdir(outputFolder, { recursive: true });
-  await writeFile(path.join(outputFolder, '.gitignore'), '*\n');
-
+  const outputFolder = await makeBuildFolder(folder, SHARE_FOLDER);
   const needed = new Set<string>();
 
   const builds = new StorybookBuilds({

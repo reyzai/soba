@@ -86,8 +86,9 @@ jobs:
           set -euo pipefail
           folder="$(mktemp -d "$RUNNER_TEMP/npm-XXXXXX")"
           wrangler="$folder/node_modules/@reyzai/soba/wrangler"
-          npm install --prefix "$folder" --ignore-scripts --no-audit --no-fund --cache "$folder/cache" "$PWD"/dist/soba-[0-9]*.tgz
+          npm install --prefix "$folder" --ignore-scripts --no-audit --no-fund --cache "$folder/cache" "$PWD"/dist/soba-*.tgz
           "$folder/node_modules/.bin/soba" --help
+          (cd "$folder" && node --import @reyzai/soba-bridge/register --eval '')
           npm ci --prefix "$wrangler" --ignore-scripts --no-audit --no-fund --cache "$folder/cache"
           node "$wrangler/node_modules/wrangler/bin/wrangler.js" --version
 

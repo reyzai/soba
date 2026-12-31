@@ -4,8 +4,15 @@
 
 Node runs it as TypeScript. In the package `@reyzai/soba` they are built, and `soba.ts` starts each one: `soba start`,
 `soba share`, `soba publish`, `soba delete`, `soba texts`, `soba link`, `soba check-flows`, `soba mcp`, `soba setup` and
-`soba deploy`. A person runs each as `npx @reyzai/soba <command>`, because `soba` on npm belongs to somebody else. `commands.ts` holds the options of each one, and its help comes from there. An unknown option stops a
+`soba deploy`. A person runs each as `npx -y @reyzai/soba@latest <command>`, because `soba` on npm belongs to somebody else. `commands.ts` holds the options of each one, and its help comes from there. An unknown option stops a
 command before it does anything.
+
+`share`, `publish`, `texts`, `link` and `delete` then ask the server for its version, in `server-version.ts`. With another
+version there, `npx` brings that one, and it takes the place of the process. A server from before 0.6.0 changes nothing, because
+its commands need the addon in the project.
+
+`storybook-addon.ts` puts the addon into each build, over `NODE_OPTIONS`. A task runner passes this variable on, also Turborepo.
+A Storybook gets the version of Soba into the name of its build, so a new version builds again.
 
 ## The board on this computer
 

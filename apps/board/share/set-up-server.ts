@@ -34,6 +34,9 @@ interface SetupOptions {
   readonly timeLimitMs: number;
 }
 
+const UPDATE_GUIDE =
+  'https://github.com/reyzai/soba/blob/main/apps/board/PACKAGE.md#keep-the-server-up-to-date';
+
 const TOKEN_LINK = toTokenLink('Soba setup', SETUP_RIGHTS);
 
 /*
@@ -179,6 +182,7 @@ export async function setUpServer(options: SetupOptions): Promise<void> {
     [
       '\nSend this address to your team. Each person whom the policy names can sign in there.',
       `To share your git branch, run: ${config.commands.publish}`,
+      `To give the server each new version by itself, add one workflow: ${UPDATE_GUIDE}`,
       'The API token did its work. You can delete it at Cloudflare.\n',
     ].join('\n'),
   );

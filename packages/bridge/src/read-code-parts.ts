@@ -10,6 +10,10 @@ import { hashText } from './hash-text.ts';
 
 const WORD = /[\w$]+/gu;
 
+// A bundler reads it only when it stands right before its call.
+const PURE = /\/\*\s*[#@]__PURE__\s*\*\/\s*$/u;
+const LONGEST_PURE = 40;
+
 const FUNCTION_TYPES = new Set([
   'ArrowFunctionExpression',
   'FunctionDeclaration',
@@ -257,7 +261,10 @@ class ModuleReader {
 
       this.#output.appendRight(directive?.end ?? body.start + 1, `;${call};`);
     } else if (body !== null) {
-      this.#output.appendRight(body.start, `(${call},`).appendLeft(body.end, ')');
+      const before = this.#code.slice(Math.max(body.start - LONGEST_PURE, 0), body.start);
+      const { length } = PURE.exec(before)?.[0] ?? '';
+
+      this.#output.appendRight(body.start - length, `(${call},`).appendLeft(body.end, ')');
     }
 
     return { hash: hashText(text), id, loads: listLoads(node), uses: listWords(text) };

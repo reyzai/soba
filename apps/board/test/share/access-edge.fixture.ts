@@ -63,6 +63,9 @@ export class AccessEdge {
   // The hashes of the uploads that reached the Worker, in order.
   public readonly uploads: string[] = [];
 
+  // The release of the server, in place of the one of this repository.
+  public otherVersion: string | undefined;
+
   // The Worker from before a share could hear of the new texts.
   public isWorkerOlder = false;
 
@@ -201,6 +204,10 @@ export class AccessEdge {
         headers: { location: '/cdn-cgi/access/login' },
         status: FOUND,
       });
+    }
+
+    if (this.otherVersion !== undefined && pathname === SERVER_PATH) {
+      return Response.json({ defaultProject: null, name: 'Acme', version: this.otherVersion });
     }
 
     if (request.method !== 'PUT') {

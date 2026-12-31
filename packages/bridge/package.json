@@ -16,7 +16,9 @@
     "./origins": "./src/origins.ts",
     "./page-load": "./src/page-load.ts",
     "./preset": "./src/preset.ts",
-    "./preview": "./src/preview.ts"
+    "./main-config": "./src/main.config.ts",
+    "./preview": "./src/preview.ts",
+    "./register": "./src/register.ts"
   },
   "scripts": {
     "test": "bun test --parallel",
@@ -43,5 +45,10 @@
   },
   "peerDependencies": {
     "storybook": "^10.0.0"
+  },
+  "peerDependenciesMeta": {
+    "storybook": {
+      "optional": true
+    }
   }
 }

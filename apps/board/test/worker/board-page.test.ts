@@ -212,7 +212,7 @@ describe('What a board tells a person to run', () => {
     await requireOk(await publishToProject({ board, claims: ALICE, files, project }));
 
     expect(await readBoardConfig(board)).toMatchObject({
-      commands: { publish: 'npx @reyzai/soba share' },
+      commands: { publish: 'npx -y @reyzai/soba@latest share' },
     });
   });
 
@@ -227,7 +227,7 @@ describe('What a board tells a person to run', () => {
     });
 
     expect(await readBoardConfig(refused)).toMatchObject({
-      commands: { texts: 'npx @reyzai/soba texts' },
+      commands: { texts: 'npx -y @reyzai/soba@latest texts' },
     });
   });
 
@@ -242,7 +242,10 @@ describe('What a board tells a person to run', () => {
     );
 
     expect(await readBoardConfig(ALICES_BOARD)).toMatchObject({
-      commands: { publish: 'npx @reyzai/soba share', texts: 'npx @reyzai/soba texts' },
+      commands: {
+        publish: 'npx -y @reyzai/soba@latest share',
+        texts: 'npx -y @reyzai/soba@latest texts',
+      },
       name: 'Shop design',
     });
   });

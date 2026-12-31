@@ -88,7 +88,7 @@ it('makes a project with the first publish of its ID', async () => {
     isDefault: false,
     name: 'Press kit',
     openCommentCount: 0,
-    publishCommand: 'npx @reyzai/soba share',
+    publishCommand: 'npx -y @reyzai/soba@latest share',
     symbol: 'newspaper',
   });
 });

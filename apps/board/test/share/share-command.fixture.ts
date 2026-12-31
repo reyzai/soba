@@ -124,8 +124,9 @@ export class Workspace {
   }
 
   // The programs of the workspace stand before those of this computer.
-  public get environment(): Record<'PATH' | 'SOBA_APP_SOCKET' | 'TMPDIR', string> {
+  public get environment(): Record<'HOME' | 'PATH' | 'SOBA_APP_SOCKET' | 'TMPDIR', string> {
     return {
+      HOME: path.join(this.#root, 'tmp/home'),
       PATH: [path.join(this.#root, 'bin'), env['PATH']].join(':'),
       SOBA_APP_SOCKET: this.appSocket,
       TMPDIR: path.join(this.#root, 'tmp'),
@@ -335,6 +336,11 @@ export class Workspace {
   // The folders that the board of this computer keeps for an app.
   public async listKeptBuilds(name: string): Promise<string[]> {
     return readdir(this.toPath(`node_modules/.cache/soba/${name}`));
+  }
+
+  // The checkouts of other commits.
+  public async listCheckouts(): Promise<string[]> {
+    return readdir(this.toPath('tmp/home/.soba/checkouts'));
   }
 
   // Where the command works while it runs.

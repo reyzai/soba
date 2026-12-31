@@ -114,7 +114,7 @@ async function expectNothingLeft(): Promise<void> {
   const worktrees = await workspace.runGit('worktree', 'list');
 
   expect(worktrees.trimEnd().split('\n')).toHaveLength(1);
-  expect(await workspace.listOutputFolders()).toStrictEqual([]);
+  expect(await workspace.listCheckouts()).toStrictEqual([]);
 }
 
 afterAll(close);

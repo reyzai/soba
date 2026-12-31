@@ -65,21 +65,24 @@ export const COMMANDS = {
     summary: 'Gives an agent its tools. The agent starts it',
   },
   publish: {
+    notes: [
+      'Without a folder, it builds the Storybooks of soba.config.json first. A Storybook that something else built needs the package @reyzai/soba-bridge in its addons.',
+    ],
     options: {
       board: {
         description: 'The board to publish to. Without it, your live board of the git branch.',
         type: 'string',
         value: '<name>',
       },
-      server: { ...SERVER, description: 'The address of the server.' },
+      server: SERVER,
       watch: {
         default: false,
-        description: 'Publishes again after each build.',
+        description: 'Publishes again after each build into the folders.',
         type: 'boolean',
       },
     },
-    positionals: '<prefix>=<folder> ...',
-    summary: 'Uploads built Storybooks, for CI',
+    positionals: '[<prefix>=<folder> ...]',
+    summary: 'Publishes your Storybooks once, for CI',
   },
   setup: {
     notes: [

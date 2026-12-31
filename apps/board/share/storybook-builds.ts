@@ -8,13 +8,18 @@ import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import pMap from 'p-map';
 
+import packageJson from '#package.json' with { type: 'json' };
+
 import type { SourceOptions } from './hash-sources.ts';
 import type { Storybook } from './storybook.ts';
 
 import { toAppEnvironment } from './app-environment.ts';
 import { hasFile } from './has-file.ts';
-import { hashSources } from './hash-sources.ts';
+import { hashCommittedSources, hashSources } from './hash-sources.ts';
 import { runAndPrintFailure } from './run-command.ts';
+import { runProgram } from './run-program.ts';
+import { toBuildNodeOptions } from './storybook-addon.ts';
+import { withWorktree } from './worktree.ts';
 
 // An app with a Storybook, and how to build it.
 export interface StorybookApp extends SourceOptions {
@@ -28,7 +33,22 @@ export interface ShownBuild extends Storybook {
   readonly isOutdated: boolean;
 }
 
+// A build of a commit that is not here yet.
+interface CommitBuild {
+  readonly app: StorybookApp;
+  readonly hash: string;
+}
+
+interface CommitOptions {
+  readonly commit: string;
+  // The program and its arguments that install the packages in a new checkout.
+  readonly install: readonly string[];
+  readonly signal: AbortSignal;
+}
+
 interface BuildOptions {
+  // The builds that stay beside the newest ones, as folders.
+  readonly listNeeded?: (() => Promise<ReadonlySet<string>> | ReadonlySet<string>) | undefined;
   readonly onShow?: ((build: ShownBuild) => void) | undefined;
   // Holds the newest builds of each Storybook. A folder that stays saves the first build of the next run.
   readonly outputFolder: string;
@@ -67,11 +87,15 @@ async function readTime(folder: string): Promise<number> {
   }
 }
 
-async function hashApp(app: StorybookApp): Promise<string> {
-  // Another command gives another build of the same sources.
+// Another command, or another version of the addon, gives another build of the same sources.
+function toBuildName({ build }: StorybookApp, sources: string): string {
   return createHash('sha256')
-    .update(JSON.stringify([app.build, await hashSources(app)]))
+    .update(JSON.stringify([packageJson.version, build, sources]))
     .digest('hex');
+}
+
+async function hashApp(app: StorybookApp): Promise<string> {
+  return toBuildName(app, await hashSources(app));
 }
 
 /*
@@ -80,14 +104,23 @@ async function hashApp(app: StorybookApp): Promise<string> {
  * because somebody can fill the folder of an app at the same time.
  */
 export class StorybookBuilds {
+  // The hash of the sources whose build failed, by prefix. A build can write files of the repository again, and each
+  // failure would then start the next build.
+  readonly #failed = new Map<string, string>();
   // The folder of the build that shows, by its prefix.
   readonly #folders = new Map<string, string>();
   #isStopped = false;
+  // Ends with the last build that somebody asked for.
+  #lastBuild: Promise<unknown> = Promise.resolve();
+  readonly #listNeeded: BuildOptions['listNeeded'];
   readonly #onShow: BuildOptions['onShow'];
   readonly #outputFolder: string;
   #running: ChildProcess | undefined;
+  // The folder that the running build writes into.
+  #unfinished: string | undefined;
 
-  public constructor({ onShow, outputFolder }: BuildOptions) {
+  public constructor({ listNeeded, onShow, outputFolder }: BuildOptions) {
+    this.#listNeeded = listNeeded;
     this.#onShow = onShow;
     this.#outputFolder = outputFolder;
   }
@@ -131,6 +164,55 @@ export class StorybookBuilds {
     }
   }
 
+  // The folders of a commit's builds, by prefix. The ones that are missing build now, in one checkout. A Storybook
+  // that the commit does not have gets no folder.
+  public async buildCommit(
+    apps: readonly StorybookApp[],
+    { commit, install, signal }: CommitOptions,
+  ): Promise<ReadonlyMap<string, string>> {
+    const folders = new Map<string, string>();
+    const missing: CommitBuild[] = [];
+
+    await pMap(apps, async (app) => {
+      const hash = toBuildName(app, await hashCommittedSources(app, commit));
+      const folder = this.#toFolder(app.prefix, hash);
+
+      if (await hasStorybook(folder)) {
+        folders.set(app.prefix, folder);
+      } else {
+        missing.push({ app, hash });
+      }
+    });
+
+    if (missing.length === 0) {
+      return folders;
+    }
+
+    await withWorktree({ commit, signal }, async (checkout) => {
+      const [program, ...args] = install;
+
+      if (program !== undefined) {
+        await runProgram(program, args, { cwd: checkout, env: toAppEnvironment(checkout), signal });
+      }
+
+      await pMap(
+        missing,
+        async ({ app, hash }) => {
+          // The path of the app in its repository.
+          const place = await runProgram('git', ['rev-parse', '--show-prefix'], { cwd: app.app });
+          const folder = path.join(checkout, place);
+
+          if (await hasFile(folder)) {
+            folders.set(app.prefix, await this.#build({ ...app, app: folder }, hash));
+          }
+        },
+        { concurrency: 1, signal },
+      );
+    });
+
+    return folders;
+  }
+
   // Ends the build that runs, and answers once its programs are gone.
   public async stop(): Promise<void> {
     this.#isStopped = true;
@@ -141,6 +223,11 @@ export class StorybookBuilds {
       // The program can start others, and they are one group.
       process.kill(-this.#running.pid);
       await closed;
+    }
+
+    // The build that ended goes no further, so it leaves its folder.
+    if (this.#unfinished !== undefined) {
+      await rm(this.#unfinished, { force: true, recursive: true });
     }
   }
 
@@ -169,19 +256,35 @@ export class StorybookBuilds {
       return;
     }
 
+    if (this.#failed.get(prefix) === hash) {
+      throw new Error(`The sources of ${prefix} are the same as in the build that failed.`);
+    }
+
+    this.#failed.set(prefix, hash);
+
     const isBuilt = await hasStorybook(folder);
     const shown = isBuilt ? folder : await this.#build(app, hash);
+
+    this.#failed.delete(prefix);
+
     const now = new Date();
 
     // The build that shows is the newest one, also when it is an earlier one again.
     await utimes(shown, now, now);
     this.#show({ folder: shown, isOutdated: false, prefix });
 
-    const folders = await this.#listBuilds(prefix);
+    await this.#removeOld(prefix);
+  }
 
-    await pMap(folders.slice(KEPT_BUILDS), async (old) =>
-      rm(old, { force: true, recursive: true }),
-    );
+  async #removeOld(prefix: string): Promise<void> {
+    const [folders, needed] = await Promise.all([
+      this.#listBuilds(prefix),
+      this.#listNeeded?.() ?? new Set<string>(),
+    ]);
+
+    const old = folders.slice(KEPT_BUILDS).filter((folder) => !needed.has(folder));
+
+    await pMap(old, async (folder) => rm(folder, { force: true, recursive: true }));
   }
 
   #show(build: ShownBuild): void {
@@ -217,8 +320,23 @@ export class StorybookBuilds {
     }
   }
 
-  // Answers the folder of the new build. It appears at once, so one that is there holds a whole build.
+  // One build holds up to 3 GB, so each one waits for the one before.
   async #build(app: StorybookApp, hash: string): Promise<string> {
+    const last = this.#lastBuild;
+    const end = Promise.withResolvers<null>();
+
+    this.#lastBuild = end.promise;
+    await last;
+
+    try {
+      return await this.#buildNow(app, hash);
+    } finally {
+      end.resolve(null);
+    }
+  }
+
+  // Answers the folder of the new build. It appears at once, so one that is there holds a whole build.
+  async #buildNow(app: StorybookApp, hash: string): Promise<string> {
     const { prefix } = app;
 
     await this.#waitAfterStop();
@@ -228,6 +346,7 @@ export class StorybookBuilds {
     // Two commands of one project can build at the same time, so each build has a folder of its own.
     const unfinished = await mkdtemp(this.#toFolder(prefix, `unfinished-${process.pid}-`));
 
+    this.#unfinished = unfinished;
     process.stderr.write(`Building ${prefix}.\n`);
 
     try {
@@ -258,6 +377,7 @@ export class StorybookBuilds {
       env: {
         STORYBOOK_DISABLE_TELEMETRY: '1',
         ...toAppEnvironment(app),
+        NODE_OPTIONS: toBuildNodeOptions(),
         SBCONFIG_OUTPUT_DIR: outputFolder,
       },
       stdio: ['ignore', 'pipe', 'pipe'],

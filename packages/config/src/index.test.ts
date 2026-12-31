@@ -29,9 +29,9 @@ function readProblems(settings: Settings): readonly string[] {
 it('needs only the Storybooks of the team', () => {
   expect(parse({})).toStrictEqual({
     commands: {
-      publish: 'npx @reyzai/soba share',
-      start: 'npx @reyzai/soba start',
-      texts: 'npx @reyzai/soba texts',
+      publish: 'npx -y @reyzai/soba@latest share',
+      start: 'npx -y @reyzai/soba@latest start',
+      texts: 'npx -y @reyzai/soba@latest texts',
     },
     defaultBranch: 'main',
     locales: ['en'],

@@ -65,7 +65,7 @@ Eighty-three seconds about the name, and why a design belongs in the code.
 
 <img src="docs/screenshots/branches.png" alt="The branch of a teammate, open on the ticket page. Two states carry the mark New, and the menu lists the four branches with their new states and comments" width="100%">
 
-- Run `npx @reyzai/soba share` on your branch. It publishes the branch to [the server of your team](#for-a-team), and again after
+- Run `npx -y @reyzai/soba@latest share` on your branch. It publishes the branch to [the server of your team](#for-a-team), and again after
   each change.
 - Press the branch in the header to see the others. Each row has the person, the number of new states, the time and the open
   comments. A blue dot marks a branch that you did not open yet.
@@ -131,19 +131,9 @@ work that nobody else sees yet, or for a project without a server. The place for
 
 Soba needs a Storybook 10 and Git. Your framework, your bundler and your package manager are your choice.
 
-**1. Install the two packages** in your product:
+There is nothing to install in it, and nothing to update later.
 
-```bash
-npm install -D @reyzai/soba @reyzai/soba-bridge
-```
-
-**2. Connect your Storybook.** Add the addon in `.storybook/main.ts`:
-
-```ts
-addons: ['@reyzai/soba-bridge'],
-```
-
-Name the Storybook in `soba.config.json`, in the root of your repository. `app` is the folder that has your `.storybook`:
+**1. Name your Storybook** in `soba.config.json`, in the root of your repository. `app` is the folder that has your `.storybook`:
 
 ```json
 {
@@ -151,13 +141,14 @@ Name the Storybook in `soba.config.json`, in the root of your repository. `app` 
 }
 ```
 
-**3. Start the board.** It builds your Storybook, prints its address, and builds again after a change:
+**2. Start the board.** It builds your Storybook, prints its address, and builds again after a change:
 
 ```bash
-npx @reyzai/soba start
+npx -y @reyzai/soba@latest start
 ```
 
-Keep `@reyzai/` in each command. The npm package `soba` belongs to somebody else.
+Soba puts its addon into each Storybook that it builds, and changes no file of yours. Keep `@reyzai/` in each command. The npm
+package `soba` belongs to somebody else.
 
 The switches for the theme and the language set the globals `theme` and `locale` of your Storybook.
 [The configuration](apps/board#configuration) has every other setting, such as sizes, languages and icons.
@@ -170,11 +161,12 @@ The server is one Cloudflare Worker in your own account, behind the sign-in of C
 command in your product. It shows a plan, and changes nothing before you agree:
 
 ```bash
-npx @reyzai/soba setup --server https://design.example.com --allow example.com
+npx -y @reyzai/soba@latest setup --server https://design.example.com --allow example.com
 ```
 
-`--allow` names the email domain of the people who may sign in. `npx @reyzai/soba deploy` brings a new version of Soba and new
-settings to the server. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) says what you do by hand first, and how to
+`--allow` names the email domain of the people who may sign in. [One workflow](apps/board/PACKAGE.md#keep-the-server-up-to-date)
+gives the server each new version by itself. The commands of your team and your CI then run with the version of the server, so
+nobody updates anything. [The guide](apps/board/PACKAGE.md#a-server-for-a-team) says what you do by hand first, and how to
 remove the server.
 
 - `share` and the comments of an agent sign you in with `cloudflared` 2026.8.0 or later. Install it with
@@ -233,7 +225,7 @@ that person and on their Mac.
 > everybody on the board. So allow it only for a server that you trust.
 
 [The tools](apps/board/share#tools-for-an-agent) and the setup
-[in a project that has the package](apps/board/PACKAGE.md#let-an-agent-work-with-it) have pages of their own.
+[in a project](apps/board/PACKAGE.md#let-an-agent-work-with-it) have pages of their own.
 
 ## What it needs and costs
 
@@ -278,7 +270,7 @@ flowchart LR
 ```
 
 The Mac app and a browser both show the two boards. The pages run at an address of their own, beside the one of the board, so
-a slow page does not stop the canvas. A small addon in your Storybook talks with the board.
+a slow page does not stop the canvas. A small addon, which Soba adds to the build of your Storybook, talks with the board.
 [`apps/board`](apps/board) says how each part works.
 
 ## Work on Soba

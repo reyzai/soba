@@ -11,7 +11,8 @@ import { TreeItem } from './tree-item.tsx';
 
 interface ScreenListProps {
   readonly isChangedOnly: boolean;
-  readonly isFlowOpen: boolean;
+  // The canvas shows the page of `openScreen`, and no states of several pages.
+  readonly isPageOpen: boolean;
   readonly openScreen: Screen;
   readonly pickedState: string | null;
   // All screens, or those with a new or a removed state.
@@ -19,7 +20,7 @@ interface ScreenListProps {
 }
 
 export function ScreenList(props: ScreenListProps): JSX.Element {
-  const { isChangedOnly, isFlowOpen, openScreen, pickedState, screens } = props;
+  const { isChangedOnly, isPageOpen, openScreen, pickedState, screens } = props;
   const tree = toFolderTree(screens);
   const openTitle = toTitle(openScreen.path);
   const [shownTitle, setShownTitle] = useState(openTitle);
@@ -63,7 +64,7 @@ export function ScreenList(props: ScreenListProps): JSX.Element {
           key={node.title}
           node={node}
           onExpandedChange={changeExpanded}
-          openTitle={isFlowOpen ? null : openTitle}
+          openTitle={isPageOpen ? openTitle : null}
           pickedState={pickedState}
         />
       ))}

@@ -10,12 +10,15 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./code-map": "./src/code-map.ts",
     "./mark-text": "./src/mark-text.ts",
     "./message-texts": "./src/message-texts.ts",
     "./origins": "./src/origins.ts",
     "./page-load": "./src/page-load.ts",
     "./preset": "./src/preset.ts",
-    "./preview": "./src/preview.ts"
+    "./main-config": "./src/main.config.ts",
+    "./preview": "./src/preview.ts",
+    "./register": "./src/register.ts"
   },
   "scripts": {
     "test": "bun test --parallel",
@@ -26,6 +29,9 @@
     "@rrweb/record": "2.4.2",
     "@rrweb/replay": "2.4.2",
     "@zumer/snapdom": "3.11.1",
+    "magic-string": "1.5.3",
+    "postcss": "8.5.35",
+    "postcss-selector-parser": "7.2.1",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -34,9 +40,15 @@
     "happy-dom": "catalog:",
     "i18next": "27.2.16",
     "storybook": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
     "storybook": "^10.0.0"
+  },
+  "peerDependenciesMeta": {
+    "storybook": {
+      "optional": true
+    }
   }
 }

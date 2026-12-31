@@ -1,13 +1,19 @@
-import { SERVER_ADDRESS } from '@soba/config';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
+import type { Storybook } from './storybook.ts';
+
+import { makeBuildFolder } from './build-folder.ts';
+import { PUBLISH_FOLDER } from './cache-folder.ts';
 import { COMMANDS } from './commands.ts';
-import { findConfigFile } from './config-file.ts';
+import { findConfigFile, readConfigFile } from './config-file.ts';
+import { listStorybooks } from './configured-storybooks.ts';
 import { findGitBranch } from './git-branch.ts';
 import { openLiveBoard, openNamedBoard } from './open-board.ts';
 import { publishStories } from './publish-stories.ts';
 import { runAndPrintFailure } from './run-command.ts';
+import { findServerAddress } from './server-address.ts';
+import { StorybookBuilds } from './storybook-builds.ts';
 import { watchBuilds } from './watch-builds.ts';
 
 const STORYBOOK = z
@@ -21,10 +27,9 @@ const STORYBOOK = z
 
 const COMMAND = z.object({
   board: z.string().optional(),
-  server: z.string({ error: 'Give the server: --server https://<host>' }).pipe(SERVER_ADDRESS),
+  server: z.string().optional(),
   storybooks: z
     .array(STORYBOOK)
-    .min(1, 'Give one or more Storybooks as <prefix>=<folder>')
     .refine(
       (storybooks) => new Set(storybooks.map(({ prefix }) => prefix)).size === storybooks.length,
       'Give each prefix once',
@@ -49,8 +54,20 @@ function readCommand(): Command {
   return command.data;
 }
 
-async function publish({ board, server: address, storybooks }: Command): Promise<void> {
+async function buildStorybooks(): Promise<readonly Storybook[]> {
+  const settings = await readConfigFile();
+  const outputFolder = await makeBuildFolder(settings.folder, PUBLISH_FOLDER);
+  const builds = new StorybookBuilds({ outputFolder });
+
+  await builds.buildChanged(listStorybooks(settings));
+
+  return builds.storybooks;
+}
+
+async function publish({ board, server: given, storybooks: built }: Command): Promise<void> {
   const { config } = (await findConfigFile()) ?? {};
+  const address = findServerAddress(given, config);
+  const storybooks = built.length === 0 ? await buildStorybooks() : built;
 
   const { name, server } =
     board === undefined
@@ -69,6 +86,10 @@ async function publish({ board, server: address, storybooks }: Command): Promise
 
 async function runCommand(): Promise<void> {
   const command = readCommand();
+
+  if (command.watch && command.storybooks.length === 0) {
+    throw new Error('Give the folders to watch as <prefix>=<folder>. Or run `soba share`.');
+  }
 
   if (!command.watch) {
     await publish(command);

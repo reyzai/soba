@@ -46,7 +46,7 @@ function addServerMadeByHand(account: CloudflareAccount): void {
 }
 
 // It changes the package, so no other test runs beside it.
-describe('npx @reyzai/soba deploy', () => {
+describe('npx -y @reyzai/soba@latest deploy', () => {
   it('brings a new version to the server, with a token of fewer rights', async ({
     account,
     project,
@@ -83,7 +83,7 @@ describe('npx @reyzai/soba deploy', () => {
   });
 });
 
-describe.concurrent('npx @reyzai/soba deploy without a new version', () => {
+describe.concurrent('npx -y @reyzai/soba@latest deploy without a new version', () => {
   it('changes nothing after soba setup', async ({ account, project }) => {
     await project.run(SETUP);
     account.writes.length = 0;
@@ -122,7 +122,7 @@ describe.concurrent('npx @reyzai/soba deploy without a new version', () => {
   });
 });
 
-describe.concurrent('npx @reyzai/soba deploy in an account that changed', () => {
+describe.concurrent('npx -y @reyzai/soba@latest deploy in an account that changed', () => {
   const route = { pattern: `${HOST}/*`, script: 'website' };
 
   it.for([{ hasHosts: true }, { hasHosts: false }])(
@@ -245,7 +245,7 @@ describe.concurrent('the project of the settings', () => {
       const { code, output } = await project.run(args);
 
       expect(output).toContain('is the server of the project "shop"');
-      expect(output).toContain('npx @reyzai/soba share');
+      expect(output).toContain('npx -y @reyzai/soba@latest share');
       expect(code).toBe(1);
       expect(account.writes).toStrictEqual([]);
     },
@@ -307,7 +307,7 @@ describe.concurrent('a server that a team made by hand', () => {
     const { code, output } = await project.run(SETUP);
 
     expect(output).toContain('is a server of Soba already, in the Worker "boards"');
-    expect(output).toContain('npx @reyzai/soba deploy');
+    expect(output).toContain('npx -y @reyzai/soba@latest deploy');
     expect(code).toBe(1);
     expect(account.writes).toStrictEqual([]);
   });

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { ProjectClaim } from '#server/project.ts';
 import type { PullRequestReport, ReportedText, TextEdit } from '#server/text-edit.ts';
 import type { ReplyDraft, Thread, ThreadPage, ThreadQuery } from '#server/thread.ts';
+import type { Looks, ScopeStart } from '#server/version-changes.ts';
 import type { CreatedVersion } from '#server/version.ts';
 
 import { MAX_TEXT_BODY_BYTES, TEXT_EDIT } from '#server/text-edit.ts';
@@ -63,6 +64,15 @@ export class BoardClient {
     );
 
     await this.#send('POST', `/versions/${id}/publish`, body);
+  }
+
+  // Tells the board with which versions it compares this one.
+  public async saveStarts(id: string, starts: readonly ScopeStart[]): Promise<void> {
+    await this.#send('PUT', `/versions/${id}/starts`, this.#toBody(JSON.stringify({ starts })));
+  }
+
+  public async saveLooks(id: string, looks: Looks): Promise<void> {
+    await this.#send('PUT', `/versions/${id}/looks`, this.#toBody(JSON.stringify({ looks })));
   }
 
   // With its files and its comments.

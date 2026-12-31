@@ -19,6 +19,7 @@ import type { ThreadStatus } from '#server/thread.ts';
 
 import type { BoardThread, ThreadPlace } from './board-thread.ts';
 import type { Canvas } from './canvas.ts';
+import type { Place } from './place.ts';
 import type { Screen } from './screens.ts';
 
 import { useBoard } from './board-context.ts';
@@ -70,11 +71,14 @@ function toSortedThreads(threads: readonly BoardThread[]): readonly BoardThread[
   );
 }
 
-// The open flow, when the state of the thread stands in it.
-function findFlow({ addressFlow, cards }: Canvas, place: ThreadPlace | null): string | null {
+// The open flow or selection, when the state of the thread stands in it.
+function findCanvasPlace(
+  { addressFlow, addressSelection, cards }: Canvas,
+  place: ThreadPlace | null,
+): Pick<Place, 'flow' | 'selection'> {
   const isHere = cards.some((card) => isOnPage(place, card));
 
-  return isHere ? addressFlow : null;
+  return isHere ? { flow: addressFlow, selection: addressSelection } : { flow: null };
 }
 
 interface CommentListProps {
@@ -197,7 +201,7 @@ export function CommentList({ canvas, onClose, screens }: CommentListProps): JSX
         <ItemGroup className="gap-0 divide-y has-data-[size=xs]:gap-0">
           {toSortedThreads(shownThreads).map((thread) => (
             <ThreadItem
-              flow={findFlow(canvas, thread.place)}
+              canvasPlace={findCanvasPlace(canvas, thread.place)}
               hasPage={hasState(screens, thread.place)}
               key={thread.id}
               shownComment={

@@ -17,7 +17,10 @@
   },
   "flows": "examples/night-train/.storybook/flows.json",
   "locales": ["en", "de", "ja"],
-  "texts": { "messageFolders": ["examples/night-train/messages"] },
+  "texts": {
+    "install": ["bun", "install", "--frozen-lockfile"],
+    "messageFolders": ["examples/night-train/messages"]
+  },
   "routes": {
     "#search": "Book / Search",
     "#route": "Book / Route",

@@ -1,11 +1,15 @@
 import { once } from 'node:events';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 
 import { addConfigToPage } from '#server/config-page.ts';
 
+import { makeBuildFolder } from './build-folder.ts';
 import { CACHE_FOLDER } from './cache-folder.ts';
+import { ChangedStates } from './compare/changed-states.ts';
+import { LocalChangesApi } from './compare/local-changes-api.ts';
+import { BoardMoments } from './compare/moments.ts';
 import { readConfigFile } from './config-file.ts';
 import { listStorybooks } from './configured-storybooks.ts';
 import { followSources } from './follow-sources.ts';
@@ -25,6 +29,26 @@ interface StartOptions {
   readonly restMs: number;
 }
 
+// Lets the board ask what changed since an earlier build.
+async function openChanges(stories: StoryServer, outputFolder: string): Promise<ChangedStates> {
+  const moments = await BoardMoments.open(outputFolder);
+
+  const changes = new ChangedStates({
+    hasBoard: (): boolean => stories.hasBoard,
+    moments,
+    onStep: (scope): void => {
+      stories.sendChangeStep(scope);
+    },
+    outputFolder,
+    readSettings: readConfigFile,
+    serveBuild: stories.serveEarlierBuild,
+  });
+
+  stories.setChanges(new LocalChangesApi(changes, moments));
+
+  return changes;
+}
+
 /*
  * The board of this computer, without a server of a team. It serves files and holds none of them. A build
  * runs now, and after each change of the sources, until somebody ends the command.
@@ -36,12 +60,15 @@ export async function startBoard({ client, port, restMs }: StartOptions): Promis
     readFile(path.join(client, 'index.html'), 'utf-8'),
   ]);
 
-  const outputFolder = path.join(folder, CACHE_FOLDER);
+  const outputFolder = await makeBuildFolder(folder, CACHE_FOLDER);
   const stories = new StoryServer(folder, await LocalComments.open(folder));
+  const changes = await openChanges(stories, outputFolder);
 
   const builds = new StorybookBuilds({
+    listNeeded: async (): Promise<ReadonlySet<string>> => changes.listNeeded(),
     onShow: (build): void => {
       stories.show(build);
+      changes.addBuild(build);
 
       process.stderr.write(
         build.isOutdated
@@ -51,10 +78,6 @@ export async function startBoard({ client, port, restMs }: StartOptions): Promis
     },
     outputFolder,
   });
-
-  // A build is no source of the next one, also in a project whose Git does not ignore the packages.
-  await mkdir(outputFolder, { recursive: true });
-  await writeFile(path.join(outputFolder, '.gitignore'), '*\n');
 
   let page = addConfigToPage(template, config);
 
@@ -70,6 +93,7 @@ export async function startBoard({ client, port, restMs }: StartOptions): Promis
 
   const address = `http://localhost:${await listenOnNextPort(server, port)}`;
 
+  changes.setAccess({ address, builds });
   process.stderr.write(`Your board: ${address}\n`);
 
   const [end] = await Promise.allSettled([
@@ -87,6 +111,7 @@ export async function startBoard({ client, port, restMs }: StartOptions): Promis
     }),
   ]);
 
+  await changes.stop();
   server.closeAllConnections();
   server.close();
   await once(server, 'close');

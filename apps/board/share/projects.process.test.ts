@@ -159,7 +159,7 @@ describe('refuses', () => {
 
     expect(code).toBe(1);
     expect(output).toContain('Another repository publishes this project.');
-    expect(output).toContain('npx @reyzai/soba link');
+    expect(output).toContain('npx -y @reyzai/soba@latest link');
     expect(output).not.toContain(PASSWORD);
   });
 

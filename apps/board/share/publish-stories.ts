@@ -91,10 +91,10 @@ async function uploadStories(
 }
 
 /*
- * A new build can replace the files while the client reads them, and `rm` takes a folder away file
- * by file. So the version goes live only when the files are the same after the upload as before it.
+ * Uploads a version, and leaves the one that the board shows. A new build can replace the files while the client reads them, and `rm` takes a folder away file
+ * by file. So the upload counts only when the files are the same after the upload as before it.
  */
-export async function publishStories(
+export async function uploadVersion(
   server: BoardClient,
   stories: Stories,
 ): Promise<UploadedVersion> {
@@ -110,7 +110,16 @@ export async function publishStories(
     throw upload.reason;
   }
 
-  await server.publishVersion(upload.value.id);
-
   return upload.value;
+}
+
+export async function publishStories(
+  server: BoardClient,
+  stories: Stories,
+): Promise<UploadedVersion> {
+  const upload = await uploadVersion(server, stories);
+
+  await server.publishVersion(upload.id);
+
+  return upload;
 }

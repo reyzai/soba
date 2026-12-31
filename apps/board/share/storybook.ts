@@ -1,3 +1,4 @@
+import { CODE_MAP_FILE } from '@soba/bridge/code-map';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import pMap from 'p-map';
@@ -47,10 +48,18 @@ async function listFiles(storybook: Storybook): Promise<StoryFile[]> {
   );
 }
 
+// Only the board of this computer reads the map of the code, and a server has no use for the code of a product.
+function isPublished({ path: name }: StoryFile): boolean {
+  return !name.endsWith(`/${CODE_MAP_FILE}`);
+}
+
 export async function listStoryFiles(storybooks: readonly Storybook[]): Promise<StoryFile[]> {
   const files = await Promise.all(storybooks.map(async (storybook) => listFiles(storybook)));
 
-  return files.flat().toSorted((one, other) => (one.path < other.path ? -1 : 1));
+  return files
+    .flat()
+    .filter((file) => isPublished(file))
+    .toSorted((one, other) => (one.path < other.path ? -1 : 1));
 }
 
 // Answers nothing while a build takes a folder away.

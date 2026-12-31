@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { RenderedBoard } from '#test/render/render-board.tsx';
 
-import { BOARD as MAIN, openRoom, server } from '#test/render/board-server.ts';
+import { BOARD as MAIN, openRoom, sendToBoard, server } from '#test/render/board-server.ts';
 import { user } from '#test/render/commands.ts';
 import { answerBaseline, answerStories } from '#test/render/published-stories.ts';
 import {
@@ -24,9 +24,11 @@ import { toThread } from '#test/render/threads.ts';
 import type { Flow } from './flow.ts';
 import type { BoardVersion, Screen } from './screens.ts';
 
+const HOUR_MS = 3_600_000;
 const TITLE = 'Settings/Members';
 const BASELINE: BoardVersion = { board: MAIN, version: 'main' };
 const BRANCH: BoardVersion = { board: 'branch:feat/invites', version: 'one' };
+const PARENT = '3f0c5e1d9a7b42688c11d2e4f5a69b7031c8de94ab5260f7e3d1c0b9a8f76e54';
 const NEXT: BoardVersion = { ...BRANCH, version: 'two' };
 const BASELINE_PATH = '/api/boards/:board/versions/:version/baseline';
 
@@ -91,18 +93,23 @@ async function openBranch(): Promise<RenderedBoard> {
     states: ['Full', 'Empty', 'Invited'],
   });
 
-  await screen.findByRole('button', { name: 'New and removed 2' });
+  await screen.findByRole('button', { name: 'Changes 2' });
 
   return board;
 }
 
+async function pickChanges(name: string): Promise<void> {
+  await user.click(await screen.findByRole('button', { name: /^Changes/u }));
+  await user.click(await screen.findByRole('menuitemradio', { name }));
+}
+
 async function filterChanges(): Promise<void> {
-  await user.click(await screen.findByRole('button', { name: /^New and removed/u }));
+  await pickChanges('Whole branch');
 }
 
 // The one state that the baseline does not have.
 async function expectInvitedAlone(): Promise<void> {
-  expect(await screen.findByRole('button', { name: 'New and removed 1' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Changes 1' })).toBeTruthy();
   expect(within(findCard('Invited')).getByText('New')).toBeTruthy();
 }
 
@@ -147,15 +154,12 @@ describe('The board of a branch', () => {
     expect(listPageNames()).toStrictEqual(['Full', 'Empty', 'Invited']);
   });
 
-  it('shows each state again after a second press on the filter', async () => {
+  it('shows each state again without the filter', async () => {
     await openBranch();
     await filterChanges();
+    await pickChanges('All states');
 
-    expect(screen.getByRole('button', { name: 'New and removed 2', pressed: true })).toBeTruthy();
-
-    await filterChanges();
-
-    expect(screen.getByRole('button', { name: 'New and removed 2', pressed: false })).toBeTruthy();
+    expect(screen.queryByText('Whole branch')).toBeNull();
     expect(listTreeRows()).toStrictEqual(['Members3 states', 'Full', 'Empty', 'InvitedNew']);
   });
 
@@ -164,7 +168,7 @@ describe('The board of a branch', () => {
 
     await openCompared({ ...compared, isFirstVisit: true });
 
-    expect(await screen.findByText('New and removed only')).toBeTruthy();
+    expect(await screen.findByText('Whole branch')).toBeTruthy();
     expect(listTreeRows()).toStrictEqual(['Members2 states', 'InvitedNew', 'TrialRemoved']);
 
     cleanup();
@@ -175,7 +179,7 @@ describe('The board of a branch', () => {
       version: BRANCH,
     });
 
-    expect(await screen.findByRole('button', { name: 'New and removed 2' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Changes 2' })).toBeTruthy();
     expect(listTreeRows()).toStrictEqual(['Members2 states', 'Full', 'InvitedNew']);
   });
 
@@ -187,13 +191,13 @@ describe('The board of a branch', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Inbox' }));
 
-    expect(screen.queryByText('New and removed only')).toBeNull();
-    expect(screen.queryByRole('button', { name: /^New and removed/u })).toBeNull();
+    expect(screen.queryByText('Whole branch')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Changes/u })).toBeNull();
     expect(within(sidebar).queryByRole('button', { name: 'Search' })).toBeNull();
 
     await user.click(screen.getByRole('tab', { name: 'Screens' }));
 
-    expect(await screen.findByText('New and removed only')).toBeTruthy();
+    expect(await screen.findByText('Whole branch')).toBeTruthy();
     expect(within(sidebar).getByRole('button', { name: 'Search' })).toBeTruthy();
   });
 
@@ -240,7 +244,7 @@ describe('The board of a branch', () => {
     await openCompared({ baselineStates: ['Full'], states: ['Full'] });
     await waitForPages('Full');
 
-    expect(screen.queryByRole('button', { name: /^New and removed/u })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Changes/u })).toBeNull();
   });
 
   it('keeps the marks of the comparison before until the new one is here', async () => {
@@ -276,7 +280,97 @@ describe('The board of a branch', () => {
     renderBoard({ boards: [toBoard(BRANCH.board)], version: BRANCH });
 
     expect(await screen.findByText('The new and removed states did not load.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^New and removed/u })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Changes/u })).toBeNull();
+  });
+});
+
+// The version that this browser showed at the end of a visit.
+function saveSeenVersion({ board, version }: BoardVersion): void {
+  const seen = { board, earlier: null, seenAt: Date.now() - HOUR_MS, version };
+
+  localStorage.setItem('soba-seen-versions', JSON.stringify([seen]));
+}
+
+describe('The changes since the last visit', () => {
+  it('compares with the version that the person saw last', async () => {
+    const seen = { ...BRANCH, version: 'zero' };
+
+    saveSeenVersion(seen);
+    server.use(...answerStories({ ...seen, states: ['Full', 'Invited', 'Old'], title: TITLE }));
+
+    await openCompared({ baselineStates: ['Full'], states: ['Full', 'Empty', 'Invited'] });
+    await pickChanges('Since my last visit');
+
+    await waitFor(() => {
+      expect(listTreeRows()).toStrictEqual(['Members2 states', 'EmptyNew', 'OldRemoved']);
+    });
+  });
+
+  it('is no choice while the board has no newer version', async () => {
+    saveSeenVersion(BRANCH);
+    await openBranch();
+    await user.click(screen.getByRole('button', { name: 'Changes 2' }));
+
+    expect(await screen.findByRole('menuitemradio', { name: 'Whole branch' })).toBeTruthy();
+    expect(screen.queryByRole('menuitemradio', { name: 'Since my last visit' })).toBeNull();
+  });
+});
+
+// The publisher of the board compared its pages with those of the commit before.
+function answerCommit(readChangedIds: () => readonly string[] | null): void {
+  const { board, version } = BRANCH;
+  const address = `/api/boards/${encodeURIComponent(board)}/versions/${version}`;
+
+  server.use(
+    http.get(`${address}/starts`, () =>
+      HttpResponse.json({
+        starts: ['branch', 'commit', 'question', 'uncommitted'].map((scope) => ({
+          before: PARENT,
+          now: null,
+          scope,
+        })),
+      }),
+    ),
+    http.get(`${address}/changes`, () => HttpResponse.json({ changedIds: readChangedIds() })),
+    ...answerStories({ board, states: ['Full', 'Empty'], title: TITLE, version: PARENT }),
+  );
+}
+
+describe('The changes of a shared branch', () => {
+  it('offers each moment that the publisher compared with', async () => {
+    answerCommit(() => []);
+    await openCompared({ baselineStates: ['Full'], states: ['Full', 'Empty'] });
+    await user.click(await screen.findByRole('button', { name: /^Changes/u }));
+    await screen.findByRole('menuitemradio', { name: 'Last commit' });
+
+    expect(
+      screen.getAllByRole('menuitemradio').map(({ textContent }) => textContent),
+    ).toStrictEqual([
+      'All states',
+      'Whole branch',
+      'Uncommitted',
+      'Last commit',
+      'Since the last question',
+    ]);
+  });
+
+  it('shows the pages that look different, once the publisher compared them', async () => {
+    let changedIds: readonly string[] | null = null;
+
+    answerCommit(() => changedIds);
+    await openCompared({ baselineStates: ['Full'], states: ['Full', 'Empty', 'Invited'] });
+    await pickChanges('Last commit');
+
+    expect(await screen.findByText('Comparing the pages…')).toBeTruthy();
+
+    changedIds = [toStateId('Empty')];
+    await sendToBoard({ type: 'changes' });
+
+    await waitFor(() => {
+      expect(listTreeRows()).toStrictEqual(['Members2 states', 'EmptyChanged', 'InvitedNew']);
+    });
+
+    expect(screen.queryByText('Comparing the pages…')).toBeNull();
   });
 });
 
@@ -400,6 +494,9 @@ describe('The board of main', () => {
     });
 
     await expectInvitedAlone();
+    await pickChanges('Since the last version');
+
+    expect(listTreeRows()).toStrictEqual(['Members1 state', 'InvitedNew']);
   });
 
   it('marks nothing in its first version', async () => {
@@ -418,7 +515,7 @@ describe('The board of main', () => {
     await untilAsked.promise;
     await loadInOrder(['Full', 'Empty']);
 
-    expect(screen.queryByRole('button', { name: /^New and removed/u })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Changes/u })).toBeNull();
     expect(screen.queryByText('The new and removed states did not load.')).toBeNull();
   });
 });

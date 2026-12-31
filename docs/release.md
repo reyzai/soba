@@ -10,6 +10,9 @@ in the titles of the merged pull requests, and writes `CHANGELOG.md`.
 | `feat: …` | 0.1.0 to 0.2.0 | 1.0.0 to 1.1.0 |
 | `feat!: …` | 0.1.0 to 0.2.0 | 1.0.0 to 2.0.0 |
 
+A project holds no version of Soba. Its server takes a new one by a nightly job, and the commands follow the server. So a release
+is in the production of each such team within a day, and `latest` on npm is the switch.
+
 ## A normal release
 
 1. Run `bun run release` on your computer. It opens the pull request of the release, or updates it. It needs

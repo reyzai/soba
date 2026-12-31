@@ -66,6 +66,8 @@ const IS_SHARE_RUNNING = z.boolean().default(false);
  * followers of its sender. A follower gets frames of the person in its last `following` message.
  */
 export const SERVER_MESSAGE = z.discriminatedUnion('type', [
+  // Somebody compared the pages of a version with others.
+  z.object({ type: z.literal('changes') }),
   z.object({ id: z.string(), runs: AGENT_RUNS, type: z.literal('agent-runs') }),
   z.object({ cursor: CURSOR.nullable(), id: z.string(), type: z.literal('cursor') }),
   z.object({ followerIds: IDS, type: z.literal('followed') }),

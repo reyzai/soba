@@ -4,7 +4,7 @@ import type { BoardChanges } from './state-changes.ts';
 import type { View } from './view.ts';
 
 import { toCanvas } from './canvas.ts';
-import { toFlowCanvas } from './flow-canvas.ts';
+import { toFlowCanvas, toSelectionCanvas } from './flow-canvas.ts';
 import { readPlaceHash, toPlaceHref, toTitle } from './place.ts';
 import { useCommentAddress } from './use-comment-address.ts';
 import { useLeaderPlace } from './use-leader-place.ts';
@@ -50,10 +50,21 @@ export function useOpenCanvas({ changes, stories, view }: CanvasSource): OpenCan
   });
 
   const screenCanvas = screen && toCanvas(screen, place, { changes, view });
-  const isFlowShown = flow !== undefined && screenCanvas?.sideBySide === null;
+  const isMixed = screenCanvas?.sideBySide === null;
+  const selection = toSelectionCanvas(place.selection ?? [], { place, screens, view });
+
+  // Without any of its states, the link opens the board as a link to a flow that is gone does.
+  if (isMixed && selection.cards.length > 0) {
+    return {
+      canvas: selection,
+      pickedState: selection.pickedState,
+      screen: screens.find(({ path }) => toTitle(path) === selection.screen),
+    };
+  }
 
   return {
-    canvas: isFlowShown ? toFlowCanvas(flow, { place, screens, view }) : screenCanvas,
+    canvas:
+      isMixed && flow !== undefined ? toFlowCanvas(flow, { place, screens, view }) : screenCanvas,
     pickedState: place.state,
     screen,
   };

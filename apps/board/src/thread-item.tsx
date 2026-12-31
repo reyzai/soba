@@ -13,6 +13,7 @@ import { useMemo } from 'react';
 import type { Comment } from '#server/thread.ts';
 
 import type { BoardThread } from './board-thread.ts';
+import type { Place } from './place.ts';
 
 import { findMarkedRun, useThreadRuns } from './agent-runs.ts';
 import { AuthorAvatar } from './author-avatar.tsx';
@@ -26,8 +27,8 @@ import { useUnreadThreadIds } from './threads.ts';
 import { useMyPersonId } from './use-my-person-id.ts';
 
 interface ThreadItemProps {
-  // The flow that the press stays in. Null for the screen of the thread.
-  readonly flow: string | null;
+  // The flow or the selection that the press stays in. Neither for the screen of the thread.
+  readonly canvasPlace: Pick<Place, 'flow' | 'selection'>;
   // The board still has the state of the thread.
   readonly hasPage: boolean;
   // The comment that stands for the thread.
@@ -36,7 +37,8 @@ interface ThreadItemProps {
 }
 
 // A press goes to the state and opens the thread there.
-export function ThreadItem({ flow, hasPage, shownComment, thread }: ThreadItemProps): JSX.Element {
+export function ThreadItem(props: ThreadItemProps): JSX.Element {
+  const { canvasPlace, hasPage, shownComment, thread } = props;
   const { comments, id, place, status } = thread;
   const replyCount = comments.length - 1;
   const name = toPinName(id);
@@ -54,7 +56,7 @@ export function ThreadItem({ flow, hasPage, shownComment, thread }: ThreadItemPr
         type="button"
         onClick={() => {
           if (hasPage && place !== null) {
-            visitPlace(toPlaceHref({ ...place, flow, sideBySide: null }));
+            visitPlace(toPlaceHref({ ...place, ...canvasPlace, sideBySide: null }));
           }
 
           openPin(name);
@@ -108,7 +110,7 @@ export function ThreadItem({ flow, hasPage, shownComment, thread }: ThreadItemPr
       </button>
     ),
     [
-      flow,
+      canvasPlace,
       hasPage,
       isUnread,
       mark,

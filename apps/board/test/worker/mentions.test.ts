@@ -648,9 +648,10 @@ it('keeps the comments of a board from before the mentions', async () => {
   // What the tables were before the change.
   await runInDurableObject(stub, (_board, { storage }) => {
     storage.sql.exec(`
+      DROP TABLE version_changes;
       DROP TABLE unread_comments;
       ALTER TABLE comments DROP COLUMN mentions;
-      DELETE FROM _sql_schema_migrations WHERE id >= (SELECT max(id) - 1 FROM _sql_schema_migrations);
+      DELETE FROM _sql_schema_migrations WHERE id >= (SELECT max(id) - 2 FROM _sql_schema_migrations);
     `);
   });
 

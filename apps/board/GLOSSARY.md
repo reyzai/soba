@@ -31,7 +31,7 @@ settings of the deployment name it, and its first publish fixes it.
 _Avoid_: main project, first project, legacy project
 
 **Link**:
-To let a repository publish to its project from another address too. Only a person does it, with `npx @reyzai/soba link`.
+To let a repository publish to its project from another address too. Only a person does it, with `npx -y @reyzai/soba@latest link`.
 _Avoid_: claim, transfer, connect
 
 **Server**:
@@ -110,6 +110,19 @@ A state that the baseline does not have, by the ID of its story. The board marks
 at each publish of a branch, and a publish of the default branch drops the ones that it has now.
 _Avoid_: added, changed
 
+**Changed state**:
+A state that is in both versions and has another picture now. The computer that builds the pages finds it, and a shared
+branch tells its board. The board marks it as Changed.
+_Avoid_: updated, modified, different
+
+**Scope of the changes**:
+Since when a state counts as new, changed or removed: the whole branch, the last commit, or a moment such as the last visit.
+_Avoid_: range, period, filter
+
+**Look**:
+A short name for how a state looks in one version. Two versions with the same look of a state show no difference.
+_Avoid_: snapshot, fingerprint
+
 **Removed state**:
 A state that only the baseline has, by the ID of its story. The board shows its page from before.
 _Avoid_: deleted, missing
@@ -126,7 +139,7 @@ _Avoid_: app name, namespace
 
 **Delete**:
 To remove a board with every version, file and thread. CI does it for a branch that is merged or closed, with
-`npx @reyzai/soba delete`. A live board does it itself, 30 days after its last use. The board closes its sockets with the code 4410, and a page then does not connect again.
+`npx -y @reyzai/soba@latest delete`. A live board does it itself, 30 days after its last use. The board closes its sockets with the code 4410, and a page then does not connect again.
 _Avoid_: archive, remove
 
 **Room**:
@@ -200,6 +213,10 @@ _Avoid_: screen, snapshot
 The way of a person through several states, such as a sign-in. It is a hand-written list of steps under a
 name, and it can branch. Its states may come from several screens and Storybooks.
 _Avoid_: journey, user flow, path
+
+**Selection**:
+Some states of one or more screens on a canvas of their own. An agent picks them, and their IDs stand in the address.
+_Avoid_: collection, group; flow, which has an order and a file
 
 **Step**:
 One thing that a person does in a flow, with the state before it and the state after it. The canvas draws it

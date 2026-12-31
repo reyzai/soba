@@ -140,10 +140,10 @@ jobs:
         with:
           name: npm-packages
           path: packages
-      # A second run goes on after the package that is there already.
+      # A second run goes on after the package that is there already. The commands need the addon, so it goes first.
       - name: Publish both packages
         run: |
-          for package in packages/*.tgz; do
+          for package in packages/soba-bridge-*.tgz packages/soba-[0-9]*.tgz; do
             id=$(tar --extract --to-stdout --file "$package" package/package.json | jq --raw-output '"\(.name)@\(.version)"')
             if [ -n "$(npm view "$id" version 2>/dev/null)" ]; then
               echo "$id is on npm already."

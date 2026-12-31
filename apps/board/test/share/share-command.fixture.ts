@@ -21,15 +21,19 @@ import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
+import { SHARE_FOLDER } from '#share/cache-folder.ts';
+
 import { SERVICE_TOKEN } from './access-edge.fixture.ts';
 
 const BOARD_FOLDER = path.resolve(import.meta.dirname, '../..');
 const VITE = path.join(BOARD_FOLDER, 'node_modules/vite/bin/vite.js');
+const SOBA = path.resolve(import.meta.dirname, '../../share/soba.ts');
 const PUBLISH_COMMAND = path.resolve(import.meta.dirname, '../../share/publish.ts');
 const DELETE_COMMAND = path.resolve(import.meta.dirname, '../../share/delete.ts');
 const LINK_COMMAND = path.resolve(import.meta.dirname, '../../share/link.ts');
 const SHARE_COMMAND = fileURLToPath(import.meta.resolve('./share-branch.fixture.ts'));
 const START_COMMAND = fileURLToPath(import.meta.resolve('./start-board.fixture.ts'));
+const PAGES_BUILD = fileURLToPath(import.meta.resolve('./build-pages.fixture.ts'));
 const TEXTS_COMMAND = fileURLToPath(import.meta.resolve('./text-pull-request.fixture.ts'));
 const EXECUTABLE = 0o755;
 
@@ -38,20 +42,23 @@ const ANY_PORT = 0;
 
 /*
  * Stands in for Storybook. A word in the page changes the build:
- * - `broken`: it fails.
+ * - `broken`: it fails. With `rewritten`, it first writes a source again, with the same content.
  * - `elsewhere`: it ends well, and writes nothing into the folder of the variable.
  * - `endless`: it ends only when somebody stops it, and another program than the first one runs then.
  * - `moving`: somebody saves the page in the middle.
  * - `slow`: it ends when the file `finish` is there.
+ * - `variables`: its page says which options Node gets, and whether it sees a key of Soba.
  * - `telemetry`: its page says what the build got as `STORYBOOK_DISABLE_TELEMETRY`.
  */
 const STORYBOOK = [
   '[ "$*" = "build" ] || exit 1',
+  'if grep -q rewritten page.js; then cp page.js bin/page.js; cat bin/page.js > page.js; fi',
   '! grep -q broken page.js || exit 1',
   "if grep -q endless page.js; then sh -c 'echo $$ > ../../build.pid; tail -f /dev/null'; fi",
   '! grep -q elsewhere page.js || exit 0',
   'cp page.js "$SBCONFIG_OUTPUT_DIR/"',
   'if grep -q telemetry page.js; then printf "disabled: $STORYBOOK_DISABLE_TELEMETRY" > "$SBCONFIG_OUTPUT_DIR/page.js"; fi',
+  'if grep -q variables page.js; then printf "options: $NODE_OPTIONS, key: $CF_ACCESS_CLIENT_SECRET." > "$SBCONFIG_OUTPUT_DIR/page.js"; fi',
   'if grep -q slow page.js; then until [ -f ../../finish ]; do sleep 0.05; done; fi',
   'if grep -q moving page.js; then printf "web, moved" > page.js; fi',
   String.raw`echo "{\"entries\":{}}" > "$SBCONFIG_OUTPUT_DIR/index.json"`,
@@ -60,7 +67,7 @@ const STORYBOOK = [
   'echo "<html></html>" > "$SBCONFIG_OUTPUT_DIR/iframe.html"',
 ].join('\n');
 
-const IGNORED_FILES = 'bin\nbuild.pid\nfinish\nnode_modules\nreports\ntmp\n';
+const IGNORED_FILES = 'bin\nbuild.pid\nfinish\niframe.html\nmain.js\nnode_modules\nreports\ntmp\n';
 
 export interface CommandResult {
   readonly code: number | null;
@@ -123,8 +130,9 @@ export class Workspace {
   }
 
   // The programs of the workspace stand before those of this computer.
-  public get environment(): Record<'PATH' | 'SOBA_APP_SOCKET' | 'TMPDIR', string> {
+  public get environment(): Record<'HOME' | 'PATH' | 'SOBA_APP_SOCKET' | 'TMPDIR', string> {
     return {
+      HOME: path.join(this.#root, 'tmp/home'),
       PATH: [path.join(this.#root, 'bin'), env['PATH']].join(':'),
       SOBA_APP_SOCKET: this.appSocket,
       TMPDIR: path.join(this.#root, 'tmp'),
@@ -241,6 +249,14 @@ export class Workspace {
     return this.#runCommand([PUBLISH_COMMAND, ...args], variables);
   }
 
+  // Runs a command with its name, as `npx -y @reyzai/soba@latest` does.
+  public async runSoba(
+    args: readonly string[],
+    variables: Readonly<Record<string, string>> = {},
+  ): Promise<CommandResult> {
+    return this.#runCommand([SOBA, ...args], variables);
+  }
+
   // Opens the pull request for the published texts of a board.
   public async runTexts(
     { address, board, install }: TextsCommand,
@@ -310,6 +326,33 @@ export class Workspace {
     return path.join(this.#root, 'apps', name);
   }
 
+  // Starts the board of an app with real pages, which `build-pages.fixture.ts` builds.
+  public async startPages(name: string): Promise<WatchingCommand> {
+    await this.#savePages(name);
+
+    return this.#watchLines([START_COMMAND]);
+  }
+
+  // Shares the branch of such an app.
+  public async startSharingPages(address: string, name: string): Promise<WatchingCommand> {
+    await this.#savePages(name);
+
+    return this.#watchLines([SHARE_COMMAND, address]);
+  }
+
+  async #savePages(name: string): Promise<void> {
+    const storybooks = [
+      { app: `apps/${name}`, build: [process.execPath, PAGES_BUILD], prefix: name },
+    ];
+
+    await this.writeFiles({
+      '.gitignore': IGNORED_FILES,
+      'soba.config.json': JSON.stringify({ storybooks }),
+    });
+
+    await this.saveCommit();
+  }
+
   // The process of the last build.
   public async readBuildPid(): Promise<number> {
     return Number(await readFile(path.join(this.#root, 'build.pid'), 'utf-8'));
@@ -320,11 +363,16 @@ export class Workspace {
     return readdir(this.toPath(`node_modules/.cache/soba/${name}`));
   }
 
-  // Where the command works while it runs.
-  public async listOutputFolders(): Promise<string[]> {
-    const names = await readdir(path.join(this.#root, 'tmp'));
+  // The checkouts of other commits.
+  public async listCheckouts(): Promise<string[]> {
+    return readdir(this.toPath('tmp/home/.soba/checkouts'));
+  }
 
-    return names.filter((name) => name.startsWith('soba-'));
+  // Where the command works while it runs.
+  public async listUnfinishedBuilds(app: string): Promise<string[]> {
+    const names = await readdir(this.toPath(path.join(SHARE_FOLDER, app)));
+
+    return names.filter((name) => name.startsWith('unfinished-'));
   }
 
   // A build reads the whole repository, or the sources.

@@ -8,7 +8,8 @@ to a page. This package holds the messages that go between them.
 
 ## Usage
 
-It is a Storybook addon. Load the page's side with one line in `.storybook/main.ts`:
+Soba puts it into each Storybook that it builds, so a project needs no line for it. A Storybook that something else builds loads
+the page's side with one line in `.storybook/main.ts`:
 
 ```ts
 addons: ['@soba/bridge'],
@@ -25,6 +26,8 @@ Storybook, or in the frame of another site, it only removes the marks of the tex
 | `./page-load` | The first message of a page and the end of its load, also for Node |
 | `./origins` | The rule for the two hostnames, also for the server |
 | `./preset` | The options of the addon, which Storybook loads by itself |
+| `./register` | The file that Node loads before a build of Soba. It gives Storybook the settings of the project with the addon in them |
+| `./main-config` | Those settings. `register` loads it |
 | `./preview` | The script of the page, which Storybook loads for the addon |
 
 ## The two origins

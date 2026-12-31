@@ -38,7 +38,7 @@ interface StateCanvasProps {
   readonly view: View;
 }
 
-// The states of one screen or of one flow on a canvas, as in Figma, or one state side by side.
+// The states of one screen, of one flow or of a selection on a canvas, as in Figma, or one state side by side.
 export function StateCanvas(props: StateCanvasProps): JSX.Element {
   const { canvas, screens, view } = props;
   const { cards, name: canvasName } = canvas;
@@ -76,9 +76,9 @@ export function StateCanvas(props: StateCanvasProps): JSX.Element {
 
   function leaveSideBySide(): void {
     if (canvas.sideBySide !== null) {
-      const { addressFlow: flow, pickedState: state, screen } = canvas;
+      const { addressFlow: flow, addressSelection: selection, pickedState: state, screen } = canvas;
 
-      visitPlace(toPlaceHref({ flow, screen, sideBySide: null, state }));
+      visitPlace(toPlaceHref({ flow, screen, selection, sideBySide: null, state }));
     }
   }
 

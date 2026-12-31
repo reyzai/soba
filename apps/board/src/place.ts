@@ -4,9 +4,11 @@ import type { SideBySide } from './view.ts';
 import {
   FLOW_KEY,
   SCREEN_KEY,
+  SELECTION_KEY,
   STATE_KEY,
   toFlowHref,
   toScreenHref,
+  toSelectionHref,
   toStateHref,
   toTitle,
 } from './place-href.ts';
@@ -20,12 +22,18 @@ const SIZE_KEY = 'size';
 // The folder of the flows in the names that the board shows.
 export const FLOWS_TITLE = 'Flows';
 
+// What the board writes over the states that an address picks.
+export const SELECTION_TITLE = 'Selected states';
+
 export interface Place {
   // The name of the open flow. Its canvas shows states of several screens.
   readonly flow: string | null;
   // Set while the state stands side by side.
   readonly sideBySide: SideBySide | null;
   readonly screen: string | null;
+  // The IDs of the states that the canvas shows alone, for example the ones that an agent picked. None on any other
+  // canvas.
+  readonly selection?: readonly string[];
   readonly state: string | null;
 }
 
@@ -40,6 +48,7 @@ export function readPlace(hash = location.hash): Place {
     flow: place.get(FLOW_KEY),
     sideBySide,
     screen: place.get(SCREEN_KEY),
+    selection: [...new Set(place.getAll(SELECTION_KEY))],
     state: place.get(STATE_KEY),
   };
 }
@@ -71,34 +80,53 @@ export function writeSize({ name }: ScreenSize): void {
   }
 }
 
-// The names that the picked card can have. In a flow, two screens can have a state of the same name, so a
+// The names that the picked card can have. In a flow or a selection, two screens can have a state of the same name, so a
 // card there also has the title of its screen. A link to a flow that is gone opens the screen alone. Side
 // by side, each card shows the picked state.
 export function listPickedCards(): readonly string[] {
-  const { flow, sideBySide, screen, state } = readPlace();
+  const { flow, selection = [], sideBySide, screen, state } = readPlace();
 
   if (sideBySide !== null || state === null) {
     return [];
   }
 
-  return flow === null ? [state] : [toTitle([screen ?? '', state]), state];
+  return flow === null && selection.length === 0
+    ? [state]
+    : [toTitle([screen ?? '', state]), state];
 }
 
-export function toPlaceHref({ flow, sideBySide, screen, state }: ScreenPlace): string {
+// The address of a canvas with states of several screens. Null for the canvas of one screen.
+function toMixedHref({ flow, selection = [] }: Pick<Place, 'flow' | 'selection'>): string | null {
+  if (selection.length > 0) {
+    return toSelectionHref(selection);
+  }
+
+  return flow === null ? null : toFlowHref(flow);
+}
+
+export function toPlaceHref({ sideBySide, screen, state, ...canvas }: ScreenPlace): string {
+  const mixedHref = toMixedHref(canvas);
+
   if (state === null) {
-    return flow === null ? toScreenHref(screen) : toFlowHref(flow);
+    return mixedHref ?? toScreenHref(screen);
   }
 
   const stateHref = toStateHref(screen, state);
-  const href = flow === null ? stateHref : `${toFlowHref(flow)}&${stateHref.slice(1)}`;
+  const href = mixedHref === null ? stateHref : `${mixedHref}&${stateHref.slice(1)}`;
 
   return sideBySide === null ? href : `${href}&${SIDE_BY_SIDE_KEY}=${sideBySide}`;
 }
 
 // Two people see the same canvas only when its name is the same. A state side by side has its own.
-export function toCanvasName({ flow, sideBySide, screen, state }: ScreenPlace): string {
+export function toCanvasName(place: ScreenPlace): string {
+  const { flow, selection = [], sideBySide, screen, state } = place;
+
   if (sideBySide !== null) {
     return toTitle([screen, state ?? '', sideBySide]);
+  }
+
+  if (selection.length > 0) {
+    return toTitle([SELECTION_TITLE, ...selection]);
   }
 
   return flow === null ? screen : toTitle([FLOWS_TITLE, flow]);

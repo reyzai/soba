@@ -4,8 +4,16 @@
 
 Node runs it as TypeScript. In the package `@reyzai/soba` they are built, and `soba.ts` starts each one: `soba start`,
 `soba share`, `soba publish`, `soba delete`, `soba texts`, `soba link`, `soba check-flows`, `soba mcp`, `soba setup` and
-`soba deploy`. A person runs each as `npx @reyzai/soba <command>`, because `soba` on npm belongs to somebody else. `commands.ts` holds the options of each one, and its help comes from there. An unknown option stops a
+`soba deploy`. A person runs each as `npx -y @reyzai/soba@latest <command>`, because `soba` on npm belongs to somebody else. `commands.ts` holds the options of each one, and its help comes from there. An unknown option stops a
 command before it does anything.
+
+`share`, `publish`, `texts`, `link` and `delete` then ask the server for its version, in `server-version.ts`. With another
+version there, npm installs that one into `~/.cache/soba/releases`, and it takes the place of the process. npm works outside the
+project, because an `.npmrc` there could name the registry of a stranger. A server from before 0.6.0 changes nothing, because
+its commands need the addon in the project.
+
+`storybook-addon.ts` puts the addon into each build, over `NODE_OPTIONS`. A task runner passes this variable on, also Turborepo.
+A Storybook gets the version of Soba into the name of its build, so a new version builds again.
 
 ## The board on this computer
 
@@ -14,6 +22,28 @@ Storybooks of `soba.config.json`, now and after each change. The stream at `/bui
 build. The server answers this computer alone, and only for `localhost` and `pages.localhost`. A page of somebody
 else can point its own name at this computer, and gets a 403. Like the Worker, it lets no website show the board in a frame, and
 only the board show a page.
+
+It also finds what changed, with the code in `compare/`:
+
+| Route | What it does |
+| --- | --- |
+| `GET /changes` | Lists the scopes that have a start here |
+| `GET /changes/<scope>` | Starts the comparison, and answers what it found until now. `/builds` sends the event `changes` after each step |
+| `POST /visits` | Tells when the person looks at the board, and when they stop |
+
+- The addon in `packages/bridge` gives each function of the product a number, and writes `code-map.json` into a build of
+  Soba. A page then tells which functions ran and which classes it has.
+- The records in `node_modules/.cache/soba/records` hold that use and the hash of the picture, for each state of a build. A
+  state whose code is the same in the next build keeps its record, and no page is drawn. `pictures` holds each picture
+  once. Two pictures are the same when no colour differs by more than 3 of 255.
+- `share` keeps its own builds, records and pictures in `node_modules/.cache/soba-share`. After each publish, it uploads the
+  builds of the commits as versions that nobody published, and sends two things to the board. `PUT .../starts` names the
+  version that each scope begins at. `PUT .../looks` gives each state a short name for how it looks. Two versions differ in
+  the states with another look, so the server can also compare two versions that no computer compared, such as those of
+  a visit.
+- `moments.json` holds which build the board showed when. The hook in `.claude-plugin/plugin.json` gives the file `question`
+  a new time with each question to Claude Code.
+- A publish leaves `code-map.json` out, so the names in the code of a product stay on the computer.
 
 It also keeps comments, with the routes and the rules of the Worker, under `/api/boards/this-mac/threads`. The database is
 `soba/comments.sqlite` in the git folder of the worktree, or in `node_modules/.cache/soba` for a folder without Git. The
@@ -197,8 +227,8 @@ relative folder on the path, can take `node` from the project. So the plugin of 
 | --- | --- |
 | `search_board` | Lists the pages, finds states and flows with their story files, or compares the states with the default branch |
 | `take_screenshot` | A PNG of one state of any board in a theme, a language and a size, at most 1,600 pixels long, with the errors of the story |
-| `show_on_board` | The link of a state, a flow or a thread |
-| `open_in_soba` | Opens a state, a flow or a thread in the Mac app, in front of the person |
+| `show_on_board` | The link of a state, of several states together, of a flow or of a thread |
+| `open_in_soba` | Opens a state, several states together, a flow or a thread in the Mac app, in front of the person |
 | `list_comments` | The threads of a board, with their page, state, element, size, theme and language, and with the people and the agents that each comment mentions |
 | `reply_to_comment` | An answer in a thread of the named board, under the name of the person and with the mark of an agent |
 | `resolve_comment` | Resolves a thread of the named board |

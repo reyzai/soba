@@ -68,6 +68,9 @@ async function runArguments([name = '', ...args]: readonly string[]): Promise<vo
     return;
   }
 
+  const { switchToServerVersion } = await import('./server-version.ts');
+
+  await switchToServerVersion(name, args);
   argv.splice(2, 1);
   await PROGRAMS[name]();
 }

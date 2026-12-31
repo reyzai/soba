@@ -19,12 +19,14 @@ import { SearchButton } from './search-button.tsx';
 import { SidebarFoot } from './sidebar-foot.tsx';
 import { SidebarListPanel } from './sidebar-list-panel.tsx';
 import { SidebarLists } from './sidebar-lists.tsx';
+import { pickChangedScreens } from './state-changes.ts';
 import { UpdateCard } from './update-card.tsx';
 import { useInbox } from './use-inbox.ts';
 import { useOpenList } from './use-open-list.ts';
-import { useStateChangeFilter } from './use-state-change-filter.ts';
 
 interface BoardSidebarProps {
+  // The canvas shows states of several pages, so no page of the list is the open one.
+  readonly isSelectionOpen: boolean;
   readonly openFlow: string | null;
   readonly openScreen: Screen;
   // The state that a press on a row or a card picked. Null for the page itself.
@@ -33,9 +35,15 @@ interface BoardSidebarProps {
 }
 
 export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
-  const { openFlow, openScreen, pickedState, stories } = props;
-  const { isChangedOnly, setIsChangedOnly, shownScreens } = useStateChangeFilter(stories.screens);
-  const { name: openBoard } = useBoard();
+  const { isSelectionOpen, openFlow, openScreen, pickedState, stories } = props;
+  const { changes, filter, name: openBoard } = useBoard();
+  const isChangedOnly = filter.scope !== null;
+
+  const shownScreens =
+    isChangedOnly && changes !== null
+      ? pickChangedScreens(stories.screens, changes)
+      : stories.screens;
+
   const inboxItems = useInbox();
   const openTitle = toTitle(openScreen.path);
 
@@ -65,7 +73,7 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
   const screenList = (
     <ScreenList
       isChangedOnly={isChangedOnly}
-      isFlowOpen={openFlow !== null}
+      isPageOpen={openFlow === null && !isSelectionOpen}
       openScreen={openScreen}
       pickedState={pickedState}
       screens={shownScreens}
@@ -93,15 +101,7 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
           {!isInboxOpen && <SearchButton />}
         </SidebarHeader>
 
-        {isChangedOnly && !isInboxOpen && (
-          <div className="px-2.5 pb-2.5">
-            <FilterNote
-              onEnd={() => {
-                setIsChangedOnly(false);
-              }}
-            />
-          </div>
-        )}
+        {!isInboxOpen && <FilterNote />}
 
         {hasFlows || hasInbox ? (
           <SidebarLists openList={openList} onOpenChange={setOpenList}>
@@ -138,8 +138,6 @@ export function BoardSidebar(props: BoardSidebarProps): JSX.Element {
           hasInbox={hasInbox}
           isInboxOpen={isInboxOpen}
           unreadCount={inboxItems.length}
-          isChangedOnly={isChangedOnly}
-          onChangedOnlyChange={setIsChangedOnly}
         />
       </Tabs>
     </Sidebar>

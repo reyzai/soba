@@ -8,15 +8,23 @@ interface StateChangeBadgeProps {
   readonly change: StateChange;
 }
 
-// Marks a state that only this version or only the baseline has.
+const LABELS = { changed: 'Changed', new: 'New', removed: 'Removed' } as const;
+
+const VARIANTS = {
+  changed: 'warning-light',
+  new: 'info-light',
+  removed: 'destructive-light',
+} as const;
+
+// Marks a state that only this version or only the baseline has, or that looks different.
 export function StateChangeBadge({ change }: StateChangeBadgeProps): JSX.Element {
   return (
     <Badge
       className="border-transparent font-semibold dark:border-transparent"
       size="xs"
-      variant={change === 'new' ? 'info-light' : 'destructive-light'}
+      variant={VARIANTS[change]}
     >
-      {change === 'new' ? 'New' : 'Removed'}
+      {LABELS[change]}
     </Badge>
   );
 }

@@ -15,10 +15,8 @@ const PLAIN_LETTERS = new Map([
   ['œ', 'oe'],
 ]);
 
-const SKILL = 'node_modules/@reyzai/soba/skills/soba';
+const GUIDE = 'https://raw.githubusercontent.com/reyzai/soba/main/skills/soba/references/set-up.md';
 
-export const INSTALL_COMMAND = 'npm install -D @reyzai/soba @reyzai/soba-bridge';
-export const ADDON_SETTING = "'@reyzai/soba-bridge',";
 export const SHARE_COMMAND = `${SOBA_COMMAND} share`;
 
 export interface NewProject {
@@ -81,13 +79,12 @@ export function toSettingsFile(project: NewProject): string {
 export function toAgentPrompt(project: NewProject): string {
   return `Set up Soba in this repository, and share its first board on the server of my team.
 
-1. Install @reyzai/soba and @reyzai/soba-bridge as development dependencies, with the package manager of this repository.
-2. Follow SKILL.md and references/set-up.md in ${SKILL}, without the board on this computer. Step 4 takes its place.
-3. Put exactly these fields into soba.config.json, beside the ones that the guide needs. Make the file when it is missing:
+1. Follow ${GUIDE}, without the board on this computer. Step 3 takes its place. Install no package of Soba.
+2. Put exactly these fields into soba.config.json, beside the ones that the guide needs. Make the file when it is missing:
 {
 ${toSharedSettings(project).join('\n')}
 }
-4. Run \`${SHARE_COMMAND}\` in the background, and leave it open. When it needs cloudflared or my sign-in, tell me what to do.
+3. Run \`${SHARE_COMMAND}\` in the background, and leave it open. When it needs cloudflared or my sign-in, tell me what to do.
 
 Stop and ask me when there is no Storybook 10, or when soba.config.json names another project or server.
 You are done when the command prints "Published" with a link. Give me that link.`;

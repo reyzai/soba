@@ -1,8 +1,12 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { readOutput, runProgram } from './run-program.ts';
+
+// Node and the shell look for packages in each folder above a checkout. Everybody can write into `/tmp` on Linux, so
+// another person could put a program there. Nobody else can write into this folder.
+const CHECKOUTS_FOLDER = '.soba/checkouts';
 
 interface WorktreeOptions {
   readonly commit: string;
@@ -14,7 +18,11 @@ export async function withWorktree(
   { commit, signal }: WorktreeOptions,
   work: (folder: string) => Promise<void>,
 ): Promise<void> {
-  const parent = await mkdtemp(path.join(tmpdir(), 'soba-texts-'));
+  const checkouts = path.join(homedir(), CHECKOUTS_FOLDER);
+
+  await mkdir(checkouts, { recursive: true });
+
+  const parent = await mkdtemp(path.join(checkouts, 'repo-'));
   const folder = path.join(parent, 'repo');
 
   try {

@@ -5,9 +5,9 @@ export const CONFIG_FILE = 'soba.config.json';
 // The board on the computer of a person. The Mac app looks for it here.
 export const LOCAL_PORT = 6013;
 
-// How a person runs a command of Soba. The package `soba` on npm belongs to somebody else, and `npx` takes the one in the
-// project when it is there.
-export const SOBA_COMMAND = 'npx @reyzai/soba';
+// How a person runs a command of Soba. The package `soba` on npm belongs to somebody else. With `latest`, npm looks for a
+// newer version each time, so nobody updates one in a project.
+export const SOBA_COMMAND = 'npx -y @reyzai/soba@latest';
 
 const SMALLEST_SIDE = 320;
 const LARGEST_WIDTH = 2560;

@@ -15,20 +15,28 @@ export interface BaselineReading {
   readonly version: BoardVersion;
 }
 
-export type StateChange = 'new' | 'removed';
+export type StateChange = 'changed' | 'new' | 'removed';
 
 export interface BoardChanges {
   // The states as the baseline has them, by the ID of the state.
   readonly baselineStates: ReadonlyMap<string, ScreenState>;
   // The screens with a state that only the baseline has, each with those states alone.
   readonly removedScreens: readonly Screen[];
-  // The states that only one of the two versions has, by the ID of the state.
+  // The states that only one of the two versions has, and the ones that look different, by the ID of the state.
   readonly states: ReadonlyMap<string, StateChange>;
 }
 
-export async function readBaseline(version: BoardVersion): Promise<BaselineReading> {
+// `before` is the version of the same board to compare with. Without one, the server names the baseline.
+export async function readBaseline(
+  version: BoardVersion,
+  before: string | null,
+): Promise<BaselineReading> {
   const path = `/api/boards/${encodeURIComponent(version.board)}/versions/${version.version}/baseline`;
-  const { baseline } = await readJson(path, VERSION_BASELINE);
+
+  const { baseline } =
+    before === null
+      ? await readJson(path, VERSION_BASELINE)
+      : { baseline: { board: version.board, version: before } };
 
   if (baseline === null) {
     return { baseline, screens: [], version };
@@ -66,15 +74,11 @@ function toStorybook({ id }: ScreenState): string {
   return id.slice(0, id.indexOf('/'));
 }
 
-// Null when there is nothing to compare with.
 export function toBoardChanges(
-  { baseline, screens: baselineScreens }: BaselineReading,
+  baselineScreens: readonly Screen[],
   screens: readonly Screen[],
-): BoardChanges | null {
-  if (baseline === null) {
-    return null;
-  }
-
+  changedIds: readonly string[] = [],
+): BoardChanges {
   const states = toStates(screens);
   const baselineStates = toStates(baselineScreens);
 
@@ -89,14 +93,15 @@ export function toBoardChanges(
   return {
     baselineStates,
     removedScreens,
-    states: new Map([
+    states: new Map<string, StateChange>([
+      ...changedIds.flatMap((id) => (states.has(id) ? [[id, 'changed'] as const] : [])),
       ...[...states.keys()].flatMap((id) => (baselineStates.has(id) ? [] : [[id, 'new'] as const])),
       ...[...toStates(removedScreens).keys()].map((id) => [id, 'removed'] as const),
     ]),
   };
 }
 
-// The screens with a new or a removed state, each with those states alone. A removed state stands after the
+// The screens with a new, a changed or a removed state, each with those states alone. A removed state stands after the
 // others of its screen.
 export function pickChangedScreens(
   screens: readonly Screen[],

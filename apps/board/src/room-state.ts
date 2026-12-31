@@ -36,6 +36,8 @@ export interface RoomState {
   // The new texts of the board: the published ones, and then those that nobody published yet.
   readonly textEdits: readonly TextEdit[];
   readonly textLocks: readonly TextLock[];
+  // Grows each time that the publisher compared more pages.
+  readonly changesCount: number;
   // The version of the stories that the board shows. It has none before its first publish.
   readonly version: string | null;
 }
@@ -51,6 +53,7 @@ export const NOBODY = {
   participants: [],
   textEdits: [],
   textLocks: [],
+  changesCount: 0,
   version: null,
 } as const satisfies Omit<RoomState, 'connection'>;
 
@@ -158,6 +161,10 @@ export function applyServerMessage(state: RoomState, message: ServerMessage): Ro
           person.id === message.id ? { ...person, agentRuns: message.runs } : person,
         ),
       };
+    }
+
+    case 'changes': {
+      return { ...state, changesCount: state.changesCount + 1 };
     }
 
     case 'cursor': {

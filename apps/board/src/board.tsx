@@ -7,6 +7,8 @@ import { useRef } from 'react';
 import type { PublishedBoard } from '#server/published-board.ts';
 
 import type { BoardOwner } from './board-context.ts';
+import type { Canvas } from './canvas.ts';
+import type { Screen } from './screens.ts';
 import type { WatchStories } from './use-stories.ts';
 
 import { BoardDialogs } from './board-dialogs.tsx';
@@ -19,7 +21,7 @@ import { EmptyBoard } from './empty-board.tsx';
 import { FollowLayer } from './follow-layer.tsx';
 import { MenuCommands } from './menu-commands.tsx';
 import { closeCommentList, useIsCommentListOpen } from './open-comment-list.ts';
-import { FLOWS_TITLE, toPlaceHref } from './place.ts';
+import { FLOWS_TITLE, SELECTION_TITLE, toPlaceHref } from './place.ts';
 import { StateCanvas } from './state-canvas.tsx';
 import { useDraftGuard } from './use-draft-guard.ts';
 import { useOpenCanvas } from './use-open-canvas.ts';
@@ -43,13 +45,21 @@ function findOwner(
   return owner === null || ownerId === null ? null : { id: ownerId, name: owner };
 }
 
+function listHeaderPath(canvas: Canvas, { path }: Screen): Screen['path'] {
+  if (canvas.sideBySide === null && canvas.addressSelection.length > 0) {
+    return [SELECTION_TITLE];
+  }
+
+  return canvas.addressFlow === null ? path : [FLOWS_TITLE, canvas.addressFlow];
+}
+
 export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Element {
   const stories = useStories(watchStories);
   const screens = stories?.screens ?? [];
   const { changeView, resetView, view } = useView();
   const main = useRef<HTMLElement>(null);
   const isCommentListOpen = useIsCommentListOpen();
-  const { changes, haveChangesFailed } = useStateChanges(stories);
+  const { changes, filter, haveChangesFailed } = useStateChanges(stories, openBoard);
   const { canvas, pickedState, screen } = useOpenCanvas({ changes, stories, view });
 
   useDraftGuard();
@@ -63,6 +73,7 @@ export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Elem
       boards={boards}
       changes={changes}
       changeView={changeView}
+      filter={filter}
       haveChangesFailed={haveChangesFailed}
       openBoard={openBoard}
       owner={findOwner(boards, openBoard)}
@@ -76,6 +87,7 @@ export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Elem
       >
         <BoardSidebar
           openFlow={canvas.addressFlow}
+          isSelectionOpen={canvas.addressSelection.length > 0}
           openScreen={screen}
           pickedState={pickedState}
           stories={stories}
@@ -85,13 +97,14 @@ export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Elem
           <div className="@container/header shrink-0">
             <BoardHeader
               sideBySide={canvas.sideBySide}
-              path={canvas.addressFlow === null ? screen.path : [FLOWS_TITLE, canvas.addressFlow]}
+              path={listHeaderPath(canvas, screen)}
               state={pickedState}
               stateHref={
                 screens.includes(screen)
                   ? toPlaceHref({
                       flow: canvas.addressFlow,
                       screen: canvas.screen,
+                      selection: canvas.addressSelection,
                       sideBySide: null,
                       state: pickedState,
                     })

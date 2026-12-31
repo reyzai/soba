@@ -35,13 +35,13 @@ normal place for the feedback of the team. The comments of the board on this com
 
 | The command says | Next step |
 | --- | --- |
-| "Another repository publishes this project." | Stop and tell the person. Either the ID belongs to another product, and this one needs its own `project`. Or the repository moved, and the person runs `npx @reyzai/soba link` |
+| "Another repository publishes this project." | Stop and tell the person. Either the ID belongs to another product, and this one needs its own `project`. Or the repository moved, and the person runs `npx -y @reyzai/soba@latest link` |
 | "The server has several projects" | The team adds `project` to the `soba.config.json` of this repository |
 | "The settings of the server name no project" | The team adds `project` to the settings of the server and deploys it |
 | "runs an older Soba, which knows no projects" | The team deploys the newest server |
 | "runs an older Soba, which sends no new texts to your files" | The board works. To get the texts, the team deploys the newest server |
 
-`npx @reyzai/soba link` lets another repository replace the pages of a project. The person runs it, and answers its question.
+`npx -y @reyzai/soba@latest link` lets another repository replace the pages of a project. The person runs it, and answers its question.
 
 ## Take the published texts into the code
 

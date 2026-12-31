@@ -188,6 +188,10 @@ describe('the command leaves the files alone', () => {
   });
 
   it('when the text brings markup, or no Storybook of this computer has the message', async () => {
+    const secret = 'apps/web/messages/settings.json';
+
+    await workspace.writeFiles({ [secret]: '{ "run": "build" }' });
+
     const command = await workspace.startSharingMessages(edge.address);
 
     await command.readLines('Published');
@@ -195,15 +199,14 @@ describe('the command leaves the files alone', () => {
 
     expect(await command.readLines('markup')).toContain('Left out');
 
-    // Another program of the person publishes a message that the build of the command does not have.
-    const secret = 'apps/web/messages/settings.json';
+    // Another program of the person publishes a message that the build of the command does not have. Git ignores its
+    // folder, because the command would publish again after a change.
     const text = { form: null, path: ['run'], placeholders: [], text: 'build' };
     const messages = { run: { places: 1, texts: { en: [text] } } };
     const catalogs = { 'apps/web': { files: { en: secret }, messages, reserved: [] } };
 
-    await workspace.build('forged', { 'texts.json': JSON.stringify(catalogs) });
-    await workspace.writeFiles({ [secret]: '{ "run": "build" }' });
-    await workspace.run(['--server', edge.address, 'web=./forged']);
+    await workspace.build('reports/forged', { 'texts.json': JSON.stringify(catalogs) });
+    await workspace.run(['--server', edge.address, 'web=./reports/forged']);
     await save('run', 'remove');
 
     expect(await command.readLines('no message file')).toContain('remove');

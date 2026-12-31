@@ -1,5 +1,6 @@
 import { createContext, use } from 'react';
 
+import type { ChangeFilter } from './change-filter.ts';
 import type { BoardChanges } from './state-changes.ts';
 import type { ProjectBoards } from './use-project-boards.ts';
 import type { View } from './view.ts';
@@ -14,6 +15,7 @@ interface BoardContextValue {
   // Nothing while the comparison is unknown.
   readonly changes: BoardChanges | null;
   readonly changeView: (change: Partial<View>) => void;
+  readonly filter: ChangeFilter;
   readonly haveChangesFailed: boolean;
   // Whether a person can change the texts of the pages here.
   readonly hasTexts: boolean;

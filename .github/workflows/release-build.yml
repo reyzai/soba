@@ -62,11 +62,12 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup
       - run: bun run pack
+      # Between two releases, npm has this version already. A dry run publishes nothing, so `--force` only skips that check.
       - name: Check the packages as npm takes them
         run: |
           npm --version
           for package in dist/*.tgz; do
-            npm publish --dry-run --access public "./$package"
+            npm publish --dry-run --force --access public "./$package"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

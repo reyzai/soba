@@ -20,7 +20,11 @@ registerHooks({
     const { parentURL = '' } = context;
 
     // The addon stands outside the project, and works with the Storybook of the project.
-    if (STORYBOOK_PACKAGE.test(specifier) && parentURL.startsWith(ADDON_FOLDER)) {
+    if (
+      mainFile !== '' &&
+      STORYBOOK_PACKAGE.test(specifier) &&
+      parentURL.startsWith(ADDON_FOLDER)
+    ) {
       return nextResolve(specifier, { ...context, parentURL: mainFile });
     }
 

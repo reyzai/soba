@@ -1,4 +1,4 @@
-import { env, execve } from 'node:process';
+import { env, execPath, execve } from 'node:process';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
@@ -9,11 +9,11 @@ import type { Command, CommandName } from './commands.ts';
 import { openAccessSession } from './access.ts';
 import { COMMANDS } from './commands.ts';
 import { findConfigFile } from './config-file.ts';
-import { toProgramEnvironment } from './program-environment.ts';
-import { hasProgram } from './run-program.ts';
+import { runAndPrintFailure } from './run-command.ts';
 import { findServerAddress } from './server-address.ts';
 import { ServerClient } from './server-client.ts';
 import { signIn } from './sign-in.ts';
+import { installRelease } from './soba-release.ts';
 
 // The commands that work with the server. A person starts the ones with `true`, so they can open the sign-in.
 const SERVER_COMMANDS: ReadonlyMap<CommandName, boolean> = new Map([
@@ -73,20 +73,23 @@ export async function switchToServerVersion(
 
   const version = await findServerVersion(name, args);
 
-  if (
-    version === undefined ||
-    version === packageJson.version ||
-    isOlder(version, FIRST_VERSION) ||
-    !(await hasProgram('npx'))
-  ) {
+  if (version === undefined || version === packageJson.version || isOlder(version, FIRST_VERSION)) {
     return;
   }
 
   process.stderr.write(`The server has Soba ${version}, so this command runs with it.\n`);
 
-  // Only Windows has no such call.
-  execve?.('/usr/bin/env', ['env', 'npx', '--yes', `@reyzai/soba@${version}`, name, ...args], {
-    ...env,
-    PATH: toProgramEnvironment()['PATH'] ?? '',
+  const isDone = await runAndPrintFailure(async () => {
+    const program = await installRelease(version);
+
+    // Only Windows has no such call. No command of the server needs the token of Cloudflare.
+    execve?.(execPath, [execPath, program, name, ...args], {
+      ...env,
+      CLOUDFLARE_API_TOKEN: '',
+    });
   });
+
+  if (!isDone) {
+    process.stderr.write(`Going on with Soba ${packageJson.version}.\n`);
+  }
 }

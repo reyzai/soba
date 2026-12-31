@@ -199,7 +199,9 @@ step of GitHub Actions builds the Storybooks of your `soba.config.json`, and pub
 ```
 
 To publish a Storybook that another step built, name its folder: `web=storybook-static`. It then needs
-[the addon](#the-addon-in-your-storybook) in the project.
+[the addon](#the-addon-in-your-storybook) in the project. Soba gives the variables with its keys to no build. Still, the code of a
+build runs as the same user, so it can find the keys of a command that builds and publishes. When you do not trust that code
+with them, build in one job without secrets, and publish the folder in another one.
 
 Run it on a `push` to a branch that only your team can change, or on a `pull_request` of the same repository, with
 `$GITHUB_HEAD_REF` as the branch. Never run it on `pull_request_target` with the code of the pull request, and keep "Send
@@ -208,7 +210,7 @@ secrets to workflows from pull requests" off for the forks of a private reposito
 ### Keep the server up to date
 
 The server is the one place with a version. `share`, `publish`, `texts`, `link` and `delete` ask the server for its version and
-run with the same one, on each computer and in CI. The Mac app updates itself.
+run with the same one, on each computer and in CI. They keep it in `~/.cache/soba`. The Mac app updates itself.
 
 One workflow gives the server each new version. Do this once:
 

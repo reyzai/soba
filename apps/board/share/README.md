@@ -8,7 +8,8 @@ Node runs it as TypeScript. In the package `@reyzai/soba` they are built, and `s
 command before it does anything.
 
 `share`, `publish`, `texts`, `link` and `delete` then ask the server for its version, in `server-version.ts`. With another
-version there, `npx` brings that one, and it takes the place of the process. A server from before 0.6.0 changes nothing, because
+version there, npm installs that one into `~/.cache/soba/releases`, and it takes the place of the process. npm works outside the
+project, because an `.npmrc` there could name the registry of a stranger. A server from before 0.6.0 changes nothing, because
 its commands need the addon in the project.
 
 `storybook-addon.ts` puts the addon into each build, over `NODE_OPTIONS`. A task runner passes this variable on, also Turborepo.

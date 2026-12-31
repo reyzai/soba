@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 
 import type { AccessEdge } from '#test/share/access-edge.fixture.ts';
@@ -9,6 +10,13 @@ import { startServerStack } from '#test/share/server-stack.fixture.ts';
 import { Workspace } from '#test/share/share-command.fixture.ts';
 
 const BOARD = 'branch:feat/cart';
+
+const NPM = [
+  'echo "$2 in $PWD, key: $CF_ACCESS_CLIENT_ID, registry: $npm_config_registry." >> "$HOME/installs"',
+  '[ ! -f "$HOME/no-registry" ] || exit 1',
+  'mkdir -p "$4/node_modules/@reyzai/soba/commands"',
+  `echo 'console.log(...process.argv.slice(2), "as", process.env.CF_ACCESS_CLIENT_ID)' > "$4/node_modules/@reyzai/soba/commands/soba.js"`,
+].join('\n');
 
 let edge: AccessEdge;
 let stack: ServerStack;
@@ -36,13 +44,11 @@ beforeEach(async () => {
     }),
   });
 
+  await workspace.writeFiles({ 'tmp/home/.npmrc': '' });
   await workspace.saveCommit();
 
-  // Npm, which would bring the package from the registry.
-  await workspace.writeProgram(
-    'bin/npx',
-    '[ "$*" = "--version" ] || echo "npx $* as $CF_ACCESS_CLIENT_ID"',
-  );
+  // Npm, which would bring the package from the registry. It notes where it works and what it sees.
+  await workspace.writeProgram('bin/npm', NPM);
 });
 
 afterEach(async () => {
@@ -55,9 +61,35 @@ it('runs a command with the version of the server, for CI and with the same argu
   const { code, output } = await workspace.runSoba(['publish', '--board', BOARD], SERVICE_TOKEN);
 
   expect(output).toBe(
-    `npx --yes @reyzai/soba@9.1.0 publish --board ${BOARD} as ${SERVICE_TOKEN.CF_ACCESS_CLIENT_ID}\nThe server has Soba 9.1.0, so this command runs with it.\n`,
+    `publish --board ${BOARD} as ${SERVICE_TOKEN.CF_ACCESS_CLIENT_ID}\nThe server has Soba 9.1.0, so this command runs with it.\n`,
   );
 
+  expect(code).toBe(0);
+});
+
+it('installs a version once, outside the project and without its settings or a key', async () => {
+  edge.otherVersion = '9.1.0';
+
+  const variables = { ...SERVICE_TOKEN, npm_config_registry: 'http://localhost:1' };
+
+  await workspace.runSoba(['publish', '--board', BOARD], variables);
+  await workspace.runSoba(['publish', '--board', BOARD], variables);
+
+  const installs = await readFile(workspace.toPath('tmp/home/installs'), 'utf-8');
+
+  expect(installs).toMatch(
+    /^@reyzai\/soba@9\.1\.0 in \S+\/tmp\/home\/\.cache\/soba\/releases\/unfinished-\w+, key: , registry: \.\n$/u,
+  );
+});
+
+it('goes on with its own version when npm does not bring the other one', async () => {
+  edge.otherVersion = '9.1.0';
+
+  await workspace.writeFiles({ 'tmp/home/no-registry': '' });
+
+  const { code, output } = await workspace.runSoba(['publish', '--board', BOARD], SERVICE_TOKEN);
+
+  expect(output).toMatch(/Going on with Soba [\d.]+\.\n[^]*Published/u);
   expect(code).toBe(0);
 });
 
@@ -74,7 +106,7 @@ it('finds the server of a project with a setting that only the newer version kno
 
   const { output } = await workspace.runSoba(['delete', '--board', BOARD], SERVICE_TOKEN);
 
-  expect(output).toContain('npx --yes @reyzai/soba@9.1.0 delete');
+  expect(output).toContain(`delete --board ${BOARD} as`);
 });
 
 it.each([
@@ -86,7 +118,7 @@ it.each([
 
   const { output } = await workspace.runSoba(['publish', '--board', BOARD], SERVICE_TOKEN);
 
-  expect(output).not.toContain('npx');
+  expect(output).not.toContain('The server has');
   expect(output).toMatch(/^Building web\.\nPublished \w+/u);
 });
 

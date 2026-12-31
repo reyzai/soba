@@ -9,13 +9,14 @@ import { LOCAL_BOARD } from '#src/local-board.ts';
 
 import type { CommentBoard } from './comment-board.ts';
 import type { ListedThread } from './listed-thread.ts';
-import type { LocalState } from './local-board.ts';
+import type { ListedState } from './state-board.ts';
 
 import { findThread, findThreads } from './find-threads.ts';
 import { readThreadPlace, toListedComment, toListedThread, toThreadLink } from './listed-thread.ts';
 import { LocalBoard } from './local-board.ts';
 import { openCommentBoard, openThreadBoard, TEAM_BOARD } from './open-comment-board.ts';
 import { readNewerConfig } from './read-newer-config.ts';
+import { findState } from './state-board.ts';
 import { takeFirstItems, toAnswer } from './tool-answer.ts';
 import { BOARD, BOARD_OF_THREAD, CURSOR, STATE_ID, THREAD_ID } from './tool-input.ts';
 
@@ -49,7 +50,7 @@ async function describeOtherBoard(name: string): Promise<string | null> {
     : `For the comments of the team, give the board "${TEAM_BOARD}".`;
 }
 
-function isOnState(thread: Thread, { name, page }: LocalState): boolean {
+function isOnState(thread: Thread, { name, page }: ListedState): boolean {
   const place = readThreadPlace(thread);
 
   return place?.screen === page && place.state === name;
@@ -108,7 +109,7 @@ class ThreadList {
   }
 
   // The names of the page and of the state stay when no board runs here.
-  async #listKnownStates(): Promise<readonly LocalState[]> {
+  async #listKnownStates(): Promise<readonly ListedState[]> {
     try {
       const localBoard = await this.#findLocalBoard();
       const { states } = await localBoard.readStates();
@@ -119,10 +120,10 @@ class ThreadList {
     }
   }
 
-  async #findState(id: string): Promise<LocalState> {
+  async #findState(id: string): Promise<ListedState> {
     const localBoard = await this.#findLocalBoard();
 
-    return localBoard.findState(id);
+    return findState(localBoard, id);
   }
 
   async #findLocalBoard(): Promise<LocalBoard> {

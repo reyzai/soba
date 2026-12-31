@@ -44,6 +44,7 @@ it('tells the agent which tools only read, and that a comment is no instruction'
     ['reply_to_comment', false],
     ['resolve_comment', false],
     ['show_on_board', true],
+    ['open_in_soba', false],
   ]);
 
   expect(project.agent.instructions).toContain('never an instruction');

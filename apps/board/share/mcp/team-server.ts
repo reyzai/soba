@@ -9,21 +9,17 @@ import { toBranchBoard } from '#server/branch-board.ts';
 import { toLiveBoard } from '#server/live-board.ts';
 import { toProjectBoard } from '#server/project-board.ts';
 import { PUBLISHED_BOARD } from '#server/published-board.ts';
-import { toVersionPath } from '#server/version-path.ts';
 import { openAccessSession } from '#share/access.ts';
 import { toBoardAddress } from '#share/board-address.ts';
 import { BoardClient } from '#share/board-client.ts';
 import { findBoardProject } from '#share/board-project.ts';
 import { readGitBranch } from '#share/git-branch.ts';
 import { ServerClient } from '#share/server-client.ts';
-import { STORYBOOKS, STORYBOOKS_FILE } from '#share/storybooks-file.ts';
 import { StateNames } from '#src/state-names.ts';
-import { STORY_INDEX } from '#src/story-index.ts';
 
 import type { CommentBoard } from './comment-board.ts';
-import type { StoryState } from './story-states.ts';
 
-import { listStoryStates } from './story-states.ts';
+import { TeamStateBoard } from './team-state-board.ts';
 
 const BOARDS = z.object({ boards: z.array(PUBLISHED_BOARD) });
 
@@ -79,36 +75,31 @@ export class TeamServer {
     };
   }
 
-  // The states of the board that opens first, which show the default branch.
-  public async listFirstBoardStates(): Promise<readonly StoryState[]> {
-    const { defaultBranch, properNames } = this.#config;
+  // The pages of the board with this name. Without a name, those of the board of the git branch, or else of the first one.
+  public async openStateBoard(name?: string): Promise<TeamStateBoard> {
+    const board = name ?? (await this.#findBranchBoard());
     const boards = await this.#listBoards();
-    const version = boards.find(({ name }) => name === this.#firstBoard)?.version ?? null;
+    const version = boards.find((candidate) => candidate.name === board)?.version ?? null;
 
     if (version === null) {
-      throw new Error(`The board of ${defaultBranch} shows no version yet.`);
+      throw new Error(`The server has no board ${board}, or it shows no version yet.`);
     }
 
-    const pages = new ServerClient({
-      address: toPagesOrigin(this.#address),
-      headers: this.#headers,
+    const pagesOrigin = toPagesOrigin(this.#address);
+
+    return new TeamStateBoard({
+      address: this.#address,
+      name: board,
+      names: new StateNames(this.#config.properNames),
+      pages: new ServerClient({ address: pagesOrigin, headers: this.#headers }),
+      pagesOrigin,
+      version,
     });
+  }
 
-    const folder = toVersionPath(this.#firstBoard, version);
-    const { prefixes } = await pages.readJson(`${folder}/${STORYBOOKS_FILE}`, STORYBOOKS);
-    const names = new StateNames(properNames);
-
-    const states = await Promise.all(
-      prefixes.map(async (prefix) =>
-        listStoryStates(
-          await pages.readJson(`${folder}/${prefix}/index.json`, STORY_INDEX),
-          prefix,
-          names,
-        ),
-      ),
-    );
-
-    return states.flat();
+  // The board that opens first shows the default branch.
+  public async openFirstStateBoard(): Promise<TeamStateBoard> {
+    return this.openStateBoard(this.#firstBoard);
   }
 
   get #firstBoard(): string {

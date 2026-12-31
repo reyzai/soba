@@ -1,9 +1,11 @@
 import type { PagePicture } from '@soba/bridge';
 
-import { waitFor } from '@testing-library/react';
+import { screen as board, waitFor } from '@testing-library/react';
 import { expect, it, onTestFinished, vi } from 'vitest';
 
 import { openRoom } from '#test/render/board-server.ts';
+import { readFullViewCard } from '#test/render/browser-screen.ts';
+import { user } from '#test/render/commands.ts';
 import { watchApp } from '#test/render/mac-app.ts';
 import { findCard, findFrame, loadPage, renderBoard } from '#test/render/render-board.tsx';
 
@@ -85,15 +87,20 @@ function refuseLastPage({ requests, send }: PainterPage): void {
   send({ type: 'ready' });
 }
 
-it('shows the pictures of the painter, and loads no page for them', async () => {
-  const page = await openPaintedBoard();
-
+// The painter answers its first requests with a picture each.
+async function sendPictures(page: PainterPage, count: number): Promise<void> {
   page.send({ type: 'ready' });
-  await waitForRequests(page, 2);
+  await waitForRequests(page, count);
 
   for (const request of page.requests) {
     page.send({ id: request.id, picture: toPicture(request), type: 'painted' });
   }
+}
+
+it('shows the pictures of the painter, and loads no page for them', async () => {
+  const page = await openPaintedBoard();
+
+  await sendPictures(page, 2);
 
   await waitFor(() => {
     expect(findCard('Full').querySelector('img')).not.toBeNull();
@@ -102,6 +109,57 @@ it('shows the pictures of the painter, and loads no page for them', async () => 
 
   expect(findFrame('Full').src).toBe('');
   expect(findFrame('Empty').src).toBe('');
+});
+
+// Opens the full view of a state that has only a picture.
+async function openPictureInFullView(state: string): Promise<void> {
+  const page = await openPaintedBoard([state]);
+
+  await sendPictures(page, 1);
+
+  await waitFor(() => {
+    expect(findCard(state).querySelector('img')).not.toBeNull();
+  });
+
+  await user.click(board.getByRole('button', { name: `Show ${state} in full view` }));
+
+  await waitFor(() => {
+    expect(readFullViewCard()).toBe(state);
+  });
+}
+
+it('fills the window with the picture at once, and tells that the live page loads', async () => {
+  await openPictureInFullView('Cabin');
+
+  expect(board.getByText('Loading the live page')).toBeTruthy();
+
+  const { received } = await loadPage('Cabin');
+
+  await waitFor(() => {
+    expect(board.queryByText('Loading the live page')).toBeNull();
+  });
+
+  expect(readFullViewCard()).toBe('Cabin');
+  expect(received.findLast(({ type }) => type === 'mode')).toMatchObject({ mode: 'full-screen' });
+});
+
+it('leaves the full view while the live page still loads', async () => {
+  await openPictureInFullView('Ticket');
+
+  await waitFor(() => {
+    expect(findFrame('Ticket').src).not.toBe('');
+  });
+
+  await user.keyboard('{Escape}');
+
+  await waitFor(() => {
+    expect(readFullViewCard()).toBeUndefined();
+  });
+
+  await loadPage('Ticket');
+
+  expect(readFullViewCard()).toBeUndefined();
+  expect(findFrame('Ticket').closest('[popover]')).toBeNull();
 });
 
 it('shows the page itself once the painter gave no picture of it two times', async () => {
@@ -127,12 +185,7 @@ it('ends the painter when the canvas has every picture', async () => {
   await openRoom();
   renderBoard({ states: [{ hasPresses: false, name: 'Report' }] });
   await waitForPainter(calls);
-  page.send({ type: 'ready' });
-  await waitForRequests(page, 1);
-
-  for (const request of page.requests) {
-    page.send({ id: request.id, picture: toPicture(request), type: 'painted' });
-  }
+  await sendPictures(page, 1);
 
   page.send({ type: 'ready' });
 

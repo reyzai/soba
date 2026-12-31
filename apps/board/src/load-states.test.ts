@@ -140,6 +140,7 @@ function loadStory(
       errors.push(error);
       pressErrors.push(pressError);
     },
+    onLeave: () => undefined,
     onUnloadedChange: () => undefined,
     onUnload: () => {
       frame.removeAttribute('src');
@@ -234,6 +235,7 @@ class Canvas {
           }
         },
         onEnd: () => undefined,
+        onLeave: () => undefined,
         onUnloadedChange: (names) => {
           this.unloadedNames = [...names];
         },

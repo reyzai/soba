@@ -15,7 +15,7 @@ use crate::{last_view, window};
 const SCHEME: &str = "soba";
 
 /// The app saves the view of a link. A link of the board is far shorter.
-const LONGEST_LINK: usize = 4096;
+pub const LONGEST_LINK: usize = 4096;
 
 /// The file of a link that came to a copy of the app that has not started. A second copy ends without a start, and
 /// leaves its link to the first one.

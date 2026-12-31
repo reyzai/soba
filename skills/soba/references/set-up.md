@@ -25,6 +25,8 @@ package.
    in the clone. Read that file now, because the fields can change. Only `storybooks` is necessary. Write a field only when its default is wrong for the project.
    In each Storybook, `app` is the folder with the `.storybook`. `prefix` is a short name that you choose, such as `web`.
    The ID of each of its states starts with it, so each Storybook needs another one, and it does not change later.
+   `routes` names the page of the board for each path that the links of the pages have, such as `"/orders/:id": "Shop / Order"`.
+   Read the paths from the router of the project. Without them, a link on the board leads nowhere.
    When a task runner such as Turborepo runs the `build`, it must give `SBCONFIG_OUTPUT_DIR` to its task. Turborepo needs the
    name in `env` of the task.
 5. **Commands.** `commands` says what the board and the tools tell a person to run. Its defaults start with `npx @reyzai/soba`, such as

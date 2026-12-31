@@ -2,10 +2,10 @@ import type { Point } from '@soba/bridge';
 import type { JSX } from 'react';
 
 import { cn } from '@soba/ui/lib/utils';
-import { useEffect, useRef } from 'react';
 
 import { toPagePoint } from './page-point.ts';
 import { pictures } from './pictures.ts';
+import { useImageSource } from './use-image-source.ts';
 
 interface CardPictureProps {
   readonly image: Blob;
@@ -23,17 +23,7 @@ interface CardPictureProps {
 // The picture in the place of a page. It stays for a moment over a new page, which the browser still paints.
 export function CardPicture(props: CardPictureProps): JSX.Element {
   const { image, isInteractive, isLive, name, onPress, onScroll, pageId } = props;
-  const picture = useRef<HTMLImageElement>(null);
-
-  useEffect(() => {
-    const url = URL.createObjectURL(image);
-
-    picture.current?.setAttribute('src', url);
-
-    return (): void => {
-      URL.revokeObjectURL(url);
-    };
-  }, [image]);
+  const picture = useImageSource(image);
 
   return (
     // A drag and a scroll on the picture are for the page, so they do not move the canvas.

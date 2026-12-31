@@ -22,13 +22,14 @@ The states of a page stand on a canvas, as in Figma:
 - In the Interact mode, each page is live: press, type and scroll in it. Pinch still zooms the canvas.
 - Press H for Hand, V for Interact, C for Comment and T for Text. Escape goes back to Hand. Hold Space for Hand.
 - Press F to show the page under the pointer in the full view. Its header has the way back, the state before
-  and after, the size, the theme and the language. F, Escape and the arrow keys work too.
+  and after, the size, the theme and the language. F, Escape and the arrow keys work too. A card that shows a picture
+  fills the window with it at once, and a line says that the live page loads. The page takes the place of its picture
+  as soon as it is ready.
 - After a press in the page, Escape goes to the page first. The full view stays when the page used the key, for
   example to close its own menu. A menu that the browser itself closes counts as not used. The button in the
   header always goes back.
-- A press on a link of a story never takes the board away. Storybook sends each link without a target to the parent,
-  and the frame has a `sandbox` that refuses it. The Mac app and Chrome then do nothing, and Safari opens the story in
-  a new tab. A link that the app of the story handles itself, as a router does, works as always.
+- A press on a link of a story goes to the page that [`routes`](#the-links-of-the-pages) in `soba.config.json` names
+  for its path. A link that the app of the story handles itself, as a router does, works as always.
 - Escape does one step at a time: it closes a menu or a dialog, then an open comment, then ends the Comment or
   the Text mode, then the full view, then the states side by side.
   An older Safari or Firefox keeps Escape for itself. The first press there also ends the full screen of
@@ -228,8 +229,8 @@ Press the play button in the toolbar. The states of the page then fill the windo
 - A press in a page gives it the keys. A part of the page that uses the arrow keys, such as a field or a
   list of tabs, then keeps them.
 - The states before and after the open one load early. A story with presses takes the focus while it loads,
-  so it loads only when you go to it. Until a state is ready, the open one stays and a line says which one
-  loads. Escape ends that wait too.
+  so it loads only when you go to it. A state with a picture shows it while its page loads. Without one, the open state
+  stays and a line says which one loads. Escape ends that wait too.
 - It works side by side too, and then shows the same state in each language, theme or size.
 
 ## Memory
@@ -760,6 +761,7 @@ Each other field has a default or turns a part of Soba on:
 | `locales` | The language codes of the pages. The first one opens first | `en` alone, and no language menu |
 | `appDownloadUrl` | Where people get the Mac app. A browser then shows the way into the app, and no board. The one of the deployment counts for every project | A browser shows the board |
 | `viewports` | The sizes of a screen. The first one opens first | Desktop, Tablet and Phone |
+| `routes` | The page of the board for each path that the links of the pages name | A line says that the board does not have the page |
 | `pageIcons` | The SF Symbol of a page, by the title of its stories | A window for each page |
 | `properNames` | The words that keep their capitals in the names of the pages | Only the first letter is a capital |
 | `defaultBranch` | The git branch whose board opens first, and that new texts go into | `main` |
@@ -774,13 +776,39 @@ Each other field has a default or turns a part of Soba on:
 - `vite build` puts the file beside the built client, which names no team. The Worker writes into the page what the
   board shows, so the first paint has it. It serves neither the file nor the server, the folders and the install
   command in it. The commands and the build of the Mac app read the same file.
-- When you rename a story, rename its entry in `pageIcons` too.
+- When you rename a story, rename its entries in `pageIcons` and `routes` too.
 - With one language or one size, the board offers no menu and no comparison of them.
 - The file stands in the root of the repo, or in a folder above the one where a command starts. Its paths start at
   its own folder.
 - The Worker has the same values in its variables: `BOARD_ORIGIN` is the `address` of `server`, and `BASELINE_BOARD` is
   the board of `defaultBranch`. The two `ACCESS_` values stand only there, because the Mac app reads its sign-in from
   Access itself.
+
+### The links of the pages
+
+A story shows one page alone, so the Storybook has no file at the path of another page. `routes` tells the board where a
+link leads:
+
+```json
+{
+  "routes": {
+    "/orders": "Shop / Orders",
+    "/orders/:id": "web/shop-order--paid",
+    "/help/*": "Help / Articles"
+  }
+}
+```
+
+- The value is the title of a page, as the sidebar shows it, or the ID of a state. A title leads to the first state of
+  the page.
+- `:id` stands for one part of the path, and `*` at the end for all the others. An exact path wins over them, and then the
+  first one in the file. The board leaves out what stands after a `?`.
+- A path can also be the part after `#`, such as `#cabin`. A link to a section of the page itself scrolls there, as always.
+- In the full view, the next page fills the window too.
+- Without an entry, the page stays where it is, and a line names the path for `routes`.
+- A script or a form can go to another address too. Where the browser tells of it before, the board treats it as a link.
+  In an older one, the page starts again and a line says why.
+- A link to another website opens in the browser of the person.
 
 The board has the neutral greys of macOS, in `src/theme.css` and `@soba/theme`. To show another Storybook:
 

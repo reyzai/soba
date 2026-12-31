@@ -80,6 +80,8 @@ origin that they trust, with no setting.
     once it stops to change, and after 2 seconds in any case. An app can be empty at `load-end` and draw a
     moment later.
 18. The board sends `press` with the point of a press on such a picture, once the page is there.
+19. The page sends `link` with the path of a link to another page of the app, and does not go there. The board takes it
+    only from a page that the person uses, and finds the page in `routes` of `soba.config.json`.
 
 A wrong picture is worse than the memory of a page. So `picture` is `null`, and the page stays, in each of
 these cases:

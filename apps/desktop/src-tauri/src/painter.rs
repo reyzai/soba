@@ -50,12 +50,12 @@ fn read_address(action: &WKNavigationAction) -> Option<String> {
 }
 
 define_class!(
-    /// Holds the pages of the painter to the rules of the board.
+    /// Holds the pages of the painter to the rules of the board, and so the page of a picture for an agent.
     // SAFETY: `NSObject` has no rules for its subclasses, and the class has no `Drop`.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[ivars = Server]
-    struct PainterRules;
+    pub struct PainterRules;
 
     unsafe impl NSObjectProtocol for PainterRules {}
 
@@ -95,7 +95,7 @@ define_class!(
 
 impl PainterRules {
     #[expect(unsafe_code, reason = "Objective-C makes each object with a message")]
-    fn new(main_thread: MainThreadMarker, server: Server) -> Retained<Self> {
+    pub fn new(main_thread: MainThreadMarker, server: Server) -> Retained<Self> {
         let rules = Self::alloc(main_thread).set_ivars(server);
 
         // SAFETY: This is the `init` of `NSObject`, and the ivars are set.

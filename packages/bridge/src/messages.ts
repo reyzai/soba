@@ -85,6 +85,7 @@ export type PageHeight = z.infer<typeof PAGE_HEIGHT>;
 // A page can send any text, so these bound what the board reads of one.
 const MAX_SEGMENTS = 100;
 const MAX_SEGMENT_LENGTH = 10_000;
+const MAX_PATH_LENGTH = 2000;
 
 const FOUND_TEXT = MESSAGE_ADDRESS.extend({
   box: z.object({ height: z.number(), width: z.number(), x: z.number(), y: z.number() }),
@@ -157,6 +158,8 @@ export const PAGE_MESSAGE = z.discriminatedUnion('type', [
   // The person pressed, typed or scrolled in the page.
   z.object({ type: z.literal('input') }),
   LOAD_END,
+  // The person followed a link to another page of the app. Its path starts with a slash or with `#`.
+  z.object({ path: z.string().max(MAX_PATH_LENGTH), type: z.literal('link') }),
   z.object({ event: MIRROR_EVENT, type: z.literal('mirror') }),
   // The first one comes before `load-end`. A Storybook that was built before this message sends none.
   PAGE_HEIGHT.extend({ type: z.literal('page-height') }),

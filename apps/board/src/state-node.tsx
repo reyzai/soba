@@ -17,6 +17,7 @@ import { CanvasNote } from './canvas-note.tsx';
 import { CardChangeBadge } from './card-change-badge.tsx';
 import { CardHeader } from './card-header.tsx';
 import { CardOverlays } from './card-overlays.tsx';
+import { FullViewPicture } from './full-view-picture.tsx';
 import { MirrorBadge } from './mirror-badge.tsx';
 import { PageCursors } from './page-cursors.tsx';
 import { sendMode } from './page-messages.ts';
@@ -169,6 +170,10 @@ function StateNodeCard({ data }: NodeProps<StateFlowNode>): JSX.Element {
               }
               title={name}
             />
+
+            {isFullView && (
+              <FullViewPicture image={pictureImage} isLive={isLive} maxPageWidth={maxPageWidth} />
+            )}
 
             {isFullView && (
               <div className="pointer-events-none absolute inset-0 flex justify-center">

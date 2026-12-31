@@ -8,21 +8,22 @@ import type { Flow } from '#src/flow.ts';
 import { listFlowStates } from '#src/flow.ts';
 import { toFlowHref, toScreenHref } from '#src/place-href.ts';
 
-import type { LocalState } from './local-board.ts';
+import type { ListedState, StateBoard } from './state-board.ts';
 
 import { findThreads } from './find-threads.ts';
 import { readThreadPlace } from './listed-thread.ts';
-import { LocalBoard } from './local-board.ts';
 import { openCommentBoard } from './open-comment-board.ts';
+import { openStateBoard } from './open-state-board.ts';
 import { readNewerConfig } from './read-newer-config.ts';
 import { TeamServer } from './team-server.ts';
 import { takeFirstItems, toAnswer } from './tool-answer.ts';
-import { CURSOR } from './tool-input.ts';
+import { CURSOR, STATE_BOARD } from './tool-input.ts';
 
 const MAX_PAGES = 60;
 const MAX_STATES = 50;
 
 const SEARCH_INPUT = z.object({
+  board: STATE_BOARD,
   changedOnly: z
     .boolean()
     .default(false)
@@ -76,16 +77,16 @@ interface FoundFlow {
   readonly type: 'flow';
 }
 
-type FoundState = LocalState & { readonly type: 'state' };
+type FoundState = ListedState & { readonly type: 'state' };
 
 interface ResultPart extends BoardPart {
   readonly results: readonly (FoundFlow | FoundState)[];
 }
 
-type StateName = Pick<LocalState, 'id' | 'name' | 'page'>;
+type StateName = Pick<ListedState, 'id' | 'name' | 'page'>;
 
 type StateChange =
-  (LocalState & { readonly change: 'new' }) | (StateName & { readonly change: 'removed' });
+  (ListedState & { readonly change: 'new' }) | (StateName & { readonly change: 'removed' });
 
 interface ChangePart extends BoardPart {
   readonly states: readonly StateChange[];
@@ -126,13 +127,23 @@ function takePart<Item>(items: readonly Item[], cursor: number, maxCount: number
   return { items: part, nextCursor: end < items.length ? end : null };
 }
 
+interface BoardSearchOptions {
+  readonly board: StateBoard;
+  readonly boardName: string | undefined;
+  readonly configFile: ConfigFile;
+  readonly localPorts: readonly number[];
+}
+
 class BoardSearch {
-  readonly #board: LocalBoard;
+  readonly #board: StateBoard;
+  // The name that the agent gave.
+  readonly #boardName: string | undefined;
   readonly #configFile: ConfigFile;
   readonly #localPorts: readonly number[];
 
-  public constructor(board: LocalBoard, configFile: ConfigFile, localPorts: readonly number[]) {
+  public constructor({ board, boardName, configFile, localPorts }: BoardSearchOptions) {
     this.#board = board;
+    this.#boardName = boardName;
     this.#configFile = configFile;
     this.#localPorts = localPorts;
   }
@@ -173,7 +184,7 @@ class BoardSearch {
   #toFoundFlow(flow: Flow): FoundFlow {
     return {
       file: this.#configFile.config.flows ?? null,
-      link: `${this.#board.address}/${toFlowHref(flow.name)}`,
+      link: this.#board.toLink(toFlowHref(flow.name)),
       name: flow.name,
       stateIds: [...listFlowStates(flow)],
       type: 'flow',
@@ -187,7 +198,7 @@ class BoardSearch {
     ]);
 
     const pages = [...Map.groupBy(states, ({ page }) => page)].map(([page, { length }]) => ({
-      link: `${this.#board.address}/${toScreenHref(page)}`,
+      link: this.#board.toLink(toScreenHref(page)),
       openCommentCount: counts === null ? null : (counts.get(page) ?? 0),
       page,
       stateCount: length,
@@ -207,7 +218,7 @@ class BoardSearch {
   // A person without a sign-in still sees the pages.
   async #countOpenComments(): Promise<OpenComments> {
     try {
-      const board = await openCommentBoard(undefined, this.#localPorts);
+      const board = await openCommentBoard(this.#boardName, this.#localPorts);
 
       const threads = await findThreads(board, {
         after: 0,
@@ -237,9 +248,11 @@ class BoardSearch {
     const { config } = this.#configFile;
     const server = await TeamServer.open(config);
 
-    const [{ missingStorybooks, states }, firstBoardStates] = await Promise.all([
+    const firstBoard = await server.openFirstStateBoard();
+
+    const [{ missingStorybooks, states }, { states: firstBoardStates }] = await Promise.all([
       this.#board.readStates(),
-      server.listFirstBoardStates(),
+      firstBoard.readStates(),
     ]);
 
     const ids = new Set(states.map(({ id }) => id));
@@ -276,14 +289,20 @@ export function addSearchTool(server: McpServer, localPorts: readonly number[]):
     {
       annotations: { openWorldHint: true, readOnlyHint: true },
       description:
-        'Reads the board that runs on this computer. Without a query, it lists each page with its number of states and of open comments. commentsBoard names the board of the comments. With one, it finds states and flows, each with its story file and link. The other tools take the ID of a state from here. missingStorybooks names each Storybook that is not built, so its states are not in the answer.',
+        'Reads the board that runs on this computer, or the one of the server that board names. Without a query, it lists each page with its number of states and of open comments. commentsBoard names the board of the comments. With one, it finds states and flows, each with its story file and link. A board of the server names no story file. The other tools take the ID of a state from here. missingStorybooks names each Storybook that is not built, so its states are not in the answer.',
       inputSchema: SEARCH_INPUT,
       title: 'Search the board',
     },
     async (input) => {
       const configFile = await readNewerConfig();
-      const board = await LocalBoard.open(localPorts, configFile);
-      const search = new BoardSearch(board, configFile, localPorts);
+      const board = await openStateBoard(input.board, localPorts, configFile);
+
+      const search = new BoardSearch({
+        board,
+        boardName: input.board,
+        configFile,
+        localPorts,
+      });
 
       return toAnswer(JSON.stringify(await search.search(input)));
     },

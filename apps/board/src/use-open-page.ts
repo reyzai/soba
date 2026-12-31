@@ -6,9 +6,13 @@ import type { Slides } from './use-slides.ts';
 import type { LoadResults } from './use-state-loads.ts';
 
 import { openLayer } from './layers.ts';
-import { findOpenPage, focusOpenPage } from './open-page.ts';
+import { closeLoadingLayer, openLoadingLayer } from './loading-layer.ts';
+import { onPageMount } from './on-page-mount.ts';
+import { findOpenPage, findPage } from './open-page.ts';
 import { sendMode } from './page-messages.ts';
+import { isFullViewPlanned } from './planned-full-view.ts';
 import { room } from './room.ts';
+import { usePageFocus } from './use-page-focus.ts';
 
 interface OpenPageOptions extends Pick<FullView, 'fullViewCard'>, Pick<Slides, 'isPresenting'> {
   readonly mode: CanvasMode;
@@ -60,7 +64,7 @@ export function useOpenPage(options: OpenPageOptions): void {
   const leaveScreen = useEffectEvent((before: Element | null) => {
     returnFocus(before, mode);
 
-    if (document.fullscreenElement !== null) {
+    if (document.fullscreenElement !== null && !isFullViewPlanned()) {
       startTransition(async () => {
         await document.exitFullscreen();
       });
@@ -68,16 +72,21 @@ export function useOpenPage(options: OpenPageOptions): void {
   });
 
   const openPage = useEffectEvent((name: string) => {
+    const page = findPage(name);
     const frame = results.get(name)?.frame;
-    const page = frame?.parentElement;
 
-    if (!frame || !page) {
+    if (page === null) {
       return;
     }
 
+    // A page that loads goes on in the full view.
+    closeLoadingLayer(page);
     page.setAttribute('popover', 'manual');
     openLayer(page);
-    sendMode(frame, mode);
+
+    if (frame !== undefined) {
+      sendMode(frame, mode);
+    }
 
     // A field of a slide would take the arrow keys, so the focus leaves the page until a press in it. A
     // person can press a button of the header again.
@@ -86,14 +95,9 @@ export function useOpenPage(options: OpenPageOptions): void {
     if (isPresenting && activeElement instanceof HTMLElement && !activeElement.closest('section')) {
       activeElement.blur();
     }
-
-    // A follower keeps their own focus. In the Comment mode the cover over the page has the keys.
-    if (!isPresenting && room.state.followedId === null && mode !== 'comment' && mode !== 'text') {
-      focusOpenPage();
-    }
   });
 
-  const closePage = useEffectEvent(() => {
+  const closePage = useEffectEvent((name: string) => {
     const page = findOpenPage();
     const frame = page?.querySelector('iframe');
 
@@ -101,6 +105,11 @@ export function useOpenPage(options: OpenPageOptions): void {
       page.hidePopover();
       page.removeAttribute('popover');
       sendMode(frame, mode);
+
+      // Its page still loads, and gets no animation frames out of view.
+      if (!results.has(name) && frame.hasAttribute('src')) {
+        openLoadingLayer(page);
+      }
     }
   });
 
@@ -122,8 +131,19 @@ export function useOpenPage(options: OpenPageOptions): void {
       return undefined;
     }
 
-    openPage(fullViewCard);
+    const stopWait = onPageMount(fullViewCard, () => {
+      openPage(fullViewCard);
+    });
 
-    return closePage;
+    return (): void => {
+      stopWait();
+      closePage(fullViewCard);
+    };
   }, [fullViewCard]);
+
+  usePageFocus({
+    isPresenting,
+    mode,
+    openFrame: fullViewCard === null ? undefined : results.get(fullViewCard)?.frame,
+  });
 }

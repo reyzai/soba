@@ -24,6 +24,13 @@ export const BOARD = z
     `"${LOCAL_BOARD}" is the board of this computer, and "${TEAM_BOARD}" the one that the server has for the current git branch, or else for the default branch. Another name is a board on the server, such as "branch:main". A board of another project starts with its ID, such as "press-kit:branch:main". Without a name, the board of this computer when it has open comments, or else "${TEAM_BOARD}". With a threadId, the only one of the two that has the thread.`,
   );
 
+export const STATE_BOARD = z
+  .string()
+  .optional()
+  .describe(
+    `"${LOCAL_BOARD}" is the board of this computer, and the one without a name. "${TEAM_BOARD}" is the one that the server has for the current git branch, or else for the default branch. Another name is a board on the server, such as "branch:main".`,
+  );
+
 export const BOARD_OF_THREAD = z
   .string()
   .optional()

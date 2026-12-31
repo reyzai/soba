@@ -8,6 +8,7 @@ mod agent_program;
 mod agent_run;
 mod agent_runs;
 mod agent_settings;
+mod agent_socket;
 mod agents;
 mod app_menu;
 mod appearance;
@@ -31,6 +32,7 @@ mod new_server;
 mod notification;
 mod open_error;
 mod opening;
+mod page_picture;
 mod page_question;
 mod page_zoom;
 mod painter;
@@ -189,6 +191,7 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
     app_menu::enable_acknowledgements(app)?;
     updates::start(app)?;
     inbox::watch(app);
+    agent_socket::start(app);
     app_menu::list_servers(app, &app.state::<Servers>().list());
     start_page::launch(app)?;
 

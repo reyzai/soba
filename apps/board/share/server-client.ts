@@ -2,10 +2,12 @@ import { SOBA_COMMAND } from '@soba/config';
 import pRetry, { AbortError } from 'p-retry';
 import { z } from 'zod';
 
+import { MissingError } from './missing-error.ts';
 import { UnavailableError } from './unavailable-error.ts';
 
 const MULTIPLE_CHOICES = 300;
 const BAD_REQUEST = 400;
+const NOT_FOUND = 404;
 const TOO_MANY_REQUESTS = 429;
 const INTERNAL_SERVER_ERROR = 500;
 
@@ -56,6 +58,22 @@ export class ServerClient {
     return schema.parse(await response.json());
   }
 
+  // Answers nothing for a file that is not there.
+  public async findJson<Schema extends z.ZodType>(
+    path: string,
+    schema: Schema,
+  ): Promise<z.infer<Schema> | null> {
+    try {
+      return await this.readJson(path, schema);
+    } catch (error) {
+      if (error instanceof MissingError) {
+        return null;
+      }
+
+      throw error;
+    }
+  }
+
   public async send(method: string, path: string, body?: Blob): Promise<Response> {
     return pRetry(async () => this.#sendOnce(method, path, body), {
       minTimeout: FIRST_RETRY_MS,
@@ -101,6 +119,11 @@ export class ServerClient {
     }
 
     const message = `${method} ${url.pathname} answered ${status} ${reason}`.trimEnd();
+
+    if (status === NOT_FOUND) {
+      throw new AbortError(new MissingError(message));
+    }
+
     const canRetry = status >= INTERNAL_SERVER_ERROR || status === TOO_MANY_REQUESTS;
 
     throw canRetry ? new UnavailableError(message) : new AbortError(message);

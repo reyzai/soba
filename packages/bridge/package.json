@@ -10,6 +10,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./code-map": "./src/code-map.ts",
     "./mark-text": "./src/mark-text.ts",
     "./message-texts": "./src/message-texts.ts",
     "./origins": "./src/origins.ts",
@@ -26,6 +27,9 @@
     "@rrweb/record": "2.4.2",
     "@rrweb/replay": "2.4.2",
     "@zumer/snapdom": "3.11.1",
+    "magic-string": "1.5.3",
+    "postcss": "8.5.35",
+    "postcss-selector-parser": "7.2.1",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -34,6 +38,7 @@
     "happy-dom": "catalog:",
     "i18next": "27.2.16",
     "storybook": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {

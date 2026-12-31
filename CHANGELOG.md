@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/reyzai/soba/compare/v0.4.0...v0.5.0) (2026-12-31)
+
+
+### Features
+
+* let agents look at Soba in the Mac app, open the full view at once, and follow the links of a page ([#58](https://github.com/reyzai/soba/issues/58)) ([b49fa91](https://github.com/reyzai/soba/commit/b49fa913fc177dbd804ca8c2ca8333641b0ef730))
+
 ## [0.4.0](https://github.com/reyzai/soba/compare/v0.3.0...v0.4.0) (2026-12-29)
 
 

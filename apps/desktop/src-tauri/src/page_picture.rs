@@ -25,8 +25,8 @@ use objc2_web_kit::{
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime, Url};
-use tokio::sync::{Semaphore, oneshot};
-use tokio::time::{Instant, sleep};
+use tokio::sync::{Semaphore, SemaphorePermit, oneshot};
+use tokio::time::{sleep, timeout};
 
 use crate::painter::PainterRules;
 use crate::server::Server;
@@ -36,12 +36,14 @@ const FRAME_PATH: &str = "/soba-screenshot";
 
 const LONGEST_SIDE: f64 = 1600.0;
 const LONGEST_LOAD: Duration = Duration::from_secs(20);
+const LONGEST_DRAW: Duration = Duration::from_secs(10);
 const CHECK_EVERY: Duration = Duration::from_millis(100);
 
 const SILENT_PAGE: &str = "The page did not tell the end of its load in 20 seconds. Its Storybook needs the bridge of Soba.";
 
-/// Each page takes about 200 MB, and an agent can ask for many at once.
-static TURNS: Semaphore = Semaphore::const_new(2);
+/// An agent can ask for many pictures at once, and each page takes about 200 MB. The end of a picture also takes the
+/// cookies of its server back, which another one would still need.
+static TURN: Semaphore = Semaphore::const_new(1);
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,13 +87,17 @@ impl Drop for Frame {
     }
 }
 
+/// The next picture waits until the caller drops the turn.
+pub async fn wait_for_turn() -> Option<SemaphorePermit<'static>> {
+    TURN.acquire().await.ok()
+}
+
 /// Draws the page, or gives nothing when `WebKit` does not. The cookies of its server are there already.
 pub async fn take<R: Runtime>(
     app: &AppHandle<R>,
     server: &Server,
     view: PageView,
 ) -> Option<PagePicture> {
-    let _turn = TURNS.acquire().await.ok()?;
     let ratio = find_ratio(&view);
     let width = f64::from(view.width) * ratio;
     let server = server.clone();
@@ -104,8 +110,17 @@ pub async fn take<R: Runtime>(
     })
     .await??;
 
-    let errors = wait_for_load(app, &frame).await;
-    let png = draw(app, &frame, width).await?;
+    // A page whose script never ends answers nothing, so each wait has an end of its own.
+    let errors = timeout(LONGEST_LOAD, wait_for_load(app, &frame))
+        .await
+        .unwrap_or_else(|_| PageErrors {
+            error: Some(SILENT_PAGE.to_owned()),
+            press_error: None,
+        });
+
+    let png = timeout(LONGEST_DRAW, draw(app, &frame, width))
+        .await
+        .ok()??;
 
     Some(PagePicture { errors, png })
 }
@@ -254,9 +269,7 @@ async fn wait_for_load<R: Runtime>(
     app: &AppHandle<R>,
     frame: &Arc<MainThreadBound<Frame>>,
 ) -> PageErrors {
-    let start = Instant::now();
-
-    while start.elapsed() < LONGEST_LOAD {
+    loop {
         let errors = read_load_end(app, frame)
             .await
             .and_then(|text| serde_json::from_str(&text).ok());
@@ -266,11 +279,6 @@ async fn wait_for_load<R: Runtime>(
         }
 
         sleep(CHECK_EVERY).await;
-    }
-
-    PageErrors {
-        error: Some(SILENT_PAGE.to_owned()),
-        press_error: None,
     }
 }
 

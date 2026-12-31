@@ -195,6 +195,11 @@ async fn take_picture<R: Runtime>(app: &AppHandle<R>, view: PageView) -> Result<
     let server =
         find_page_server(&app.state::<Servers>(), &view.page).ok_or(Failure::UnknownServer)?;
 
+    // It comes before the token, so no cookie waits for a turn.
+    let turn = page_picture::wait_for_turn()
+        .await
+        .ok_or(Failure::NotShown)?;
+
     let session = credentials::read(app, &server)
         .await
         .map_err(|error| read_failure(&error))?;
@@ -206,7 +211,9 @@ async fn take_picture<R: Runtime>(app: &AppHandle<R>, view: PageView) -> Result<
         .map_err(|error| read_failure(&error))?;
 
     if let Some(session) = &session {
-        access_cookies::lend(app, &server, &session.token).await;
+        credentials::lend_cookies(app, &server, session)
+            .await
+            .map_err(|error| read_failure(&error))?;
     }
 
     let picture = page_picture::take(app, &server, view).await;
@@ -214,6 +221,8 @@ async fn take_picture<R: Runtime>(app: &AppHandle<R>, view: PageView) -> Result<
     if let Some(session) = &session {
         take_cookies_back(app, &server, session).await;
     }
+
+    drop(turn);
 
     let picture = picture.ok_or(Failure::NotShown)?;
 

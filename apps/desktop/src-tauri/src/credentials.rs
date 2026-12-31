@@ -141,6 +141,30 @@ pub async fn set_cookies<R: Runtime>(
     set.map_err(|error| report_failed_save(&error))
 }
 
+/// Gives a token to the pages of a server for a picture, also while no window of the server is open.
+///
+/// # Errors
+///
+/// `SignedOut` when the person signed out since the read.
+pub async fn lend_cookies<R: Runtime>(
+    app: &AppHandle<R>,
+    server: &Server,
+    session: &SessionToken,
+) -> Result<(), OpenError> {
+    let lock = find_lock(app, server).await;
+    let sign_outs = lock.lock().await;
+
+    if *sign_outs != session.sign_outs {
+        return Err(OpenError::SignedOut);
+    }
+
+    access_cookies::lend(app, server, &session.token).await;
+
+    drop(sign_outs);
+
+    Ok(())
+}
+
 /// Deletes the credentials. After a failure, a second call deletes what is still there.
 pub async fn delete<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result<()> {
     delete_token(app, server).await?;

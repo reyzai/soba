@@ -401,7 +401,7 @@ folder. The MCP server of `@reyzai/soba` sends one line of JSON there, and gets 
 - The app knows only the servers in its list. For the pictures it also takes a board of this Mac at another port, because each
   worktree can run its own.
 - `src/page_picture.rs` draws the page in a window that nobody sees and that takes no press. It has the data store of the
-  server and the rules of the painter. At most two pages load at the same time.
+  server and the rules of the painter. One page loads at a time, for 20 seconds at most.
 - A server behind Access gets the token from the Keychain as a cookie. The app takes it back after the picture, unless
   the board of the server is open.
 

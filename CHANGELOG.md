@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/reyzai/soba/compare/v0.5.0...v0.6.0) (2026-12-31)
+
+
+### Features
+
+* filter what changed on each board, and update Soba in one place ([#60](https://github.com/reyzai/soba/issues/60)) ([bed673b](https://github.com/reyzai/soba/commit/bed673bd3662aaa2379794a387245fc7ff7d0185))
+
 ## [0.5.0](https://github.com/reyzai/soba/compare/v0.4.0...v0.5.0) (2026-12-31)
 
 

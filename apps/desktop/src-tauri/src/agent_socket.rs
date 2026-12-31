@@ -211,9 +211,12 @@ async fn take_picture<R: Runtime>(app: &AppHandle<R>, view: PageView) -> Result<
         .map_err(|error| read_failure(&error))?;
 
     if let Some(session) = &session {
-        credentials::lend_cookies(app, &server, session)
+        let still_signed_in = credentials::lock_session(app, &server, session)
             .await
             .map_err(|error| read_failure(&error))?;
+
+        access_cookies::lend(app, &server, &session.token).await;
+        drop(still_signed_in);
     }
 
     let picture = page_picture::take(app, &server, view).await;

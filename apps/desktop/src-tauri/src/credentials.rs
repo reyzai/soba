@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Manager, Runtime, Url};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::access_cookies;
 use crate::access_metadata::{self, MetadataError, confirm_access};
@@ -33,6 +33,25 @@ async fn find_lock<R: Runtime>(app: &AppHandle<R>, server: &Server) -> Arc<Mutex
     let mut locks = locks.0.lock().await;
 
     Arc::clone(locks.entry(server.address.clone()).or_default())
+}
+
+/// Holds a sign-out back until the caller drops the lock.
+///
+/// # Errors
+///
+/// `SignedOut` when the person signed out since the read of the token.
+pub async fn lock_session<R: Runtime>(
+    app: &AppHandle<R>,
+    server: &Server,
+    session: &SessionToken,
+) -> Result<OwnedMutexGuard<u64>, OpenError> {
+    let sign_outs = find_lock(app, server).await.lock_owned().await;
+
+    if *sign_outs == session.sign_outs {
+        Ok(sign_outs)
+    } else {
+        Err(OpenError::SignedOut)
+    }
 }
 
 /// The number for the `SessionToken` of a sign-in. Read it before the sign-in starts.
@@ -91,12 +110,7 @@ pub async fn save<R: Runtime>(
         .expose(server)
         .ok_or(OpenError::SignInFailed)?;
 
-    let lock = find_lock(app, server).await;
-    let sign_outs = lock.lock().await;
-
-    if *sign_outs != session.sign_outs {
-        return Err(OpenError::SignedOut);
-    }
+    let still_signed_in = lock_session(app, server, session).await?;
 
     let item = KeychainItem::new(app, server);
 
@@ -112,7 +126,7 @@ pub async fn save<R: Runtime>(
 
     let written = item.write(token).await;
 
-    drop(sign_outs);
+    drop(still_signed_in);
 
     written.map_err(|error| report_failed_save(&error))
 }
@@ -127,42 +141,13 @@ pub async fn set_cookies<R: Runtime>(
     server: &Server,
     session: &SessionToken,
 ) -> Result<(), OpenError> {
-    let lock = find_lock(app, server).await;
-    let sign_outs = lock.lock().await;
-
-    if *sign_outs != session.sign_outs {
-        return Err(OpenError::SignedOut);
-    }
+    let still_signed_in = lock_session(app, server, session).await?;
 
     let set = access_cookies::set(app, server, &session.token);
 
-    drop(sign_outs);
+    drop(still_signed_in);
 
     set.map_err(|error| report_failed_save(&error))
-}
-
-/// Gives a token to the pages of a server for a picture, also while no window of the server is open.
-///
-/// # Errors
-///
-/// `SignedOut` when the person signed out since the read.
-pub async fn lend_cookies<R: Runtime>(
-    app: &AppHandle<R>,
-    server: &Server,
-    session: &SessionToken,
-) -> Result<(), OpenError> {
-    let lock = find_lock(app, server).await;
-    let sign_outs = lock.lock().await;
-
-    if *sign_outs != session.sign_outs {
-        return Err(OpenError::SignedOut);
-    }
-
-    access_cookies::lend(app, server, &session.token).await;
-
-    drop(sign_outs);
-
-    Ok(())
 }
 
 /// Deletes the credentials. After a failure, a second call deletes what is still there.

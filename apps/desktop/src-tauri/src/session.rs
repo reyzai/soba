@@ -184,9 +184,10 @@ mod tests {
             credentials::set_cookies(app.handle(), &server, &saved).await,
             Err(OpenError::SignedOut)
         );
-        assert_eq!(
-            credentials::lend_cookies(app.handle(), &server, &saved).await,
-            Err(OpenError::SignedOut)
+        assert!(
+            credentials::lock_session(app.handle(), &server, &saved)
+                .await
+                .is_err()
         );
         assert!(item.0.read().await.is_none());
     }

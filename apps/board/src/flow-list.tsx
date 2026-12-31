@@ -24,7 +24,7 @@ interface FlowListProps {
   readonly openFlow: string | null;
 }
 
-// The flows of the board, or those with a new or a removed state.
+// The flows of the board, or those with a new, a changed or a removed state.
 export function FlowList(props: FlowListProps): JSX.Element {
   const { flows, isChangedOnly, onShowScreens, openFlow } = props;
   const { changes } = useBoard();
@@ -35,7 +35,7 @@ export function FlowList(props: FlowListProps): JSX.Element {
     ),
   );
 
-  // The open flow keeps its row, also when none of its states is new or removed.
+  // The open flow keeps its row, also when none of its states changed.
   const shownFlows = flows.filter(
     (flow) => !isChangedOnly || flow.name === openFlow || changedFlows.has(flow),
   );
@@ -51,7 +51,7 @@ export function FlowList(props: FlowListProps): JSX.Element {
       {isChangedOnly && changedFlows.size === 0 && (
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>No flow has a new or removed state</EmptyTitle>
+            <EmptyTitle>No flow has a changed state</EmptyTitle>
             <EmptyDescription>The screens have them.</EmptyDescription>
           </EmptyHeader>
 

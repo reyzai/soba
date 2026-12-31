@@ -15,6 +15,23 @@ build. The server answers this computer alone, and only for `localhost` and `pag
 else can point its own name at this computer, and gets a 403. Like the Worker, it lets no website show the board in a frame, and
 only the board show a page.
 
+It also finds what changed, with the code in `compare/`:
+
+| Route | What it does |
+| --- | --- |
+| `GET /changes` | Lists the scopes that have a start here |
+| `GET /changes/<scope>` | Starts the comparison, and answers what it found until now. `/builds` sends the event `changes` after each step |
+| `POST /visits` | Tells when the person looks at the board, and when they stop |
+
+- The addon in `packages/bridge` gives each function of the product a number, and writes `code-map.json` into a build of
+  Soba. A page then tells which functions ran and which classes it has.
+- The records in `node_modules/.cache/soba/records` hold that use and the hash of the picture, for each state of a build. A
+  state whose code is the same in the next build keeps its record, and no page is drawn. `pictures` holds each picture
+  once. Two pictures are the same when no colour differs by more than 3 of 255.
+- `moments.json` holds which build the board showed when. The hook in `.claude-plugin/plugin.json` gives the file `question`
+  a new time with each question to Claude Code.
+- A publish leaves `code-map.json` out, so the names in the code of a product stay on the computer.
+
 It also keeps comments, with the routes and the rules of the Worker, under `/api/boards/this-mac/threads`. The database is
 `soba/comments.sqlite` in the git folder of the worktree, or in `node_modules/.cache/soba` for a folder without Git. The
 stream sends every thread first, and then each change. Nobody signs in, so the API checks where a request comes from:

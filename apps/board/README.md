@@ -126,7 +126,7 @@ The branch in the header, before the name of the page, opens the list of all bra
 the branch, how many states are new, the time of the last publish and the number of open comments.
 
 - Press a row to open the same page on that branch. The open board stays on the screen until the next one is here.
-- Your first visit to a branch shows its new and removed states alone. **Show all** ends that.
+- Your first visit to a branch shows only what the whole branch changed. **Show all** ends that.
 - A blue dot marks a branch that you did not open yet in this browser, in the list and on the switch. Your own branches
   have none, and it goes away 14 days after the last publish.
 - **In use** marks a board that somebody has open, up to a minute late.
@@ -139,14 +139,35 @@ branch that nobody published since the server counts has no number until its nex
 A state that `main` does not have carries the mark **New**. The board of `main` is compared with the version
 that it showed before.
 
-- Press the icon with the number at the left of the foot of the sidebar to see those states alone, in the
-  screens and in the flows. A line over the list says so, and **Show all** ends it. Only there, the tree has
-  the states that are gone, with the mark **Removed**. Such a state opens its page from before.
+- Press the icon at the left of the foot of the sidebar, and pick since when a state counts as changed. The screens and the
+  flows then show those states alone. A line over the list names your pick, and **Show all** ends it. Only there, the
+  tree has the states that are gone, with the mark **Removed**. Such a state opens its page from before.
 - The board compares the IDs of the stories. So a renamed state is a new one, and the old name is gone.
-- The board does not see a changed look. To look for yourself, press the three dots beside the name of a
-  state and pick **Versions**. The page before and the page now then stand next to each other. A comment
-  goes on the page now.
+- Press the three dots beside the name of a state and pick **Versions**. The page before and the page now then stand next
+  to each other. A comment goes on the page now.
 - A line under the tree says so when the comparison did not load.
+
+| Pick | Compares with | Where |
+| --- | --- | --- |
+| **Whole branch** | The commit where the branch left `main`, or the last version of `main` on a server | Everywhere |
+| **Since the last version** | The version before | The board of `main` on a server |
+| **Since my last visit** | What the board showed when you last looked at it, at least 10 minutes ago | Everywhere |
+| **Uncommitted** | The last commit | On your computer |
+| **Last commit** | The commit before it. Your files that are not committed do not count | On your computer |
+| **Since my last question** | What the board showed when you last wrote to Claude Code, with the plugin of Soba | On your computer |
+
+The board of a server knows only new and removed states. The board of your computer also finds the ones that look
+different, with the mark **Changed**:
+
+- It draws the pages from before and from now in Google Chrome, without a window, and compares the pictures. It uses the
+  first size and the first language of `soba.config.json`, and the light theme.
+- It draws only the pages whose code changed. The first comparison draws each page once, so it takes some minutes for
+  hundreds of states. The line over the list says how far it is, and the changed states show as it finds them.
+- A build knows its code when its Storybook uses Vite and a `@reyzai/soba-bridge` that is newer than 0.5.0. Any other build
+  works too, and the board then draws all its pages.
+- A commit that the board never showed builds first, in a checkout of its own. `texts.install` in `soba.config.json` holds
+  the command that installs the packages there.
+- A page with a clock can differ from itself. The board draws it again before it counts it as changed.
 
 ### Two people on one design
 

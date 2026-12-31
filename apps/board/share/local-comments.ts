@@ -3,7 +3,6 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import { Hono } from 'hono';
 import { userInfo } from 'node:os';
-import { pipeline } from 'node:stream';
 
 import type { ServerMessage } from '#server/board-messages.ts';
 import type { Requester } from '#server/identity.ts';
@@ -14,13 +13,11 @@ import { threadApi } from '#server/thread-api.ts';
 import { COMMENT_EVENT } from '#src/builds-path.ts';
 import { LOCAL_BOARD, LOCAL_PERSON_ID } from '#src/local-board.ts';
 
+import { answerWithApp } from './answer-with-app.ts';
 import { openLocalDatabase } from './local-database.ts';
 import { LocalThreads } from './local-threads.ts';
-import { toFetchRequest, toOrigin } from './node-request.ts';
 import { NodeSql } from './node-sql.ts';
 import { readOutput } from './run-program.ts';
-
-const BAD_REQUEST = 400;
 
 export const LOCAL_BOARD_PATH = `/api/boards/${LOCAL_BOARD}/`;
 
@@ -85,25 +82,6 @@ export class LocalComments {
   }
 
   public answer(request: IncomingMessage, response: ServerResponse): void {
-    // A page that closes before its answer is no problem.
-    pipeline(this.#answerThreads(request, response), response, () => undefined);
-  }
-
-  async *#answerThreads(
-    request: IncomingMessage,
-    response: ServerResponse,
-  ): AsyncGenerator<string> {
-    try {
-      const env = { BOARD_ORIGIN: toOrigin(request) };
-      const answer = await this.#app.fetch(toFetchRequest(request), env);
-      const body = await answer.text();
-
-      response.writeHead(answer.status, Object.fromEntries(answer.headers));
-
-      yield body;
-    } catch {
-      // A request that no browser sends, such as one with the method TRACE, ends here and not the program.
-      response.writeHead(BAD_REQUEST);
-    }
+    answerWithApp(this.#app, request, response);
   }
 }

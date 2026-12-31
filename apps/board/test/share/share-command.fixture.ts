@@ -30,6 +30,7 @@ const DELETE_COMMAND = path.resolve(import.meta.dirname, '../../share/delete.ts'
 const LINK_COMMAND = path.resolve(import.meta.dirname, '../../share/link.ts');
 const SHARE_COMMAND = fileURLToPath(import.meta.resolve('./share-branch.fixture.ts'));
 const START_COMMAND = fileURLToPath(import.meta.resolve('./start-board.fixture.ts'));
+const PAGES_BUILD = fileURLToPath(import.meta.resolve('./build-pages.fixture.ts'));
 const TEXTS_COMMAND = fileURLToPath(import.meta.resolve('./text-pull-request.fixture.ts'));
 const EXECUTABLE = 0o755;
 
@@ -60,7 +61,7 @@ const STORYBOOK = [
   'echo "<html></html>" > "$SBCONFIG_OUTPUT_DIR/iframe.html"',
 ].join('\n');
 
-const IGNORED_FILES = 'bin\nbuild.pid\nfinish\nnode_modules\nreports\ntmp\n';
+const IGNORED_FILES = 'bin\nbuild.pid\nfinish\niframe.html\nmain.js\nnode_modules\nreports\ntmp\n';
 
 export interface CommandResult {
   readonly code: number | null;
@@ -308,6 +309,22 @@ export class Workspace {
 
   public toAppFolder(name: string): string {
     return path.join(this.#root, 'apps', name);
+  }
+
+  // Starts the board of an app with real pages, which `build-pages.fixture.ts` builds.
+  public async startPages(name: string): Promise<WatchingCommand> {
+    const storybooks = [
+      { app: `apps/${name}`, build: [process.execPath, PAGES_BUILD], prefix: name },
+    ];
+
+    await this.writeFiles({
+      '.gitignore': IGNORED_FILES,
+      'soba.config.json': JSON.stringify({ storybooks }),
+    });
+
+    await this.saveCommit();
+
+    return this.#watchLines([START_COMMAND]);
   }
 
   // The process of the last build.

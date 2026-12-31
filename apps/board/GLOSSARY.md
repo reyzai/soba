@@ -110,6 +110,15 @@ A state that the baseline does not have, by the ID of its story. The board marks
 at each publish of a branch, and a publish of the default branch drops the ones that it has now.
 _Avoid_: added, changed
 
+**Changed state**:
+A state that is in both versions and has another picture now. Only the board of a computer finds it, because only that one
+draws the pages. The board marks it as Changed.
+_Avoid_: updated, modified, different
+
+**Scope of the changes**:
+Since when a state counts as new, changed or removed: the whole branch, the last commit, or a moment such as the last visit.
+_Avoid_: range, period, filter
+
 **Removed state**:
 A state that only the baseline has, by the ID of its story. The board shows its page from before.
 _Avoid_: deleted, missing

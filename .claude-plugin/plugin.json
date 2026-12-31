@@ -4,6 +4,19 @@
   "author": { "name": "Soba" },
   "license": "MIT",
   "keywords": ["storybook", "design", "mcp"],
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "folder=$PWD; while [ \"$folder\" != / ] && [ ! -f \"$folder/soba.config.json\" ]; do folder=$(dirname \"$folder\"); done; cache=$folder/node_modules/.cache/soba; [ ! -d \"$cache\" ] || touch \"$cache/question\" || true",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
   "mcpServers": {
     "soba": {
       "command": "/bin/sh",

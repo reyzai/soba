@@ -4,7 +4,9 @@ import type { Stories } from './screens.ts';
 import type { WatchStories } from './use-stories.ts';
 
 import { BUILDS_PATH, COMMENT_EVENT } from './builds-path.ts';
+import { CHANGES_EVENT } from './change-scope.ts';
 import { config } from './config.ts';
+import { localChanges } from './local-changes.ts';
 import { PAGES_ORIGIN, readAllStories } from './screens.ts';
 import { takeThreadMessage } from './threads.ts';
 
@@ -39,6 +41,7 @@ export function watchFolders(onRead: Parameters<WatchStories>[0]): ReturnType<Wa
   });
 
   stream.addEventListener('message', readNewBuild);
+  stream.addEventListener(CHANGES_EVENT, localChanges.readSoon);
 
   stream.addEventListener(COMMENT_EVENT, ({ data }: MessageEvent<string>) => {
     takeThreadMessage(SERVER_MESSAGE.parse(JSON.parse(data)));

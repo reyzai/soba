@@ -59,7 +59,7 @@ export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Elem
   const { changeView, resetView, view } = useView();
   const main = useRef<HTMLElement>(null);
   const isCommentListOpen = useIsCommentListOpen();
-  const { changes, haveChangesFailed } = useStateChanges(stories);
+  const { changes, filter, haveChangesFailed } = useStateChanges(stories, openBoard);
   const { canvas, pickedState, screen } = useOpenCanvas({ changes, stories, view });
 
   useDraftGuard();
@@ -73,6 +73,7 @@ export function Board({ boards, openBoard, watchStories }: BoardProps): JSX.Elem
       boards={boards}
       changes={changes}
       changeView={changeView}
+      filter={filter}
       haveChangesFailed={haveChangesFailed}
       openBoard={openBoard}
       owner={findOwner(boards, openBoard)}

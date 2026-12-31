@@ -29,8 +29,13 @@ const SCOPE_LABELS: Readonly<Record<ChangeScope, string>> = {
 
 // The board of the default branch has no branch to look at. Its baseline is its version before.
 export function toScopeLabel(scope: ChangeScope, board: string | undefined): string {
-  return scope === 'branch' && board !== undefined && isFirstBoard(board)
-    ? 'Since the last version'
+  if (scope === 'branch' && board !== undefined && isFirstBoard(board)) {
+    return 'Since the last version';
+  }
+
+  // The person who shares a board asks the agent, and everybody looks at it.
+  return scope === 'question' && board !== undefined
+    ? 'Since the last question'
     : SCOPE_LABELS[scope];
 }
 

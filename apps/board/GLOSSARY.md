@@ -111,13 +111,17 @@ at each publish of a branch, and a publish of the default branch drops the ones 
 _Avoid_: added, changed
 
 **Changed state**:
-A state that is in both versions and has another picture now. Only the board of a computer finds it, because only that one
-draws the pages. The board marks it as Changed.
+A state that is in both versions and has another picture now. The computer that builds the pages finds it, and a shared
+branch tells its board. The board marks it as Changed.
 _Avoid_: updated, modified, different
 
 **Scope of the changes**:
 Since when a state counts as new, changed or removed: the whole branch, the last commit, or a moment such as the last visit.
 _Avoid_: range, period, filter
+
+**Look**:
+A short name for how a state looks in one version. Two versions with the same look of a state show no difference.
+_Avoid_: snapshot, fingerprint
 
 **Removed state**:
 A state that only the baseline has, by the ID of its story. The board shows its page from before.

@@ -117,7 +117,7 @@ that somebody typed in a story goes.
 
 One command builds one Storybook at a time. Two worktrees that share at once can build at the same time.
 So can `bun run start` beside it in one worktree. Each builds into a folder of its own, so the two never
-mix. The folder of `bun run share` is a temporary one, and goes with the command.
+mix. The builds stay in `node_modules/.cache` for the next start, and each command removes its old ones.
 
 When the server gives no answer, the command tries again for about 2.5 minutes. After that, your next save
 tries again.
@@ -149,15 +149,16 @@ that it showed before.
 
 | Pick | Compares with | Where |
 | --- | --- | --- |
-| **Whole branch** | The commit where the branch left `main`, or the last version of `main` on a server | Everywhere |
+| **Whole branch** | The commit where the branch left `main`. On a branch that CI publishes, the last version of `main` | Everywhere |
 | **Since the last version** | The version before | The board of `main` on a server |
 | **Since my last visit** | What the board showed when you last looked at it, at least 10 minutes ago | Everywhere |
-| **Uncommitted** | The last commit | On your computer |
-| **Last commit** | The commit before it. Your files that are not committed do not count | On your computer |
-| **Since my last question** | What the board showed when you last wrote to Claude Code, with the plugin of Soba | On your computer |
+| **Uncommitted** | The last commit | On your computer, and on a live board |
+| **Last commit** | The commit before it. Your files that are not committed do not count | On your computer, and on a live board |
+| **Since my last question** | What the board showed when you last wrote to Claude Code, with the plugin of Soba. On a live board, it is the question of the person who shares it | On your computer, and on a live board |
 
-The board of a server knows only new and removed states. The board of your computer also finds the ones that look
-different, with the mark **Changed**:
+The mark **Changed** stands at a state that looks different. The computer that builds the pages finds them. So your own
+board has the mark, and so has each live board while its person runs `bun run share`. A board that CI publishes knows
+only new and removed states.
 
 - It draws the pages from before and from now in Google Chrome, without a window, and compares the pictures. It uses the
   first size and the first language of `soba.config.json`, and the light theme.
@@ -167,6 +168,9 @@ different, with the mark **Changed**:
   works too, and the board then draws all its pages.
 - A commit that the board never showed builds first, in a checkout of its own. `texts.install` in `soba.config.json` holds
   the command that installs the packages there.
+- `bun run share` publishes first and compares after it, so nobody waits for the pictures. It also publishes the pages of
+  the commits, for the look at a page before and now. A new save stops the comparison, and the next one goes on from what
+  it knows.
 - A page with a clock can differ from itself. The board draws it again before it counts it as changed.
 
 ### Two people on one design

@@ -28,6 +28,11 @@ It also finds what changed, with the code in `compare/`:
 - The records in `node_modules/.cache/soba/records` hold that use and the hash of the picture, for each state of a build. A
   state whose code is the same in the next build keeps its record, and no page is drawn. `pictures` holds each picture
   once. Two pictures are the same when no colour differs by more than 3 of 255.
+- `share` keeps its own builds, records and pictures in `node_modules/.cache/soba-share`. After each publish, it uploads the
+  builds of the commits as versions that nobody published, and sends two things to the board. `PUT .../starts` names the
+  version that each scope begins at. `PUT .../looks` gives each state a short name for how it looks. Two versions differ in
+  the states with another look, so the server can also compare two versions that no computer compared, such as those of
+  a visit.
 - `moments.json` holds which build the board showed when. The hook in `.claude-plugin/plugin.json` gives the file `question`
   a new time with each question to Claude Code.
 - A publish leaves `code-map.json` out, so the names in the code of a product stay on the computer.

@@ -21,6 +21,8 @@ import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
+import { SHARE_FOLDER } from '#share/cache-folder.ts';
+
 import { SERVICE_TOKEN } from './access-edge.fixture.ts';
 
 const BOARD_FOLDER = path.resolve(import.meta.dirname, '../..');
@@ -314,6 +316,19 @@ export class Workspace {
 
   // Starts the board of an app with real pages, which `build-pages.fixture.ts` builds.
   public async startPages(name: string): Promise<WatchingCommand> {
+    await this.#savePages(name);
+
+    return this.#watchLines([START_COMMAND]);
+  }
+
+  // Shares the branch of such an app.
+  public async startSharingPages(address: string, name: string): Promise<WatchingCommand> {
+    await this.#savePages(name);
+
+    return this.#watchLines([SHARE_COMMAND, address]);
+  }
+
+  async #savePages(name: string): Promise<void> {
     const storybooks = [
       { app: `apps/${name}`, build: [process.execPath, PAGES_BUILD], prefix: name },
     ];
@@ -324,8 +339,6 @@ export class Workspace {
     });
 
     await this.saveCommit();
-
-    return this.#watchLines([START_COMMAND]);
   }
 
   // The process of the last build.
@@ -344,10 +357,10 @@ export class Workspace {
   }
 
   // Where the command works while it runs.
-  public async listOutputFolders(): Promise<string[]> {
-    const names = await readdir(path.join(this.#root, 'tmp'));
+  public async listUnfinishedBuilds(app: string): Promise<string[]> {
+    const names = await readdir(this.toPath(path.join(SHARE_FOLDER, app)));
 
-    return names.filter((name) => name.startsWith('soba-'));
+    return names.filter((name) => name.startsWith('unfinished-'));
   }
 
   // A build reads the whole repository, or the sources.

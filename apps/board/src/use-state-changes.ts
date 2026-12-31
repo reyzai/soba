@@ -8,8 +8,7 @@ import type { StateChanges } from './use-version-changes.ts';
 import { useOpenedBoards } from './board-visits.ts';
 import { isFirstBoard } from './boards.ts';
 import { useLocalChanges } from './use-local-changes.ts';
-import { useSeenVersion } from './use-seen-version.ts';
-import { useVersionChanges } from './use-version-changes.ts';
+import { usePublishedChanges } from './use-published-changes.ts';
 
 interface FilteredChanges extends StateChanges {
   readonly filter: ChangeFilter;
@@ -22,13 +21,12 @@ interface PickedScope {
 }
 
 // Which states are new, changed or gone, and since when. The board of a computer looks at its commits and its pages.
-// A board of a server knows only its versions.
+// The publisher of a board of a server does so for everybody.
 export function useStateChanges(
   stories: Stories | undefined,
   openBoard: string | undefined,
 ): FilteredChanges {
   const openedBoards = useOpenedBoards(openBoard);
-  const earlier = useSeenVersion(stories?.version ?? null);
 
   // A person comes to a branch for what is new on it, so the first visit starts there.
   const firstScope =
@@ -44,18 +42,11 @@ export function useStateChanges(
 
   const { scope } = picked;
   const local = useLocalChanges(stories, openBoard === undefined);
-  const published = useVersionChanges(stories, scope === 'visit' ? earlier : null);
+  const { scopes, status, ...published } = usePublishedChanges(stories, scope);
 
   if (openBoard === undefined) {
     return local;
   }
-
-  const hasBaseline = (published.changes?.states.size ?? 0) > 0;
-
-  const scopes: readonly ChangeScope[] = [
-    ...(hasBaseline || scope === 'visit' ? ['branch' as const] : []),
-    ...(earlier === null ? [] : ['visit' as const]),
-  ];
 
   return {
     ...published,
@@ -66,7 +57,7 @@ export function useStateChanges(
       setScope: (next) => {
         setPicked({ board: openBoard, scope: next });
       },
-      status: null,
+      status,
     },
   };
 }

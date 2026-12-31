@@ -79,6 +79,7 @@ export function applyThreadMessage(list: ThreadList, message: ThreadMessage): Th
     }
 
     case 'agent-runs':
+    case 'changes':
     case 'cursor':
     case 'followed':
     case 'following':

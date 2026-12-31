@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { RenderedBoard } from '#test/render/render-board.tsx';
 
-import { BOARD as MAIN, openRoom, server } from '#test/render/board-server.ts';
+import { BOARD as MAIN, openRoom, sendToBoard, server } from '#test/render/board-server.ts';
 import { user } from '#test/render/commands.ts';
 import { answerBaseline, answerStories } from '#test/render/published-stories.ts';
 import {
@@ -28,6 +28,7 @@ const HOUR_MS = 3_600_000;
 const TITLE = 'Settings/Members';
 const BASELINE: BoardVersion = { board: MAIN, version: 'main' };
 const BRANCH: BoardVersion = { board: 'branch:feat/invites', version: 'one' };
+const PARENT = '3f0c5e1d9a7b42688c11d2e4f5a69b7031c8de94ab5260f7e3d1c0b9a8f76e54';
 const NEXT: BoardVersion = { ...BRANCH, version: 'two' };
 const BASELINE_PATH = '/api/boards/:board/versions/:version/baseline';
 
@@ -312,6 +313,64 @@ describe('The changes since the last visit', () => {
 
     expect(await screen.findByRole('menuitemradio', { name: 'Whole branch' })).toBeTruthy();
     expect(screen.queryByRole('menuitemradio', { name: 'Since my last visit' })).toBeNull();
+  });
+});
+
+// The publisher of the board compared its pages with those of the commit before.
+function answerCommit(readChangedIds: () => readonly string[] | null): void {
+  const { board, version } = BRANCH;
+  const address = `/api/boards/${encodeURIComponent(board)}/versions/${version}`;
+
+  server.use(
+    http.get(`${address}/starts`, () =>
+      HttpResponse.json({
+        starts: ['branch', 'commit', 'question', 'uncommitted'].map((scope) => ({
+          before: PARENT,
+          now: null,
+          scope,
+        })),
+      }),
+    ),
+    http.get(`${address}/changes`, () => HttpResponse.json({ changedIds: readChangedIds() })),
+    ...answerStories({ board, states: ['Full', 'Empty'], title: TITLE, version: PARENT }),
+  );
+}
+
+describe('The changes of a shared branch', () => {
+  it('offers each moment that the publisher compared with', async () => {
+    answerCommit(() => []);
+    await openCompared({ baselineStates: ['Full'], states: ['Full', 'Empty'] });
+    await user.click(await screen.findByRole('button', { name: /^Changes/u }));
+    await screen.findByRole('menuitemradio', { name: 'Last commit' });
+
+    expect(
+      screen.getAllByRole('menuitemradio').map(({ textContent }) => textContent),
+    ).toStrictEqual([
+      'All states',
+      'Whole branch',
+      'Uncommitted',
+      'Last commit',
+      'Since the last question',
+    ]);
+  });
+
+  it('shows the pages that look different, once the publisher compared them', async () => {
+    let changedIds: readonly string[] | null = null;
+
+    answerCommit(() => changedIds);
+    await openCompared({ baselineStates: ['Full'], states: ['Full', 'Empty', 'Invited'] });
+    await pickChanges('Last commit');
+
+    expect(await screen.findByText('Comparing the pages…')).toBeTruthy();
+
+    changedIds = [toStateId('Empty')];
+    await sendToBoard({ type: 'changes' });
+
+    await waitFor(() => {
+      expect(listTreeRows()).toStrictEqual(['Members2 states', 'EmptyChanged', 'InvitedNew']);
+    });
+
+    expect(screen.queryByText('Comparing the pages…')).toBeNull();
   });
 });
 

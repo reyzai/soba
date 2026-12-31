@@ -132,6 +132,14 @@ const UNREAD_REASONS = `
   ALTER TABLE unread_comments ADD COLUMN reason TEXT NOT NULL DEFAULT 'mention';
 `;
 
+const VERSION_CHANGES = `
+  CREATE TABLE version_changes (
+    version_id TEXT PRIMARY KEY REFERENCES versions (id) ON DELETE CASCADE,
+    looks TEXT,
+    starts TEXT
+  );
+`;
+
 // In the order in which a board runs them. A board that ran one never runs it again, so a change of
 // the tables is a new entry at the end.
 const MIGRATIONS = [
@@ -148,6 +156,7 @@ const MIGRATIONS = [
   TEXTS_IN_CODE,
   MENTIONS,
   UNREAD_REASONS,
+  VERSION_CHANGES,
 ];
 
 // Each board has a database of its own, so each one brings itself up to date when it starts. The

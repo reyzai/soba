@@ -182,12 +182,12 @@ it('ends its build and removes its files when somebody stops it', async () => {
   const command = await workspace.startSharing(edge.address, ['web']);
   const pid = await vi.waitFor(async () => workspace.readBuildPid(), { timeout: 5000 });
 
-  expect(await workspace.listOutputFolders()).toHaveLength(1);
+  expect(await workspace.listUnfinishedBuilds('web')).toHaveLength(1);
 
   await command.stop();
 
   expect(() => process.kill(pid, 0)).toThrow('ESRCH');
-  expect(await workspace.listOutputFolders()).toStrictEqual([]);
+  expect(await workspace.listUnfinishedBuilds('web')).toStrictEqual([]);
 });
 
 it('starts the sign-in of a person who is not signed in, and prints no token', async () => {

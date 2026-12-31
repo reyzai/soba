@@ -25,6 +25,7 @@ import type {
   ThreadQuery,
   ThreadStatus,
 } from '#server/thread.ts';
+import type { Looks, ScopeStart } from '#server/version-changes.ts';
 import type { PublishOutcome, Upload, UploadOutcome } from '#server/version-store.ts';
 import type { CreatedVersion, Manifest } from '#server/version.ts';
 
@@ -44,6 +45,7 @@ import { RunningShares } from '#server/running-shares.ts';
 import { TextEditStore } from '#server/text-edit-store.ts';
 import { ThreadStore } from '#server/thread-store.ts';
 import { UnreadComments } from '#server/unread-comments.ts';
+import { VersionChangeStore } from '#server/version-change-store.ts';
 import { VersionStore } from '#server/version-store.ts';
 
 const SWITCHING_PROTOCOLS = 101;
@@ -74,6 +76,7 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
   readonly #textEdits: TextEditStore;
   readonly #threads: ThreadStore;
   readonly #unreadComments = new UnreadComments(this.ctx.storage, this.env.STORIES, this.#name);
+  readonly #versionChanges = new VersionChangeStore(this.ctx.storage.sql);
   readonly #versions: VersionStore;
 
   public constructor(state: DurableObjectState, env: Env) {
@@ -150,6 +153,36 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
 
   public findPreviousVersion(id: string): string | undefined {
     return this.#versions.findPreviousVersion(id);
+  }
+
+  public saveLooks(versionId: string, looks: Looks): void {
+    this.#versionChanges.saveLooks(versionId, looks);
+    this.#room.announce({ type: 'changes' });
+  }
+
+  // Answers false when the board does not have each version of the starts.
+  public async saveStarts(versionId: string, starts: readonly ScopeStart[]): Promise<boolean> {
+    const versionIds = starts.flatMap(({ before, now }) =>
+      now === null ? [before] : [before, now],
+    );
+
+    if (!versionIds.every((id) => this.#versions.hasVersion(id))) {
+      return false;
+    }
+
+    this.#versionChanges.saveStarts(versionId, starts);
+    this.#room.announce({ type: 'changes' });
+    await this.#scheduleAlarm();
+
+    return true;
+  }
+
+  public listStarts(versionId: string): readonly ScopeStart[] {
+    return this.#versionChanges.listStarts(versionId);
+  }
+
+  public listChangedIds(before: string, now: string): readonly string[] | null {
+    return this.#versionChanges.listChangedIds(before, now);
   }
 
   public listThreads(query: ThreadQuery): ThreadPage {

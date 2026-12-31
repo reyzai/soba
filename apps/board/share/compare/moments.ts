@@ -1,9 +1,9 @@
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 
-// The hook of the plugin gives this file a new time with each question to the agent.
-const QUESTION_FILE = 'question';
+import { findQuestionTime } from './question-time.ts';
+
 const MOMENTS_FILE = 'moments.json';
 
 // A person who comes back earlier goes on with the same visit.
@@ -73,13 +73,7 @@ export class BoardMoments {
       return this.#moments.visitedAt;
     }
 
-    try {
-      const { mtimeMs } = await stat(path.join(this.#folder, QUESTION_FILE));
-
-      return mtimeMs;
-    } catch {
-      return null;
-    }
+    return findQuestionTime(this.#folder);
   }
 
   // The folder of the build that the board showed at that time.

@@ -26,15 +26,17 @@ export interface BoardChanges {
   readonly states: ReadonlyMap<string, StateChange>;
 }
 
-// `known` is the version to compare with. Without one, the server names the baseline.
+// `before` is the version of the same board to compare with. Without one, the server names the baseline.
 export async function readBaseline(
   version: BoardVersion,
-  known: BoardVersion | null,
+  before: string | null,
 ): Promise<BaselineReading> {
   const path = `/api/boards/${encodeURIComponent(version.board)}/versions/${version.version}/baseline`;
 
   const { baseline } =
-    known === null ? await readJson(path, VERSION_BASELINE) : { baseline: known };
+    before === null
+      ? await readJson(path, VERSION_BASELINE)
+      : { baseline: { board: version.board, version: before } };
 
   if (baseline === null) {
     return { baseline, screens: [], version };

@@ -1,12 +1,14 @@
 import { CLIENT_CONFIG } from '@soba/config';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { ConfigFile } from './config-file.ts';
 
 import { requirePersonId } from './access.ts';
 import { toBoardAddress } from './board-address.ts';
+import { CACHE_FOLDER, SHARE_FOLDER } from './cache-folder.ts';
+import { SharedChanges } from './compare/shared-changes.ts';
+import { SharedVersions } from './compare/shared-versions.ts';
 import { readConfigFile } from './config-file.ts';
 import { listStorybooks } from './configured-storybooks.ts';
 import { followSources } from './follow-sources.ts';
@@ -18,6 +20,7 @@ import { retryUnavailable } from './retry-unavailable.ts';
 import { SavedTexts } from './saved-texts.ts';
 import { signIn } from './sign-in.ts';
 import { StorybookBuilds } from './storybook-builds.ts';
+import { watchCommits } from './watch-commits.ts';
 
 interface ShareOptions {
   readonly address: string;
@@ -29,20 +32,27 @@ interface ShareOptions {
   readonly takesTexts: boolean;
 }
 
+interface BranchShareParts {
+  readonly builds: StorybookBuilds;
+  readonly changes: SharedChanges;
+  readonly texts: SavedTexts | undefined;
+}
+
 class BranchShare {
   readonly #address: string;
   readonly #builds: StorybookBuilds;
+  readonly #changes: SharedChanges;
   readonly #firstRetryMs: number;
   readonly #texts: SavedTexts | undefined;
   #published = '';
 
   public constructor(
     { address, firstRetryMs }: ShareOptions,
-    builds: StorybookBuilds,
-    texts: SavedTexts | undefined,
+    { builds, changes, texts }: BranchShareParts,
   ) {
     this.#address = address;
     this.#builds = builds;
+    this.#changes = changes;
     this.#firstRetryMs = firstRetryMs;
     this.#texts = texts;
   }
@@ -82,22 +92,64 @@ class BranchShare {
   }
 
   // Answers the name of the board.
-  async #publish(branch: string, { config }: ConfigFile): Promise<string> {
+  async #publish(branch: string, settings: ConfigFile): Promise<string> {
+    const { config } = settings;
     const { name, server } = await openLiveBoard({ address: this.#address, config }, branch);
 
     try {
       const { storybooks } = this.#builds;
-      const { uploadedCount } = await publishStories(server, { config, storybooks });
+      const { id, uploadedCount } = await publishStories(server, { config, storybooks });
       const link = toBoardAddress(this.#address, name);
 
       process.stderr.write(`Published ${branch}, ${uploadedCount} new files: ${link}\n`);
       process.stderr.write('Your next save publishes again. Press Ctrl+C to stop.\n');
+
+      await this.#changes.follow({
+        board: name,
+        branch,
+        id,
+        openBoard: async () => {
+          await signIn(this.#address);
+
+          const board = await openLiveBoard({ address: this.#address, config }, branch);
+
+          return board.server;
+        },
+        settings,
+      });
 
       return name;
     } finally {
       server.close();
     }
   }
+}
+
+// The builds stay for the next start, and for the comparison with an earlier version.
+async function openBuilds(): Promise<Pick<BranchShareParts, 'builds' | 'changes'>> {
+  const { folder } = await readConfigFile();
+  const outputFolder = path.join(folder, SHARE_FOLDER);
+
+  // A build is no source of the next one, also in a project whose Git does not ignore the packages.
+  await mkdir(outputFolder, { recursive: true });
+  await writeFile(path.join(outputFolder, '.gitignore'), '*\n');
+
+  const needed = new Set<string>();
+
+  const builds = new StorybookBuilds({
+    listNeeded: (): ReadonlySet<string> => needed,
+    outputFolder,
+  });
+
+  const changes = new SharedChanges({
+    builds,
+    needed,
+    outputFolder,
+    questionFolder: path.join(folder, CACHE_FOLDER),
+    versions: await SharedVersions.open(outputFolder),
+  });
+
+  return { builds, changes };
 }
 
 // Publishes the branch now, and after each change, until somebody ends the command.
@@ -107,15 +159,18 @@ export async function startSharing(options: ShareOptions): Promise<void> {
   await findGitBranch();
   requirePersonId(await signIn(options.address));
 
-  const outputFolder = await mkdtemp(path.join(tmpdir(), 'soba-share-'));
-  const builds = new StorybookBuilds({ outputFolder });
+  const { builds, changes } = await openBuilds();
+  const untilEnd = new AbortController();
+
+  await watchCommits(repository, changes.followCommit, untilEnd.signal);
+
   const { address, firstRetryMs } = options;
 
   const texts = options.takesTexts
     ? new SavedTexts({ address, builds, firstRetryMs, repository })
     : undefined;
 
-  const share = new BranchShare(options, builds, texts);
+  const share = new BranchShare(options, { builds, changes, texts });
 
   const [end] = await Promise.allSettled([
     followSources({
@@ -126,8 +181,9 @@ export async function startSharing(options: ShareOptions): Promise<void> {
     }),
   ]);
 
+  untilEnd.abort();
   texts?.close();
-  await rm(outputFolder, { force: true, recursive: true });
+  await changes.stop();
 
   if (end.status === 'rejected') {
     throw end.reason;

@@ -45,7 +45,7 @@ interface CommitOptions {
 
 interface BuildOptions {
   // The builds that stay beside the newest ones, as folders.
-  readonly listNeeded?: (() => Promise<ReadonlySet<string>>) | undefined;
+  readonly listNeeded?: (() => Promise<ReadonlySet<string>> | ReadonlySet<string>) | undefined;
   readonly onShow?: ((build: ShownBuild) => void) | undefined;
   // Holds the newest builds of each Storybook. A folder that stays saves the first build of the next run.
   readonly outputFolder: string;
@@ -110,6 +110,8 @@ export class StorybookBuilds {
   readonly #onShow: BuildOptions['onShow'];
   readonly #outputFolder: string;
   #running: ChildProcess | undefined;
+  // The folder that the running build writes into.
+  #unfinished: string | undefined;
 
   public constructor({ listNeeded, onShow, outputFolder }: BuildOptions) {
     this.#listNeeded = listNeeded;
@@ -215,6 +217,11 @@ export class StorybookBuilds {
       // The program can start others, and they are one group.
       process.kill(-this.#running.pid);
       await closed;
+    }
+
+    // The build that ended goes no further, so it leaves its folder.
+    if (this.#unfinished !== undefined) {
+      await rm(this.#unfinished, { force: true, recursive: true });
     }
   }
 
@@ -324,6 +331,7 @@ export class StorybookBuilds {
     // Two commands of one project can build at the same time, so each build has a folder of its own.
     const unfinished = await mkdtemp(this.#toFolder(prefix, `unfinished-${process.pid}-`));
 
+    this.#unfinished = unfinished;
     process.stderr.write(`Building ${prefix}.\n`);
 
     try {

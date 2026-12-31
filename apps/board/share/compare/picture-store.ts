@@ -33,6 +33,8 @@ function hasSamePixels(one: PNG, other: PNG): boolean {
 // name.
 export class PictureStore {
   readonly #folder: string;
+  // What a look at the pixels of two pictures found.
+  readonly #knownPairs = new Map<string, boolean>();
 
   public constructor(folder: string) {
     this.#folder = folder;
@@ -58,10 +60,20 @@ export class PictureStore {
       return true;
     }
 
+    const pair = [one, other].toSorted().join(' ');
+    const known = this.#knownPairs.get(pair);
+
+    if (known !== undefined) {
+      return known;
+    }
+
     try {
       const [first, last] = await Promise.all([this.#read(one), this.#read(other)]);
+      const isSame = hasSamePixels(first, last);
 
-      return hasSamePixels(first, last);
+      this.#knownPairs.set(pair, isSame);
+
+      return isSame;
     } catch {
       return false;
     }

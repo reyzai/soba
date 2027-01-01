@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/reyzai/soba/compare/v0.8.0...v0.8.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* keep the page on the screen when a branch does not open ([#68](https://github.com/reyzai/soba/issues/68)) ([aa7531f](https://github.com/reyzai/soba/commit/aa7531fa2c44cb3276247962fbf7cc0868cb8ff6))
+
 ## [0.8.0](https://github.com/reyzai/soba/compare/v0.7.0...v0.8.0) (2027-01-01)
 
 

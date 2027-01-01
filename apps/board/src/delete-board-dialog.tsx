@@ -12,7 +12,8 @@ import { useState } from 'react';
 import type { PublishedBoard } from '#server/published-board.ts';
 
 import { useBoard } from './board-context.ts';
-import { loadBoard, toBoardLabel, toOrderedBoards } from './boards.ts';
+import { useBoardVisit } from './board-visit.ts';
+import { toBoardLabel, toOrderedBoards } from './boards.ts';
 import { deleteBoard } from './delete-board.ts';
 import { DestructiveFooter } from './destructive-footer.tsx';
 import { usePendingAction } from './use-pending-action.ts';
@@ -27,6 +28,7 @@ interface DeleteBoardDialogProps {
 export function DeleteBoardDialog(props: DeleteBoardDialogProps): JSX.Element {
   const { board, isOpen, onOpenChange } = props;
   const { boards } = useBoard().projectBoards;
+  const { visitBoard } = useBoardVisit();
   const [error, setError] = useState<string | null>(null);
   const [isPending, startDeletion] = usePendingAction();
 
@@ -46,7 +48,8 @@ export function DeleteBoardDialog(props: DeleteBoardDialogProps): JSX.Element {
         // Without a name in the address, a project opens that the server still has.
         location.assign(location.pathname);
       } else {
-        loadBoard(next.name);
+        onOpenChange(false);
+        visitBoard(next.name);
       }
     });
   }

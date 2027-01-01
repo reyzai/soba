@@ -22,7 +22,7 @@ export function toBoard(name: string): PublishedBoard {
     ownerId: null,
     publishedAt: '2026-12-26T12:00:00.000Z',
     title: null,
-    version: null,
+    version: 'one',
   };
 }
 

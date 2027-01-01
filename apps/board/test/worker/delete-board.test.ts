@@ -86,6 +86,12 @@ it('lets a person delete their own live board', async () => {
   expect(await list.json()).toStrictEqual({ boards: [] });
 });
 
+it('lets a person delete their live board from before each branch had its own', async () => {
+  const response = await deleteBoard(ALICE, `live:${ALICE.sub}`);
+
+  expect(response.status).toBe(NO_CONTENT);
+});
+
 it('answers the same for a board that is gone already', async () => {
   const response = await deleteBoard(CI, 'branch:gone');
 

@@ -1,6 +1,6 @@
 import type { MockInstance } from 'vitest';
 
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -78,7 +78,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('deletes the open board of this person after a question, and opens main', async () => {
+it('deletes the open board of this person after a question, and opens main in its place', async () => {
   const deleted: string[] = [];
 
   server.use(
@@ -96,11 +96,9 @@ it('deletes the open board of this person after a question, and opens main', asy
 
   await user.click(within(question).getByRole('button', { name: 'Delete board' }));
 
-  await waitFor(() => {
-    expect(openAddress).toHaveBeenCalledWith(
-      expect.stringContaining(`board=${encodeURIComponent(MAIN.name)}`),
-    );
-  });
+  expect(await screen.findByRole('button', { name: /^Branch: main/u })).toBeTruthy();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(openAddress).not.toHaveBeenCalled();
 
   expect(deleted).toStrictEqual([OWN.name]);
 });

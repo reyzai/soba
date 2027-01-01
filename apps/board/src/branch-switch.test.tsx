@@ -146,20 +146,43 @@ it('opens a branch also when the person goes to another page meanwhile', async (
 });
 
 it.each([
-  { boards: [MAIN, { ...MENU, version: null }], name: 'a board without a version' },
-  { boards: [MAIN], name: 'a board that is gone' },
-])('loads the page for $name', async ({ boards }) => {
+  {
+    boards: [MAIN, { ...MENU, version: null }],
+    name: 'has no pages any more',
+    text: /deleted it/u,
+  },
+  { boards: [MAIN], name: 'is gone', text: /deleted it/u },
+  { boards: [], name: 'the server does not list', text: /did not give its pages/u },
+])('keeps the open branch, and says why, when the picked one $name', async ({ boards, text }) => {
+  answerBoard(MAIN, ['Full', 'Empty']);
   await openPage([SHOP], [MAIN, MENU]);
 
+  const heading = await screen.findByRole('heading', { name: 'Members' });
+  const sidebar = screen.getByRole('navigation', { name: 'Screens' });
   const menu = await openMenu();
   const option = within(menu).getByRole('option', { name: /feat\/new-menu/u });
 
   server.use(http.get('/api/boards', () => HttpResponse.json({ boards })));
   await user.click(option);
 
-  await waitFor(() => {
-    expect(String(openAddress.mock.lastCall?.[0])).toContain(encodeURIComponent(MENU.name));
-  });
+  const note = await screen.findByRole('alertdialog', { name: '“feat/new-menu” did not open' });
+
+  expect(note.textContent).toMatch(text);
+
+  await user.click(within(note).getByRole('button', { name: 'Close' }));
+
+  expect(heading.isConnected).toBe(true);
+  expect(sidebar.isConnected).toBe(true);
+  expect(openAddress).not.toHaveBeenCalled();
+});
+
+it('lists no branch without pages', async () => {
+  await openPage([SHOP], [MAIN, { ...MENU, version: null }, OWN]);
+
+  const options = within(await openMenu()).getAllByRole('option');
+
+  expect(options).toHaveLength(2);
+  expect(screen.queryByRole('option', { name: /feat\/new-menu/u })).toBeNull();
 });
 
 it('loads the page while a comment is not sent, so the browser asks first', async () => {

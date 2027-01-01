@@ -15,9 +15,16 @@ interface FollowOptions {
   readonly run: () => Promise<void>;
 }
 
-async function runAfterEachChange({ repository, restMs, run }: FollowOptions): Promise<never> {
+async function runAfterEachChange({
+  builds,
+  repository,
+  restMs,
+  run,
+}: FollowOptions): Promise<never> {
   const runs = new WritableStream<Date>({
     write: async (): Promise<void> => {
+      await builds.waitAfterBuilds();
+
       const isDone = await runAndPrintFailure(run);
 
       if (!isDone) {

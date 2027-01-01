@@ -10,7 +10,7 @@ import { findAnchor } from './page-anchors.ts';
 import { waitForRest } from './page-rest.ts';
 import { pressPage } from './press-page.ts';
 import { scrollPage } from './scroll-page.ts';
-import { sendPicture } from './send-picture.ts';
+import { sendPageUse, sendPicture } from './send-picture.ts';
 
 // A person waits for the page.
 const LONGEST_WAIT_MS = 2000;
@@ -117,7 +117,9 @@ function addPictureTask(message: PictureMessage, parts: PageParts): void {
     if (message.type === 'take-picture') {
       await sendPicture(message, parts);
     } else {
-      await waitForRest({ longestWaitMs: LONGEST_WAIT_MS, loopRestMs: 0 });
+      const isAtRest = await waitForRest({ longestWaitMs: LONGEST_WAIT_MS, loopRestMs: 0 });
+
+      await sendPageUse(parts, isAtRest);
       parts.sendMessage({ type: 'rest' });
     }
   });

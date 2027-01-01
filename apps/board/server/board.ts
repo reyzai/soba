@@ -6,6 +6,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type { ServerMessage } from '#server/board-messages.ts';
 import type { Identity, Person } from '#server/identity.ts';
 import type { Mention } from '#server/mention.ts';
+import type { PageUseList, SeenPage } from '#server/page-uses.ts';
 import type { Publication } from '#server/publication.ts';
 import type { TextEditOutcome } from '#server/text-edit-store.ts';
 import type { Editor, PullRequestReport, TextDraft, TextEdit } from '#server/text-edit.ts';
@@ -25,7 +26,7 @@ import type {
   ThreadQuery,
   ThreadStatus,
 } from '#server/thread.ts';
-import type { Looks, ScopeStart } from '#server/version-changes.ts';
+import type { Looks, NewComparison, ScopeStart, VersionChanges } from '#server/version-changes.ts';
 import type { PublishOutcome, Upload, UploadOutcome } from '#server/version-store.ts';
 import type { CreatedVersion, Manifest } from '#server/version.ts';
 
@@ -160,6 +161,12 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     this.#room.announce({ type: 'changes' });
   }
 
+  // A part of the looks, and how far the comparison is.
+  public saveComparison(versionId: string, comparison: NewComparison): void {
+    this.#versionChanges.saveComparison(versionId, comparison);
+    this.#room.announce({ type: 'changes' });
+  }
+
   // Answers false when the board does not have each version of the starts.
   public async saveStarts(versionId: string, starts: readonly ScopeStart[]): Promise<boolean> {
     const versionIds = starts.flatMap(({ before, now }) =>
@@ -181,8 +188,18 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
     return this.#versionChanges.listStarts(versionId);
   }
 
-  public listChangedIds(before: string, now: string): readonly string[] | null {
-    return this.#versionChanges.listChangedIds(before, now);
+  public readChanges(before: string, now: string): VersionChanges {
+    return this.#versionChanges.readChanges(before, now);
+  }
+
+  public savePageUses(pages: readonly SeenPage[]): void {
+    if (this.#versionChanges.uses.save(pages)) {
+      this.#room.announce({ type: 'changes' });
+    }
+  }
+
+  public listPageUses(after: number): PageUseList {
+    return this.#versionChanges.uses.list(after);
   }
 
   public listThreads(query: ThreadQuery): ThreadPage {
@@ -346,6 +363,7 @@ export class Board extends DurableObject<Env> implements ThreadBoard {
       this.#versions.expireVersions();
       this.#textEdits.deleteEdits();
       this.#threads.deleteThreads();
+      this.#versionChanges.uses.deleteUses();
       await removeBoardFromList(this.env.STORIES, this.#name);
     });
 

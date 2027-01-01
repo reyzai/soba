@@ -4,26 +4,23 @@ import pMap from 'p-map';
 import type { ScopeStart } from '#server/version-changes.ts';
 import type { BoardClient } from '#share/board-client.ts';
 
+import { printLine } from '#share/print-line.ts';
 import { uploadVersion } from '#share/publish-stories.ts';
 
 import type { PublishedBranch, SharedChangesOptions } from './shared-changes.ts';
 import type { SharedVersion } from './shared-versions.ts';
-import type { ComparedVersion } from './version-looks.ts';
 import type { BuildFolders } from './version-starts.ts';
 
 import { BuildComparison } from './build-comparison.ts';
-import { BuildServer } from './build-server.ts';
+import { ComparisonReport } from './comparison-report.ts';
 import { findQuestionTime } from './question-time.ts';
-import { findLooks } from './version-looks.ts';
+import { syncUses } from './sync-uses.ts';
+import { VersionLooks } from './version-looks.ts';
 import { buildRange, COMMIT_SCOPES } from './version-starts.ts';
 
 interface RunControl {
   readonly onProblem: (problem: string) => void;
   readonly signal: AbortSignal;
-}
-
-function isCompared(version: SharedVersion): version is ComparedVersion {
-  return version.looks !== null;
 }
 
 // One comparison of a published version with the moments before it. The board gets each part as soon as it is there.
@@ -57,6 +54,10 @@ export class SharedComparison {
 
     const last = versions.findCompared(board, id);
 
+    await using report = new ComparisonReport(shown.looks === null ? [id] : [], async (request) =>
+      this.#send(request),
+    );
+
     this.#protectBuilds(shown);
 
     if (last !== undefined) {
@@ -73,7 +74,18 @@ export class SharedComparison {
     );
 
     this.#releaseBuilds();
-    await this.#tryStep(async () => this.#saveLooks(shown, last));
+
+    await this.#tryStep(async () => {
+      try {
+        await this.#saveLooks({ last, report, shown });
+      } catch (error) {
+        if (!this.#control.signal.aborted) {
+          await report.fail();
+        }
+
+        throw error;
+      }
+    });
   }
 
   async #tryStep(step: () => Promise<void>): Promise<void> {
@@ -169,44 +181,50 @@ export class SharedComparison {
     return version;
   }
 
-  async #saveLooks(shown: SharedVersion, last: SharedVersion | undefined): Promise<void> {
-    const { outputFolder, versions } = this.#options;
-    const { signal } = this.#control;
+  async #saveLooks({
+    last,
+    report,
+    shown,
+  }: {
+    readonly last: SharedVersion | undefined;
+    readonly report: ComparisonReport;
+    readonly shown: SharedVersion;
+  }): Promise<void> {
+    const { uses, versions } = this.#options;
     const chain = [...this.#earlier, shown];
 
-    // The nearest version has the most states in common, so it comes first.
-    const known = [...(last === undefined ? [] : [last]), ...chain.toReversed()].filter((version) =>
-      isCompared(version),
+    // The answers of the other versions count only beside these.
+    await this.#sendLooks(chain);
+
+    await this.#readUses();
+
+    const comparison = new BuildComparison((prefix) => uses.read(prefix));
+
+    const compared = await new VersionLooks(comparison).findLooks(
+      last === undefined ? chain : [last, ...chain],
+      this.#control.signal,
     );
 
-    await using pages = await BuildServer.start();
+    // A step that comes after the whole answer would take its place.
+    await report[Symbol.asyncDispose]();
+    await pMap(compared, async (version) => versions.save(version), { concurrency: 1 });
+    await this.#sendLooks(compared);
 
-    const comparison = new BuildComparison({
-      address: pages.address,
-      config: this.#published.settings.config,
-      outputFolder,
-      serveBuild: pages.serveBuild,
-      signal,
+    printLine('The board shows what changed.');
+  }
+
+  async #readUses(): Promise<void> {
+    await this.#send(async (server) => syncUses(server, this.#published.board, this.#options.uses));
+  }
+
+  async #sendLooks(versions: readonly SharedVersion[]): Promise<void> {
+    await this.#send(async (server) => {
+      await pMap(
+        versions,
+        async ({ id, looks }) => (looks === null ? undefined : server.saveLooks(id, looks)),
+        { concurrency: 1, signal: this.#control.signal },
+      );
     });
-
-    await pMap(
-      chain,
-      async (version) => {
-        const looks = version.looks ?? (await findLooks(comparison, version, known));
-
-        if (version.looks === null) {
-          const compared = { ...version, looks };
-
-          known.unshift(compared);
-          await versions.save(compared);
-        }
-
-        await this.#send(async (server) => server.saveLooks(version.id, looks));
-      },
-      { concurrency: 1, signal },
-    );
-
-    process.stderr.write('The board shows what changed.\n');
   }
 
   async #send<Answer>(request: (server: BoardClient) => Promise<Answer>): Promise<Answer> {

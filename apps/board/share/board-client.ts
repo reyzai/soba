@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
+import type { PageUseList } from '#server/page-uses.ts';
 import type { ProjectClaim } from '#server/project.ts';
 import type { PullRequestReport, ReportedText, TextEdit } from '#server/text-edit.ts';
 import type { ReplyDraft, Thread, ThreadPage, ThreadQuery } from '#server/thread.ts';
-import type { Looks, ScopeStart } from '#server/version-changes.ts';
+import type { Looks, NewComparison, ScopeStart } from '#server/version-changes.ts';
 import type { CreatedVersion } from '#server/version.ts';
 
+import { PAGE_USE_LIST } from '#server/page-uses.ts';
 import { MAX_TEXT_BODY_BYTES, TEXT_EDIT } from '#server/text-edit.ts';
 import { THREAD, THREAD_PAGE } from '#server/thread.ts';
 import { CREATED_VERSION } from '#server/version.ts';
@@ -73,6 +75,16 @@ export class BoardClient {
 
   public async saveLooks(id: string, looks: Looks): Promise<void> {
     await this.#send('PUT', `/versions/${id}/looks`, this.#toBody(JSON.stringify({ looks })));
+  }
+
+  // Tells the board how far the comparison is. Throws a `MissingError` for a server that only takes all looks.
+  public async saveComparison(id: string, comparison: NewComparison): Promise<void> {
+    await this.#send('PUT', `/versions/${id}/comparison`, this.#toBody(JSON.stringify(comparison)));
+  }
+
+  // What the pages used that somebody saw after the last answer. Null for a server from before.
+  public async listPageUses(after: number): Promise<PageUseList | null> {
+    return this.#server.findJson(`${this.#path}/page-uses?after=${String(after)}`, PAGE_USE_LIST);
   }
 
   // With its files and its comments.

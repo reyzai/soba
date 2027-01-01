@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CANVAS_ACTIONS } from './canvas-action.ts';
 import { MESSAGE_ADDRESS, TEXT_REPLACEMENT } from './message-texts.ts';
 import { LOAD_END } from './page-load.ts';
+import { PAGE_USE } from './page-use.ts';
 
 export { PAGE_OPENED } from './page-load.ts';
 
@@ -167,6 +168,8 @@ export const PAGE_MESSAGE = z.discriminatedUnion('type', [
   z.object({ id: z.string(), picture: z.nullable(PAGE_PICTURE), type: z.literal('picture') }),
   // Where the person points in the page, in the pixels of the page. A pointer that left has no point.
   z.object({ at: z.nullable(PAGE_POINT), type: z.literal('pointer') }),
+  // What the page used. It comes before the answer to `take-picture` or `wait-for-rest`.
+  z.object({ type: z.literal('page-use'), use: PAGE_USE }),
   // The answer to `wait-for-rest`. It comes after 2 seconds in any case, also from a page with a clock.
   z.object({ type: z.literal('rest') }),
   // The answer to `find-text`. It comes again after `edits`, because a new text has another size.

@@ -226,16 +226,22 @@ it('builds again for sources that changed in the middle of their first build', a
   expect(await command.readLines('The board shows')).toContain('Building web.');
 });
 
-it('builds in two commands of one project at the same time', async () => {
+it('builds once for two commands of one project', async () => {
   await workspace.savePage('web', 'web, slow');
 
-  const commands = [await workspace.startBoard(['web']), await workspace.startBoard(['web'])];
-  const ports = await Promise.all(commands.map(async (command) => readPort(command)));
+  const first = await workspace.startBoard(['web']);
+  const firstPort = await readPort(first);
 
-  await Promise.all(commands.map(async (command) => command.readLines('Building')));
+  await first.readLines('Building');
+
+  const second = await workspace.startBoard(['web']);
+  const secondPort = await readPort(second);
+
   await workspace.writeFiles({ finish: '' });
 
-  await Promise.all(ports.map(async (port) => waitForPage(port, 'web, slow')));
+  await Promise.all([firstPort, secondPort].map(async (port) => waitForPage(port, 'web, slow')));
+
+  expect(await second.readLines('The board shows')).not.toContain('Building');
 });
 
 it('starts after a command that ended in the middle of a build, and removes what it left', async () => {

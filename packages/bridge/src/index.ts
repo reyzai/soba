@@ -25,6 +25,8 @@ export {
   PAGE_SIZE,
   PAGE_START,
 } from './messages.ts';
+export type { PageUse } from './page-use.ts';
+export { PAGE_USE } from './page-use.ts';
 export { onPersonInput } from './person-input.ts';
 export { POINTER_INTERVAL_MS } from './send-person-input.ts';
 export { TaskQueue } from './task-queue.ts';

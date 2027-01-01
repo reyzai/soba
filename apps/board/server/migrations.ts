@@ -140,6 +140,29 @@ const VERSION_CHANGES = `
   );
 `;
 
+const COMPARISONS = `
+  -- How far the publisher is, until the looks are there.
+  ALTER TABLE version_changes ADD COLUMN comparison TEXT;
+`;
+
+const PAGE_USES = `
+  -- The code that the page of each state ran when somebody looked at it last.
+  CREATE TABLE page_uses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    state_id TEXT NOT NULL UNIQUE,
+    use TEXT NOT NULL
+  );
+
+  -- What the pages of a version looked like.
+  CREATE TABLE page_prints (
+    version_id TEXT NOT NULL REFERENCES versions (id) ON DELETE CASCADE,
+    state_id TEXT NOT NULL,
+    view TEXT NOT NULL,
+    print TEXT NOT NULL,
+    PRIMARY KEY (version_id, state_id, view, print)
+  ) WITHOUT ROWID;
+`;
+
 // In the order in which a board runs them. A board that ran one never runs it again, so a change of
 // the tables is a new entry at the end.
 const MIGRATIONS = [
@@ -157,6 +180,8 @@ const MIGRATIONS = [
   MENTIONS,
   UNREAD_REASONS,
   VERSION_CHANGES,
+  COMPARISONS,
+  PAGE_USES,
 ];
 
 // Each board has a database of its own, so each one brings itself up to date when it starts. The

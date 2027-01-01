@@ -2,7 +2,7 @@ import type { z } from 'zod';
 
 import { startTransition, useEffect, useState } from 'react';
 
-import type { ScopeStart } from '#server/version-changes.ts';
+import type { ScopeStart, VersionChanges } from '#server/version-changes.ts';
 
 import { SCOPE_STARTS, VERSION_CHANGES } from '#server/version-changes.ts';
 
@@ -24,13 +24,16 @@ export interface VersionPair {
   readonly now: string;
 }
 
+// The server hears nothing when the computer that compares goes away, so only another look tells it.
+const RECHECK_MS = 30_000;
+
 const NO_STARTS: readonly ScopeStart[] = [];
 
 function toVersionAddress(board: string, version: string): string {
   return `/api/boards/${encodeURIComponent(board)}/versions/${version}`;
 }
 
-// Reads the address now, and again each time that the publisher compared more pages.
+// Reads the address now, each time that the publisher compared more pages, and once in a while.
 function useComparison<Schema extends z.ZodType>(
   address: string | null,
   schema: Schema,
@@ -65,8 +68,11 @@ function useComparison<Schema extends z.ZodType>(
       }
     });
 
+    const timer = setInterval(readAgain, RECHECK_MS);
+
     return (): void => {
       isLatest = false;
+      clearInterval(timer);
       unsubscribe();
     };
   }, [address, schema]);
@@ -82,10 +88,10 @@ export function useVersionStarts(version: BoardVersion | null): readonly ScopeSt
   return useComparison(address, SCOPE_STARTS)?.starts ?? NO_STARTS;
 }
 
-// The states that look different in two versions. Null while nobody knows them.
-export function useChangedIds(pair: VersionPair | null): readonly string[] | null {
+// What the publisher found in two versions until now. Null while nobody knows it.
+export function usePairChanges(pair: VersionPair | null): VersionChanges | null {
   const address =
     pair === null ? null : `${toVersionAddress(pair.board, pair.now)}/changes?since=${pair.before}`;
 
-  return useComparison(address, VERSION_CHANGES)?.changedIds ?? null;
+  return useComparison(address, VERSION_CHANGES);
 }

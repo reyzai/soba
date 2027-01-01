@@ -1,3 +1,6 @@
+import path from 'node:path';
+import pMap from 'p-map';
+
 import type { ConfigFile } from '#share/config-file.ts';
 import type { StorybookApp, StorybookBuilds } from '#share/storybook-builds.ts';
 import type { ChangeScope, LocalChanges } from '#src/change-scope.ts';
@@ -6,27 +9,25 @@ import { listStorybooks } from '#share/configured-storybooks.ts';
 
 import type { BuildPair } from './build-comparison.ts';
 import type { BoardMoments } from './moments.ts';
+import type { UseStore } from './use-store.ts';
 
 import { BuildComparison } from './build-comparison.ts';
 import { findCommitRange } from './scope-commits.ts';
 
 export interface RunOptions {
   readonly moments: BoardMoments;
-  // Holds the builds and the records.
-  readonly outputFolder: string;
   // Serves a build that is not the one on the board, and answers its path.
   readonly serveBuild: (prefix: string, folder: string) => string;
+  readonly uses: UseStore;
 }
 
 // What a comparison needs from the board that runs.
 export interface BoardAccess {
-  readonly address: string;
   readonly builds: StorybookBuilds;
 }
 
 interface RunInput {
   readonly access: BoardAccess;
-  readonly saveStep: (change: Partial<LocalChanges>) => void;
   readonly scope: ChangeScope;
   readonly settings: ConfigFile;
   readonly signal: AbortSignal;
@@ -95,32 +96,33 @@ export class ComparisonRun {
     return toPairs(apps, before, now);
   }
 
-  public async compare(pairs: readonly BuildPair[]): Promise<void> {
-    const { saveStep, signal } = this.#input;
-    const changedPairs = pairs.filter(({ before, now }) => before !== now);
+  // It takes what the pages used until now, so a second call can know more.
+  public async compare(
+    pairs: readonly BuildPair[],
+  ): Promise<Pick<LocalChanges, 'changedIds' | 'storybooks' | 'uncheckedIds'>> {
+    const { serveBuild, uses } = this.#options;
+    const comparison = new BuildComparison((prefix) => uses.read(prefix));
 
-    saveStep({
-      storybooks: pairs.map(({ before, prefix }) => ({
-        path: this.#options.serveBuild(prefix, before),
-        prefix,
-      })),
-    });
+    const changes = await pMap(
+      pairs.filter(({ before, now }) => before !== now),
+      async (pair) => {
+        const { changedIds, uncheckedIds } = await comparison.compare(pair);
+        const [before, now] = [pair.before, pair.now].map((folder) => path.basename(folder));
 
-    if (changedPairs.length === 0) {
-      return;
-    }
+        const [changed, unchecked] = [changedIds, uncheckedIds].map((ids) =>
+          [...ids].filter((id) => !uses.isSame(id, before ?? '', now ?? '')),
+        );
 
-    const comparison = new BuildComparison({
-      address: this.#input.access.address,
-      config: this.#input.settings.config,
-      outputFolder: this.#options.outputFolder,
-      serveBuild: this.#options.serveBuild,
-      signal,
-    });
+        return { changedIds: changed ?? [], uncheckedIds: unchecked ?? [] };
+      },
+      { concurrency: 1 },
+    );
 
-    await comparison.compare(changedPairs, ({ changedIds, ...count }) => {
-      saveStep({ ...count, changedIds: [...changedIds] });
-    });
+    return {
+      changedIds: changes.flatMap(({ changedIds }) => changedIds),
+      storybooks: pairs.map(({ before, prefix }) => ({ path: serveBuild(prefix, before), prefix })),
+      uncheckedIds: changes.flatMap(({ uncheckedIds }) => uncheckedIds),
+    };
   }
 
   async #buildCommit(

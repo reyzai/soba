@@ -3,6 +3,7 @@ import { TaskQueue } from '@soba/bridge';
 import type { PainterMessage, PaintMessage, PaintRequest } from './painter-messages.ts';
 
 import { closePage, connectPages } from './page-messages.ts';
+import { watchPageUses } from './page-uses.ts';
 import { drawPage } from './paint-page.ts';
 import { PAINTER_CHANNEL } from './painter-messages.ts';
 
@@ -39,5 +40,6 @@ export function startPainter(): void {
   });
 
   connectPages();
+  watchPageUses();
   sendToBoard({ type: 'ready' });
 }

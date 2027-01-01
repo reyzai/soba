@@ -111,8 +111,8 @@ at each publish of a branch, and a publish of the default branch drops the ones 
 _Avoid_: added, changed
 
 **Changed state**:
-A state that is in both versions and has another picture now. The computer that builds the pages finds it, and a shared
-branch tells its board. The board marks it as Changed.
+A state that is in both versions and whose own code or style is another one now. The computer that builds the pages finds
+it, and a shared branch tells its board. The board marks it as Changed, until somebody saw the same look in both versions.
 _Avoid_: updated, modified, different
 
 **Scope of the changes**:

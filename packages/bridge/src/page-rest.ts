@@ -104,7 +104,7 @@ function copyCanvas(canvas: HTMLCanvasElement): string {
 }
 
 // A canvas draws without any other change of the page.
-function readCanvases(): string {
+export function readCanvases(): string {
   const canvases = [...document.querySelectorAll('canvas')].filter(
     (canvas) => canvas.width > 0 && canvas.height > 0 && isInView(canvas),
   );

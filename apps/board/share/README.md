@@ -15,6 +15,9 @@ its commands need the addon in the project.
 `storybook-addon.ts` puts the addon into each build, over `NODE_OPTIONS`. A task runner passes this variable on, also Turborepo.
 A Storybook gets the version of Soba into the name of its build, so a new version builds again.
 
+`build-turn.ts` lets one build run at a time on the computer. The turn is the lock of an SQLite file in `~/.soba`, which the
+system gives back when a command ends in any way. After 10 minutes a build stops waiting for it.
+
 ## The board on this computer
 
 `bun run start`, at the root of the repo, runs `start.ts`. It serves the built client from `dist/client` and builds the
@@ -29,22 +32,27 @@ It also finds what changed, with the code in `compare/`:
 | --- | --- |
 | `GET /changes` | Lists the scopes that have a start here |
 | `GET /changes/<scope>` | Starts the comparison, and answers what it found until now. `/builds` sends the event `changes` after each step |
+| `POST /page-uses` | Takes what the pages on the board used and looked like |
 | `POST /visits` | Tells when the person looks at the board, and when they stop |
 
-- The addon in `packages/bridge` gives each function of the product a number, and writes `code-map.json` into a build of
-  Soba. A page then tells which functions ran and which classes it has.
-- The records in `node_modules/.cache/soba/records` hold that use and the hash of the picture, for each state of a build. A
-  state whose code is the same in the next build keeps its record, and no page is drawn. `pictures` holds each picture
-  once. Two pictures are the same when no colour differs by more than 3 of 255.
-- A page is drawn when it rests and has more than one colour, because a slow page stays empty for a while.
-- A page can look a bit different after each load, such as a chart that moves by less than a pixel. When a difference is
-  that small, or a page differs from itself, each side gets up to 6 pictures. The page changed when none of them match.
-  The measure in `picture-difference.ts` only decides whether to draw again, so it hides no change.
-- `share` keeps its own builds, records and pictures in `node_modules/.cache/soba-share`. After each publish, it uploads the
-  builds of the commits as versions that nobody published, and sends two things to the board. `PUT .../starts` names the
-  version that each scope begins at. `PUT .../looks` gives each state a short name for how it looks. Two versions differ in
-  the states with another look, so the server can also compare two versions that no computer compared, such as those of
-  a visit.
+- No browser opens for a comparison. The addon in `packages/bridge` gives each function of the product an ID, and writes
+  `code-map.json` into a build of Soba. `code-graph.ts` reads from it which code needs which, and `code-changes.ts` goes
+  from each change to its pages.
+- The board loads the pages to show them. Each page then tells which functions ran, which classes it has, and a print of
+  what it shows: the boxes, texts and styles of its elements. `page-uses.json` in `node_modules/.cache/soba` keeps the
+  last use of each state, and its print in each build.
+- A state with a use is changed when it used code that changed. Without one, the imports of its story file decide. When
+  they reach more than 90% of these states, nobody knows the answer, and the state is unchecked.
+- A change that reaches more than 90% of the used pages marks none of them. The prefix of the Storybook then stands in
+  `changedIds`, and the board tells it once.
+- Two equal prints at the same size take the mark away. A page with a part that nobody can read, such as a frame or a
+  video, has no print.
+- `share` keeps its own builds and uses in `node_modules/.cache/soba-share`. After each publish, it uploads the builds of
+  the commits as versions that nobody published, and sends two things to the board. `PUT .../starts` names the version that
+  each scope begins at. `PUT .../looks` gives each state a short name for its code. Two versions differ in the states with
+  another look, so the server can also compare two versions that no computer compared, such as those of a visit.
+- On a live board, the browsers send the uses to `POST .../page-uses`. The server takes the marks of equal prints away at
+  once, and `share` gets the new uses once a minute.
 - `moments.json` holds which build the board showed when. The hook in `.claude-plugin/plugin.json` gives the file `question`
   a new time with each question to Claude Code.
 - A publish leaves `code-map.json` out, so the names in the code of a product stay on the computer.

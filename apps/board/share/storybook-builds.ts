@@ -3,9 +3,11 @@ import type { ChildProcess } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { cp, mkdir, mkdtemp, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import { text } from 'node:stream/consumers';
+import { setTimeout } from 'node:timers/promises';
 import pMap from 'p-map';
 
 import packageJson from '#package.json' with { type: 'json' };
@@ -14,6 +16,8 @@ import type { SourceOptions } from './hash-sources.ts';
 import type { Storybook } from './storybook.ts';
 
 import { toAppEnvironment } from './app-environment.ts';
+import { runInTurn } from './build-turn.ts';
+import { BUILD_FOLDERS } from './cache-folder.ts';
 import { hasFile } from './has-file.ts';
 import { hashCommittedSources, hashSources } from './hash-sources.ts';
 import { runAndPrintFailure } from './run-command.ts';
@@ -56,6 +60,9 @@ interface BuildOptions {
 
 // A second command of the same project can still show the build before the newest one.
 const KEPT_BUILDS = 2;
+
+// Somebody who waits for a page after a save never waits longer than this for the next build to start.
+const LONGEST_REST_MS = 30_000;
 
 // The name goes on with the ID of the process that builds.
 const UNFINISHED = /^unfinished-(?<processId>\d+)-/u;
@@ -104,6 +111,9 @@ async function hashApp(app: StorybookApp): Promise<string> {
  * because somebody can fill the folder of an app at the same time.
  */
 export class StorybookBuilds {
+  // When the last build ended, and how long the builds took since the last wait.
+  #builtAt = 0;
+  #builtMs = 0;
   // The hash of the sources whose build failed, by prefix. A build can write files of the repository again, and each
   // failure would then start the next build.
   readonly #failed = new Map<string, string>();
@@ -114,6 +124,8 @@ export class StorybookBuilds {
   #lastBuild: Promise<unknown> = Promise.resolve();
   readonly #listNeeded: BuildOptions['listNeeded'];
   readonly #onShow: BuildOptions['onShow'];
+  // The folders of the other commands in the same project.
+  readonly #otherFolders: readonly string[];
   readonly #outputFolder: string;
   #running: ChildProcess | undefined;
   // The folder that the running build writes into.
@@ -123,6 +135,12 @@ export class StorybookBuilds {
     this.#listNeeded = listNeeded;
     this.#onShow = onShow;
     this.#outputFolder = outputFolder;
+
+    this.#otherFolders = BUILD_FOLDERS.flatMap((name) => {
+      const folder = path.join(path.dirname(outputFolder), path.basename(name));
+
+      return folder === outputFolder ? [] : [folder];
+    });
   }
 
   // Changes with the files that the builds show.
@@ -132,6 +150,14 @@ export class StorybookBuilds {
 
   public get storybooks(): readonly Storybook[] {
     return [...this.#folders].map(([prefix, folder]) => ({ folder, prefix }));
+  }
+
+  // Waits as long as the builds since the last wait took. While somebody saves all the time, the computer rests too.
+  public async waitAfterBuilds(): Promise<void> {
+    const restMs = Math.min(this.#builtMs, LONGEST_REST_MS);
+
+    this.#builtMs = 0;
+    await setTimeout(Math.max(this.#builtAt + restMs - Date.now(), 0));
   }
 
   // Builds each app that changed. One that fails keeps no other from its build, and the call then throws
@@ -175,12 +201,12 @@ export class StorybookBuilds {
 
     await pMap(apps, async (app) => {
       const hash = toBuildName(app, await hashCommittedSources(app, commit));
-      const folder = this.#toFolder(app.prefix, hash);
+      const folder = await this.#findBuild(app.prefix, hash);
 
-      if (await hasStorybook(folder)) {
-        folders.set(app.prefix, folder);
-      } else {
+      if (folder === undefined) {
         missing.push({ app, hash });
+      } else {
+        folders.set(app.prefix, folder);
       }
     });
 
@@ -262,8 +288,7 @@ export class StorybookBuilds {
 
     this.#failed.set(prefix, hash);
 
-    const isBuilt = await hasStorybook(folder);
-    const shown = isBuilt ? folder : await this.#build(app, hash);
+    const shown = (await this.#findBuild(prefix, hash)) ?? (await this.#build(app, hash));
 
     this.#failed.delete(prefix);
 
@@ -284,7 +309,66 @@ export class StorybookBuilds {
 
     const old = folders.slice(KEPT_BUILDS).filter((folder) => !needed.has(folder));
 
-    await pMap(old, async (folder) => rm(folder, { force: true, recursive: true }));
+    await pMap(old, async (folder) => this.#removeBuild(folder, prefix));
+  }
+
+  // Takes the whole folder away at once, because another command can copy it right now.
+  async #removeBuild(folder: string, prefix: string): Promise<void> {
+    const removed = this.#toFolder(prefix, `unfinished-${String(process.pid)}-${randomUUID()}`);
+
+    try {
+      await rename(folder, removed);
+    } catch {
+      // Another command removed it.
+      return;
+    }
+
+    await rm(removed, { force: true, recursive: true });
+  }
+
+  // The folder of a finished build of these sources. Another command of the project can have it already.
+  async #findBuild(prefix: string, hash: string): Promise<string | undefined> {
+    const folder = this.#toFolder(prefix, hash);
+
+    if (await hasStorybook(folder)) {
+      return folder;
+    }
+
+    const sources = this.#otherFolders.map((other) => path.join(other, prefix, hash));
+    const areBuilt = await Promise.all(sources.map(async (source) => hasStorybook(source)));
+    const source = sources.find((_source, place) => areBuilt[place] === true);
+
+    return source !== undefined && (await this.#copyBuild(source, folder, prefix))
+      ? folder
+      : undefined;
+  }
+
+  // The copy shares its blocks with the original on the disk. Answers false when the original went away meanwhile.
+  async #copyBuild(source: string, folder: string, prefix: string): Promise<boolean> {
+    await mkdir(path.dirname(folder), { recursive: true });
+
+    const unfinished = await this.#makeUnfinished(prefix);
+
+    try {
+      await cp(source, unfinished, { mode: constants.COPYFILE_FICLONE, recursive: true });
+
+      if (!(await hasStorybook(source))) {
+        return false;
+      }
+
+      await this.#finish(unfinished, folder);
+
+      return true;
+    } catch {
+      return false;
+    } finally {
+      await rm(unfinished, { force: true, recursive: true });
+    }
+  }
+
+  // Two commands of one project can build at the same time, so each build has a folder of its own.
+  async #makeUnfinished(prefix: string): Promise<string> {
+    return mkdtemp(this.#toFolder(prefix, `unfinished-${String(process.pid)}-`));
   }
 
   #show(build: ShownBuild): void {
@@ -329,7 +413,10 @@ export class StorybookBuilds {
     await last;
 
     try {
-      return await this.#buildNow(app, hash);
+      // Another command can have built the same while this one waited.
+      return await runInTurn(
+        async () => (await this.#findBuild(app.prefix, hash)) ?? (await this.#buildNow(app, hash)),
+      );
     } finally {
       end.resolve(null);
     }
@@ -343,8 +430,8 @@ export class StorybookBuilds {
     await mkdir(this.#toFolder(prefix, ''), { recursive: true });
     await this.#removeAbandoned(prefix);
 
-    // Two commands of one project can build at the same time, so each build has a folder of its own.
-    const unfinished = await mkdtemp(this.#toFolder(prefix, `unfinished-${process.pid}-`));
+    const unfinished = await this.#makeUnfinished(prefix);
+    const start = Date.now();
 
     this.#unfinished = unfinished;
     process.stderr.write(`Building ${prefix}.\n`);
@@ -360,6 +447,8 @@ export class StorybookBuilds {
 
       return folder;
     } finally {
+      this.#builtAt = Date.now();
+      this.#builtMs += this.#builtAt - start;
       await rm(unfinished, { force: true, recursive: true });
     }
   }

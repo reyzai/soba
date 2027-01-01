@@ -6,7 +6,7 @@ import type { AppEnv } from '#server/middleware.ts';
 
 import { ProjectStore } from '#server/project-store.ts';
 import { readBody } from '#server/read-body.ts';
-import { NEW_LOOKS, SCOPE_STARTS } from '#server/version-changes.ts';
+import { NEW_COMPARISON, NEW_LOOKS, SCOPE_STARTS } from '#server/version-changes.ts';
 
 const NO_CONTENT = 204;
 const BAD_REQUEST = 400;
@@ -51,18 +51,29 @@ versionChangeApi.get('/:version/starts', async (context) =>
 
 versionChangeApi.get('/:version/changes', async (context) => {
   const before = context.req.query('since') ?? '';
-  const changedIds = await context.var.board.listChangedIds(before, context.req.param('version'));
 
-  return context.json({ changedIds });
+  return context.json(await context.var.board.readChanges(before, context.req.param('version')));
 });
 
-versionChangeApi.use(
-  '/:version/looks',
-  bodyLimit({
-    maxSize: MAX_BODY_BYTES,
-    onError: (context) => context.json({ error: 'CONTENT_TOO_LARGE' }, CONTENT_TOO_LARGE),
-  }),
-);
+const limitBody = bodyLimit({
+  maxSize: MAX_BODY_BYTES,
+  onError: (context) => context.json({ error: 'CONTENT_TOO_LARGE' }, CONTENT_TOO_LARGE),
+});
+
+versionChangeApi.use('/:version/comparison', limitBody);
+versionChangeApi.use('/:version/looks', limitBody);
+
+versionChangeApi.put('/:version/comparison', async (context) => {
+  const body = await readBody(context, NEW_COMPARISON);
+
+  if (body === undefined) {
+    return context.json({ error: 'INVALID_INPUT' }, BAD_REQUEST);
+  }
+
+  await context.var.board.saveComparison(context.req.param('version'), body);
+
+  return context.body(null, NO_CONTENT);
+});
 
 versionChangeApi.put('/:version/looks', async (context) => {
   const body = await readBody(context, NEW_LOOKS);

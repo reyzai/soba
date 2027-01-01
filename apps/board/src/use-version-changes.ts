@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useState } from 'react';
 
 import type { Stories } from './screens.ts';
-import type { BaselineReading, BoardChanges } from './state-changes.ts';
+import type { BaselineReading, BoardChanges, ComparedStates } from './state-changes.ts';
 
 import { readBaseline, toBoardChanges } from './state-changes.ts';
 
@@ -20,15 +20,15 @@ export interface StateChanges {
 interface ComparedWith {
   // A version of the same board. Null for the baseline that the server names.
   readonly before: string | null;
-  // The states that look different since then. Null while nobody knows them.
-  readonly changedIds: readonly string[] | null;
+  // What the publisher found since then. Nothing while nobody knows it.
+  readonly compared: ComparedStates | undefined;
 }
 
 // Which states are new on the board since its baseline, and which are gone. After a publish, the comparison
 // before stays until the new one is here.
 export function useVersionChanges(
   stories: Stories | undefined,
-  { before, changedIds }: ComparedWith,
+  { before, compared }: ComparedWith,
 ): StateChanges {
   const { screens = [], version = null } = stories ?? {};
   const [read, setRead] = useState<BaselineRead>({ hasFailed: false, reading: null });
@@ -57,7 +57,7 @@ export function useVersionChanges(
   return {
     changes:
       isOfBoard && read.reading !== null && read.reading.baseline !== null
-        ? toBoardChanges(read.reading.screens, screens, changedIds ?? [])
+        ? toBoardChanges(read.reading.screens, screens, compared)
         : null,
     haveChangesFailed: read.hasFailed,
   };

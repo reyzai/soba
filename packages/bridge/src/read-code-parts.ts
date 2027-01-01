@@ -1,28 +1,19 @@
 import type { ESTree } from 'vite';
 
 import { MagicString } from 'magic-string';
-import { z } from 'zod';
 
 import type { CodePart } from './code-map.ts';
+import type { FunctionNode } from './read-syntax.ts';
 
 import { RUNS_VARIABLE } from './code-map.ts';
-import { hashText } from './hash-text.ts';
+import { hashText, toShortId } from './hash-text.ts';
+import { readSyntax } from './read-syntax.ts';
 
 const WORD = /[\w$]+/gu;
 
 // A bundler reads it only when it stands right before its call.
 const PURE = /\/\*\s*[#@]__PURE__\s*\*\/\s*$/u;
 const LONGEST_PURE = 40;
-
-const FUNCTION_TYPES = new Set([
-  'ArrowFunctionExpression',
-  'FunctionDeclaration',
-  'FunctionExpression',
-]);
-
-const MODULE_NAME = z.object({ type: z.literal('Literal'), value: z.string() });
-
-type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
 
 // A module and a name in it, as the code writes them.
 type Source = readonly [module: string, name: string];
@@ -34,44 +25,20 @@ export interface ParsedModule {
   // Each name that this module exports under another one.
   readonly ownExports: ReadonlyMap<string, string>;
   readonly imports: ReadonlyMap<string, Source>;
-  readonly map: string;
+  // Null for a build that writes no source maps.
+  readonly map: string | null;
   readonly parts: readonly CodePart[];
   readonly stars: readonly string[];
 }
 
 interface ModuleOptions {
   readonly code: string;
-  readonly takeId: () => number;
+  // The absolute path of the module. The code can hold it, and two checkouts of one repository have two of them.
+  readonly id: string;
+  readonly needsMap: boolean;
+  // The same path in each checkout.
+  readonly path: string;
   readonly program: ESTree.Program;
-}
-
-function isFunction(node: ESTree.Node): node is FunctionNode {
-  return FUNCTION_TYPES.has(node.type) && 'body' in node && node.body !== null;
-}
-
-function isNode(value: unknown): value is ESTree.Node {
-  return value instanceof Object && 'type' in value && 'start' in value;
-}
-
-function listChildren(node: ESTree.Node): ESTree.Node[] {
-  return Object.values<unknown>({ ...node, parent: null })
-    .flat()
-    .filter((value) => isNode(value));
-}
-
-// The functions that stand in no other function.
-function listFunctions(node: ESTree.Node): FunctionNode[] {
-  return isFunction(node) ? [node] : listChildren(node).flatMap((child) => listFunctions(child));
-}
-
-function listLoads(node: ESTree.Node): string[] {
-  if (node.type !== 'ImportExpression') {
-    return listChildren(node).flatMap((child) => listLoads(child));
-  }
-
-  const { data } = MODULE_NAME.safeParse(node.source);
-
-  return data === undefined ? [] : [data.value];
 }
 
 function listWords(text: string): string[] {
@@ -117,29 +84,36 @@ function listBoundNames(pattern: ESTree.BindingPattern | ESTree.BindingRestEleme
 class ModuleReader {
   readonly #code: string;
   readonly #exports = new Map<string, Source>();
+  readonly #id: string;
   readonly #imports = new Map<string, Source>();
-  readonly #takeId: () => number;
+  readonly #needsMap: boolean;
   readonly #output: MagicString;
   readonly #ownExports = new Map<string, string>();
   readonly #parts: CodePart[] = [];
+  readonly #path: string;
   readonly #stars: string[] = [];
 
-  public constructor({ code, takeId }: ModuleOptions) {
+  public constructor({ code, id, needsMap, path }: ModuleOptions) {
     this.#code = code;
-    this.#takeId = takeId;
+    this.#id = id;
+    this.#needsMap = needsMap;
+    this.#path = path;
     this.#output = new MagicString(code);
   }
 
   public read({ body }: ESTree.Program): ParsedModule {
     for (const statement of body) {
-      this.#readStatement(statement);
+      // Storybook leaves a semicolon in each story file. As an effect, it would count for every page.
+      if (statement.type !== 'EmptyStatement') {
+        this.#readStatement(statement);
+      }
     }
 
     return {
       code: this.#output.toString(),
       exports: this.#exports,
       imports: this.#imports,
-      map: this.#output.generateMap({ hires: 'boundary' }).toString(),
+      map: this.#needsMap ? this.#output.generateMap({ hires: 'boundary' }).toString() : null,
       ownExports: this.#ownExports,
       parts: this.#parts,
       stars: this.#stars,
@@ -224,7 +198,7 @@ class ModuleReader {
   }
 
   #addPart(node: ESTree.Node, names: readonly string[]): void {
-    const functions = listFunctions(node);
+    const { functions, members } = readSyntax(node, { stopsAtFunctions: true });
     let rest = '';
     let end = node.start;
 
@@ -235,24 +209,29 @@ class ModuleReader {
 
     rest += this.#code.slice(end, node.end);
 
-    const hash = hashText(rest);
+    const hash = this.#hashCode(rest);
+
+    const label = names.length === 0 ? `effect ${hash}` : names.join(' ');
 
     this.#parts.push({
-      functions: functions.map((part) => this.#trackFunction(part)),
+      functions: functions.map((part, place) =>
+        this.#trackFunction(part, toShortId(`${this.#path}#${label}#${String(place)}`)),
+      ),
       hash,
       isEffect: names.length === 0,
-      label: names.length === 0 ? `effect ${hash}` : names.join(' '),
+      label,
+      members,
       names: [...names],
       uses: listWords(rest),
     });
   }
 
   // Lets the function tell that it ran.
-  #trackFunction(node: FunctionNode): CodePart['functions'][number] {
+  #trackFunction(node: FunctionNode, id: string): CodePart['functions'][number] {
     const { body, end, start } = node;
-    const id = this.#takeId();
     const text = this.#code.slice(start, end);
-    const call = `globalThis.${RUNS_VARIABLE}?.add(${id})`;
+    const { loads, members } = readSyntax(node, { stopsAtFunctions: false });
+    const call = `(globalThis.${RUNS_VARIABLE} ??= new Set()).add('${id}')`;
 
     if (body?.type === 'BlockStatement') {
       const directive = body.body.findLast(
@@ -267,7 +246,17 @@ class ModuleReader {
       this.#output.appendRight(body.start - length, `(${call},`).appendLeft(body.end, ')');
     }
 
-    return { hash: hashText(text), id, loads: listLoads(node), uses: listWords(text) };
+    return {
+      hash: this.#hashCode(text),
+      id,
+      loads: [...loads],
+      members,
+      uses: listWords(text),
+    };
+  }
+
+  #hashCode(text: string): string {
+    return hashText(text.replaceAll(this.#id, ''));
   }
 }
 

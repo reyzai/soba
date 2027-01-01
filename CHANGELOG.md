@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/reyzai/soba/compare/v0.6.1...v0.7.0) (2027-01-01)
+
+
+### Features
+
+* find what changed without a browser, and take less of the computer ([#64](https://github.com/reyzai/soba/issues/64)) ([a218b5d](https://github.com/reyzai/soba/commit/a218b5d3aa8df6a9523cdb7f60e7eca122e46ab3))
+
 ## [0.6.1](https://github.com/reyzai/soba/compare/v0.6.0...v0.6.1) (2027-01-01)
 
 

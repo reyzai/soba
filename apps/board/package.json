@@ -1,6 +1,6 @@
 {
   "name": "@soba/board",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "A team's board of every product screen, from its built Storybooks, live and together, on one Cloudflare Worker.",
   "license": "MIT",

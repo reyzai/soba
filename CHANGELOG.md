@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/reyzai/soba/compare/v0.6.0...v0.6.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* show no page as changed that only loaded a bit differently ([#62](https://github.com/reyzai/soba/issues/62)) ([16988e5](https://github.com/reyzai/soba/commit/16988e54ae346954f0ec416b3f8a40565fb165a4))
+
 ## [0.6.0](https://github.com/reyzai/soba/compare/v0.5.0...v0.6.0) (2026-12-31)
 
 

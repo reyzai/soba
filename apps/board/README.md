@@ -13,6 +13,8 @@ builds that Storybook again, and an open board shows the new screens by itself.
   at once. When the sources changed since then, the terminal says so, and the new build shows when it is ready.
 - A Storybook that does not build keeps its last build on the board, and the others still build.
 - A build waits until the files rest for 3 seconds, and runs at the lowest priority.
+- After a build, the next one waits as long as the last one took, at most 30 seconds. While an agent saves all the time,
+  the computer still rests half of the time.
 - To work on the code of the board itself, run `bun run dev`. Vite then loads each change of the client by itself. It
   shows the `storybook-static` that `bun run example` builds.
 
@@ -115,9 +117,9 @@ that somebody typed in a story goes.
 | Peak memory of the build | 2.6 GB, for 6 s |
 | Between two changes | 0 % of the processor, about 100 MB |
 
-One command builds one Storybook at a time. Two worktrees that share at once can build at the same time.
-So can `bun run start` beside it in one worktree. Each builds into a folder of its own, so the two never
-mix. The builds stay in `node_modules/.cache` for the next start, and each command removes its old ones.
+The computer builds one Storybook at a time, over all worktrees, projects and commands. So `bun run start` and two
+worktrees that share at once take turns. Each command keeps its builds in a folder of its own, and copies a build of the
+same sources that another command of the worktree has. The builds stay in `node_modules/.cache` for the next start, and each command removes its old ones.
 
 When the server gives no answer, the command tries again for about 2.5 minutes. After that, your next save
 tries again.
@@ -156,23 +158,30 @@ that it showed before.
 | **Last commit** | The commit before it. Your files that are not committed do not count | On your computer, and on a live board |
 | **Since my last question** | What the board showed when you last wrote to Claude Code, with the plugin of Soba. On a live board, it is the question of the person who shares it | On your computer, and on a live board |
 
-The mark **Changed** stands at a state that looks different. The computer that builds the pages finds them. So your own
-board has the mark, and so has each live board while its person runs `bun run share`. A board that CI publishes knows
+The mark **Changed** stands at a state whose code or style changed. The computer that builds the pages finds them. So your
+own board has the mark, and so has each live board while its person runs `bun run share`. A board that CI publishes knows
 only new and removed states.
 
-- It draws the pages from before and from now in Google Chrome, without a window, and compares the pictures. It uses the
-  first size and the first language of `soba.config.json`, and the light theme.
-- It draws only the pages whose code changed. The first comparison draws each page once, so it takes some minutes for
-  hundreds of states. The line over the list says how far it is, and the changed states show as it finds them.
-- A build knows its code when Soba built it and its Storybook uses Vite. Any other build
-  works too, and the board then draws all its pages.
+- The comparison reads the code of the two builds and opens no browser. It takes about a second, also for hundreds of
+  pages.
+- The board loads each page to show it. The page then tells which functions it ran, and what it looked like. So a change
+  of a function that a page never runs gives that page no mark.
+- A page that looks the same before and now loses its mark. For that, somebody opens both: pick **Versions** beside the
+  name of the state. A page with a clock or a frame of another site keeps its mark.
+- Code that more than 90% of the pages use marks none of them. A line over the list tells it once. A product with fewer
+  than 20 states has the mark at each of them.
+- Most pages import the router, and the router imports every page. So nobody knows if a page that the board never showed
+  runs the changed code. Such a page carries the mark **Not compared** until somebody opens it.
+- A build knows its code when Soba built it and its Storybook uses Vite. The pages of any other build carry the mark
+  **Not compared**, until somebody opens both versions of them.
 - A commit that the board never showed builds first, in a checkout of its own. `texts.install` in `soba.config.json` holds
-  the command that installs the packages there.
-- `bun run share` publishes first and compares after it, so nobody waits for the pictures. It also publishes the pages of
-  the commits, for the look at a page before and now. A new save stops the comparison, and the next one goes on from what
-  it knows.
-- A page with a clock can differ from itself, and a chart can move by less than a pixel after a new load. The board draws
-  such a page up to 6 times before it counts it as changed.
+  the command that installs the packages there. This build is the slow part, and the board says that it prepares the
+  comparison.
+- `bun run share` publishes first and compares after it, so nobody waits. It also publishes the pages of the commits, for
+  the look at a page before and now. A new save does not stop a comparison: it runs to its end, and the newest version
+  follows. Until then the board shows the changes of the earlier version, and says so.
+- On a live board, the pages that anybody opens count for all. The command asks for them once a minute.
+- The board says when the comparison failed, or when the computer that shares is gone.
 
 ### Two people on one design
 

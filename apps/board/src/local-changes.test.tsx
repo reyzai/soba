@@ -16,11 +16,10 @@ const EARLIER = '/web~earlier';
 
 const COMPARED: LocalChanges = {
   changedIds: [toStateId('Full')],
-  checkedCount: 2,
   isDone: true,
   problem: null,
-  stateCount: 2,
   storybooks: [{ path: EARLIER, prefix: 'web' }],
+  uncheckedIds: [],
 };
 
 // The server of this computer, whose earlier build has the states Full, Empty and Trial.
@@ -35,7 +34,7 @@ function answerChanges(scope: ChangeScope, readAnswer: () => JsonBodyType): void
 
   server.use(
     http.get('/changes', () =>
-      HttpResponse.json({ scopes: ['uncommitted', 'commit', 'question'] }),
+      HttpResponse.json({ scopes: ['uncommitted', 'commit', 'question', 'visit'] }),
     ),
     http.get(`/changes/${scope}`, () => HttpResponse.json(readAnswer())),
     http.post('/visits', () => new HttpResponse()),
@@ -61,7 +60,13 @@ function listTreeRows(): readonly (string | null)[] {
     .map(({ textContent }) => textContent);
 }
 
-it('shows the states that look different beside the new and the removed ones', async () => {
+async function showAll(): Promise<readonly (string | null)[]> {
+  await user.click(screen.getByRole('button', { name: 'Show all' }));
+
+  return listTreeRows();
+}
+
+it('shows the states whose code changed beside the new and the removed ones', async () => {
   answerChanges('uncommitted', () => COMPARED);
   await pickScope('Uncommitted');
 
@@ -76,18 +81,16 @@ it('shows the states that look different beside the new and the removed ones', a
 
   expect(within(findCard('Full')).getByText('Changed')).toBeTruthy();
 
-  await user.click(screen.getByRole('button', { name: 'Show all' }));
-
-  expect(listTreeRows()).toStrictEqual(['Members3 states', 'Full', 'Empty', 'Invited']);
+  expect(await showAll()).toStrictEqual(['Members3 states', 'Full', 'Empty', 'Invited']);
 });
 
-it('tells how far the comparison is, and shows what it found until then', async () => {
-  let answer: LocalChanges = { ...COMPARED, changedIds: [], checkedCount: 1, isDone: false };
+it('waits for the builds, and then shows what changed', async () => {
+  let answer: LocalChanges = { ...COMPARED, changedIds: [], isDone: false };
 
   answerChanges('commit', () => answer);
   await pickScope('Last commit');
 
-  expect(await screen.findByText('Comparing 1 of 2')).toBeTruthy();
+  expect(await screen.findByText('Preparing the comparison…')).toBeTruthy();
   expect(listTreeRows()).toStrictEqual(['Members2 states', 'InvitedNew', 'TrialRemoved']);
 
   answer = COMPARED;
@@ -97,11 +100,33 @@ it('tells how far the comparison is, and shows what it found until then', async 
     expect(listTreeRows()).toContain('FullChanged');
   });
 
-  expect(screen.queryByText('Comparing 1 of 2')).toBeNull();
+  expect(screen.queryByText('Preparing the comparison…')).toBeNull();
+});
+
+it('tells a change of shared code once, and which pages wait for a look', async () => {
+  answerChanges('visit', () => ({
+    ...COMPARED,
+    changedIds: ['web'],
+    uncheckedIds: [toStateId('Full')],
+  }));
+
+  await pickScope('Since my last visit');
+
+  expect(
+    await screen.findByText('Code that nearly every page of web uses changed too.', {
+      exact: false,
+    }),
+  ).toBeTruthy();
+
+  expect(
+    screen.getByText('Pages without an answer until somebody opens them: 1.', { exact: false }),
+  ).toBeTruthy();
+
+  expect(await showAll()).toStrictEqual(['Members3 states', 'Full', 'Empty', 'Invited']);
 });
 
 it('says why there is no comparison, and still shows the new and the removed states', async () => {
-  const problem = 'Google Chrome did not start.';
+  const problem = 'Git has no such commit.';
 
   answerChanges('question', () => ({ ...COMPARED, changedIds: [], problem }));
   await pickScope('Since my last question');

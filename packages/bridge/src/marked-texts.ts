@@ -67,6 +67,11 @@ export class MarkedTexts {
     }
   }
 
+  // Another text than the one of the code.
+  public get hasEdits(): boolean {
+    return this.#edits.length > 0;
+  }
+
   public readPieces(node: Node): readonly MarkedPiece[] {
     return this.#texts.get(node)?.pieces ?? [];
   }

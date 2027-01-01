@@ -1,14 +1,16 @@
-import type { ScopeStart } from '#server/version-changes.ts';
+import type { ScopeStart, VersionChanges } from '#server/version-changes.ts';
 
 import type { ChangeScope } from './change-scope.ts';
 import type { BoardVersion, Stories } from './screens.ts';
+import type { ComparedStates } from './state-changes.ts';
 import type { StateChanges } from './use-version-changes.ts';
 import type { VersionPair } from './use-version-starts.ts';
 
+import { describeComparison } from './change-filter.ts';
 import { CHANGE_SCOPE } from './change-scope.ts';
 import { useSeenVersion } from './use-seen-version.ts';
 import { useVersionChanges } from './use-version-changes.ts';
-import { useChangedIds, useVersionStarts } from './use-version-starts.ts';
+import { usePairChanges, useVersionStarts } from './use-version-starts.ts';
 
 interface PublishedChanges extends StateChanges {
   readonly scopes: readonly ChangeScope[];
@@ -41,6 +43,12 @@ function findPair(
     : { ...version, before: start.before, now: start.now ?? version.version };
 }
 
+function toComparedStates(answer: VersionChanges | null): ComparedStates | undefined {
+  const { changedIds = null, comparison = null } = answer ?? {};
+
+  return changedIds === null ? (comparison ?? undefined) : { changedIds, checkedIds: null };
+}
+
 // The changes on a board of a server. Its publisher compares the pages, and the server knows which version was when.
 export function usePublishedChanges(
   stories: Stories | undefined,
@@ -52,8 +60,12 @@ export function usePublishedChanges(
 
   // Without a filter, the marks on the pages tell the whole branch.
   const pair = findPair(scope ?? 'branch', version, { earlier, starts });
-  const changedIds = useChangedIds(pair);
-  const published = useVersionChanges(stories, { before: pair?.before ?? null, changedIds });
+  const answer = usePairChanges(pair);
+
+  const published = useVersionChanges(stories, {
+    before: pair?.before ?? null,
+    compared: toComparedStates(answer),
+  });
 
   // The changes of another scope say nothing about the branch, so its option stays.
   const hasBaseline =
@@ -72,6 +84,6 @@ export function usePublishedChanges(
     ...published,
     scopes,
     // A board that CI publishes has no starts, and nobody compares its pages.
-    status: starts.length > 0 && changedIds === null ? 'Comparing the pages…' : null,
+    status: starts.length > 0 ? describeComparison(answer) : null,
   };
 }

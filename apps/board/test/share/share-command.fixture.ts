@@ -21,7 +21,7 @@ import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
-import { SHARE_FOLDER } from '#share/cache-folder.ts';
+import { CACHE_FOLDER, SHARE_FOLDER } from '#share/cache-folder.ts';
 
 import { SERVICE_TOKEN } from './access-edge.fixture.ts';
 
@@ -358,9 +358,9 @@ export class Workspace {
     return Number(await readFile(path.join(this.#root, 'build.pid'), 'utf-8'));
   }
 
-  // The folders that the board of this computer keeps for an app.
-  public async listKeptBuilds(name: string): Promise<string[]> {
-    return readdir(this.toPath(`node_modules/.cache/soba/${name}`));
+  // The folders that the board of this computer keeps for an app. A shared board has a cache of its own.
+  public async listKeptBuilds(name: string, cache = CACHE_FOLDER): Promise<string[]> {
+    return readdir(this.toPath(path.join(cache, name)));
   }
 
   // The checkouts of other commits.

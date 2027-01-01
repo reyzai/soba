@@ -58,10 +58,19 @@ export function useLocalChanges(
     return states.length === 0 ? [] : [{ ...screen, states }];
   });
 
+  const unchecked = new Set(changes?.uncheckedIds);
+
+  const checkedIds = comparedScreens.flatMap(({ states }) =>
+    states.flatMap(({ id }) => (unchecked.has(id) ? [] : [id])),
+  );
+
   return {
     changes:
       isLocal && scope !== null && changes !== null
-        ? toBoardChanges(screens, comparedScreens, changes.changedIds)
+        ? toBoardChanges(screens, comparedScreens, {
+            changedIds: changes.changedIds,
+            checkedIds: unchecked.size === 0 ? null : checkedIds,
+          })
         : null,
     filter: {
       scope,

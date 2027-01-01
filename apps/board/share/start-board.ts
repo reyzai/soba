@@ -10,6 +10,7 @@ import { CACHE_FOLDER } from './cache-folder.ts';
 import { ChangedStates } from './compare/changed-states.ts';
 import { LocalChangesApi } from './compare/local-changes-api.ts';
 import { BoardMoments } from './compare/moments.ts';
+import { UseStore } from './compare/use-store.ts';
 import { readConfigFile } from './config-file.ts';
 import { listStorybooks } from './configured-storybooks.ts';
 import { followSources } from './follow-sources.ts';
@@ -39,9 +40,10 @@ async function openChanges(stories: StoryServer, outputFolder: string): Promise<
     onStep: (scope): void => {
       stories.sendChangeStep(scope);
     },
-    outputFolder,
+    findBuild: stories.findBuild,
     readSettings: readConfigFile,
     serveBuild: stories.serveEarlierBuild,
+    uses: await UseStore.open(outputFolder),
   });
 
   stories.setChanges(new LocalChangesApi(changes, moments));
@@ -93,7 +95,7 @@ export async function startBoard({ client, port, restMs }: StartOptions): Promis
 
   const address = `http://localhost:${await listenOnNextPort(server, port)}`;
 
-  changes.setAccess({ address, builds });
+  changes.setAccess({ builds });
   process.stderr.write(`Your board: ${address}\n`);
 
   const [end] = await Promise.allSettled([

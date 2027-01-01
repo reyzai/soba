@@ -2,8 +2,9 @@ import type { JsonBodyType } from 'msw';
 
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { delay, http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import type { PairComparison } from '#server/version-changes.ts';
 import type { RenderedBoard } from '#test/render/render-board.tsx';
 
 import { BOARD as MAIN, openRoom, sendToBoard, server } from '#test/render/board-server.ts';
@@ -24,6 +25,7 @@ import { toThread } from '#test/render/threads.ts';
 import type { Flow } from './flow.ts';
 import type { BoardVersion, Screen } from './screens.ts';
 
+const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const TITLE = 'Settings/Members';
 const BASELINE: BoardVersion = { board: MAIN, version: 'main' };
@@ -317,7 +319,10 @@ describe('The changes since the last visit', () => {
 });
 
 // The publisher of the board compared its pages with those of the commit before.
-function answerCommit(readChangedIds: () => readonly string[] | null): void {
+function answerCommit(
+  readChangedIds: () => readonly string[] | null,
+  readComparison: () => PairComparison | null = () => null,
+): void {
   const { board, version } = BRANCH;
   const address = `/api/boards/${encodeURIComponent(board)}/versions/${version}`;
 
@@ -331,10 +336,130 @@ function answerCommit(readChangedIds: () => readonly string[] | null): void {
         })),
       }),
     ),
-    http.get(`${address}/changes`, () => HttpResponse.json({ changedIds: readChangedIds() })),
+    http.get(`${address}/changes`, () =>
+      HttpResponse.json({ changedIds: readChangedIds(), comparison: readComparison() }),
+    ),
     ...answerStories({ board, states: ['Full', 'Empty'], title: TITLE, version: PARENT }),
   );
 }
+
+// Two of the states are on both versions, and the publisher compared one of them.
+const PART: PairComparison = {
+  changedIds: [toStateId('Full')],
+  checkedCount: 1,
+  checkedIds: [toStateId('Full')],
+  isEarlier: false,
+  stateCount: 2,
+  status: 'running',
+};
+
+async function expectMark(state: string, mark: string): Promise<void> {
+  await waitFor(() => {
+    expect(within(findCard(state)).getByText(mark)).toBeTruthy();
+  });
+}
+
+async function openPart(comparison: PairComparison): Promise<RenderedBoard> {
+  answerCommit(
+    () => null,
+    () => comparison,
+  );
+
+  const board = await openCompared({
+    baselineStates: ['Full', 'Empty'],
+    states: ['Full', 'Empty', 'Invited'],
+  });
+
+  await expectMark('Full', 'Changed');
+
+  return board;
+}
+
+describe('A comparison that is not complete', () => {
+  it('shows the pages that are compared, and never another one as unchanged', async () => {
+    await openPart(PART);
+
+    expect(within(findCard('Empty')).getByText('Not compared')).toBeTruthy();
+    expect(within(findCard('Invited')).getByText('New')).toBeTruthy();
+    expect(within(findCard('Full')).queryByText('Not compared')).toBeNull();
+
+    await filterChanges();
+
+    expect(await screen.findByText('Comparing the pages: 1 of 2')).toBeTruthy();
+  });
+
+  it('takes the marks away at the end', async () => {
+    let comparison: PairComparison | null = PART;
+    let changedIds: readonly string[] | null = null;
+
+    answerCommit(
+      () => changedIds,
+      () => comparison,
+    );
+
+    await openCompared({ baselineStates: ['Full', 'Empty'], states: ['Full', 'Empty'] });
+    await expectMark('Empty', 'Not compared');
+
+    comparison = null;
+    changedIds = [toStateId('Full')];
+    await sendToBoard({ type: 'changes' });
+
+    await waitFor(() => {
+      expect(screen.queryByText('Not compared')).toBeNull();
+    });
+
+    expect(within(findCard('Full')).getByText('Changed')).toBeTruthy();
+  });
+
+  it.each([
+    ['failed', 'The comparison failed.'],
+    ['stopped', 'The computer that shares is gone.'],
+  ] as const)('says that it %s, and keeps the pages', async (status, text) => {
+    await openPart({ ...PART, status });
+    await filterChanges();
+
+    expect(await screen.findByText(text, { exact: false })).toBeTruthy();
+    expect(screen.queryByText(/^Comparing/u)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Show all' }));
+
+    expect(listPageNames()).toContain('Empty');
+  });
+
+  it('finds out alone that the computer went away', async () => {
+    let status: PairComparison['status'] = 'running';
+
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setInterval', 'clearInterval'] });
+
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    answerCommit(
+      () => null,
+      () => ({ ...PART, status }),
+    );
+
+    await openCompared({ baselineStates: ['Full', 'Empty'], states: ['Full', 'Empty'] });
+    await expectMark('Full', 'Changed');
+
+    // Nobody sends a message about it.
+    status = 'stopped';
+    vi.advanceTimersByTime(MINUTE_MS);
+    await filterChanges();
+
+    expect(await screen.findByText(/^The computer that shares is gone/u)).toBeTruthy();
+  });
+
+  it('says that the changes are the ones of an earlier version', async () => {
+    await openPart({ ...PART, checkedIds: [], isEarlier: true, status: 'done' });
+    await filterChanges();
+
+    expect(
+      await screen.findByText('These are the changes of an earlier version.', { exact: false }),
+    ).toBeTruthy();
+  });
+});
 
 describe('The changes of a shared branch', () => {
   it('offers each moment that the publisher compared with', async () => {

@@ -7,7 +7,7 @@ import type { ChangeScope } from '#src/change-scope.ts';
 
 import { isFromOtherPage } from '#server/request-guards.ts';
 import { BUILDS_PATH } from '#src/builds-path.ts';
-import { CHANGES_EVENT, CHANGES_PATH, VISITS_PATH } from '#src/change-scope.ts';
+import { CHANGES_EVENT, CHANGES_PATH, PAGE_USES_PATH, VISITS_PATH } from '#src/change-scope.ts';
 
 import type { LocalChangesApi } from './compare/local-changes-api.ts';
 import type { LocalComments } from './local-comments.ts';
@@ -26,7 +26,10 @@ const OK = 200;
 // The board reads the lists of a Storybook, and only the hostname of the pages has the rest.
 const LIST_FILE = /^\/(?:flows|index)\.json(?:$|\?)/u;
 
-const LOCAL_CHANGES_PATH = new RegExp(`^(?:${CHANGES_PATH}|${VISITS_PATH})(?:$|/)`, 'u');
+const LOCAL_CHANGES_PATH = new RegExp(
+  `^(?:${CHANGES_PATH}|${PAGE_USES_PATH}|${VISITS_PATH})(?:$|/)`,
+  'u',
+);
 
 // Another name can lead to this computer too, from a page of somebody else.
 const LOCAL_HOST = /^(?:pages\.)?localhost(?::\d+)?$/u;
@@ -81,6 +84,9 @@ export class StoryServer {
 
     return `/${name}`;
   };
+
+  // The folder of a build, by the name that its path has.
+  public readonly findBuild = (name: string): string | undefined => this.#storybooks.get(name);
 
   // Calls `serveBoard` for each address that belongs to the board itself.
   public answer(request: IncomingMessage, response: ServerResponse, serveBoard: () => void): void {

@@ -9,6 +9,7 @@ import { watchFolders } from './folder-stories.ts';
 import { LocalPage } from './local-page.tsx';
 import { LOCAL_PROJECT } from './local-project.ts';
 import { connectPages } from './page-messages.ts';
+import { watchPageUses } from './page-uses.ts';
 import { findBoardAddress, findOpenProject, isEmptyProject, readProjects } from './projects.ts';
 import { room } from './room.ts';
 import { ServerPage } from './server-page.tsx';
@@ -57,6 +58,7 @@ function openPage(): JSX.Element | null {
 const page = openPage();
 
 connectPages();
+watchPageUses();
 watchSettings();
 watchSessionEnd();
 

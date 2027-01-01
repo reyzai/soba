@@ -10,7 +10,7 @@ import { OpenThreadCount } from './open-thread-count.tsx';
 import { toStateHref, visitPlace } from './place.ts';
 import { sidebarRowVariants } from './sidebar-row-variants.ts';
 import { StateChangeBadge } from './state-change-badge.tsx';
-import { toListedStateHref } from './state-changes.ts';
+import { findStateMark, toListedStateHref } from './state-changes.ts';
 
 interface StateItemProps {
   readonly isPicked: boolean;
@@ -23,7 +23,7 @@ export function StateItem({ isPicked, state, title }: StateItemProps): JSX.Eleme
   const { id, name } = state;
   const { changes } = useBoard();
   const href = toListedStateHref(changes, title, state);
-  const change = changes?.states.get(id);
+  const change = findStateMark(changes, id);
 
   const link = useMemo(
     () => (

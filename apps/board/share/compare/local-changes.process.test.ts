@@ -1,7 +1,8 @@
+import { CODE_MAP, CODE_MAP_FILE } from '@soba/bridge/code-map';
 import { writeFile } from 'node:fs/promises';
-import { env } from 'node:process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { SeenPage } from '#server/page-uses.ts';
 import type { ChangeScope, LocalChanges } from '#src/change-scope.ts';
 import type { WatchingCommand } from '#test/share/share-command.fixture.ts';
 
@@ -25,11 +26,74 @@ const PAGES = {
 const NEW_BUTTON = "export const Button = () => '<button>Pay now</button>';";
 const NEW_HELP = "export const show = () => '<h1>Help and answers</h1>';";
 
+const PRINT_LENGTH = 64;
+const SAME_PRINT = 'a'.repeat(PRINT_LENGTH);
+
 let workspace: Workspace;
 
-// Its title comes long after the end of its load.
-function writeSlowPage(title: string): string {
-  return `setTimeout(() => { document.body.append('${title}'); }, 1500);\nexport const show = () => '';`;
+async function readBuildFile(address: string, file: string): Promise<string> {
+  const response = await fetch(`${address.replace('localhost', 'pages.localhost')}/${file}`);
+
+  return response.text();
+}
+
+// The cart runs every function of the two files.
+async function readFunctions(address: string, build: string): Promise<string[]> {
+  const content = await readBuildFile(address, `${build}/${CODE_MAP_FILE}`);
+  const { modules } = CODE_MAP.parse(JSON.parse(content));
+
+  return ['button.js', 'cart.stories.js'].flatMap(
+    (file) => modules[file]?.parts.flatMap(({ functions }) => functions.map(({ id }) => id)) ?? [],
+  );
+}
+
+// The scripts in the page of a build, as the page itself reads them.
+async function readScripts(address: string, build: string): Promise<string[]> {
+  const html = await readBuildFile(address, `${build}/iframe.html`);
+
+  return [...html.matchAll(/<script[^>]* src="(?<src>[^"]+)"/gu)].map(
+    ({ groups }) => groups?.['src'] ?? '',
+  );
+}
+
+// Tells what the board tells after somebody looked at the cart.
+async function sendPage(
+  address: string,
+  page: Pick<SeenPage, 'build' | 'print'> & Partial<SeenPage>,
+): Promise<void> {
+  const [functions, scripts] = await Promise.all([
+    readFunctions(address, page.build),
+    readScripts(address, page.build),
+  ]);
+
+  const use = { classes: [], functions, id: 'web/cart', scripts, view: '1440 900' };
+
+  const { status } = await fetch(`${address}/page-uses`, {
+    body: JSON.stringify({ pages: [{ ...use, ...page }] }),
+    headers: { 'content-type': 'application/json' },
+    method: 'POST',
+  });
+
+  expect(status).toBe(NO_CONTENT);
+}
+
+// Runs the action, and waits until the board tells that it compared again.
+async function waitForStep(address: string, act: () => Promise<void>): Promise<void> {
+  const { body } = await fetch(`${address}/builds`);
+
+  await act();
+
+  let text = '';
+
+  for await (const part of body?.pipeThrough(new TextDecoderStream()) ?? []) {
+    text += part;
+
+    if (text.includes('event: changes')) {
+      return;
+    }
+  }
+
+  throw new Error('The board ended the stream.');
 }
 
 async function startPages(): Promise<{ address: string; command: WatchingCommand }> {
@@ -73,9 +137,8 @@ afterEach(async () => {
   await workspace.remove();
 });
 
-// It starts a browser, so it runs only in CI.
-describe.runIf(env['CI'] !== undefined)('The changes on the board of this computer', () => {
-  it('names the pages that look different since a commit, and only those', async () => {
+describe('The changes on the board of this computer', () => {
+  it('names the pages whose code changed since a commit, and only those', async () => {
     const { address, command } = await startPages();
 
     await workspace.writeFiles({ 'apps/web/button.js': NEW_BUTTON });
@@ -86,9 +149,8 @@ describe.runIf(env['CI'] !== undefined)('The changes on the board of this comput
 
     expect(changes).toMatchObject({
       changedIds: ['web/cart'],
-      checkedCount: 2,
       problem: null,
-      stateCount: 2,
+      uncheckedIds: [],
     });
 
     const [storybook] = changes.storybooks;
@@ -97,20 +159,61 @@ describe.runIf(env['CI'] !== undefined)('The changes on the board of this comput
     expect(storybook?.prefix).toBe('web');
     expect(index.ok).toBe(true);
   });
+});
 
-  it('waits for a page that stays empty for a while', async () => {
-    await workspace.writeFiles({ 'apps/web/help.stories.js': writeSlowPage('Help') });
-
+describe('A page that somebody looked at', () => {
+  it('has no mark when it looks the same in both builds', async () => {
     const { address, command } = await startPages();
 
-    await workspace.writeFiles({ 'apps/web/help.stories.js': writeSlowPage('Help and answers') });
+    await workspace.writeFiles({ 'apps/web/button.js': NEW_BUTTON });
     await command.readLines('The board shows the build');
 
-    expect(await waitForChanges(address, 'uncommitted')).toMatchObject({
-      changedIds: ['web/help'],
-    });
+    const { changedIds, storybooks } = await waitForChanges(address, 'uncommitted');
+
+    expect(changedIds).toStrictEqual(['web/cart']);
+
+    const earlier = storybooks[0]?.path.slice(1) ?? '';
+
+    await sendPage(address, { build: earlier, print: SAME_PRINT });
+    await sendPage(address, { build: 'web', print: SAME_PRINT });
+
+    await vi.waitFor(async () => {
+      expect(await readChanges(address, 'uncommitted')).toMatchObject({ changedIds: [] });
+    }, WAIT);
   });
 
+  it('keeps its mark when it ran the changed code and nobody saw it before', async () => {
+    const { address, command } = await startPages();
+
+    await workspace.writeFiles({ 'apps/web/button.js': NEW_BUTTON });
+    await command.readLines('The board shows the build');
+    await waitForChanges(address, 'uncommitted');
+
+    await waitForStep(address, async () => sendPage(address, { build: 'web', print: SAME_PRINT }));
+
+    expect(await readChanges(address, 'uncommitted')).toMatchObject({ changedIds: ['web/cart'] });
+  });
+
+  it('keeps its mark when it shows another build than the one at its address', async () => {
+    const { address, command } = await startPages();
+
+    await workspace.writeFiles({ 'apps/web/button.js': NEW_BUTTON });
+    await command.readLines('The board shows the build');
+
+    const { storybooks } = await waitForChanges(address, 'uncommitted');
+    const earlier = storybooks[0]?.path.slice(1) ?? '';
+    const scripts = await readScripts(address, earlier);
+
+    await waitForStep(address, async () => {
+      await sendPage(address, { build: 'web', print: SAME_PRINT, scripts });
+      await sendPage(address, { build: earlier, print: SAME_PRINT });
+    });
+
+    expect(await readChanges(address, 'uncommitted')).toMatchObject({ changedIds: ['web/cart'] });
+  });
+});
+
+describe('The commits on the board of this computer', () => {
   it('builds a commit that the board never showed', async () => {
     await workspace.saveCommit();
     await workspace.runGit('switch', '--create', 'feat/help');

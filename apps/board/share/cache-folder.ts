@@ -6,3 +6,6 @@ export const SHARE_FOLDER = 'node_modules/.cache/soba-share';
 
 // The builds of `soba publish`, which no other command shows.
 export const PUBLISH_FOLDER = 'node_modules/.cache/soba-publish';
+
+// A build of the same sources is the same in each of them.
+export const BUILD_FOLDERS = [CACHE_FOLDER, SHARE_FOLDER, PUBLISH_FOLDER];

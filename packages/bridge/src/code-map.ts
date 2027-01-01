@@ -3,18 +3,23 @@ import { z } from 'zod';
 // What the code of a built Storybook consists of, for the question which states a change can touch.
 export const CODE_MAP_FILE = 'code-map.json';
 
-// Each function of the tracked code adds its number to this set when it runs.
+// Each function of the tracked code adds its ID to this set when it runs.
 export const RUNS_VARIABLE = 'sobaRuns';
 
 // A name in another module: the path of the module, and what it exports there. `*` is everything.
 const REFERENCE = z.tuple([z.string(), z.string()]);
 const REFERENCES = z.record(z.string(), REFERENCE);
 
+// What the code reads of each name that it only reads members of, such as `m.buy`. A map from before has none.
+const MEMBERS = z.record(z.string(), z.array(z.string())).default({});
+
 const TRACKED_FUNCTION = z.object({
   hash: z.string(),
-  id: z.number(),
+  // The same in each build, so what a page ran in one build also tells about the next one.
+  id: z.string(),
   // The modules that it loads later.
   loads: z.array(z.string()),
+  members: MEMBERS,
   uses: z.array(z.string()),
 });
 
@@ -25,6 +30,7 @@ const CODE_PART = z.object({
   // It names nothing, so it is there for its effect.
   isEffect: z.boolean(),
   label: z.string(),
+  members: MEMBERS,
   names: z.array(z.string()),
   uses: z.array(z.string()),
 });
@@ -32,6 +38,8 @@ const CODE_PART = z.object({
 export type CodePart = z.infer<typeof CODE_PART>;
 
 const CODE_MODULE = z.object({
+  // The classes of the style sheets that its text names.
+  classes: z.array(z.string()),
   exports: REFERENCES,
   imports: REFERENCES,
   parts: z.array(CODE_PART),

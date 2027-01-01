@@ -44,7 +44,9 @@ async function addTexts(
 
 // The name of this package in a project that installed it.
 const PACKAGE = '@reyzai/soba-bridge';
-const PACKAGE_FILE = /^@reyzai\/soba-bridge(?:\/(?<name>[\w-]+))?$/u;
+
+// The first name is the one in the repository of Soba.
+const PACKAGE_FILE = /^@(?:soba\/bridge|reyzai\/soba-bridge)(?:\/(?<name>[\w-]+))?$/u;
 
 /*
  * Gives the code of the project this copy of the package, whether it installed one or not. The page reads its marks in

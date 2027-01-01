@@ -14,6 +14,7 @@
     "./mark-text": "./src/mark-text.ts",
     "./message-texts": "./src/message-texts.ts",
     "./origins": "./src/origins.ts",
+    "./page-use": "./src/page-use.ts",
     "./page-load": "./src/page-load.ts",
     "./preset": "./src/preset.ts",
     "./main-config": "./src/main.config.ts",

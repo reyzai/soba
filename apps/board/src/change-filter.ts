@@ -1,4 +1,7 @@
+import type { PairComparison, VersionChanges } from '#server/version-changes.ts';
+
 import type { ChangeScope, LocalChanges } from './change-scope.ts';
+import type { BoardChanges } from './state-changes.ts';
 
 import { isFirstBoard } from './boards.ts';
 
@@ -40,11 +43,50 @@ export function toScopeLabel(scope: ChangeScope, board: string | undefined): str
 }
 
 export function describeProgress(changes: LocalChanges | null): string | null {
-  if (changes === null || (!changes.isDone && changes.stateCount === 0)) {
-    return 'Preparing the comparison…';
+  return changes?.isDone === true ? changes.problem : 'Preparing the comparison…';
+}
+
+// A change of this code marks no page, because it would mark them all.
+export function describeSharedCode({ sharedStorybooks }: BoardChanges): string | null {
+  return sharedStorybooks.length === 0
+    ? null
+    : `Code that nearly every page of ${sharedStorybooks.join(' and ')} uses changed too.`;
+}
+
+// They import the changed code, and only a look at a page tells if it runs that code.
+export function describeWaitingPages({ uncheckedIds }: BoardChanges): string | null {
+  return uncheckedIds.size === 0
+    ? null
+    : `Pages without an answer until somebody opens them: ${String(uncheckedIds.size)}.`;
+}
+
+const STATUS_TEXTS = {
+  done: null,
+  failed: 'The comparison failed. Some changes can be missing.',
+  stopped: 'The computer that shares is gone. Some changes can be missing.',
+} as const;
+
+function describeStatus({ checkedCount, stateCount, status }: PairComparison): string | null {
+  if (status !== 'running') {
+    return STATUS_TEXTS[status];
   }
 
-  const { checkedCount, isDone, problem, stateCount } = changes;
+  return stateCount === 0
+    ? 'Preparing the comparison…'
+    : `Comparing the pages: ${String(checkedCount)} of ${String(stateCount)}`;
+}
 
-  return isDone ? problem : `Comparing ${String(checkedCount)} of ${String(stateCount)}`;
+// The same for a board that somebody shares. A publisher from before tells only the end.
+export function describeComparison(changes: VersionChanges | null): string | null {
+  const { changedIds = null, comparison = null } = changes ?? {};
+
+  if (comparison === null) {
+    return changedIds === null ? 'Comparing the pages…' : null;
+  }
+
+  const status = describeStatus(comparison);
+
+  return comparison.isEarlier
+    ? ['These are the changes of an earlier version.', status].filter(Boolean).join(' ')
+    : status;
 }

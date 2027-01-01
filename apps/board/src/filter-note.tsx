@@ -4,7 +4,7 @@ import { Button } from '@soba/ui/components/ui/button';
 
 import { useBoard } from './board-context.ts';
 import { capsuleVariants } from './capsule-variants.ts';
-import { toScopeLabel } from './change-filter.ts';
+import { describeSharedCode, describeWaitingPages, toScopeLabel } from './change-filter.ts';
 
 // Says over the lists why they are short. It stays while a list scrolls.
 export function FilterNote(): JSX.Element | null {
@@ -15,7 +15,11 @@ export function FilterNote(): JSX.Element | null {
     return null;
   }
 
-  const emptyText = changes?.states.size === 0 ? 'Nothing changed' : null;
+  const emptyText = changes?.states.size === 0 ? 'No page has a change of its own.' : null;
+  const sharedText = changes === null ? null : describeSharedCode(changes);
+
+  // The comparison is over, and these pages need a look.
+  const waitingText = changes === null || status !== null ? null : describeWaitingPages(changes);
 
   return (
     <div className="flex flex-col gap-0.5 px-2.5 pb-2.5 text-xs text-muted-foreground">
@@ -34,7 +38,9 @@ export function FilterNote(): JSX.Element | null {
         </Button>
       </div>
 
-      <output className="pl-row-start empty:hidden">{status ?? emptyText}</output>
+      <output className="pl-row-start empty:hidden">
+        {[status ?? emptyText, sharedText, waitingText].filter(Boolean).join(' ')}
+      </output>
     </div>
   );
 }

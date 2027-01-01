@@ -50,6 +50,17 @@ it('builds each app, publishes them to the board of the branch, and prints its a
   expect(await readPublishedPage('admin')).toBe('admin, first');
 });
 
+it('publishes the build that the board on this computer already has', async () => {
+  const board = await workspace.startBoard(['web']);
+
+  await board.readLines('The board shows');
+
+  const command = await workspace.startSharing(edge.address, ['web']);
+
+  expect(await command.readLines('Published')).not.toContain('Building');
+  expect(await readPublishedPage('web')).toBe('web, first');
+});
+
 it('builds only the app that changed, once for the saves of a moment, and publishes again', async () => {
   const command = await workspace.startSharing(edge.address, ['web', 'admin'], ['.', ':!*.md']);
 

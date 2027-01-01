@@ -10,6 +10,7 @@ import { canDelete } from '#server/board-permissions.ts';
 import { clientApp } from '#server/client-app.ts';
 import { inboxApi } from '#server/inbox-api.ts';
 import { authenticate, selectBoard } from '#server/middleware.ts';
+import { pageUseApi } from '#server/page-use-api.ts';
 import { peopleApi } from '#server/people-api.ts';
 import { PROJECT_ERROR_STATUSES, projectApi } from '#server/project-api.ts';
 import { ProjectStore } from '#server/project-store.ts';
@@ -111,6 +112,7 @@ boardApp.delete('/api/boards/:board', async (context) => {
   return context.body(null, NO_CONTENT);
 });
 
+boardApp.route('/api/boards/:board/page-uses', pageUseApi);
 boardApp.route('/api/boards/:board/people', peopleApi);
 boardApp.route('/api/boards/:board/text-edits', textEditApi);
 boardApp.route('/api/boards/:board/threads', threadApi);

@@ -136,10 +136,9 @@ async function openBuilds(): Promise<Pick<BranchShareParts, 'builds' | 'changes'
     outputFolder,
   });
 
-  const changes = new SharedChanges({
+  const changes = await SharedChanges.open(outputFolder, {
     builds,
     needed,
-    outputFolder,
     questionFolder: path.join(folder, CACHE_FOLDER),
     versions: await SharedVersions.open(outputFolder),
   });

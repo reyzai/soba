@@ -33,6 +33,9 @@ Soba needs a Storybook 10, Git and Node 26. How you build, and with which packag
 
 `npx -y @reyzai/soba@latest <command> --help` shows the options of a command.
 
+When `npx` stops with `EBADDEVENGINES`, your `package.json` allows only another package manager. Write `pnpm dlx`,
+`yarn dlx` or `bunx` in place of `npx -y`. The board then shows its commands that way too.
+
 `npx` comes with Node.js. With `@latest` it brings the newest version, so no project holds a version of Soba. Write the whole
 name: `soba` alone is another package on npm, of somebody else. `commands` in `soba.config.json` holds what the board tells people to run.
 

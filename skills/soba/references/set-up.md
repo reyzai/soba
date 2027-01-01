@@ -11,6 +11,10 @@ builds the Storybook, how it mocks the network, and how it holds its texts. Use 
 Install no package of Soba. `npx -y @reyzai/soba@latest` brings the newest one each time. A project that has `@reyzai/soba` or
 `@reyzai/soba-bridge` already goes on to work. From 0.6.0 on, its versions need no update.
 
+When `devEngines.packageManager` in the `package.json` of the root names only another package manager, `npx` stops with
+`EBADDEVENGINES`. Write `pnpm dlx`, `yarn dlx` or `bunx` in place of `npx -y` in each command here, also in the settings of
+the MCP server and in CI. The defaults of `commands` do it by themselves.
+
 Only two projects need `@reyzai/soba-bridge` in `addons` of `.storybook/main.*`: one that marks its texts for the Text mode
 ([texts](https://github.com/reyzai/soba/tree/main/packages/bridge#the-message-of-a-text)), and one that publishes a Storybook
 which something else than Soba built.

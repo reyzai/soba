@@ -38,12 +38,14 @@ afterEach(async () => {
 it('sees no difference in a step that a person cannot see', async () => {
   const picture = await savePicture(GREY);
 
-  expect(await store.isSame(picture, await savePicture(GREY + 1))).toBe(true);
-  expect(await store.isSame(picture, await savePicture(GREY + VISIBLE_STEP))).toBe(false);
+  expect(await store.compare(picture, await savePicture(GREY + 1))).toBe('none');
+  expect(await store.compare(picture, await savePicture(GREY + VISIBLE_STEP))).toBe('clear');
 });
 
 it('sees a page that got longer', async () => {
-  expect(await store.isSame(await savePicture(GREY), await savePicture(GREY, LONGER))).toBe(false);
+  expect(await store.compare(await savePicture(GREY), await savePicture(GREY, LONGER))).toBe(
+    'clear',
+  );
 });
 
 it('removes the pictures that no build needs', async () => {
@@ -52,6 +54,6 @@ it('removes the pictures that no build needs', async () => {
 
   await store.removeOthers(new Set([kept]));
 
-  expect(await store.isSame(old, await savePicture(1))).toBe(false);
-  expect(await store.isSame(kept, await savePicture(GREY + 1))).toBe(true);
+  expect(await store.compare(old, await savePicture(1))).toBe('clear');
+  expect(await store.compare(kept, await savePicture(GREY + 1))).toBe('none');
 });

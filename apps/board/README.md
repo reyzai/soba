@@ -171,7 +171,8 @@ only new and removed states.
 - `bun run share` publishes first and compares after it, so nobody waits for the pictures. It also publishes the pages of
   the commits, for the look at a page before and now. A new save stops the comparison, and the next one goes on from what
   it knows.
-- A page with a clock can differ from itself. The board draws it again before it counts it as changed.
+- A page with a clock can differ from itself, and a chart can move by less than a pixel after a new load. The board draws
+  such a page up to 6 times before it counts it as changed.
 
 ### Two people on one design
 
@@ -809,6 +810,8 @@ Each other field has a default or turns a part of Soba on:
   command in it. The commands and the build of the Mac app read the same file.
 - When you rename a story, rename its entries in `pageIcons` and `routes` too.
 - With one language or one size, the board offers no menu and no comparison of them.
+- When `devEngines.packageManager` in the `package.json` beside the file names another package manager than npm, `npx`
+  stops there. The commands then start with `pnpm dlx`, `yarn dlx` or `bunx` in place of `npx -y`.
 - The file stands in the root of the repo, or in a folder above the one where a command starts. Its paths start at
   its own folder.
 - The Worker has the same values in its variables: `BOARD_ORIGIN` is the `address` of `server`, and `BASELINE_BOARD` is

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/reyzai/soba/compare/v0.7.0...v0.8.0) (2027-01-01)
+
+
+### Features
+
+* delete your live board, and let the one of a merged branch go by itself ([#66](https://github.com/reyzai/soba/issues/66)) ([4968e45](https://github.com/reyzai/soba/commit/4968e457380d07e984a27dc520a3b9a8ec3fc7f8))
+
 ## [0.7.0](https://github.com/reyzai/soba/compare/v0.6.1...v0.7.0) (2027-01-01)
 
 

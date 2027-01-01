@@ -11,13 +11,14 @@ import { PictureStore } from './picture-store.ts';
 const GREY = 200;
 const VISIBLE_STEP = 6;
 const LONGER = 3;
+const WIDTH = 200;
 
 let folder: string;
 let store: PictureStore;
 
 // Saves a small picture in one shade of grey, and answers its hash.
 async function savePicture(shade: number, height = 2): Promise<string> {
-  const picture = new PNG({ height, width: 2 });
+  const picture = new PNG({ height, width: WIDTH });
 
   picture.data.fill(shade);
 

@@ -1,26 +1,16 @@
+import type { PNG } from 'pngjs';
+
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { PNG } from 'pngjs';
 
 import type { PictureDifference } from './picture-difference.ts';
 
 import { comparePictures } from './picture-difference.ts';
+import { readPixels } from './read-pixels.ts';
 import { removeOtherFiles } from './remove-other-files.ts';
 
 const FILE_END = '.png';
-
-// Takes the content of a PNG file.
-async function readPixels(file: Buffer): Promise<PNG> {
-  const picture = new PNG();
-  const untilParsed = once(picture, 'parsed');
-
-  picture.end(file);
-  await untilParsed;
-
-  return picture;
-}
 
 // The pictures of the pages of one Storybook. A picture that several builds share is there once, with its hash as its
 // name.

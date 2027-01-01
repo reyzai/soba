@@ -36,6 +36,7 @@ It also finds what changed, with the code in `compare/`:
 - The records in `node_modules/.cache/soba/records` hold that use and the hash of the picture, for each state of a build. A
   state whose code is the same in the next build keeps its record, and no page is drawn. `pictures` holds each picture
   once. Two pictures are the same when no colour differs by more than 3 of 255.
+- A page is drawn when it rests and has more than one colour, because a slow page stays empty for a while.
 - A page can look a bit different after each load, such as a chart that moves by less than a pixel. When a difference is
   that small, or a page differs from itself, each side gets up to 6 pictures. The page changed when none of them match.
   The measure in `picture-difference.ts` only decides whether to draw again, so it hides no change.

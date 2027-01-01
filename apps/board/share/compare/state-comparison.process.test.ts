@@ -14,7 +14,7 @@ import { StateComparison } from './state-comparison.ts';
 import { RecordStore } from './state-records.ts';
 
 const STATE = 'chart--full';
-const SIZE = 20;
+const SIZE = 120;
 const PIXEL_SIZE = 4;
 const MOST_DRAWS = 12;
 const FEWEST_DRAWS = 4;

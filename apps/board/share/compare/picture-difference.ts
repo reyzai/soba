@@ -15,6 +15,9 @@ const COLOR_TOLERANCE = 3;
 // pixels that differ, and most real changes have half of them or more.
 const MOST_OTHER_COLORS = 0.1;
 
+// So few pixels can differ by chance, whatever their colour.
+const FEW_PIXELS = 100;
+
 const STEPS = [-1, 0, 1] as const;
 
 // Whether each colour of a pixel lies between the colours around the same place of the other picture. It does when a
@@ -42,6 +45,11 @@ function isBetweenNeighbours(one: PNG, other: PNG, pixel: number): boolean {
   });
 }
 
+// Whether a picture has one colour alone.
+export function isBlank({ data }: PNG): boolean {
+  return data.every((value, at) => value === data[at % PIXEL_SIZE]);
+}
+
 function findOtherPixels(one: PNG, other: PNG): ReadonlySet<number> {
   const pixels = new Set<number>();
 
@@ -63,6 +71,10 @@ export function comparePictures(one: PNG, other: PNG): PictureDifference {
 
   if (pixels.size === 0) {
     return 'none';
+  }
+
+  if (pixels.size <= FEW_PIXELS) {
+    return 'slight';
   }
 
   let othersLeft = pixels.size * MOST_OTHER_COLORS;

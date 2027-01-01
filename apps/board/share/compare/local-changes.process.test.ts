@@ -27,6 +27,11 @@ const NEW_HELP = "export const show = () => '<h1>Help and answers</h1>';";
 
 let workspace: Workspace;
 
+// Its title comes long after the end of its load.
+function writeSlowPage(title: string): string {
+  return `setTimeout(() => { document.body.append('${title}'); }, 1500);\nexport const show = () => '';`;
+}
+
 async function startPages(): Promise<{ address: string; command: WatchingCommand }> {
   const command = await workspace.startPages('web');
   const line = await command.readLines('Your board: ');
@@ -91,6 +96,19 @@ describe.runIf(env['CI'] !== undefined)('The changes on the board of this comput
 
     expect(storybook?.prefix).toBe('web');
     expect(index.ok).toBe(true);
+  });
+
+  it('waits for a page that stays empty for a while', async () => {
+    await workspace.writeFiles({ 'apps/web/help.stories.js': writeSlowPage('Help') });
+
+    const { address, command } = await startPages();
+
+    await workspace.writeFiles({ 'apps/web/help.stories.js': writeSlowPage('Help and answers') });
+    await command.readLines('The board shows the build');
+
+    expect(await waitForChanges(address, 'uncommitted')).toMatchObject({
+      changedIds: ['web/help'],
+    });
   });
 
   it('builds a commit that the board never showed', async () => {

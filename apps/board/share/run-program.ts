@@ -13,6 +13,8 @@ interface RunOptions {
   readonly env?: NodeJS.ProcessEnv;
   // What the program reads on its standard input.
   readonly input?: string;
+  // Prints nothing when the program fails, for a caller that goes on without it.
+  readonly isQuiet?: boolean;
   readonly signal?: AbortSignal;
 }
 
@@ -55,13 +57,13 @@ export async function hasProgram(program: string): Promise<boolean> {
 export async function runProgram(
   program: string,
   args: readonly string[],
-  { cwd, env = toProgramEnvironment(), input = '', signal }: RunOptions,
+  { cwd, env = toProgramEnvironment(), input = '', isQuiet = false, signal }: RunOptions,
 ): Promise<string> {
   const child = spawn(program, args, {
     cwd,
     env,
     ...(signal && { signal }),
-    stdio: ['pipe', 'pipe', 'inherit'],
+    stdio: ['pipe', 'pipe', isQuiet ? 'ignore' : 'inherit'],
   });
 
   const command = [program, ...args.slice(0, 2)].join(' ');
@@ -76,7 +78,9 @@ export async function runProgram(
       return output;
     }
 
-    process.stderr.write(`${output}\n`);
+    if (!isQuiet) {
+      process.stderr.write(`${output}\n`);
+    }
   } catch (error) {
     throw new Error(`${command} did not run.`, { cause: error });
   }

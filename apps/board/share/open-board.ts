@@ -10,13 +10,14 @@ import { findGitBranch } from './git-branch.ts';
 import { findGitCommit } from './git-commit.ts';
 import { readProjectClaim } from './project-claim.ts';
 
-interface BoardServer {
+export interface BoardServer {
   readonly address: string;
   // A folder without the settings publishes to the default project.
   readonly config: Config | undefined;
 }
 
 interface OpenBoard {
+  readonly headers: Headers;
   readonly name: string;
   readonly server: BoardClient;
 }
@@ -33,7 +34,9 @@ export async function openLiveBoard(
   const name = toProjectBoard(project, toLiveBoard(personId, branch));
   const claim = await readProjectClaim(config);
 
-  return { name, server: new BoardClient({ address, board: name, claim, headers, title: branch }) };
+  const server = new BoardClient({ address, board: name, claim, headers, title: branch });
+
+  return { headers, name, server };
 }
 
 // The name of a live board does not tell its branch, so only the branch that is checked out can be it.
@@ -51,11 +54,13 @@ export async function openNamedBoard(
   if (personId === undefined) {
     const commit = await findGitCommit();
 
-    return { name, server: new BoardClient({ address, board: name, claim, commit, headers }) };
+    const server = new BoardClient({ address, board: name, claim, commit, headers });
+
+    return { headers, name, server };
   }
 
   if (!isOwnLiveBoard(personId, name)) {
-    return { name, server: new BoardClient({ address, board: name, claim, headers }) };
+    return { headers, name, server: new BoardClient({ address, board: name, claim, headers }) };
   }
 
   const liveBoard = await openLiveBoard({ address, config }, await findGitBranch());

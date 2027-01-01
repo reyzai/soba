@@ -7,12 +7,10 @@ import { addConfigToPage } from '#server/config-page.ts';
 
 import { makeBuildFolder } from './build-folder.ts';
 import { CACHE_FOLDER } from './cache-folder.ts';
-import { ChangedStates } from './compare/changed-states.ts';
-import { LocalChangesApi } from './compare/local-changes-api.ts';
-import { BoardMoments } from './compare/moments.ts';
-import { UseStore } from './compare/use-store.ts';
+import { openLocalChanges } from './compare/open-local-changes.ts';
 import { readConfigFile } from './config-file.ts';
 import { listStorybooks } from './configured-storybooks.ts';
+import { deleteEndedBoards } from './ended-branches.ts';
 import { followSources } from './follow-sources.ts';
 import { findGitRepository } from './git-repository.ts';
 import { listenOnNextPort } from './listen-on-free-port.ts';
@@ -30,27 +28,6 @@ interface StartOptions {
   readonly restMs: number;
 }
 
-// Lets the board ask what changed since an earlier build.
-async function openChanges(stories: StoryServer, outputFolder: string): Promise<ChangedStates> {
-  const moments = await BoardMoments.open(outputFolder);
-
-  const changes = new ChangedStates({
-    hasBoard: (): boolean => stories.hasBoard,
-    moments,
-    onStep: (scope): void => {
-      stories.sendChangeStep(scope);
-    },
-    findBuild: stories.findBuild,
-    readSettings: readConfigFile,
-    serveBuild: stories.serveEarlierBuild,
-    uses: await UseStore.open(outputFolder),
-  });
-
-  stories.setChanges(new LocalChangesApi(changes, moments));
-
-  return changes;
-}
-
 /*
  * The board of this computer, without a server of a team. It serves files and holds none of them. A build
  * runs now, and after each change of the sources, until somebody ends the command.
@@ -64,7 +41,7 @@ export async function startBoard({ client, port, restMs }: StartOptions): Promis
 
   const outputFolder = await makeBuildFolder(folder, CACHE_FOLDER);
   const stories = new StoryServer(folder, await LocalComments.open(folder));
-  const changes = await openChanges(stories, outputFolder);
+  const changes = await openLocalChanges(stories, outputFolder);
 
   const builds = new StorybookBuilds({
     listNeeded: async (): Promise<ReadonlySet<string>> => changes.listNeeded(),
@@ -111,6 +88,7 @@ export async function startBoard({ client, port, restMs }: StartOptions): Promis
         await builds.buildChanged(listStorybooks(configFile));
       },
     }),
+    deleteEndedBoards(),
   ]);
 
   await changes.stop();

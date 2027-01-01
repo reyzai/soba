@@ -3,7 +3,7 @@ import type { JWTPayload } from 'jose';
 import { env } from 'cloudflare:workers';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { ALICE, ALICES_BOARD, CI } from './access-token.ts';
+import { ALICE, ALICES_BOARD, BOB, CI } from './access-token.ts';
 import { openBoard } from './board-socket.ts';
 import { openThread } from './thread-request.ts';
 import {
@@ -76,6 +76,16 @@ it('closes the open pages for good', async () => {
   expect(await socket.waitForClose()).toBe(GONE);
 });
 
+it('lets a person delete their own live board', async () => {
+  await uploadVersion(ALICE, ALICES_BOARD, { 'a.html': 'one' });
+
+  const response = await deleteBoard(ALICE, ALICES_BOARD);
+  const list = await send(ALICE, '/api/boards');
+
+  expect(response.status).toBe(NO_CONTENT);
+  expect(await list.json()).toStrictEqual({ boards: [] });
+});
+
 it('answers the same for a board that is gone already', async () => {
   const response = await deleteBoard(CI, 'branch:gone');
 
@@ -102,7 +112,7 @@ it('takes the board out of the list as the last step', async () => {
 
 it.each([
   ['a person the board of a branch', ALICE, MERGED],
-  ['a person their own live board', ALICE, ALICES_BOARD],
+  ['a person the live board of another person', BOB, ALICES_BOARD],
   ['CI a live board', CI, ALICES_BOARD],
 ])('refuses %s', async (_title, claims, board) => {
   const response = await deleteBoard(claims, board);

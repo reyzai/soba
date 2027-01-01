@@ -139,7 +139,7 @@ _Avoid_: app name, namespace
 
 **Delete**:
 To remove a board with every version, file and thread. CI does it for a branch that is merged or closed, with
-`npx -y @reyzai/soba@latest delete`. A live board does it itself, 30 days after its last use. The board closes its sockets with the code 4410, and a page then does not connect again.
+`npx -y @reyzai/soba@latest delete`. A person does it for their own live board, and a share or a start for the one of a branch that is gone. A live board also does it itself, 30 days after its last use. The board closes its sockets with the code 4410, and a page then does not connect again.
 _Avoid_: archive, remove
 
 **Room**:

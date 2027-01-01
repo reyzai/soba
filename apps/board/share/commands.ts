@@ -33,13 +33,19 @@ export const COMMANDS = {
   delete: {
     options: {
       board: {
-        description: 'The board of the branch, such as branch:my-branch.',
+        description: 'The board that CI published for a branch, such as branch:my-branch.',
         type: 'string',
         value: 'branch:<git branch>',
       },
+      branch: {
+        description: 'Your live board of this git branch. Give it again for more.',
+        multiple: true,
+        type: 'string',
+        value: '<git branch>',
+      },
       server: SERVER,
     },
-    summary: 'Deletes the board of a branch, for CI after the branch is merged or closed',
+    summary: 'Deletes the board of a branch that is merged or closed, with its comments',
   },
   deploy: {
     notes: [TOKEN_NOTE],

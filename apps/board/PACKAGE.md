@@ -23,7 +23,7 @@ Soba needs a Storybook 10, Git and Node 26. How you build, and with which packag
 | `npx -y @reyzai/soba@latest start` | The board on your computer. It builds a Storybook again when its sources change |
 | `npx -y @reyzai/soba@latest share` | Publishes your git branch to the server of the team, and again after each change |
 | `npx -y @reyzai/soba@latest publish` | Builds and publishes your Storybooks once, for CI |
-| `npx -y @reyzai/soba@latest delete` | Deletes the board of a branch, for CI after the branch is merged or closed |
+| `npx -y @reyzai/soba@latest delete` | Deletes the board of a branch that is merged or closed: CI with `--board`, and a person their own live board with `--branch` |
 | `npx -y @reyzai/soba@latest texts` | Takes the published texts of the board into the code |
 | `npx -y @reyzai/soba@latest check-flows` | Fails when a flow names a state that no story has |
 | `npx -y @reyzai/soba@latest link` | Lets a moved repository, or another address of it, publish to its project. A person runs it once |

@@ -3,7 +3,7 @@ import { once } from 'node:events';
 
 import type { AccessSession } from './access.ts';
 
-import { openAccessSession } from './access.ts';
+import { openAccessSession, requirePersonId } from './access.ts';
 import { MissingSignInError } from './missing-sign-in-error.ts';
 import { toProgramEnvironment } from './program-environment.ts';
 
@@ -37,4 +37,9 @@ export async function signIn(address: string): Promise<AccessSession> {
 
     return openAccessSession(address);
   }
+}
+
+// For a command that only a person runs.
+export async function signInPerson(address: string): Promise<void> {
+  requirePersonId(await signIn(address));
 }

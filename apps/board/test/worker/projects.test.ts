@@ -611,6 +611,20 @@ describe('CI deletes a board of a server with several projects', () => {
   });
 });
 
+// The page of a board names no project, and a live board belongs to its person in each one.
+it('lets a person delete their own live board without its project', async () => {
+  const project = toProject('live-work');
+  const board = `live-work:${ALICES_BOARD}`;
+
+  await requireOk(await publishToProject({ board, claims: ALICE, files: PAGE, project }));
+  await createThread(board, 'Delete me');
+
+  const response = await send(ALICE, toBoardPath(board), { method: 'DELETE' });
+
+  expect(response.status).toBe(NO_CONTENT);
+  expect(await listComments(board)).toStrictEqual([]);
+});
+
 // Cloudflare takes one write of a key in a second, and every publish comes past this one.
 it('writes the default project once, however often somebody publishes', async () => {
   await requireOk(await publishToProject({ files: PAGE, project: toProject('writer') }));

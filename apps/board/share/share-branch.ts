@@ -3,7 +3,6 @@ import path from 'node:path';
 
 import type { ConfigFile } from './config-file.ts';
 
-import { requirePersonId } from './access.ts';
 import { toBoardAddress } from './board-address.ts';
 import { makeBuildFolder } from './build-folder.ts';
 import { CACHE_FOLDER, SHARE_FOLDER } from './cache-folder.ts';
@@ -11,6 +10,7 @@ import { SharedChanges } from './compare/shared-changes.ts';
 import { SharedVersions } from './compare/shared-versions.ts';
 import { readConfigFile } from './config-file.ts';
 import { listStorybooks } from './configured-storybooks.ts';
+import { deleteEndedBoards, saveSharedBoard } from './ended-branches.ts';
 import { followSources } from './follow-sources.ts';
 import { findGitBranch } from './git-branch.ts';
 import { findGitRepository } from './git-repository.ts';
@@ -18,7 +18,7 @@ import { openLiveBoard } from './open-board.ts';
 import { publishStories } from './publish-stories.ts';
 import { retryUnavailable } from './retry-unavailable.ts';
 import { SavedTexts } from './saved-texts.ts';
-import { signIn } from './sign-in.ts';
+import { signIn, signInPerson } from './sign-in.ts';
 import { StorybookBuilds } from './storybook-builds.ts';
 import { watchCommits } from './watch-commits.ts';
 
@@ -101,6 +101,8 @@ class BranchShare {
       const { id, uploadedCount } = await publishStories(server, { config, storybooks });
       const link = toBoardAddress(this.#address, name);
 
+      await saveSharedBoard({ address: this.#address, branch, name });
+
       process.stderr.write(`Published ${branch}, ${uploadedCount} new files: ${link}\n`);
       process.stderr.write('Your next save publishes again. Press Ctrl+C to stop.\n');
 
@@ -151,7 +153,8 @@ export async function startSharing(options: ShareOptions): Promise<void> {
   const repository = await findGitRepository();
 
   await findGitBranch();
-  requirePersonId(await signIn(options.address));
+  await signInPerson(options.address);
+  await deleteEndedBoards();
 
   const { builds, changes } = await openBuilds();
   const untilEnd = new AbortController();

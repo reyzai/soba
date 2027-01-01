@@ -6,7 +6,7 @@ import type { Account } from '#server/account.ts';
 import type { AppEnv } from '#server/middleware.ts';
 
 import { boardListApi } from '#server/board-list-api.ts';
-import { canDelete } from '#server/board-permissions.ts';
+import { canChangeBoard } from '#server/board-permissions.ts';
 import { clientApp } from '#server/client-app.ts';
 import { inboxApi } from '#server/inbox-api.ts';
 import { authenticate, selectBoard } from '#server/middleware.ts';
@@ -90,21 +90,24 @@ boardApp.get('/api/boards/:board/socket', async (context) => {
 boardApp.delete('/api/boards/:board', async (context) => {
   const { board, boardName, identity } = context.var;
 
-  if (!canDelete(identity, boardName)) {
+  if (!canChangeBoard(identity, boardName)) {
     return context.json({ error: 'FORBIDDEN' }, FORBIDDEN);
   }
 
-  // A CI from before the projects sends no body.
-  const claim = PROJECT_CLAIM.safeParse(await context.req.json().catch(() => ({})));
+  // A live board belongs to its person, whatever the repository says.
+  if (identity.kind === 'ci') {
+    // A CI from before the projects sends no body.
+    const claim = PROJECT_CLAIM.safeParse(await context.req.json().catch(() => ({})));
 
-  if (!claim.success) {
-    return context.json({ error: 'INVALID_INPUT' }, BAD_REQUEST);
-  }
+    if (!claim.success) {
+      return context.json({ error: 'INVALID_INPUT' }, BAD_REQUEST);
+    }
 
-  const refusal = await new ProjectStore(context.env).findDeletionRefusal(boardName, claim.data);
+    const refusal = await new ProjectStore(context.env).findDeletionRefusal(boardName, claim.data);
 
-  if (refusal !== null) {
-    return context.json({ error: refusal }, PROJECT_ERROR_STATUSES[refusal]);
+    if (refusal !== null) {
+      return context.json({ error: refusal }, PROJECT_ERROR_STATUSES[refusal]);
+    }
   }
 
   await board.delete();

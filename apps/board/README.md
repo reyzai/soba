@@ -195,11 +195,18 @@ Only you publish to your boards. Nobody edits the code of another person through
 
 ### The end of a live board
 
-- A live board goes 30 days after its last publish or the end of its last visit, with its files and
+- A live board goes at the latest 30 days after its last publish or the end of its last visit, with its files and
   comments. Its link then says that the board was deleted.
-- A merge changes nothing on it. Its comments stay on it, and none moves to the board of `main`. Resolve
+- A merge alone changes nothing on it. Its comments stay on it, and none moves to the board of `main`. Resolve
   the open ones before the merge.
-- A renamed branch gets a new board. The old one goes after 30 days.
+- You can delete your own live board at any time, with its comments: open it, press the name of the branch in the header,
+  and then **Delete this board…**. `soba delete --branch <git branch>` does the same, also when Git has the branch no more.
+  A `bun run share` that still runs for the branch publishes the board again with your next save.
+- The board of a branch that is gone goes by itself. `bun run share` and `bun run start` look for it when they start. They
+  delete only a board that this clone published, when no remote has the branch any more. A branch that is checked out, or
+  that you never pushed, counts as gone only after you delete it in the clone. A board with open comments stays, and the
+  command prints how to delete it. So does one that somebody has open.
+- A renamed branch gets a new board. The old one is then the board of a branch that is gone.
 - A board from before each branch had its own is named `live:<person ID>`. It opens, and nobody
   publishes to it. Its 30 days start when somebody next opens any board.
 
@@ -659,7 +666,7 @@ tokens, can reach all its projects. Teams that do not trust each other need two 
 ### Delete the board of a branch
 
 `npx -y @reyzai/soba@latest delete --board branch:<git branch>` deletes a board with every version and comment, for CI after the branch is merged
-or closed. It sends the project and the repository, as a publish does. The server refuses another project, and a
+or closed. A person deletes their own live board with `--branch <git branch>`, and nobody deletes the live board of somebody else. It sends the project and the repository, as a publish does. The server refuses another project, and a
 repository that is not the one of the project.
 
 An older CI sends `DELETE /api/boards/branch:<git branch>` alone. The server takes that for the default project, and only

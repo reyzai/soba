@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 
 import type { AppEnv } from '#server/middleware.ts';
 
-import { canChangeBoard } from '#server/board-permissions.ts';
+import { canPublish } from '#server/board-permissions.ts';
 import { saveNewStates } from '#server/new-states.ts';
 import { PROJECT_ERROR_STATUSES } from '#server/project-api.ts';
 import { ProjectStore } from '#server/project-store.ts';
@@ -36,7 +36,7 @@ export const publishApi = new Hono<AppEnv>();
 
 publishApi.on(['POST', 'PUT'], '/*', async (context, next) => {
   // The upload client is no browser, so no page can publish in the name of its visitor.
-  if (isFromBrowser(context.req) || !canChangeBoard(context.var.identity, context.var.boardName)) {
+  if (isFromBrowser(context.req) || !canPublish(context.var.identity, context.var.boardName)) {
     return context.json({ error: 'FORBIDDEN' }, FORBIDDEN);
   }
 

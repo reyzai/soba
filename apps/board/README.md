@@ -208,7 +208,7 @@ Only you publish to your boards. Nobody edits the code of another person through
   command prints how to delete it. So does one that somebody has open.
 - A renamed branch gets a new board. The old one is then the board of a branch that is gone.
 - A board from before each branch had its own is named `live:<person ID>`. It opens, and nobody
-  publishes to it. Its 30 days start when somebody next opens any board.
+  publishes to it. Its person deletes it with `soba delete --board live:<person ID>`. Its 30 days start when somebody next opens any board.
 
 ## Flows
 

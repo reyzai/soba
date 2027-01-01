@@ -9,6 +9,7 @@ import { BoardVisitContext } from './board-visit.ts';
 import { Board } from './board.tsx';
 import { findSiblingBoards } from './boards.ts';
 import { EmptyProject } from './empty-project.tsx';
+import { FailedVisitDialog } from './failed-visit-dialog.tsx';
 import { ProjectsProvider } from './projects-provider.tsx';
 import { findOpenProject, isEmptyProject } from './projects.ts';
 import { useOpenBoard } from './use-open-board.ts';
@@ -26,7 +27,7 @@ export function ServerPage(props: ServerPageProps): JSX.Element {
   const { list } = props;
   const openProject = findOpenProject(list.projects);
 
-  const { open, visitBoard, visitedBoard } = useOpenBoard(
+  const { closeFailedVisit, failedVisit, open, visitBoard, visitedBoard } = useOpenBoard(
     { boards: props.boards, name: props.openBoard, watchStories: props.watchStories },
     openProject?.firstBoard,
   );
@@ -40,6 +41,10 @@ export function ServerPage(props: ServerPageProps): JSX.Element {
         openBoard={openBoard}
         watchStories={watchStories}
       />
+
+      {failedVisit !== null && (
+        <FailedVisitDialog failedVisit={failedVisit} onClose={closeFailedVisit} />
+      )}
     </BoardVisitContext>
   );
 

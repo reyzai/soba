@@ -6,7 +6,7 @@ import type { Account } from '#server/account.ts';
 import type { AppEnv } from '#server/middleware.ts';
 
 import { boardListApi } from '#server/board-list-api.ts';
-import { canChangeBoard } from '#server/board-permissions.ts';
+import { canDelete } from '#server/board-permissions.ts';
 import { clientApp } from '#server/client-app.ts';
 import { inboxApi } from '#server/inbox-api.ts';
 import { authenticate, selectBoard } from '#server/middleware.ts';
@@ -90,7 +90,7 @@ boardApp.get('/api/boards/:board/socket', async (context) => {
 boardApp.delete('/api/boards/:board', async (context) => {
   const { board, boardName, identity } = context.var;
 
-  if (!canChangeBoard(identity, boardName)) {
+  if (!canDelete(identity, boardName)) {
     return context.json({ error: 'FORBIDDEN' }, FORBIDDEN);
   }
 

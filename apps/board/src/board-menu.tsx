@@ -11,7 +11,7 @@ import {
 import type { PublishedBoard } from '#server/published-board.ts';
 
 import { BoardMenuItem } from './board-menu-item.tsx';
-import { toOrderedBoards } from './boards.ts';
+import { isFirstBoard, toOrderedBoards } from './boards.ts';
 
 // More boards than this need a search. Fewer are all in view.
 const MAX_BOARDS_WITHOUT_SEARCH = 7;
@@ -25,7 +25,12 @@ interface BoardMenuProps {
   readonly unopened: ReadonlySet<string>;
 }
 
-// Every branch of the project: the default one first, and then the others from new to old.
+// A board without a version has no pages to show. Only the default branch can wait for its first one.
+function canOpenBoard({ name, version }: PublishedBoard, openBoard: string | undefined): boolean {
+  return version !== null || name === openBoard || isFirstBoard(name);
+}
+
+// Every branch of the project that has pages: the default one first, and then the others from new to old.
 export function BoardMenu(props: BoardMenuProps): JSX.Element {
   const { boards, listRef, onPick, openBoard, unopened } = props;
   const hasSearch = boards.length > MAX_BOARDS_WITHOUT_SEARCH;
@@ -38,15 +43,17 @@ export function BoardMenu(props: BoardMenuProps): JSX.Element {
         <CommandEmpty>No branch has this name.</CommandEmpty>
 
         <CommandGroup heading="Branches">
-          {toOrderedBoards(boards).map((board) => (
-            <BoardMenuItem
-              board={board}
-              isOpen={board.name === openBoard}
-              isUnopened={unopened.has(board.name)}
-              key={board.name}
-              onPick={onPick}
-            />
-          ))}
+          {toOrderedBoards(boards.filter((board) => canOpenBoard(board, openBoard))).map(
+            (board) => (
+              <BoardMenuItem
+                board={board}
+                isOpen={board.name === openBoard}
+                isUnopened={unopened.has(board.name)}
+                key={board.name}
+                onPick={onPick}
+              />
+            ),
+          )}
         </CommandGroup>
       </CommandList>
     </Command>

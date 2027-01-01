@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2](https://github.com/reyzai/soba/compare/v0.8.1...v0.8.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* keep the shape of a picture while its page loads ([#70](https://github.com/reyzai/soba/issues/70)) ([c60d09e](https://github.com/reyzai/soba/commit/c60d09e5aab718540576d88a1d5dbe193d867862))
+
 ## [0.8.1](https://github.com/reyzai/soba/compare/v0.8.0...v0.8.1) (2027-01-01)
 
 

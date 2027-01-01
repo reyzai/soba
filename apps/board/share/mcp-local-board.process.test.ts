@@ -104,3 +104,16 @@ it('shows the built Storybooks, and names the one that is not built', async () =
     'admin',
   );
 });
+
+it('starts with the package manager that the project allows', async () => {
+  const workspace = await createWorktree('Cart');
+
+  await workspace.writeFiles({
+    'package.json': JSON.stringify({ devEngines: { packageManager: { name: 'pnpm' } } }),
+    'soba.config.json': JSON.stringify({ storybooks: CONFIG.storybooks }),
+  });
+
+  const agent = await startAgent(workspace, await startOtherProgram());
+
+  expect(await agent.readFailure('search_board')).toContain('pnpm dlx @reyzai/soba@latest start');
+});

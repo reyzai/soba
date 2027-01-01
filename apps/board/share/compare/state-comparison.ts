@@ -4,6 +4,7 @@ import { canChange } from '#share/page-code.ts';
 
 import type { ComparedBuild } from './compared-build.ts';
 import type { DrawnPage } from './drawn-page.ts';
+import type { PictureDifference } from './picture-difference.ts';
 import type { PictureStore } from './picture-store.ts';
 import type { RecordStore, StateRecord } from './state-records.ts';
 
@@ -11,6 +12,10 @@ const PAGES_AT_ONCE = 4;
 
 // A page that gives no picture has this one, so two of them are equal.
 const NO_PICTURE = 'none';
+
+// The same page can look a bit different after each load, such as a chart that moves by less than a pixel. So a state
+// that is not clearly different gets up to this many pictures of each side.
+const MOST_PICTURES = 6;
 
 // The records go to the disk after this many pages, so a stop in the middle loses little.
 const PAGES_PER_SAVE = 50;
@@ -116,34 +121,71 @@ export class StateComparison {
       this.#record(id, now, before),
     ]);
 
-    if (await this.#hasSamePicture(first, last)) {
+    return this.#isDifferent(id, [before, now], [first, last]);
+  }
+
+  // A page with a clock differs from itself, and any page can do so once in a while. More pictures of both sides tell
+  // that from a change.
+  async #isDifferent(
+    id: string,
+    sides: readonly [Side, Side],
+    [first, last]: readonly [StateRecord, StateRecord],
+  ): Promise<boolean> {
+    const differences = await this.#compareRecords(first, last);
+    const count = Math.min(first.pictures.length, last.pictures.length);
+
+    if (differences.has('none')) {
       return false;
     }
 
-    // A page with a clock differs from itself, and any page can do so once in a while. A second picture of both sides
-    // tells that from a change.
-    const [again, lastAgain] = await Promise.all([
-      this.#drawAgain(id, before),
-      this.#drawAgain(id, now),
-    ]);
-
-    return !(await this.#hasSamePicture(again, lastAgain));
-  }
-
-  // Whether one picture of a page looks like one of the other page.
-  async #hasSamePicture(one: StateRecord, other: StateRecord): Promise<boolean> {
-    // Most pages have an equal picture, which needs no look at the pixels.
-    if (!new Set(one.pictures).isDisjointFrom(new Set(other.pictures))) {
+    if (
+      count >= MOST_PICTURES ||
+      (count > 1 &&
+        !differences.has('slight') &&
+        (await this.#isSteady(first)) &&
+        (await this.#isSteady(last)))
+    ) {
       return true;
     }
 
-    const looks = await Promise.all(
-      one.pictures.flatMap((picture) =>
-        other.pictures.map(async (last) => this.#options.pictures.isSame(picture, last)),
+    const [before, now] = sides;
+
+    return this.#isDifferent(
+      id,
+      sides,
+      await Promise.all([
+        this.#drawPictures(id, before, count + 1),
+        this.#drawPictures(id, now, count + 1),
+      ]),
+    );
+  }
+
+  // How each picture of a page differs from each one of the other page.
+  async #compareRecords(
+    one: StateRecord,
+    other: StateRecord,
+  ): Promise<ReadonlySet<PictureDifference>> {
+    // Most pages have an equal picture, which needs no look at the pixels.
+    if (!new Set(one.pictures).isDisjointFrom(new Set(other.pictures))) {
+      return new Set(['none']);
+    }
+
+    return new Set(
+      await Promise.all(
+        one.pictures.flatMap((picture) =>
+          other.pictures.map(async (last) => this.#options.pictures.compare(picture, last)),
+        ),
       ),
     );
+  }
 
-    return looks.includes(true);
+  // Whether a page looks the same after each load.
+  async #isSteady({ pictures: [first = NO_PICTURE, ...others] }: StateRecord): Promise<boolean> {
+    const differences = await Promise.all(
+      others.map(async (picture) => this.#options.pictures.compare(first, picture)),
+    );
+
+    return differences.every((difference) => difference === 'none');
   }
 
   // Takes the record of the other side when no code of the page differs, and draws the page if not.
@@ -189,10 +231,10 @@ export class StateComparison {
     };
   }
 
-  async #drawAgain(id: string, side: Side): Promise<StateRecord> {
+  async #drawPictures(id: string, side: Side, count: number): Promise<StateRecord> {
     const saved = side.records.get(id);
 
-    if (saved !== undefined && saved.pictures.length > 1) {
+    if (saved !== undefined && saved.pictures.length >= count) {
       return saved;
     }
 

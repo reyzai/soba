@@ -8,10 +8,13 @@ import { z } from 'zod';
 
 import type { DrawnPage, PageAddress } from './drawn-page.ts';
 
+import { isBlank } from './picture-difference.ts';
+import { readPixels } from './read-pixels.ts';
+
 const LONGEST_LOAD_MS = 20_000;
 
 // A page goes on to fill itself after it told the end of its load. It rests when this many looks in a row show
-// the same.
+// the same, and more than one colour.
 const LOOK_INTERVAL_MS = 170;
 const EQUAL_LOOKS = 3;
 
@@ -85,7 +88,12 @@ interface Look {
 }
 
 async function watchUntilRest(page: Page, look: Look): Promise<Buffer> {
-  if (look.looksLeft === 0 || look.equalCount === EQUAL_LOOKS) {
+  if (look.looksLeft === 0) {
+    return look.picture;
+  }
+
+  // A slow page can stay empty for a while after it told the end of its load.
+  if (look.equalCount >= EQUAL_LOOKS && !isBlank(await readPixels(look.picture))) {
     return look.picture;
   }
 

@@ -4,6 +4,8 @@ import { CONFIG_FILE, parseConfig } from '@soba/config';
 import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { fitCommands } from './package-runner.ts';
+
 export interface ConfigFile {
   readonly config: Config;
   // The paths in the settings start here.
@@ -44,7 +46,7 @@ export async function findConfigFile(
 
   const text = await readFile(path.join(folder, CONFIG_FILE), 'utf-8');
 
-  return { config: parseConfig(text, warn), folder };
+  return { config: await fitCommands(parseConfig(text, warn), folder), folder };
 }
 
 export async function readConfigFile(start?: string, options?: ReadOptions): Promise<ConfigFile> {

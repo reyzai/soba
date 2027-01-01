@@ -29,10 +29,13 @@ export function CardPicture(props: CardPictureProps): JSX.Element {
     // A drag and a scroll on the picture are for the page, so they do not move the canvas.
     <button
       aria-label={`Use ${name}`}
-      className={cn('nopan nowheel absolute inset-0 cursor-default', {
-        // Only on the way out. On the way in, a transition would leave the card empty for its first frame.
-        'pointer-events-none invisible transition-visibility duration-200': isLive,
-      })}
+      className={cn(
+        'nopan nowheel absolute inset-0 flex cursor-default items-start overflow-hidden bg-card',
+        {
+          // Only on the way out. On the way in, a transition would leave the card empty for its first frame.
+          'pointer-events-none invisible transition-visibility duration-200': isLive,
+        },
+      )}
       onClick={(event) => {
         onPress(event.detail === 0 ? null : toPagePoint(event));
       }}
@@ -44,10 +47,11 @@ export function CardPicture(props: CardPictureProps): JSX.Element {
       tabIndex={isInteractive ? undefined : -1}
       type="button"
     >
-      {/* The browser drops the pixels of a hidden picture, so it reads them again before it paints. */}
+      {/* An old picture can have another height than the card, so it keeps its own and starts at the top. The
+          browser drops the pixels of a hidden picture, so it reads them again before it paints. */}
       <img
         alt=""
-        className="size-full"
+        className="h-auto w-full"
         decoding="sync"
         draggable={false}
         onError={() => {
